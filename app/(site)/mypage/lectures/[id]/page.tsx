@@ -2,13 +2,17 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { LectureEditor } from "@/components/lectures/editor";
+import { LessonManager } from "@/components/lectures/lesson-manager";
+import { lessonsForLecture } from "@/components/lectures/lesson-view";
 import { Button } from "@/components/ui/button";
+import { listLessonRecords } from "../lesson-records";
 import {
   hasLectureConsent,
   isTeacher,
   readMyLecture,
 } from "@/lib/lectures/data";
 import { publicThumbnailUrl, uuid } from "@/lib/lectures/rules";
+import { lectureVideoStorageJudgment } from "@/lib/lectures/video";
 import { getMember } from "@/lib/member-auth/session";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
@@ -63,7 +67,42 @@ async function EditLecture({ params }: { params: Promise<{ id: string }> }) {
         needsConsent={!consented}
         thumbnailUrl={publicThumbnailUrl(loaded.row.thumbnail_path, member.id)}
       />
+      <LessonSection
+        lectureId={loaded.row.id}
+        userId={member.id}
+        canUpload={consented}
+        videoStorageReady={lectureVideoStorageJudgment() === null}
+      />
     </section>
+  );
+}
+
+async function LessonSection({
+  lectureId,
+  userId,
+  canUpload,
+  videoStorageReady,
+}: {
+  lectureId: string;
+  userId: string;
+  canUpload: boolean;
+  videoStorageReady: boolean;
+}) {
+  const lessonLoad = await listLessonRecords(userId);
+  if (lessonLoad.error || !lessonLoad.rows) {
+    return (
+      <p role="alert" className="mt-7 text-body text-error">
+        차시 목록을 불러오지 못했어요.
+      </p>
+    );
+  }
+  return (
+    <LessonManager
+      lectureId={lectureId}
+      canUpload={canUpload}
+      videoStorageReady={videoStorageReady}
+      lessons={lessonsForLecture(lessonLoad.rows, lectureId)}
+    />
   );
 }
 

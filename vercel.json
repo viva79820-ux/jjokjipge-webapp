@@ -5,6 +5,10 @@
     {
       "path": "/api/cron/expire-reservations",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/lectures/storage-check",
+      "schedule": "0 18 * * *"
     }
   ],
   "redirects": [
