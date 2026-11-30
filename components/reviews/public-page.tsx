@@ -56,7 +56,7 @@ export async function PublicReviewPage({
           </div>
         ) : (
           <p className="text-body text-muted">
-            공개에 동의한 상담·상품 후기만 보여 드려요.
+            공개에 동의한 상담 후기만 보여 드려요.
           </p>
         )}
       </header>
