@@ -282,7 +282,7 @@ begin
     select 1
     from public.reservations
     where id = reservation_d
-      and counselor_id = counselor_id
+      and reservations.counselor_id = counselor_id
       and starts_at = slot_start
       and ends_at = slot_end
       and status = 'pending_payment'
