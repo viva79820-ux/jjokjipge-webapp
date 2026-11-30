@@ -664,7 +664,12 @@ try {
   assert.equal(home.reviews, true);
   assert.equal(home.footer.includes("쪽집게천사 운세통"), true);
   assert.equal(home.footer.includes("1호점 · 2호점 · 3호점"), true);
-  assert.equal(home.footer.includes("[대표자명]"), true);
+  assert.equal(home.footer.includes("구정미"), true);
+  assert.equal(home.footer.includes("504-92-01447"), true);
+  assert.equal(home.footer.includes("대구광역시 중구 동성로3길 39"), true);
+  assert.equal(home.footer.includes("민원·환불 처리방침"), true);
+  assert.equal(home.footer.includes("[대표자명]"), false);
+  assert.equal(home.footer.includes("통신판매업"), false);
   assert.equal(home.footer.includes("이용약관"), false);
   for (const absent of [
     privateTitle,

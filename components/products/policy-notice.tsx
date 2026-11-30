@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Truck } from "lucide-react";
 import { shopPolicyNotice } from "@/lib/shop-policy-config";
 
@@ -12,9 +13,21 @@ export function ShopPolicyNotice({ icon = false }: { icon?: boolean }) {
       }
     >
       {icon ? (
-        <Truck className="shrink-0 text-brand" size={18} aria-hidden="true" />
+        <Truck
+          className="mt-0.5 shrink-0 text-brand"
+          size={18}
+          aria-hidden="true"
+        />
       ) : null}
-      <p>{shopPolicyNotice}</p>
+      <div className="min-w-0">
+        <p>{shopPolicyNotice}</p>
+        <Link
+          href="/refund-policy"
+          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
+        >
+          민원·환불 처리방침
+        </Link>
+      </div>
     </section>
   );
 }

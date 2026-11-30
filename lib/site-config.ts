@@ -1,6 +1,14 @@
 export const siteConfig = {
   name: "쪽집게천사 운세통",
   phone: "0507-1498-0232",
+  business: {
+    name: "쪽집게천사",
+    representative: "구정미",
+    registrationNumber: "504-92-01447",
+    address: "대구광역시 중구 동성로3길 39",
+    privacyOfficer: "구정미",
+    privacyEmail: "viva79820@gmail.com",
+  },
   representativeCounselorId: "db5580e4-cffb-4b0e-8bec-5d012c06f9f7",
   social: {
     blog: "https://blog.naver.com/taro93",

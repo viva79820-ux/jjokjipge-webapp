@@ -21,18 +21,31 @@ export function HomeFooter() {
       <p className="wrap-anywhere">
         대구 동성로 사주·타로·작명 전문 · 1호점 · 2호점 · 3호점
       </p>
-      <nav aria-label="법적 고지">
+      <nav
+        aria-label="법적 고지"
+        className="flex flex-wrap items-center gap-x-3"
+      >
         <Link
           href="/terms"
-          className="-mx-[1.5px] inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center font-bold text-foreground"
+          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-foreground"
         >
           <span className="underline underline-offset-2">이용약관</span>
         </Link>
+        <Link
+          href="/refund-policy"
+          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-foreground"
+        >
+          <span className="underline underline-offset-2">
+            민원·환불 처리방침
+          </span>
+        </Link>
       </nav>
       <p className="wrap-anywhere">
-        상호 {siteConfig.name} · 대표 [대표자명] · 사업자등록번호 [번호]
+        상호 {siteConfig.business.name} · 대표{" "}
+        {siteConfig.business.representative} · 사업자등록번호{" "}
+        {siteConfig.business.registrationNumber}
       </p>
-      <p className="wrap-anywhere">통신판매업 신고 [번호] · 주소 [매장 주소]</p>
+      <p className="wrap-anywhere">주소 {siteConfig.business.address}</p>
     </footer>
   );
 }
