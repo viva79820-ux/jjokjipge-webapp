@@ -1,5 +1,5 @@
 -- 상품 할인 전 가격·배송비 사전 검사(P0001, SHOP_PRICE_SHIPPING_PREFLIGHT_OK)를 확인한 경우에만 별도로 전체 실행한다.
--- 사전 검사 트랜잭션만 롤백되므로 products.compare_at_price와 products.shipping_fee는 없어야 한다.
+-- 사전 검사 트랜잭션만 롤백되므로 products.compare_at_price, products.shipping_fee, products.is_limited는 없어야 한다.
 -- orders.shipping_fee는 이번 작업 이전부터 있던 칸이므로 남아 있어야 한다.
 -- 사전 검사의 임시 사용자(고정 UUID, example.invalid)와 profile, 임시 상품이 남아 있으면 실패한다.
 -- 성공 예외 DETAIL의 JSON을 아래 null 대신 붙여 넣는다.
@@ -166,13 +166,13 @@ begin
     select 1
     from pg_attribute
     where attrelid = 'public.products'::regclass
-      and attname in ('compare_at_price', 'shipping_fee')
+      and attname in ('compare_at_price', 'shipping_fee', 'is_limited')
       and attnum > 0
       and not attisdropped
   ) then
     raise exception using
       errcode = 'P0001',
-      message = 'SHOP_PRICE_SHIPPING_ROLLBACK_FAILED: products.compare_at_price 또는 products.shipping_fee 잔존';
+      message = 'SHOP_PRICE_SHIPPING_ROLLBACK_FAILED: products.compare_at_price, products.shipping_fee 또는 products.is_limited 잔존';
   end if;
 
   if not exists (
@@ -237,7 +237,7 @@ begin
     end if;
   end loop;
 
-  raise notice 'SHOP_PRICE_SHIPPING_ROLLBACK_OK: 할인 전 가격·상품 배송비 칸 없음. orders.shipping_fee 유지. 임시 사용자·profile·상품 잔존 0. 기존 상품·주문·함수·권한·Storage 원본 일치.';
+  raise notice 'SHOP_PRICE_SHIPPING_ROLLBACK_OK: 할인 전 가격·상품 배송비·한정판매 칸 없음. orders.shipping_fee 유지. 임시 사용자·profile·상품 잔존 0. 기존 상품·주문·함수·권한·Storage 원본 일치.';
 end;
 $rollback_check$;
 

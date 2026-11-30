@@ -9,6 +9,7 @@ export type ProductRecord = {
   image_alt: string | null;
   is_published: boolean;
   is_sold_out: boolean;
+  is_limited: boolean;
   sort_order: number;
   created_at: string;
   updated_at: string;
@@ -25,6 +26,7 @@ export type ProductPatch = Pick<
   | "image_alt"
   | "is_published"
   | "is_sold_out"
+  | "is_limited"
   | "sort_order"
 >;
 
@@ -37,6 +39,7 @@ export type PublicProductSummary = {
   image_path: string | null;
   image_alt: string | null;
   is_sold_out: boolean;
+  is_limited: boolean;
   sort_order: number;
   created_at: string;
 };
@@ -46,11 +49,11 @@ export type PublicProductDetail = PublicProductSummary & {
 };
 
 export const columns =
-  "id,name,description,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,sort_order,created_at,updated_at";
+  "id,name,description,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at,updated_at";
 export const publicListColumns =
-  "id,name,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,sort_order,created_at";
+  "id,name,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at";
 export const publicDetailColumns =
-  "id,name,description,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,sort_order,created_at";
+  "id,name,description,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at";
 export const bucket = "public-images";
 export const maxBytes = 5242880;
 export const pageSize = 20;
@@ -286,6 +289,12 @@ export function storedShippingFee(value: unknown): number | null {
   return parsed;
 }
 
+export function storedLimited(value: unknown): boolean | null {
+  if (value === undefined) return false;
+  if (typeof value === "boolean") return value;
+  return null;
+}
+
 function strictShipping(value: string) {
   const trimmed = value.trim();
   if (!/^(0|[1-9]\d*)$/.test(trimmed) || trimmed.length > 10) return null;
@@ -370,11 +379,13 @@ function publicBase(row: {
   image_alt?: unknown;
   is_published?: unknown;
   is_sold_out?: unknown;
+  is_limited?: unknown;
   sort_order?: unknown;
   created_at?: unknown;
 }): PublicProductSummary | null {
   const price = storedWon(row.price);
   const shippingFee = storedShippingFee(row.shipping_fee);
+  const limited = storedLimited(row.is_limited);
   const compareAt =
     row.compare_at_price == null ? null : storedWon(row.compare_at_price);
   const path = row.image_path === null ? null : row.image_path;
@@ -389,6 +400,7 @@ function publicBase(row: {
     (alt !== null && typeof alt !== "string") ||
     row.is_published !== true ||
     typeof row.is_sold_out !== "boolean" ||
+    limited === null ||
     typeof row.sort_order !== "number" ||
     !Number.isInteger(row.sort_order) ||
     row.sort_order < 0 ||
@@ -406,6 +418,7 @@ function publicBase(row: {
     image_path: path,
     image_alt: alt,
     is_sold_out: row.is_sold_out,
+    is_limited: limited,
     sort_order: row.sort_order,
     created_at: row.created_at,
   };
@@ -434,12 +447,14 @@ export function productRecord(row: {
   image_alt?: unknown;
   is_published?: unknown;
   is_sold_out?: unknown;
+  is_limited?: unknown;
   sort_order?: unknown;
   created_at?: unknown;
   updated_at?: unknown;
 }): ProductRecord | null {
   const price = storedWon(row.price);
   const shippingFee = storedShippingFee(row.shipping_fee);
+  const limited = storedLimited(row.is_limited);
   const compareAt =
     row.compare_at_price == null ? null : storedWon(row.compare_at_price);
   const path = row.image_path === null ? null : row.image_path;
@@ -455,6 +470,7 @@ export function productRecord(row: {
     (alt !== null && typeof alt !== "string") ||
     typeof row.is_published !== "boolean" ||
     typeof row.is_sold_out !== "boolean" ||
+    limited === null ||
     typeof row.sort_order !== "number" ||
     !Number.isInteger(row.sort_order) ||
     row.sort_order < 0 ||
@@ -475,6 +491,7 @@ export function productRecord(row: {
     image_alt: alt,
     is_published: row.is_published,
     is_sold_out: row.is_sold_out,
+    is_limited: limited,
     sort_order: row.sort_order,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -492,6 +509,7 @@ export function parseProduct(form: FormData) {
   const altText = scalar(form, "image_alt");
   const published = scalar(form, "is_published");
   const soldOut = scalar(form, "is_sold_out");
+  const limited = scalar(form, "is_limited");
   const orderText = scalar(form, "sort_order");
   let nameValue = "";
   if (name === null) errors.name = "상품명을 한 칸의 글자로 입력해 주세요.";
@@ -563,6 +581,8 @@ export function parseProduct(form: FormData) {
     errors.is_published = "공개 여부는 예 또는 아니오로만 보낼 수 있습니다.";
   if (soldOut !== "true" && soldOut !== "false")
     errors.is_sold_out = "품절 여부는 예 또는 아니오로만 보낼 수 있습니다.";
+  if (limited !== "true" && limited !== "false")
+    errors.is_limited = "한정판매 여부는 예 또는 아니오로만 보낼 수 있습니다.";
   const sortOrder = orderText === null ? null : strictSort(orderText);
   if (sortOrder === null)
     errors.sort_order =
@@ -577,6 +597,7 @@ export function parseProduct(form: FormData) {
     image_alt: imageAlt,
     is_published: published === "true",
     is_sold_out: soldOut === "true",
+    is_limited: limited === "true",
     sort_order: sortOrder ?? 0,
   };
   return { errors, patch };
@@ -593,6 +614,7 @@ export function sameProduct(row: ProductRecord, patch: ProductPatch) {
     row.image_alt === patch.image_alt &&
     row.is_published === patch.is_published &&
     row.is_sold_out === patch.is_sold_out &&
+    row.is_limited === patch.is_limited &&
     row.sort_order === patch.sort_order
   );
 }

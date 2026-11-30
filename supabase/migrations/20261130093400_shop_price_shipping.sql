@@ -1,6 +1,8 @@
--- 상품별 할인 전 가격(선택)과 배송비를 추가한다.
+-- 상품별 할인 전 가격(선택), 배송비, 한정판매 표시를 추가한다.
+-- is_limited는 표시용이다. 기본값은 false이고 수량 칸은 만들지 않는다.
 -- 주문 배송비는 그 주문에 담긴 상품 배송비 중 가장 큰 값이고, 주문 행에 저장한다.
 -- 호출자가 보낸 p_shipping_fee는 저장하지 않는다. 상품 배송비가 나중에 바뀌어도 기존 주문 금액은 그대로다.
+-- create_shop_order 입력 인자 형식은 바꾸지 않는다.
 -- products·orders의 기존 RLS는 유지한다.
 -- service_role은 products 테이블 권한이 없고, orders·order_items는 기존처럼 SELECT만 있다.
 do $prerequisite$
@@ -52,7 +54,7 @@ begin
     select 1
     from pg_attribute
     where attrelid = 'public.products'::regclass
-      and attname in ('compare_at_price', 'shipping_fee')
+      and attname in ('compare_at_price', 'shipping_fee', 'is_limited')
       and attnum > 0
       and not attisdropped
   ) or exists (
@@ -66,7 +68,7 @@ begin
   ) then
     raise exception using
       errcode = 'P0001',
-      message = 'SHOP_PRICE_SHIPPING_ALREADY_EXISTS: products.compare_at_price, products.shipping_fee';
+      message = 'SHOP_PRICE_SHIPPING_ALREADY_EXISTS: products.compare_at_price, products.shipping_fee, products.is_limited';
   end if;
 
   if not exists (
@@ -116,7 +118,8 @@ alter table public.products
       shipping_fee >= 0
       and shipping_fee <= 2147483647
       and shipping_fee = trunc(shipping_fee)
-    );
+    ),
+  add column is_limited boolean not null default false;
 
 revoke all on public.products
 from public, anon, authenticated, service_role;

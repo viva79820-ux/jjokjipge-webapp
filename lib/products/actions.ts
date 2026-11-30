@@ -242,6 +242,7 @@ export async function saveProduct(form: FormData): Promise<Result> {
           image_alt: parsed.patch.image_alt,
           is_published: parsed.patch.is_published,
           is_sold_out: parsed.patch.is_sold_out,
+          is_limited: parsed.patch.is_limited,
           sort_order: parsed.patch.sort_order,
         }
       : null;

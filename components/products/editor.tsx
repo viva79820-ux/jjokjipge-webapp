@@ -47,6 +47,7 @@ const fields = [
   "image_alt",
   "is_published",
   "is_sold_out",
+  "is_limited",
   "sort_order",
 ] as const;
 
@@ -125,6 +126,7 @@ export function ProductEditor({
   const [alt, setAlt] = useState(initial?.image_alt || "");
   const [published, setPublished] = useState(initial?.is_published || false);
   const [soldOut, setSoldOut] = useState(initial?.is_sold_out || false);
+  const [limited, setLimited] = useState(initial?.is_limited || false);
   const [sortOrder, setSortOrder] = useState(
     initial ? String(initial.sort_order) : "0",
   );
@@ -256,6 +258,7 @@ export function ProductEditor({
         alt !== "" ||
         published ||
         soldOut ||
+        limited ||
         sortOrder !== "0" ||
         file !== null
       );
@@ -272,6 +275,7 @@ export function ProductEditor({
       alt !== (original.image_alt || "") ||
       published !== original.is_published ||
       soldOut !== original.is_sold_out ||
+      limited !== original.is_limited ||
       sortOrder !== String(original.sort_order) ||
       file !== null
     );
@@ -290,6 +294,7 @@ export function ProductEditor({
     setAlt(row.image_alt || "");
     setPublished(row.is_published);
     setSoldOut(row.is_sold_out);
+    setLimited(row.is_limited);
     setSortOrder(String(row.sort_order));
     setFile(null);
     uploaded.current = null;
@@ -319,6 +324,7 @@ export function ProductEditor({
       image_alt: alt,
       is_published: String(published),
       is_sold_out: String(soldOut),
+      is_limited: String(limited),
       sort_order: sortOrder,
     }))
       data.set(key, value);
@@ -1124,6 +1130,20 @@ export function ProductEditor({
           <p role="alert" className="text-caption text-error">
             {errors.is_sold_out}
           </p>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+            <input
+              id={`${prefix}-is_limited`}
+              name="is_limited"
+              type="checkbox"
+              checked={limited}
+              onChange={(event) => setLimited(event.target.checked)}
+              aria-invalid={Boolean(errors.is_limited)}
+            />
+            한정판매
+          </label>
+          <p role="alert" className="text-caption text-error">
+            {errors.is_limited}
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit">저장 전 확인</Button>
             {original && (
@@ -1257,6 +1277,7 @@ export function ProductEditor({
               <p>
                 {published ? "공개" : "비공개"} ·{" "}
                 {soldOut ? "품절" : "판매 가능"}
+                {limited ? " · 한정판매" : ""}
               </p>
               <p>
                 {file

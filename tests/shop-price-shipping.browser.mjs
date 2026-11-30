@@ -37,6 +37,7 @@ const products = [
     image_alt: null,
     is_published: true,
     is_sold_out: false,
+    is_limited: true,
     sort_order: 1,
     created_at: "2026-11-30T00:00:00.000Z",
     updated_at: "2026-11-30T00:00:00.000Z",
@@ -52,6 +53,7 @@ const products = [
     image_alt: null,
     is_published: true,
     is_sold_out: false,
+    is_limited: false,
     sort_order: 2,
     created_at: "2026-11-20T00:00:00.000Z",
     updated_at: "2026-11-20T00:00:00.000Z",
@@ -297,19 +299,23 @@ try {
     await seed();
     await page.go(`${base}/shop`);
     await text("테스트 한정 부적");
+    await text("한정판매");
     await text("100,000원");
     await text("29,000원");
+    await text("배송비 3,000원");
     await text("천사부적 사랑·인연");
     await text("5,000원");
     assert.equal(await shellWidth(), viewport.shell);
-    await screenshot(`list-${viewport.name}.png`);
+    await screenshot(`v2-list-${viewport.name}.png`);
 
     await page.go(`${base}/shop/${discountId}`);
     await text("테스트 한정 부적");
+    await text("한정판매");
     await text("100,000원");
     await text("29,000원");
+    await text("배송비 3,000원");
     assert.equal(await shellWidth(), viewport.shell);
-    await screenshot(`detail-${viewport.name}.png`);
+    await screenshot(`v2-detail-${viewport.name}.png`);
 
     await page.go(`${base}/shop/cart`);
     await text("상품 금액");
@@ -319,7 +325,7 @@ try {
     await text("총 입금액");
     await text("37,000원");
     assert.equal(await shellWidth(), viewport.shell);
-    await screenshot(`cart-${viewport.name}.png`);
+    await screenshot(`v2-cart-${viewport.name}.png`);
 
     await page.go(`${base}/shop/order`);
     await text("37,000원");
@@ -336,7 +342,7 @@ try {
     await text("37,000원");
     await text("O-20261130-0001");
     assert.equal(await shellWidth(), viewport.shell);
-    await screenshot(`complete-${viewport.name}.png`);
+    await screenshot(`v2-complete-${viewport.name}.png`);
 
     await page.go(`${base}/admin/shop-products/${discountId}`);
     await text("할인 전 가격");
@@ -353,8 +359,15 @@ try {
       ),
       "3000",
     );
+    assert.equal(
+      await page.evaluate(
+        "document.querySelector('[name=is_limited]')?.checked",
+      ),
+      true,
+    );
+    await text("한정판매");
     assert.equal(await shellWidth(), viewport.shell);
-    await screenshot(`admin-editor-${viewport.name}.png`);
+    await screenshot(`v2-admin-editor-${viewport.name}.png`);
   }
   console.log("SHOP_PRICE_SHIPPING_SHOTS", shotDir);
 } finally {

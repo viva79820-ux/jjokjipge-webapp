@@ -289,6 +289,7 @@ export function cartCatalogProduct(
     image_alt: value.image_alt,
     is_published: true,
     is_sold_out: value.is_sold_out,
+    is_limited: value.is_limited,
     sort_order: value.sort_order,
     created_at: value.created_at,
   });

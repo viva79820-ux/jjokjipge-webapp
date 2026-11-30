@@ -154,7 +154,7 @@ begin
     select 1
     from pg_attribute
     where attrelid = 'public.products'::regclass
-      and attname in ('compare_at_price', 'shipping_fee')
+      and attname in ('compare_at_price', 'shipping_fee', 'is_limited')
       and attnum > 0
       and not attisdropped
   ) then
@@ -181,9 +181,11 @@ select day, last_no
 from private.order_counters;
 
 -- BEGIN EXACT MIGRATION
--- 상품별 할인 전 가격(선택)과 배송비를 추가한다.
+-- 상품별 할인 전 가격(선택), 배송비, 한정판매 표시를 추가한다.
+-- is_limited는 표시용이다. 기본값은 false이고 수량 칸은 만들지 않는다.
 -- 주문 배송비는 그 주문에 담긴 상품 배송비 중 가장 큰 값이고, 주문 행에 저장한다.
 -- 호출자가 보낸 p_shipping_fee는 저장하지 않는다. 상품 배송비가 나중에 바뀌어도 기존 주문 금액은 그대로다.
+-- create_shop_order 입력 인자 형식은 바꾸지 않는다.
 -- products·orders의 기존 RLS는 유지한다.
 -- service_role은 products 테이블 권한이 없고, orders·order_items는 기존처럼 SELECT만 있다.
 do $prerequisite$
@@ -235,7 +237,7 @@ begin
     select 1
     from pg_attribute
     where attrelid = 'public.products'::regclass
-      and attname in ('compare_at_price', 'shipping_fee')
+      and attname in ('compare_at_price', 'shipping_fee', 'is_limited')
       and attnum > 0
       and not attisdropped
   ) or exists (
@@ -249,7 +251,7 @@ begin
   ) then
     raise exception using
       errcode = 'P0001',
-      message = 'SHOP_PRICE_SHIPPING_ALREADY_EXISTS: products.compare_at_price, products.shipping_fee';
+      message = 'SHOP_PRICE_SHIPPING_ALREADY_EXISTS: products.compare_at_price, products.shipping_fee, products.is_limited';
   end if;
 
   if not exists (
@@ -299,7 +301,8 @@ alter table public.products
       shipping_fee >= 0
       and shipping_fee <= 2147483647
       and shipping_fee = trunc(shipping_fee)
-    );
+    ),
+  add column is_limited boolean not null default false;
 
 revoke all on public.products
 from public, anon, authenticated, service_role;
@@ -756,11 +759,24 @@ select pg_temp.shop_price_shipping_assert(
       and not a.attisdropped
       and pg_get_expr(d.adbin, d.adrelid) = '0'
   )
+  and exists (
+    select 1
+    from pg_attribute a
+    join pg_attrdef d
+      on d.adrelid = a.attrelid
+      and d.adnum = a.attnum
+    where a.attrelid = 'public.products'::regclass
+      and a.attname = 'is_limited'
+      and a.attnotnull
+      and not a.attisdropped
+      and a.atttypid = 'boolean'::regtype
+      and pg_get_expr(d.adbin, d.adrelid) = 'false'
+  )
   and not exists (
     select 1
     from pg_attribute
     where attrelid = 'public.products'::regclass
-      and attname in ('stock', 'inventory', 'is_limited')
+      and attname in ('stock', 'inventory')
       and attnum > 0
       and not attisdropped
   )
@@ -769,8 +785,9 @@ select pg_temp.shop_price_shipping_assert(
     from public.products
     where shipping_fee <> 0
       or compare_at_price is not null
+      or is_limited
   ),
-  '기존 상품은 배송비 0, 할인 전 가격 없음. 재고 칸은 만들지 않음'
+  '기존 상품은 배송비 0, 할인 전 가격 없음, 한정판매 아님. 수량 칸은 만들지 않음'
 );
 
 insert into auth.users (id, email)
@@ -799,7 +816,7 @@ values (
 );
 
 insert into public.products (
-  id, name, description, price, compare_at_price, shipping_fee, is_published
+  id, name, description, price, compare_at_price, shipping_fee, is_limited, is_published
 )
 values
   (
@@ -809,6 +826,7 @@ values
     29000,
     100000,
     3000,
+    true,
     true
   ),
   (
@@ -832,11 +850,20 @@ values
 
 select pg_temp.shop_price_shipping_assert(
   (
-    select shipping_fee = 0 and compare_at_price is null
+    select shipping_fee = 0 and compare_at_price is null and not is_limited
     from public.products
     where id = 'a11ce000-0000-4000-8000-000000000011'
   ),
-  '배송비 기본값 0, 할인 전 가격 비움'
+  '배송비 기본값 0, 할인 전 가격 비움, 한정판매 기본값 false'
+);
+
+select pg_temp.shop_price_shipping_assert(
+  (
+    select is_limited
+    from public.products
+    where id = 'a11ce000-0000-4000-8000-000000000012'
+  ),
+  '한정판매 표시를 저장할 수 있음'
 );
 
 select pg_temp.shop_price_shipping_expect(
@@ -856,6 +883,12 @@ select pg_temp.shop_price_shipping_expect(
     values ('테스트 거절', '설명', 1, 0)$$,
   '23514',
   '할인 전 가격 0 거부'
+);
+select pg_temp.shop_price_shipping_expect(
+  $$insert into public.products (name, description, price, is_limited)
+    values ('테스트 거절', '설명', 1, null)$$,
+  '23502',
+  '한정판매 null 거부'
 );
 
 do $orders$
@@ -1208,6 +1241,7 @@ select pg_temp.shop_price_shipping_assert(
     )
     or shipping_fee <> 0
     or compare_at_price is not null
+    or is_limited
   ),
   '임시 사용자·상품 제거와 기존 상품 기본값'
 );

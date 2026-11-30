@@ -52,6 +52,7 @@ function form(extra = {}) {
     image_alt: "",
     is_published: "false",
     is_sold_out: "false",
+    is_limited: "false",
     sort_order: "0",
     ...extra,
   }))
@@ -69,6 +70,7 @@ function row(extra = {}) {
     image_alt: null,
     is_published: false,
     is_sold_out: false,
+    is_limited: false,
     sort_order: 0,
     created_at: version,
     updated_at: version,

@@ -86,6 +86,7 @@ test("관리자 입력은 할인 전 가격을 비울 수 있고 배송비 기�
     image_alt: "",
     is_published: "false",
     is_sold_out: "false",
+    is_limited: "true",
     sort_order: "0",
   }))
     data.append(key, value);
@@ -94,6 +95,7 @@ test("관리자 입력은 할인 전 가격을 비울 수 있고 배송비 기�
   assert.equal(parsed.patch.price, 29000);
   assert.equal(parsed.patch.compare_at_price, 100000);
   assert.equal(parsed.patch.shipping_fee, 3000);
+  assert.equal(parsed.patch.is_limited, true);
 
   const empty = new FormData();
   for (const [key, value] of data.entries())
@@ -137,6 +139,15 @@ test("주문 저장 SQL은 호출 배송비 대신 상품 배송비의 최댓값
   );
   assert.match(migration, /compare_at_price numeric/);
   assert.match(migration, /shipping_fee numeric not null default 0/);
+  assert.match(migration, /is_limited boolean not null default false/);
+  assert.match(
+    migration,
+    /public\.create_shop_order\(uuid,uuid,text,text,text,text,text,text,numeric,jsonb\)/,
+  );
+  assert.doesNotMatch(
+    migration,
+    /create or replace function public\.create_shop_order/,
+  );
   assert.match(migration, /max\(p\.shipping_fee\)/);
   assert.match(migration, /v_shipping_fee/);
   assert.doesNotMatch(migration, /v_subtotal \+ p_shipping_fee/);
@@ -161,9 +172,21 @@ test("주문 저장 SQL은 호출 배송비 대신 상품 배송비의 최댓값
 
   const pages = read("components/products/pages.tsx");
   const shopPolicy = read("lib/shop-policy-config.ts");
-  assert.match(pages, /타로샵/);
-  assert.doesNotMatch(pages, /천사샵/);
-  assert.match(shopPolicy, /\[배송·교환·환불 안내 준비 중\]/);
+  const editor = read("components/products/editor.tsx");
+  assert.doesNotMatch(pages, /타로샵/);
+  assert.match(pages, /천사샵/);
+  assert.match(pages, /한정판매/);
+  assert.match(pages, /배송비/);
+  assert.match(editor, /name="is_limited"/);
+  assert.match(editor, /한정판매/);
+  assert.match(shopPolicy, /받은 날부터 7일/);
+  assert.match(
+    read("components/products/policy-notice.tsx"),
+    /\/refund-policy/,
+  );
+  assert.match(preflight, /is_limited boolean not null default false/);
+  assert.match(preflight, /not is_limited/);
+  assert.match(rollback, /products\.is_limited/);
   assert.match(
     read("lib/orders/actions.ts"),
     /p_shipping_fee: orderConfig\.shippingFee/,

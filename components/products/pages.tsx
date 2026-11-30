@@ -100,10 +100,16 @@ function ProductCard({
           ) : (
             <SalePrice price={row.price} compareAt={row.compare_at_price} />
           )}
-          {(row.is_sold_out || admin) && (
+          {!admin && (
+            <p className="text-caption font-semibold text-muted">
+              배송비 {formatWon(row.shipping_fee)}
+            </p>
+          )}
+          {(row.is_sold_out || row.is_limited || admin) && (
             <div className="flex flex-wrap gap-2">
               {row.is_sold_out ? <Badge>품절</Badge> : null}
               {!row.is_sold_out && admin ? <Badge>판매 가능</Badge> : null}
+              {row.is_limited ? <Badge>한정판매</Badge> : null}
               {admin && <Badge>{row.is_published ? "공개" : "비공개"}</Badge>}
               {admin && "sort_order" in row && (
                 <Badge>정렬 {row.sort_order}</Badge>
@@ -286,7 +292,13 @@ export async function ProductDetailPage({
           {row.description}
         </p>
         <SalePrice price={row.price} compareAt={row.compare_at_price} />
-        <Badge>{row.is_sold_out ? "품절" : "판매 가능"}</Badge>
+        <p className="text-caption font-semibold text-muted">
+          배송비 {formatWon(row.shipping_fee)}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Badge>{row.is_sold_out ? "품절" : "판매 가능"}</Badge>
+          {row.is_limited ? <Badge>한정판매</Badge> : null}
+        </div>
       </header>
       {row.is_sold_out && (
         <p className="text-body text-muted">{cartMessages.soldOutNote}</p>
