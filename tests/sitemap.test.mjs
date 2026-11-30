@@ -69,6 +69,7 @@ const staticUrls = [
   `${origin}/reviews`,
   `${origin}/support`,
   `${origin}/terms`,
+  `${origin}/privacy`,
   `${origin}/refund-policy`,
 ];
 

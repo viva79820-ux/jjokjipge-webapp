@@ -11,6 +11,7 @@ export const staticSitemapPaths = [
   "/reviews",
   "/support",
   "/terms",
+  "/privacy",
   "/refund-policy",
 ] as const;
 

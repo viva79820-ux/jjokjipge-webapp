@@ -621,6 +621,7 @@ try {
       noticeStatus: document.querySelector("[data-home-notice]")?.getAttribute("data-home-notice"),
       reviews: !!document.querySelector('[data-home-directory] a[href="/reviews"]'),
       footer: document.querySelector("[data-home-footer]")?.innerText || "",
+      footerLinks: [...document.querySelectorAll("[data-home-footer] a")].map((node) => node.getAttribute("href")),
       bannerHeight: banner.querySelector("[data-home-banner-slide]").getBoundingClientRect().height,
       overlaps,
       failedPlaceholder: document.querySelector('[data-home-banner-slide="photo-fail"] [aria-label="상담사 사진 자리"]') ? false : null,
@@ -670,7 +671,9 @@ try {
   assert.equal(home.footer.includes("민원·환불 처리방침"), true);
   assert.equal(home.footer.includes("[대표자명]"), false);
   assert.equal(home.footer.includes("통신판매업"), false);
-  assert.equal(home.footer.includes("이용약관"), false);
+  assert.equal(home.footerLinks.includes("/terms"), true);
+  assert.equal(home.footerLinks.includes("/privacy"), true);
+  assert.equal(home.footerLinks.includes("/refund-policy"), true);
   for (const absent of [
     privateTitle,
     "나중 일반 공지",

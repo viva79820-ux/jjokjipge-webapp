@@ -32,6 +32,12 @@ export function HomeFooter() {
           <span className="underline underline-offset-2">이용약관</span>
         </Link>
         <Link
+          href="/privacy"
+          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand"
+        >
+          <span className="underline underline-offset-2">개인정보처리방침</span>
+        </Link>
+        <Link
           href="/refund-policy"
           className="inline-flex min-h-11 cursor-pointer items-center font-bold text-foreground"
         >
