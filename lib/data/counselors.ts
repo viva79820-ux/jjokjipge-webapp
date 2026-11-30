@@ -6,6 +6,7 @@ import { createPublicClient } from "@/lib/supabase/public";
 
 export type Counselor = {
   id: string;
+  recordId: string;
   name: string;
   field: "tarot" | "saju";
   fields: ("tarot" | "saju")[];
@@ -23,6 +24,7 @@ export type Counselor = {
 };
 
 type CounselorRow = {
+  id: string;
   slug: string;
   name: string;
   field: Counselor["field"];
@@ -41,6 +43,7 @@ type CounselorRow = {
 function mapCounselor(row: CounselorRow): Counselor {
   return {
     id: row.slug,
+    recordId: row.id,
     name: row.name,
     field: row.field,
     fields: row.fields,
@@ -59,7 +62,7 @@ function mapCounselor(row: CounselorRow): Counselor {
 }
 
 const columns =
-  "slug,name,field,fields,tags,careers,intro,description,image_path,is_recommended,is_new,stores(name,slug),consult_products(id,name,minutes,price)";
+  "id,slug,name,field,fields,tags,careers,intro,description,image_path,is_recommended,is_new,stores(name,slug),consult_products(id,name,minutes,price)";
 
 function publicCounselors() {
   return createPublicClient()

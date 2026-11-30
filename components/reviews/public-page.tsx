@@ -34,19 +34,31 @@ export async function PublicReviewPage({
       </div>
     );
 
-  const result = await reviewList(filters.page);
+  const result = await reviewList(filters.page, "", false, filters.counselor);
   if (!result) throw Error("후기 목록을 불러오지 못했습니다.");
   const pages = Math.max(1, Math.ceil(result.count / pageSize));
-  if (filters.page > pages) redirect(reviewListUrl(false, pages));
+  if (filters.page > pages)
+    redirect(reviewListUrl(false, pages, "", filters.counselor));
   const writeHref = reviewWriteHref(Boolean(await getMember()));
 
   return (
     <div className="min-w-0 px-4 pt-6 @3xl/app:px-6 @3xl/app:pt-8">
       <header className="mb-7 space-y-2">
         <h1 className="text-display font-extrabold">고객 후기</h1>
-        <p className="text-body text-muted">
-          공개에 동의한 상담·상품 후기만 보여 드려요.
-        </p>
+        {filters.counselor ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-body text-muted">
+              선택한 상담사의 공개 후기만 보여 드려요.
+            </p>
+            <Button href="/reviews" variant="secondary">
+              전체 후기
+            </Button>
+          </div>
+        ) : (
+          <p className="text-body text-muted">
+            공개에 동의한 상담 후기만 보여 드려요.
+          </p>
+        )}
       </header>
 
       <section aria-labelledby="naver-review-title" className="mb-7">
@@ -114,7 +126,12 @@ export async function PublicReviewPage({
           >
             {filters.page > 1 ? (
               <Button
-                href={reviewListUrl(false, filters.page - 1)}
+                href={reviewListUrl(
+                  false,
+                  filters.page - 1,
+                  "",
+                  filters.counselor,
+                )}
                 variant="secondary"
               >
                 이전
@@ -125,7 +142,12 @@ export async function PublicReviewPage({
             </span>
             {filters.page < pages ? (
               <Button
-                href={reviewListUrl(false, filters.page + 1)}
+                href={reviewListUrl(
+                  false,
+                  filters.page + 1,
+                  "",
+                  filters.counselor,
+                )}
                 variant="secondary"
               >
                 다음
