@@ -14,7 +14,7 @@ export function StatusBadge({
   cancelReason,
 }: {
   status: ReservationStatus;
-  cancelReason?: string;
+  cancelReason?: string | null;
 }) {
   return (
     <span

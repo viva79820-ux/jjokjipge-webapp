@@ -36,6 +36,12 @@ function load(specifier, adapters) {
     new Function("require", "exports", "module", compiled)(
       (name) => {
         if (name in adapters) return adapters[name];
+        if (
+          name === "react" ||
+          name === "react/jsx-runtime" ||
+          name === "react-dom/server"
+        )
+          return require(name);
         if (name.startsWith(".") || name.startsWith("@/"))
           return instantiate(resolveFile(name, parent));
         throw new Error(`Unexpected dependency: ${name}`);
@@ -99,7 +105,7 @@ test("member reservations select only display fields and filter by session membe
     ["from", "reservations"],
     [
       "select",
-      "id,reservation_no,status,starts_at,ends_at,product_name,counselors(name)",
+      "id,reservation_no,status,cancel_reason,starts_at,ends_at,product_name,counselors(name)",
     ],
     ["eq", "user_id", memberId],
     ["order", "starts_at", { ascending: false }],
@@ -152,12 +158,93 @@ test("mypage renders status, schedule, counselor, product and an empty state", (
   assert.match(component, /상담 일시/);
   assert.match(component, /회원 계정으로 예약한 내역이 없어요/);
   assert.doesNotMatch(data, /createAdminClient|SUPABASE_SECRET_KEY/);
-  assert.doesNotMatch(
-    data,
-    /customer_(?:name|phone|email)|depositor_name|cancel_reason/,
-  );
+  assert.match(data, /cancel_reason/);
+  assert.doesNotMatch(data, /customer_(?:name|phone|email)|depositor_name/);
   assert.match(
     migration,
     /create policy reservations_select_own_or_admin on public\.reservations for select to authenticated using \(user_id = \(select auth\.uid\(\)\) or \(select private\.is_admin\(\)\)\);/,
   );
+  assert.match(component, /cancelReason=\{reservation\.cancel_reason\}/);
+});
+
+test("member history labels a deposit expiry apart from a normal cancellation", () => {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { ReservationHistory } = load(
+    "../components/member-auth/reservation-history.tsx",
+    {
+      "next/link": {
+        __esModule: true,
+        default: (props) => React.createElement("a", props),
+      },
+    },
+  );
+  const shared = {
+    starts_at: "2026-11-25T03:00:00.000Z",
+    ends_at: "2026-11-25T03:30:00.000Z",
+    product_name: "테스트 상담",
+    counselors: { name: "상담사 A" },
+  };
+  const html = renderToStaticMarkup(
+    React.createElement(ReservationHistory, {
+      reservations: [
+        {
+          ...shared,
+          id: "10000000-0000-4000-8000-000000000001",
+          reservation_no: "R-20261125-0001",
+          status: "cancelled",
+          cancel_reason: "입금 기한 경과",
+        },
+        {
+          ...shared,
+          id: "10000000-0000-4000-8000-000000000002",
+          reservation_no: "R-20261125-0002",
+          status: "cancelled",
+          cancel_reason: "고객 요청",
+        },
+        {
+          ...shared,
+          id: "10000000-0000-4000-8000-000000000003",
+          reservation_no: "R-20261125-0003",
+          status: "confirmed",
+          cancel_reason: null,
+        },
+        {
+          ...shared,
+          id: "10000000-0000-4000-8000-000000000004",
+          reservation_no: "R-20261125-0004",
+          status: "pending_payment",
+          cancel_reason: null,
+        },
+      ],
+      reviewedReservationIds: new Set(),
+      reviewsReady: false,
+    }),
+  );
+  const badges = [
+    ...html.matchAll(
+      /data-reservation-status="([^"]+)" class="([^"]*)">([^<]*)</g,
+    ),
+  ].map((match) => ({
+    status: match[1],
+    className: match[2],
+    label: match[3],
+  }));
+  assert.deepEqual(
+    badges.map((badge) => [badge.status, badge.label]),
+    [
+      ["cancelled", "입금 기한 경과로 취소"],
+      ["cancelled", "예약 취소"],
+      ["confirmed", "예약 확정"],
+      ["pending_payment", "입금 대기"],
+    ],
+  );
+  assert.equal(badges[0].className, badges[1].className);
+  assert.match(badges[0].className, /rounded-full/);
+  assert.match(badges[0].className, /bg-border/);
+  assert.match(badges[0].className, /text-foreground/);
+  assert.match(badges[2].className, /bg-brand/);
+  assert.match(badges[2].className, /text-on-brand/);
+  assert.match(badges[3].className, /bg-halo/);
+  assert.match(badges[3].className, /text-foreground/);
 });

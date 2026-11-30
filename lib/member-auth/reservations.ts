@@ -7,6 +7,7 @@ export type MemberReservation = {
   id: string;
   reservation_no: string;
   status: ReservationStatus;
+  cancel_reason: string | null;
   starts_at: string;
   ends_at: string;
   product_name: string;
@@ -14,7 +15,7 @@ export type MemberReservation = {
 };
 
 const memberReservationColumns =
-  "id,reservation_no,status,starts_at,ends_at,product_name,counselors(name)";
+  "id,reservation_no,status,cancel_reason,starts_at,ends_at,product_name,counselors(name)";
 
 export async function getMemberReservations(memberId: string) {
   const supabase = await createClient();
