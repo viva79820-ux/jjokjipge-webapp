@@ -142,6 +142,7 @@ export async function browser(visible = false) {
               `location.href===${JSON.stringify(url)}&&document.readyState==='complete'`,
             ),
           "page load",
+          120000,
         );
         await delay(600);
       };
@@ -184,9 +185,11 @@ export async function browser(visible = false) {
       await call("Runtime.enable");
       return { call, evaluate, go, button, fill };
     };
-    const pages = await (
-      await fetch(`http://127.0.0.1:${port}/json/list`)
-    ).json();
+    let pages = [];
+    await until(async () => {
+      pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      return pages.some((item) => item.type === "page");
+    }, "browser page");
     const page = await attach(
       pages.find((item) => item.type === "page").webSocketDebuggerUrl,
     );

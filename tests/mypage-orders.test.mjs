@@ -96,6 +96,8 @@ function summaryRow(patch = {}) {
     order_no: orderNo,
     created_at: "2026-11-26T00:01:00.000Z",
     status: "pending_payment",
+    subtotal: "12000",
+    shipping_fee: "0",
     total: "12000",
     order_items: [{ line_no: 1, product_name: "테스트 카드", quantity: 2 }],
     ...patch,
@@ -142,7 +144,7 @@ test("회원 주문 목록은 세션 회원 ID로만 조회하고 표시값으�
     ["from", "orders"],
     [
       "select",
-      "id,user_id,order_no,created_at,status,total,order_items(line_no,product_name,quantity)",
+      "id,user_id,order_no,created_at,status,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)",
     ],
     ["eq", "user_id", memberId],
     ["order", "created_at", { ascending: false }],
@@ -271,7 +273,9 @@ test("마이페이지는 본인 주문 목록·상세와 비회원 조회를 유
   assert.match(history, /주문번호/);
   assert.match(history, /주문일/);
   assert.match(history, /상품/);
-  assert.match(history, /금액/);
+  assert.match(history, /상품 금액/);
+  assert.match(history, /배송비/);
+  assert.match(history, /총 입금액/);
   assert.match(history, /회원 계정으로 주문한 내역이 없어요/);
   assert.match(history, /OrderStatusBadge/);
   assert.match(detailPage, /getMemberOrder\(member\.id/);

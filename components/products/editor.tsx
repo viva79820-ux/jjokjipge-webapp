@@ -41,10 +41,13 @@ const fields = [
   "name",
   "description",
   "price",
+  "compare_at_price",
+  "shipping_fee",
   "image_path",
   "image_alt",
   "is_published",
   "is_sold_out",
+  "is_limited",
   "sort_order",
 ] as const;
 
@@ -113,10 +116,17 @@ export function ProductEditor({
   const [name, setName] = useState(initial?.name || "");
   const [description, setDescription] = useState(initial?.description || "");
   const [price, setPrice] = useState(initial ? String(initial.price) : "");
+  const [compareAtPrice, setCompareAtPrice] = useState(
+    initial?.compare_at_price == null ? "" : String(initial.compare_at_price),
+  );
+  const [shippingFee, setShippingFee] = useState(
+    initial ? String(initial.shipping_fee) : "0",
+  );
   const [path, setPath] = useState(initial?.image_path || "");
   const [alt, setAlt] = useState(initial?.image_alt || "");
   const [published, setPublished] = useState(initial?.is_published || false);
   const [soldOut, setSoldOut] = useState(initial?.is_sold_out || false);
+  const [limited, setLimited] = useState(initial?.is_limited || false);
   const [sortOrder, setSortOrder] = useState(
     initial ? String(initial.sort_order) : "0",
   );
@@ -189,6 +199,8 @@ export function ProductEditor({
       setName("");
       setDescription("");
       setPrice("");
+      setCompareAtPrice("");
+      setShippingFee("0");
       setPath("");
       setAlt("");
       setPublished(false);
@@ -240,10 +252,13 @@ export function ProductEditor({
         name !== "" ||
         description !== "" ||
         price !== "" ||
+        compareAtPrice !== "" ||
+        shippingFee !== "0" ||
         path !== "" ||
         alt !== "" ||
         published ||
         soldOut ||
+        limited ||
         sortOrder !== "0" ||
         file !== null
       );
@@ -251,10 +266,16 @@ export function ProductEditor({
       name !== original.name ||
       description !== original.description ||
       price !== String(original.price) ||
+      compareAtPrice !==
+        (original.compare_at_price == null
+          ? ""
+          : String(original.compare_at_price)) ||
+      shippingFee !== String(original.shipping_fee) ||
       path !== (original.image_path || "") ||
       alt !== (original.image_alt || "") ||
       published !== original.is_published ||
       soldOut !== original.is_sold_out ||
+      limited !== original.is_limited ||
       sortOrder !== String(original.sort_order) ||
       file !== null
     );
@@ -265,10 +286,15 @@ export function ProductEditor({
     setName(row.name);
     setDescription(row.description);
     setPrice(String(row.price));
+    setCompareAtPrice(
+      row.compare_at_price == null ? "" : String(row.compare_at_price),
+    );
+    setShippingFee(String(row.shipping_fee));
     setPath(row.image_path || "");
     setAlt(row.image_alt || "");
     setPublished(row.is_published);
     setSoldOut(row.is_sold_out);
+    setLimited(row.is_limited);
     setSortOrder(String(row.sort_order));
     setFile(null);
     uploaded.current = null;
@@ -292,10 +318,13 @@ export function ProductEditor({
       name,
       description,
       price,
+      compare_at_price: compareAtPrice,
+      shipping_fee: shippingFee,
       image_path: image,
       image_alt: alt,
       is_published: String(published),
       is_sold_out: String(soldOut),
+      is_limited: String(limited),
       sort_order: sortOrder,
     }))
       data.set(key, value);
@@ -890,6 +919,70 @@ export function ProductEditor({
           </div>
           <div>
             <label
+              htmlFor={`${prefix}-compare_at_price`}
+              className="text-label font-semibold"
+            >
+              할인 전 가격
+            </label>
+            <input
+              id={`${prefix}-compare_at_price`}
+              name="compare_at_price"
+              inputMode="numeric"
+              value={compareAtPrice}
+              onChange={(event) => setCompareAtPrice(event.target.value)}
+              className={control}
+              aria-invalid={Boolean(errors.compare_at_price)}
+              aria-describedby={`${prefix}-compare_at_price-hint ${prefix}-compare_at_price-error`}
+            />
+            <p
+              id={`${prefix}-compare_at_price-hint`}
+              className="text-caption text-muted"
+            >
+              비워 둘 수 있습니다. 판매가보다 클 때만 손님 화면에 취소선으로
+              보입니다.
+            </p>
+            <p
+              id={`${prefix}-compare_at_price-error`}
+              role="alert"
+              className="text-caption text-error"
+            >
+              {errors.compare_at_price}
+            </p>
+          </div>
+          <div>
+            <label
+              htmlFor={`${prefix}-shipping_fee`}
+              className="text-label font-semibold"
+            >
+              배송비
+            </label>
+            <input
+              id={`${prefix}-shipping_fee`}
+              name="shipping_fee"
+              inputMode="numeric"
+              value={shippingFee}
+              onChange={(event) => setShippingFee(event.target.value)}
+              className={control}
+              aria-invalid={Boolean(errors.shipping_fee)}
+              aria-describedby={`${prefix}-shipping_fee-hint ${prefix}-shipping_fee-error`}
+            />
+            <p
+              id={`${prefix}-shipping_fee-hint`}
+              className="text-caption text-muted"
+            >
+              0원 이상 2147483647원 이하의 정수입니다. 한 주문의 배송비는 담긴
+              상품 중 가장 큰 값입니다.
+            </p>
+            <p
+              id={`${prefix}-shipping_fee-error`}
+              role="alert"
+              className="text-caption text-error"
+            >
+              {errors.shipping_fee}
+            </p>
+          </div>
+          <div>
+            <label
               htmlFor={`${prefix}-image_path`}
               className="text-label font-semibold"
             >
@@ -1037,6 +1130,20 @@ export function ProductEditor({
           <p role="alert" className="text-caption text-error">
             {errors.is_sold_out}
           </p>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+            <input
+              id={`${prefix}-is_limited`}
+              name="is_limited"
+              type="checkbox"
+              checked={limited}
+              onChange={(event) => setLimited(event.target.checked)}
+              aria-invalid={Boolean(errors.is_limited)}
+            />
+            한정판매
+          </label>
+          <p role="alert" className="text-caption text-error">
+            {errors.is_limited}
+          </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit">저장 전 확인</Button>
             {original && (
@@ -1153,9 +1260,24 @@ export function ProductEditor({
                   ? formatWon(Number(price.trim()))
                   : price.trim() || "가격 없음"}
               </p>
+              {compareAtPrice.trim() ? (
+                <p>
+                  할인 전 가격{" "}
+                  {/^[1-9]\d*$/.test(compareAtPrice.trim())
+                    ? formatWon(Number(compareAtPrice.trim()))
+                    : compareAtPrice.trim()}
+                </p>
+              ) : null}
+              <p>
+                배송비{" "}
+                {/^(0|[1-9]\d*)$/.test(shippingFee.trim())
+                  ? formatWon(Number(shippingFee.trim()))
+                  : shippingFee.trim() || "배송비 없음"}
+              </p>
               <p>
                 {published ? "공개" : "비공개"} ·{" "}
                 {soldOut ? "품절" : "판매 가능"}
+                {limited ? " · 한정판매" : ""}
               </p>
               <p>
                 {file

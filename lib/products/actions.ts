@@ -236,10 +236,13 @@ export async function saveProduct(form: FormData): Promise<Result> {
           name: parsed.patch.name,
           description: parsed.patch.description,
           price: parsed.patch.price,
+          compare_at_price: parsed.patch.compare_at_price,
+          shipping_fee: parsed.patch.shipping_fee,
           image_path: parsed.patch.image_path,
           image_alt: parsed.patch.image_alt,
           is_published: parsed.patch.is_published,
           is_sold_out: parsed.patch.is_sold_out,
+          is_limited: parsed.patch.is_limited,
           sort_order: parsed.patch.sort_order,
         }
       : null;

@@ -23,7 +23,6 @@ import {
   type OrderDraft,
 } from "@/lib/orders/checkout-draft";
 import { staleOrderMessage, unrecognizedOrderState } from "@/lib/orders/rules";
-import { orderConfig } from "@/lib/order-config";
 import { loadCartProducts } from "@/lib/products/cart-actions";
 import {
   browserCartStorage,
@@ -116,7 +115,6 @@ function OrderSummary({
     viewed.rows.some((row) => row.kind !== "available")
   )
     return null;
-  const total = viewed.total + orderConfig.shippingFee;
   return (
     <section aria-labelledby="order-summary-title" className="space-y-3">
       <h2 id="order-summary-title" className="text-title font-bold">
@@ -149,20 +147,15 @@ function OrderSummary({
           </div>
           <div className="flex justify-between gap-3">
             <dt>배송비</dt>
-            <dd>{formatWon(orderConfig.shippingFee)}</dd>
+            <dd>{formatWon(viewed.shippingFee)}</dd>
           </div>
           <div className="flex justify-between gap-3 font-bold">
-            <dt>입금할 금액</dt>
+            <dt>총 입금액</dt>
             <dd className="text-price font-extrabold text-pink">
-              {formatWon(total)}
+              {formatWon(viewed.payable)}
             </dd>
           </div>
         </dl>
-        {!orderConfig.shippingFeeConfirmed ? (
-          <p className="mt-3 text-caption text-muted">
-            배송비는 아직 미확정이며 현재 주문에는 0원으로 계산돼요.
-          </p>
-        ) : null}
       </div>
     </section>
   );

@@ -34,7 +34,6 @@ const orderConfig = {
     maxLines: 30,
     maxQuantity: 99,
     shippingFee: 0,
-    shippingFeeConfirmed: false,
   },
 };
 const types = {};
