@@ -9,7 +9,7 @@ const tabs = [
   ["AI 사주", "/ai-saju"],
   ["클래스", "/class"],
   ["매장상담", "/stores"],
-  ["타로샵", "/shop"],
+  ["천사샵", "/shop"],
   ["콘텐츠", "/contents"],
 ] as const;
 

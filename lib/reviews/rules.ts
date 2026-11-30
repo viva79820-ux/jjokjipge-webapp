@@ -85,7 +85,7 @@ export function reviewTarget(review: ReviewListItem) {
     };
   return {
     kind: "상품",
-    name: review.product?.name?.trim() || "타로샵 상품 후기",
+    name: review.product?.name?.trim() || "천사샵 상품 후기",
   };
 }
 

@@ -930,6 +930,6 @@ test("고객 화면 문구에 구매 버튼을 만들지 않는다", () => {
   assert.match(lookup, /업로드된 파일이 없습니다/);
   assert.match(
     readFileSync(new URL("components/admin/menu-tabs.tsx", root), "utf8"),
-    /타로샵 상품/,
+    /천사샵 상품/,
   );
 });

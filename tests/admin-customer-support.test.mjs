@@ -24,7 +24,7 @@ const labels = {
   reservation_payment: "예약·입금",
   cancellation_refund: "취소·환불",
   consultation: "상담 방식",
-  shop: "타로샵",
+  shop: "천사샵",
   other: "기타",
 };
 const rules = load("../lib/admin/support-rules.ts", {
