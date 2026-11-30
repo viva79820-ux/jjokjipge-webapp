@@ -408,7 +408,7 @@ try {
     ),
     "자주 묻는 질문",
   );
-  await button("타로샵");
+  await button("천사샵");
   await waitText("이 분류에 등록된 질문이 없습니다.");
   faqMode = "active";
   await navigate("/support");
@@ -424,7 +424,7 @@ try {
     await evaluate("document.querySelectorAll('details b').length"),
     0,
   );
-  await button("타로샵");
+  await button("천사샵");
   assert.equal(await textIncludes("테스트 상담 질문"), false);
   await waitText("테스트 상품 질문");
   for (const width of [360, 768, 1024]) await widthCheck(width);

@@ -49,7 +49,7 @@ const screens = [
   { id: "stores", label: "매장상담", path: "/stores" },
   {
     id: "shop",
-    label: "타로샵",
+    label: "천사샵",
     path: "/shop",
     collect: {
       label: "상품 상세",
@@ -103,7 +103,7 @@ try {
     const checked = await checkScreen(browser, screen);
     results.push(checked);
     if (screen.id === "home") notePaths("홈", checked.links, "/ai-saju");
-    if (screen.id === "shop") notePaths("타로샵", checked.links, "/shop/cart");
+    if (screen.id === "shop") notePaths("천사샵", checked.links, "/shop/cart");
     if (!screen.collect) continue;
     const found = uniquePaths(checked.links, screen.collect.test).slice(
       0,

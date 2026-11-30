@@ -640,17 +640,25 @@ test("legal documents keep the approved terms and match signup collection fields
   const terms = readFileSync(
     new URL("../content/legal/terms-of-service.md", import.meta.url),
     "utf8",
-  );
+  ).replaceAll("\r\n", "\n");
   const privacy = readFileSync(
     new URL("../content/legal/privacy-consent-signup.md", import.meta.url),
     "utf8",
-  );
+  ).replaceAll("\r\n", "\n");
   assert.equal(
     createHash("sha256").update(terms).digest("hex"),
-    "013008b36cf209325a726f29dccb9dd733976818465dc321577794e14c6b51d9",
+    "30a21fbd14ccbf8745baa2fa00ea60377f3a1c34fa82bbd51cdf0c3342c270e4",
   );
-  assert.match(terms, /대표자 \[대표자명\]/);
-  assert.match(terms, /사업자등록번호 \[사업자등록번호\]/);
+  assert.match(terms, /대표자 \{\{representative\}\}/);
+  assert.match(terms, /사업자등록번호 \{\{registrationNumber\}\}/);
+  assert.equal(terms.includes("통신판매업"), false);
+  assert.equal(terms.includes("[대표자명]"), false);
+  assert.equal(terms.includes("[사업자등록번호]"), false);
+  assert.equal(terms.includes("[신고번호]"), false);
+  assert.equal(privacy.includes("[책임자명]"), false);
+  assert.equal(privacy.includes("[문의 이메일]"), false);
+  assert.match(privacy, /개인정보 보호책임자 \{\{privacyOfficer\}\}/);
+  assert.match(privacy, /이메일 \{\{privacyEmail\}\}/);
   assert.match(privacy, /필수: 이메일, 비밀번호\(암호화하여 저장\), 이름/);
   assert.equal(privacy.includes("휴대전화번호"), false);
 

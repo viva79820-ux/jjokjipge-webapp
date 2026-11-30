@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import { AdminLoading } from "@/components/admin/reservation-cards";
 import { ReservationControls } from "@/components/admin/reservation-controls";
@@ -25,6 +26,7 @@ export default function Page(props: Props) {
   );
 }
 async function Detail({ params, searchParams }: Props) {
+  await connection();
   if (!(await requireAdmin())) return <AdminAccessDenied />;
   const { id } = await params;
   const row = await getReservationDetail(id);

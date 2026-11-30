@@ -332,7 +332,7 @@ export function OrderLookup() {
             href="/shop"
             className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-brand px-4 text-label font-bold text-on-brand"
           >
-            타로샵 보기
+            천사샵 보기
           </Link>
         </div>
       </section>

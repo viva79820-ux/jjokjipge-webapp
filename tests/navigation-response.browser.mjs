@@ -553,7 +553,7 @@ try {
   );
 
   await go("/shop");
-  await waitText("타로샵");
+  await waitText("천사샵");
   await clickVisible('a[href="/"]');
   await delay(160);
   await shot("after-home-pending.png");

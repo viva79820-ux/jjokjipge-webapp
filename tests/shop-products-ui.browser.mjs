@@ -644,7 +644,7 @@ try {
   await text("상품 24개");
   await text("천사부적 3종");
   await text("사랑·인연 / 소원성취 / 재물");
-  await text("[배송·교환·환불 안내 준비 중]");
+  await text("사용 흔적이 있으면 반품할 수 없어요.");
   assert.equal(
     await page.evaluate(
       `[...document.querySelectorAll("a")].find((node) => node.checkVisibility() && node.textContent.includes("천사부적 3종")).getAttribute("href")`,
@@ -692,7 +692,7 @@ try {
   await text("줄바꿈첫줄");
   await text("줄바꿈둘째줄");
   await text("장바구니에서 배송지를 입력하고 주문할 수 있습니다.");
-  await text("[배송·교환·환불 안내 준비 중]");
+  await text("사용 흔적이 있으면 반품할 수 없어요.");
   await absent("종류 선택");
   await absent("바로 구매");
   await text("품절");
@@ -728,7 +728,7 @@ try {
   await go(`/shop/${charmLoveId}`);
   await text("천사부적");
   await text("5,000원");
-  await text("[배송·교환·환불 안내 준비 중]");
+  await text("사용 흔적이 있으면 반품할 수 없어요.");
   await absent("종류 선택");
   await absent("바로 구매");
   await go("/admin/shop-products");
@@ -736,7 +736,7 @@ try {
   await text("테스트 비공개비밀");
   await text("비공개");
   const menuHref = await page.evaluate(
-    `[...document.querySelectorAll('a')].find((item) => item.checkVisibility() && item.textContent.trim() === '타로샵 상품').getAttribute('href')`,
+    `[...document.querySelectorAll('a')].find((item) => item.checkVisibility() && item.textContent.trim() === '천사샵 상품').getAttribute('href')`,
   );
   assert.equal(menuHref, "/admin/shop-products");
   const counselorHref = await page.evaluate(

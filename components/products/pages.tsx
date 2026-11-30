@@ -149,7 +149,7 @@ export async function ProductListPage({
     <div className="space-y-7 wrap-anywhere">
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-display font-extrabold">타로샵</h1>
+          <h1 className="text-display font-extrabold">천사샵</h1>
           {!admin && <ShopCartLink />}
         </div>
         <p className="text-body text-muted">

@@ -479,10 +479,19 @@ test("고객 조회는 공개 상품만 전달하고 공개 품절은 보여 준
   leaked.world.products.filter = original;
 });
 
-test("고객 분류는 상품명으로 나누고 배송 안내는 금액 없는 자리표시다", async () => {
+test("고객 분류는 상품명으로 나누고 배송 안내는 환불 방침으로 연결한다", async () => {
   const policy = load("lib/shop-policy-config.ts");
-  assert.equal(policy.shopPolicyNotice, "[배송·교환·환불 안내 준비 중]");
-  assert.equal(/\d/.test(policy.shopPolicyNotice), false);
+  assert.equal(
+    policy.shopPolicyNotice,
+    "받은 날부터 7일 이내에 반품을 신청할 수 있어요. 불량·오배송은 판매자가 배송비를 부담하고, 사용 흔적이 있으면 반품할 수 없어요.",
+  );
+  assert.equal(policy.shopPolicyNotice.includes("원"), false);
+  assert.equal(policy.shopPolicyNotice.includes("준비 중"), false);
+  const notice = readFileSync(
+    new URL("../components/products/policy-notice.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(notice, /href="\/refund-policy"/);
   assert.equal(rules.shopCategoryOf("천사부적 사랑·인연"), "charm");
   assert.equal(rules.shopCategoryOf("천사부적 소원성취"), "charm");
   assert.equal(rules.shopCategoryOf("천사부적 재물"), "charm");
@@ -923,6 +932,6 @@ test("고객 화면 문구에 구매 버튼을 만들지 않는다", () => {
   assert.match(lookup, /업로드된 파일이 없습니다/);
   assert.match(
     readFileSync(new URL("components/admin/menu-tabs.tsx", root), "utf8"),
-    /타로샵 상품/,
+    /천사샵 상품/,
   );
 });

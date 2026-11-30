@@ -1,9 +1,17 @@
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Check, Phone, Store } from "lucide-react";
 import { Suspense } from "react";
+import { ReviewCard } from "@/components/reviews/card";
 import { getCounselor } from "@/lib/data/counselors";
+import { reviewList } from "@/lib/reviews/data";
+import {
+  counselorReviewPreview,
+  isUuid,
+  reviewListUrl,
+} from "@/lib/reviews/rules";
 import { counselorHeading, displayChips } from "@/lib/counselors/rules";
 import { CounselorName } from "@/components/counselor/name";
 import { RepresentativeBadge } from "@/components/counselor/representative-badge";
@@ -45,6 +53,11 @@ async function CounselorContent({ params }: Props) {
       ? counselor.description
       : "";
   const storeName = counselor.storeName.trim() ? counselor.storeName : "";
+  const listed = isUuid(counselor.recordId)
+    ? await reviewList(1, "", false, counselor.recordId)
+    : { data: [], count: 0 };
+  if (!listed) throw Error("후기 목록을 불러오지 못했습니다.");
+  const preview = counselorReviewPreview(listed.data, listed.count);
   return (
     <CounselorDetailFrame>
       <CounselorDetailHeader />
@@ -128,11 +141,37 @@ async function CounselorContent({ params }: Props) {
           </p>
         </div>
       </section>
-      <section className="px-4 pt-7 @3xl/app:px-6">
-        <h2 className="mb-3 text-title font-bold">상담 후기</h2>
-        <div className="rounded-card border border-border bg-surface px-5 py-5 text-center text-label text-muted">
-          상담 후기는 준비 중이에요.
-        </div>
+      <section
+        aria-labelledby="counselor-reviews-title"
+        className="min-w-0 px-4 pt-7 @3xl/app:px-6"
+      >
+        <h2 id="counselor-reviews-title" className="mb-3 text-title font-bold">
+          상담 후기
+        </h2>
+        {preview.reviews.length ? (
+          <div className="space-y-3">
+            {preview.reviews.map((review) => (
+              <ReviewCard key={review.id} review={review} />
+            ))}
+          </div>
+        ) : (
+          <div
+            role="status"
+            className="rounded-card border border-border bg-surface px-5 py-5 text-center text-label text-muted"
+          >
+            아직 후기가 없어요. 상담이 끝나면 후기를 남길 수 있어요.
+          </div>
+        )}
+        {preview.hasMore ? (
+          <div className="mt-3 flex justify-center">
+            <Link
+              href={reviewListUrl(false, 1, "", counselor.recordId)}
+              className="inline-flex min-h-11 cursor-pointer items-center text-label font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+            >
+              후기 모두 보기
+            </Link>
+          </div>
+        ) : null}
       </section>
     </CounselorDetailFrame>
   );

@@ -19,6 +19,14 @@ export type ReviewListItem = {
 export type ReviewQuery = Record<string, string | string[] | undefined>;
 
 export const pageSize = 20;
+export const counselorReviewPreviewLimit = 3;
+
+export function counselorReviewPreview<T>(items: readonly T[], total: number) {
+  return {
+    reviews: items.slice(0, counselorReviewPreviewLimit),
+    hasMore: total > counselorReviewPreviewLimit,
+  };
+}
 
 export const reviewColumns =
   "id,counselor_id,product_id,author_name,rating,body,is_published,created_at,updated_at,counselor:counselors(name),product:products(name)";
@@ -31,7 +39,7 @@ export function isUuid(value: unknown): value is string {
 }
 
 export function parseReviewQuery(query: ReviewQuery, admin = false) {
-  const allowed = admin ? ["page", "status"] : ["page"];
+  const allowed = admin ? ["page", "status"] : ["page", "counselor"];
   if (
     Object.keys(query).some(
       (key) => !allowed.includes(key) || typeof query[key] !== "string",
@@ -41,19 +49,28 @@ export function parseReviewQuery(query: ReviewQuery, admin = false) {
 
   const page = query.page ?? "1";
   const status = admin ? (query.status ?? "") : "";
+  const counselor = admin ? "" : (query.counselor ?? "");
   if (
     typeof page !== "string" ||
     !/^[1-9]\d{0,6}$/.test(page) ||
     typeof status !== "string" ||
-    !["", "public", "private"].includes(status)
+    !["", "public", "private"].includes(status) ||
+    typeof counselor !== "string" ||
+    (counselor !== "" && !isUuid(counselor))
   )
     return null;
 
-  return { page: Number(page), status };
+  return { page: Number(page), status, counselor };
 }
 
-export function reviewListUrl(admin: boolean, page = 1, status = "") {
+export function reviewListUrl(
+  admin: boolean,
+  page = 1,
+  status = "",
+  counselor = "",
+) {
   const params = new URLSearchParams();
+  if (!admin && counselor) params.set("counselor", counselor);
   if (page > 1) params.set("page", String(page));
   if (admin && status) params.set("status", status);
   const query = params.toString();
@@ -68,7 +85,7 @@ export function reviewTarget(review: ReviewListItem) {
     };
   return {
     kind: "상품",
-    name: review.product?.name?.trim() || "타로샵 상품 후기",
+    name: review.product?.name?.trim() || "천사샵 상품 후기",
   };
 }
 

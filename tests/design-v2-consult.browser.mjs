@@ -393,7 +393,7 @@ try {
         );
       const review = [...document.querySelectorAll("div")].find(
         (node) =>
-          node.textContent.trim() === "상담 후기는 준비 중이에요." &&
+          node.textContent.trim() === "아직 후기가 없어요. 상담이 끝나면 후기를 남길 수 있어요." &&
           node.checkVisibility(),
       );
       const bar = visible("[data-booking-bar]");
@@ -600,7 +600,7 @@ try {
         && !document.body.innerText.includes("전화상담 선생님")
         && !document.body.innerText.includes("휴무")
         && !document.body.innerText.includes("매장 가격")
-        && document.body.innerText.includes("상담 후기는 준비 중이에요.")
+        && document.body.innerText.includes("아직 후기가 없어요. 상담이 끝나면 후기를 남길 수 있어요.")
         && !document.body.innerText.includes("후기 작성");
     })()`),
     true,
@@ -699,7 +699,7 @@ try {
   assert.equal(
     await evaluate(`(() => {
       const review = [...document.querySelectorAll("div")].find((node) =>
-        node.textContent.trim() === "상담 후기는 준비 중이에요." && node.checkVisibility(),
+        node.textContent.trim() === "아직 후기가 없어요. 상담이 끝나면 후기를 남길 수 있어요." && node.checkVisibility(),
       );
       const bar = document.querySelector("[data-booking-bar]");
       const reviewBox = review.getBoundingClientRect();
