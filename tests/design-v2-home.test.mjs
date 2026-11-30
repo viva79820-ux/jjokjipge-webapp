@@ -69,6 +69,8 @@ test("배너 경력은 두 줄로 제한하고 푸터는 3호점까지 적는다
   assert.equal(footer.includes("siteConfig.business.representative"), true);
   assert.equal(footer.includes("siteConfig.business.registrationNumber"), true);
   assert.equal(footer.includes("siteConfig.business.address"), true);
+  assert.equal(footer.includes('href="/terms"'), true);
+  assert.equal(footer.includes('href="/privacy"'), true);
   assert.equal(footer.includes('href="/refund-policy"'), true);
   assert.equal(footer.includes("[대표자명]"), false);
   assert.equal(footer.includes("[매장 주소]"), false);
@@ -156,8 +158,6 @@ test("홈 화면 소스에 시안 샘플과 개발 지침 문장을 넣지 않�
     "전화상담 전용",
     "30,000",
     "30000",
-    "이용약관",
-    "개인정보처리방침",
     storePriceConfig.notice,
     storePriceConfig.excludedUse,
     storePriceConfig.source,

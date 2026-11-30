@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { applyBusinessInfo } from "@/lib/legal/business-info";
 
 export type LegalDocumentName =
-  "terms-of-service" | "privacy-consent-signup" | "refund-policy";
+  | "terms-of-service"
+  | "privacy-consent-signup"
+  | "privacy-policy"
+  | "refund-policy";
 
 const legalRoot = join(process.cwd(), "content", "legal");
 const documents: Record<LegalDocumentName, string> = {
@@ -16,6 +19,7 @@ const documents: Record<LegalDocumentName, string> = {
     join(legalRoot, "privacy-consent-signup.md"),
     "utf8",
   ),
+  "privacy-policy": readFileSync(join(legalRoot, "privacy-policy.md"), "utf8"),
   "refund-policy": readFileSync(join(legalRoot, "refund-policy.md"), "utf8"),
 };
 
