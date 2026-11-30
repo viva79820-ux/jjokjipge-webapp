@@ -94,8 +94,9 @@ export async function ClassListPage({
       )}
       {!admin && (
         <div
-          className="flex max-w-full gap-2 overflow-x-auto"
+          role="group"
           aria-label="분야"
+          className="flex max-w-full gap-2 overflow-x-auto"
         >
           {publicFieldFilters.map((item) => {
             const selected = filters.field === item.value;
