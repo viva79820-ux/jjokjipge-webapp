@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { LegalDocument } from "@/components/legal/legal-document";
 import { readLegalDocument } from "@/lib/legal/documents";
 import { siteConfig } from "@/lib/site-config";
@@ -8,5 +9,17 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <LegalDocument source={readLegalDocument("privacy-consent-signup")} />;
+  return (
+    <>
+      <LegalDocument source={readLegalDocument("privacy-consent-signup")} />
+      <p className="mx-4 mt-4 mb-8 text-body @3xl/app:mx-6">
+        <Link
+          href="/privacy"
+          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          개인정보처리방침
+        </Link>
+      </p>
+    </>
+  );
 }
