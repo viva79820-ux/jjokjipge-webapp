@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import {
   AdminLoading,
@@ -39,6 +40,7 @@ async function Reservations({
 }: {
   searchParams: Promise<Search>;
 }) {
+  await connection();
   if (!(await requireAdmin())) return <AdminAccessDenied />;
   const filters = parseFilters(await searchParams);
   if (!filters) return <InvalidFilters />;
