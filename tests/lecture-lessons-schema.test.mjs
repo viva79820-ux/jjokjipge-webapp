@@ -85,6 +85,16 @@ test("롤백 원본과 네 역할 검사가 고정되어 있다", () => {
   );
   assert.match(
     preflight,
+    /select event_id from public\.lecture_webhook_events/,
+  );
+  assert.doesNotMatch(
+    preflight,
+    /select id from public\.lecture_webhook_events/,
+  );
+  assert.match(preflight, /select user_id from public\.lecture_progress/);
+  assert.doesNotMatch(preflight, /select id from public\.lecture_progress/);
+  assert.match(
+    preflight,
     /실제 로그인·Auth 세션·Data API·Bunny 호출 검증이 아니다/,
   );
   assert.match(preflight, /LECTURE_LESSONS_PREFLIGHT_OK/);

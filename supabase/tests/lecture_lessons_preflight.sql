@@ -1213,7 +1213,7 @@ select pg_temp.lecture_lessons_no_rows(
   '일반 회원 차시 제목 수정 0행'
 );
 select pg_temp.lecture_lessons_expected_error(
-  'select id from public.lecture_webhook_events',
+  'select event_id from public.lecture_webhook_events',
   '42501',
   '일반 회원 웹훅 조회 차단'
 );
@@ -1249,12 +1249,12 @@ select pg_temp.lecture_lessons_assert(
   '비로그인은 공개 강의만 보고 준비 전 차시와 비공개 강의는 보지 못한다'
 );
 select pg_temp.lecture_lessons_expected_error(
-  'select id from public.lecture_progress',
+  'select user_id from public.lecture_progress',
   '42501',
   '비로그인 진도 조회 차단'
 );
 select pg_temp.lecture_lessons_expected_error(
-  'select id from public.lecture_webhook_events',
+  'select event_id from public.lecture_webhook_events',
   '42501',
   '비로그인 웹훅 조회 차단'
 );
