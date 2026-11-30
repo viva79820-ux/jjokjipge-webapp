@@ -14,6 +14,7 @@ rollback;
 begin;
 
 do $deposit_expiry_check$
+<<deposit_expiry_check>>
 declare
   store_id uuid := 'a1111111-1111-4111-8111-111111111111';
   counselor_id uuid := 'a2222222-2222-4222-8222-222222222222';
@@ -282,7 +283,7 @@ begin
     select 1
     from public.reservations
     where id = reservation_d
-      and reservations.counselor_id = counselor_id
+      and reservations.counselor_id = deposit_expiry_check.counselor_id
       and starts_at = slot_start
       and ends_at = slot_end
       and status = 'pending_payment'
