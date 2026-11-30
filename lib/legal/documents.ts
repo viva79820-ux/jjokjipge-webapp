@@ -1,8 +1,10 @@
 import "server-only";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { applyBusinessInfo } from "@/lib/legal/business-info";
 
-export type LegalDocumentName = "terms-of-service" | "privacy-consent-signup";
+export type LegalDocumentName =
+  "terms-of-service" | "privacy-consent-signup" | "refund-policy";
 
 const legalRoot = join(process.cwd(), "content", "legal");
 const documents: Record<LegalDocumentName, string> = {
@@ -14,8 +16,9 @@ const documents: Record<LegalDocumentName, string> = {
     join(legalRoot, "privacy-consent-signup.md"),
     "utf8",
   ),
+  "refund-policy": readFileSync(join(legalRoot, "refund-policy.md"), "utf8"),
 };
 
 export function readLegalDocument(name: LegalDocumentName) {
-  return documents[name];
+  return applyBusinessInfo(documents[name]);
 }

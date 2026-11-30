@@ -7,6 +7,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -502,6 +503,18 @@ export function BookingForm({
             예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금
             확인 후 확정돼요.
           </p>
+          <p className="mt-3 text-body text-foreground">
+            상담이 시작된 뒤에는 환불되지 않아요. 상담 시작 전 취소는 전액
+            환불해 드려요.
+          </p>
+          <Link
+            href="/refund-policy"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
+          >
+            민원·환불 처리방침
+          </Link>
           <Button
             type="submit"
             disabled={!startsAt || pending}

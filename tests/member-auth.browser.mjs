@@ -592,7 +592,10 @@ try {
   });
   await goto("/terms");
   await waitText("쪽집게천사 운세통 이용약관");
-  assert.ok((await textOf()).includes("대표자 [대표자명]"));
+  assert.ok((await textOf()).includes("대표자 구정미"));
+  assert.ok((await textOf()).includes("504-92-01447"));
+  assert.equal((await textOf()).includes("[대표자명]"), false);
+  assert.equal((await textOf()).includes("통신판매업"), false);
   await assertWidths("terms", {
     tabs: true,
     labels: loggedOutLabels,
@@ -601,6 +604,9 @@ try {
   await assertScrollEnd("terms", "article");
   await goto("/privacy-consent");
   await waitText("개인정보 수집·이용 동의 (회원가입)");
+  assert.ok((await textOf()).includes("개인정보 보호책임자 구정미"));
+  assert.ok((await textOf()).includes("viva79820@gmail.com"));
+  assert.equal((await textOf()).includes("[책임자명]"), false);
   assert.equal((await textOf()).includes("휴대전화번호"), false);
   await assertWidths("privacy-consent", {
     tabs: true,
