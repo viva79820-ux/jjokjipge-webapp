@@ -736,7 +736,7 @@ try {
   await text("테스트 비공개비밀");
   await text("비공개");
   const menuHref = await page.evaluate(
-    `[...document.querySelectorAll('a')].find((item) => item.checkVisibility() && item.textContent.trim() === '타로샵 상품').getAttribute('href')`,
+    `[...document.querySelectorAll('a')].find((item) => item.checkVisibility() && item.textContent.trim() === '천사샵 상품').getAttribute('href')`,
   );
   assert.equal(menuHref, "/admin/shop-products");
   const counselorHref = await page.evaluate(

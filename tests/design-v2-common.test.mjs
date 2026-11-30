@@ -69,7 +69,7 @@ test("상단 탭은 지정 순서로 두고 넓으면 너비를 채우며 AI 사
     ["AI 사주", "/ai-saju"],
     ["클래스", "/class"],
     ["매장상담", "/stores"],
-    ["타로샵", "/shop"],
+    ["천사샵", "/shop"],
     ["콘텐츠", "/contents"],
   ]);
   assert.match(tabs, /overflow-x-auto/);

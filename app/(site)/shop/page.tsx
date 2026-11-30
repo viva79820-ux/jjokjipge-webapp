@@ -4,7 +4,7 @@ import { ProductListPage } from "@/components/products/pages";
 import type { ProductQuery } from "@/lib/products/rules";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = { title: `타로샵 | ${siteConfig.name}` };
+export const metadata: Metadata = { title: `천사샵 | ${siteConfig.name}` };
 
 export const instant = false;
 
