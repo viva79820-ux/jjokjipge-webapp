@@ -476,6 +476,15 @@ export function startAuthMock() {
       return json(res, null, 201);
     }
 
+    if (url.pathname === "/rest/v1/reviews") {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        writes += 1;
+        return fail(res, 405, "no_write");
+      }
+      res.setHeader("content-range", "*/0");
+      return json(res, []);
+    }
+
     if (!url.pathname.startsWith("/auth/v1/")) {
       unexpected.push(`${req.method} ${url.pathname}`);
       return fail(res, 404, "not_found");

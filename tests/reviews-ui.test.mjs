@@ -29,25 +29,56 @@ const id = "11111111-1111-4111-8111-111111111111";
 const version = "2026-11-25T00:00:00.000000+00:00";
 
 test("후기 목록 조건·주소·작성자 표시를 안전하게 만든다", () => {
-  assert.deepEqual(rules.parseReviewQuery({}), { page: 1, status: "" });
+  assert.deepEqual(rules.parseReviewQuery({}), {
+    page: 1,
+    status: "",
+    counselor: "",
+  });
   assert.deepEqual(rules.parseReviewQuery({ page: "2" }), {
     page: 2,
     status: "",
+    counselor: "",
+  });
+  assert.deepEqual(rules.parseReviewQuery({ counselor: id }), {
+    page: 1,
+    status: "",
+    counselor: id,
   });
   assert.deepEqual(rules.parseReviewQuery({ status: "private" }, true), {
     page: 1,
     status: "private",
+    counselor: "",
   });
   for (const query of [
     { page: "0" },
     { page: ["1", "2"] },
     { status: "private" },
     { extra: "1" },
+    { counselor: "not-a-uuid" },
+    { counselor: id, extra: "1" },
   ])
     assert.equal(rules.parseReviewQuery(query), null);
+  assert.equal(rules.parseReviewQuery({ counselor: id }, true), null);
   assert.equal(
     rules.reviewListUrl(true, 3, "private"),
     "/admin/reviews?page=3&status=private",
+  );
+  assert.equal(
+    rules.reviewListUrl(false, 1, "", id),
+    `/reviews?counselor=${id}`,
+  );
+  assert.equal(
+    rules.reviewListUrl(false, 2, "", id),
+    `/reviews?counselor=${id}&page=2`,
+  );
+  assert.deepEqual(rules.counselorReviewPreview([], 0), {
+    reviews: [],
+    hasMore: false,
+  });
+  assert.equal(rules.counselorReviewPreview(["하나", "둘"], 2).hasMore, false);
+  assert.deepEqual(
+    rules.counselorReviewPreview(["하나", "둘", "셋", "넷", "다섯"], 5),
+    { reviews: ["하나", "둘", "셋"], hasMore: true },
   );
   assert.equal(rules.maskReviewAuthor("홍길동"), "홍*동");
   assert.equal(rules.maskReviewAuthor("천사"), "천*");
@@ -246,6 +277,207 @@ test("공개 목록은 공개 후기만 최신순으로 DB에서 나눈다", asy
     query.steps.find((step) => step[0] === "range"),
     ["range", 20, 39],
   );
+});
+
+const otherId = "22222222-2222-4222-8222-222222222222";
+
+function reviewRow(partial) {
+  return {
+    id,
+    counselor_id: id,
+    product_id: null,
+    author_name: "홍길동",
+    rating: 5,
+    body: "공개 후기",
+    is_published: true,
+    created_at: "2026-11-20T00:00:00.000Z",
+    updated_at: version,
+    counselor: { name: "상담사 A" },
+    product: null,
+    ...partial,
+  };
+}
+
+function filteringReviews(rows, { count = undefined } = {}) {
+  let created = 0;
+  const query = { filters: [], orders: [], bounds: null };
+  for (const method of ["select", "eq", "order", "range"]) {
+    query[method] = (...args) => {
+      if (method === "eq") query.filters.push(args);
+      if (method === "order") query.orders.push(args);
+      if (method === "range") query.bounds = args;
+      return query;
+    };
+  }
+  query.then = (resolve) => {
+    let selected = rows.filter((row) =>
+      query.filters.every(([key, value]) => row[key] === value),
+    );
+    selected = [...selected].sort((left, right) => {
+      for (const [column, options] of query.orders) {
+        if (left[column] === right[column]) continue;
+        const compared = left[column] > right[column] ? 1 : -1;
+        return options?.ascending === false ? -compared : compared;
+      }
+      return 0;
+    });
+    const total = selected.length;
+    if (query.bounds)
+      selected = selected.slice(query.bounds[0], query.bounds[1] + 1);
+    return Promise.resolve({
+      data: selected,
+      error: null,
+      count: count === undefined ? total : count,
+    }).then(resolve);
+  };
+  const data = load("../lib/reviews/data.ts", {
+    "server-only": {},
+    "@/lib/admin/auth": { requireAdmin: async () => ({}) },
+    "@/lib/supabase/public": {
+      createPublicClient: () => {
+        created += 1;
+        return { from: () => query };
+      },
+    },
+    "@/lib/supabase/server": {
+      createClient: async () => ({ from: () => query }),
+    },
+    "./rules": rules,
+  });
+  return {
+    ...data,
+    get created() {
+      return created;
+    },
+  };
+}
+
+test("상담사 후기는 그 상담사의 공개 글만 최신순으로 가져오고 없으면 비운다", async () => {
+  const rows = [
+    reviewRow({
+      id: "hidden-new",
+      body: "숨긴 후기",
+      is_published: false,
+      created_at: "2026-11-30T00:00:00.000Z",
+    }),
+    reviewRow({
+      id: "other",
+      counselor_id: otherId,
+      body: "다른 상담사 후기",
+      created_at: "2026-11-29T00:00:00.000Z",
+    }),
+    reviewRow({
+      id: "fifth",
+      body: "다섯째",
+      created_at: "2026-11-28T00:00:00.000Z",
+    }),
+    reviewRow({
+      id: "fourth",
+      body: "넷째",
+      created_at: "2026-11-27T00:00:00.000Z",
+    }),
+    reviewRow({
+      id: "third",
+      body: "셋째",
+      created_at: "2026-11-26T00:00:00.000Z",
+    }),
+    reviewRow({
+      id: "second",
+      body: "둘째",
+      created_at: "2026-11-25T00:00:00.000Z",
+    }),
+    reviewRow({
+      id: "first",
+      body: "첫째",
+      created_at: "2026-11-24T00:00:00.000Z",
+    }),
+  ];
+  const listed = await filteringReviews(rows).reviewList(1, "", false, id);
+  assert.deepEqual(
+    listed.data.map((row) => row.id),
+    ["fifth", "fourth", "third", "second", "first"],
+  );
+  assert.equal(listed.count, 5);
+  assert.equal(
+    listed.data.some(
+      (row) => row.is_published === false || row.body === "숨긴 후기",
+    ),
+    false,
+  );
+  assert.equal(
+    listed.data.some((row) => row.counselor_id !== id),
+    false,
+  );
+  const preview = rules.counselorReviewPreview(listed.data, listed.count);
+  assert.deepEqual(
+    preview.reviews.map((row) => row.id),
+    ["fifth", "fourth", "third"],
+  );
+  assert.equal(preview.hasMore, true);
+
+  const two = await filteringReviews(
+    rows.filter((row) => row.id === "first" || row.id === "second"),
+  ).reviewList(1, "", false, id);
+  const twoPreview = rules.counselorReviewPreview(two.data, two.count);
+  assert.deepEqual(
+    twoPreview.reviews.map((row) => row.id),
+    ["second", "first"],
+  );
+  assert.equal(twoPreview.hasMore, false);
+
+  const other = await filteringReviews(rows).reviewList(1, "", false, otherId);
+  assert.deepEqual(
+    other.data.map((row) => row.id),
+    ["other"],
+  );
+  assert.equal(
+    other.data.some((row) => row.is_published === false),
+    false,
+  );
+
+  const none = await filteringReviews(
+    rows.filter((row) => row.counselor_id !== id || row.is_published === false),
+  ).reviewList(1, "", false, id);
+  assert.deepEqual(none.data, []);
+  assert.equal(none.count, 0);
+  assert.deepEqual(rules.counselorReviewPreview(none.data, none.count), {
+    reviews: [],
+    hasMore: false,
+  });
+
+  const invalid = filteringReviews(rows);
+  await assert.rejects(
+    () => invalid.reviewList(1, "", false, "not-a-uuid"),
+    /후기 목록 조건이 올바르지 않습니다/,
+  );
+  assert.equal(invalid.created, 0);
+
+  const missingCount = await filteringReviews([reviewRow({ id: "only" })], {
+    count: null,
+  }).reviewList(1, "", false, id);
+  assert.equal(missingCount.data.length, 1);
+  assert.equal(missingCount.count, 1);
+});
+
+test("상담사 상세는 후기 카드와 없음 안내를 쓰고 준비 중 문구를 두지 않는다", () => {
+  const page = readFileSync(
+    new URL("../app/(site)/consult/[id]/page.tsx", import.meta.url),
+    "utf8",
+  );
+  const reviews = readFileSync(
+    new URL("../components/reviews/public-page.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(page, /ReviewCard/);
+  assert.match(page, /reviewList\(1, "", false, counselor\.recordId\)/);
+  assert.match(
+    page,
+    /아직 후기가 없어요\. 상담이 끝나면 후기를 남길 수 있어요\./,
+  );
+  assert.match(page, /후기 모두 보기/);
+  assert.doesNotMatch(page, /상담 후기는 준비 중이에요/);
+  assert.match(reviews, /filters\.counselor/);
+  assert.match(reviews, /선택한 상담사의 공개 후기만 보여 드려요/);
 });
 
 test("홈·관리자에서 후기 화면으로 진입하고 외부 링크를 새 창으로 연다", () => {
