@@ -558,6 +558,10 @@ export function LessonManager({
   const ordered = [...lessons].sort(
     (a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1),
   );
+  const storageNoteId = `${prefix}-storage-note`;
+  const fileLabelClass = videoStorageReady
+    ? "inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border border-brand bg-surface px-4 text-label font-bold text-brand has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand"
+    : "inline-flex min-h-11 shrink-0 cursor-not-allowed items-center rounded-full border border-border bg-surface-muted px-4 text-label font-bold text-muted";
 
   return (
     <section className="mt-7 min-w-0 border-t border-border pt-7">
@@ -591,15 +595,11 @@ export function LessonManager({
         </div>
       ) : null}
       {!videoStorageReady ? (
-        <div className="mt-3">
-          <p className="text-body text-muted">
-            {lectureVideoStoragePendingMessage}
-          </p>
-          <Button type="button" disabled className="mt-3 w-full">
-            차시 올리기
-          </Button>
-        </div>
-      ) : canUpload ? (
+        <p id={storageNoteId} className="mt-3 text-body text-muted">
+          {lectureVideoStoragePendingMessage}
+        </p>
+      ) : null}
+      {canUpload ? (
         <form onSubmit={onUpload} className="mt-3 min-w-0 space-y-4">
           <div>
             <label htmlFor={`${prefix}-title`} className="text-label font-bold">
@@ -617,13 +617,17 @@ export function LessonManager({
           <div>
             <p className="text-label font-bold">영상 파일</p>
             <div className="mt-1 flex min-w-0 items-center gap-3">
-              <label className="inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border border-brand bg-surface px-4 text-label font-bold text-brand has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand">
+              <label className={fileLabelClass}>
                 파일 선택
                 <input
+                  id={`${prefix}-file`}
                   type="file"
                   accept="video/mp4,video/quicktime,.mp4,.mov"
                   className="sr-only"
-                  disabled={busy || !!session}
+                  disabled={busy || !!session || !videoStorageReady}
+                  aria-describedby={
+                    videoStorageReady ? undefined : storageNoteId
+                  }
                   onChange={(event) => {
                     setFile(event.target.files?.[0] ?? null);
                   }}
@@ -634,7 +638,16 @@ export function LessonManager({
               </span>
             </div>
           </div>
-          <Button type="submit" disabled={busy || !!session} className="w-full">
+          <Button
+            type="submit"
+            disabled={busy || !!session || !videoStorageReady}
+            aria-describedby={videoStorageReady ? undefined : storageNoteId}
+            className={
+              videoStorageReady
+                ? "w-full"
+                : "w-full disabled:cursor-not-allowed disabled:opacity-50"
+            }
+          >
             {session ? "영상을 올리고 있어요" : "차시 올리기"}
           </Button>
         </form>
