@@ -641,3 +641,155 @@ test("처리 실패는 예약 내용 없이 500이고 화면은 같은 문구를
   assert.match(availabilitySource, /pendingWindowStart\(now\.getTime\(\)\)/);
   assert.doesNotMatch(availabilitySource, /depositHours/);
 });
+
+test("정확히 24시간은 유지하고 1초가 지난 입금 대기만 크론이 취소한다", async () => {
+  const hours = bookingConfig.depositHours * 60 * 60 * 1000;
+  assert.equal(bookingConfig.depositHours, 24);
+  const rows = [
+    {
+      id: "exact-24h",
+      status: "pending_payment",
+      created_at: new Date(now - hours).toISOString(),
+      cancel_reason: null,
+      cancelled_at: null,
+    },
+    {
+      id: "plus-1s",
+      status: "pending_payment",
+      created_at: new Date(now - hours - 1000).toISOString(),
+      cancel_reason: null,
+      cancelled_at: null,
+    },
+    {
+      id: "confirmed",
+      status: "confirmed",
+      created_at: new Date(now - hours - 1000).toISOString(),
+      confirmed_at: "2026-11-26T04:00:00.000Z",
+      cancel_reason: null,
+      cancelled_at: null,
+    },
+    {
+      id: "completed",
+      status: "completed",
+      created_at: new Date(now - hours - 1000).toISOString(),
+      cancel_reason: null,
+      cancelled_at: null,
+    },
+    {
+      id: "already",
+      status: "cancelled",
+      created_at: new Date(now - hours - 1000).toISOString(),
+      cancel_reason: "고객 요청",
+      cancelled_at: "2026-11-26T01:00:00.000Z",
+    },
+  ];
+  const db = memoryDb(rows);
+  const untouched = structuredClone(rows);
+  function NextResponse(body, init = {}) {
+    this.status = init.status ?? 200;
+    this.body = body;
+    this.headers = init.headers ?? {};
+  }
+  NextResponse.json = (data, init = {}) => {
+    const response = new NextResponse(JSON.stringify(data), init);
+    response.data = data;
+    return response;
+  };
+  const { handleDepositExpiryRequest } = loadTree(
+    "../lib/reservations/expire-reservations.ts",
+    { "@/lib/supabase/admin": { createAdminClient: () => db.client } },
+  );
+  const { GET } = loadTree("../app/api/cron/expire-reservations/route.ts", {
+    "next/server": { NextResponse },
+    "@/lib/supabase/admin": { createAdminClient: () => db.client },
+  });
+  const previous = process.env.CRON_SECRET;
+  const url = "http://localhost/api/cron/expire-reservations";
+  try {
+    delete process.env.CRON_SECRET;
+    const missing = await GET(new Request(url));
+    assert.equal(missing.status, 401);
+    assert.equal(db.calls.length, 0);
+    process.env.CRON_SECRET = "";
+    const empty = await GET(
+      new Request(url, {
+        headers: { authorization: `Bearer ${cronValue}` },
+      }),
+    );
+    assert.equal(empty.status, 401);
+    assert.equal(db.calls.length, 0);
+    process.env.CRON_SECRET = cronValue;
+    const mismatch = await GET(
+      new Request(url, { headers: { authorization: "Bearer wrong-value" } }),
+    );
+    assert.equal(mismatch.status, 401);
+    assert.equal(db.calls.length, 0);
+    assert.deepEqual(rows, untouched);
+
+    const first = await handleDepositExpiryRequest(
+      `Bearer ${cronValue}`,
+      cronValue,
+      now,
+    );
+    assert.deepEqual(first, { status: 200, count: 1 });
+    assert.equal(
+      rows.find((row) => row.id === "exact-24h").status,
+      "pending_payment",
+    );
+    assert.equal(
+      rows.find((row) => row.id === "exact-24h").cancel_reason,
+      null,
+    );
+    assert.equal(rows.find((row) => row.id === "exact-24h").cancelled_at, null);
+    const expired = rows.find((row) => row.id === "plus-1s");
+    assert.equal(expired.status, "cancelled");
+    assert.equal(expired.cancel_reason, "입금 기한 경과");
+    assert.equal(expired.cancelled_at, "2026-11-27T03:00:00.000Z");
+    assert.equal(
+      rows.find((row) => row.id === "confirmed").status,
+      "confirmed",
+    );
+    assert.equal(
+      rows.find((row) => row.id === "confirmed").confirmed_at,
+      "2026-11-26T04:00:00.000Z",
+    );
+    assert.equal(
+      rows.find((row) => row.id === "completed").status,
+      "completed",
+    );
+    assert.equal(rows.find((row) => row.id === "already").status, "cancelled");
+    assert.equal(
+      rows.find((row) => row.id === "already").cancel_reason,
+      "고객 요청",
+    );
+    assert.equal(
+      rows.find((row) => row.id === "already").cancelled_at,
+      "2026-11-26T01:00:00.000Z",
+    );
+
+    const snapshot = structuredClone(rows);
+    const second = await handleDepositExpiryRequest(
+      `Bearer ${cronValue}`,
+      cronValue,
+      now,
+    );
+    assert.deepEqual(second, { status: 200, count: 0 });
+    assert.deepEqual(rows, snapshot);
+  } finally {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  }
+});
+
+test("입금 기한 되돌림 검사 SQL은 트랜잭션과 성공 예외만 있고 삭제하지 않는다", () => {
+  const sql = readFileSync(
+    new URL("../supabase/tests/deposit_expiry_check.sql", import.meta.url),
+    "utf8",
+  ).replaceAll("\r\n", "\n");
+  assert.match(sql, /rollback;\nbegin;\n/);
+  assert.match(sql, /raise exception using[\s\S]*DEPOSIT_EXPIRY_CHECK_OK/);
+  assert.match(sql, /deposit-expiry-a@example\.invalid/);
+  assert.doesNotMatch(sql, /\bdelete\b/i);
+  assert.doesNotMatch(sql, /\bdrop\b/i);
+  assert.doesNotMatch(sql, /\bcommit\b/i);
+});
