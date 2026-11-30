@@ -18,8 +18,9 @@ function load(file) {
         target: ts.ScriptTarget.ES2022,
       },
     }).outputText,
-  )(() => {
-    throw new Error("unexpected import");
+  )((name) => {
+    if (name === "@/lib/site-origin") return load("lib/site-origin.ts");
+    throw new Error(`unexpected import: ${name}`);
   }, exports);
   return exports;
 }
@@ -27,7 +28,8 @@ function load(file) {
 test("robots.txt는 전체를 허용하고 관리자, 마이페이지, API, 인증만 막는다", () => {
   const source = read("app/robots.ts").toString("utf8");
   assert.equal(source.includes("export const dynamic"), false);
-  assert.equal(source.includes("sitemap"), false);
+  assert.equal(source.includes("export const revalidate"), false);
+  assert.match(source, /sitemap:\s*`\$\{productionOrigin\}\/sitemap\.xml`/);
   const robots = load("app/robots.ts").default();
   assert.deepEqual(robots, {
     rules: {
@@ -35,6 +37,7 @@ test("robots.txt는 전체를 허용하고 관리자, 마이페이지, API, 인�
       allow: "/",
       disallow: ["/admin", "/mypage", "/api", "/auth"],
     },
+    sitemap: "https://angelsaju.com/sitemap.xml",
   });
 });
 

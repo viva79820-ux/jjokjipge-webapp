@@ -72,13 +72,18 @@ function publicCounselors() {
     .eq("approval_status", "approved");
 }
 
-export async function getCounselors(): Promise<Counselor[]> {
-  await connection();
+// 전화상담 목록과 같은 공개 조건이다. connection()은 요청 시각용이라 여기 두지 않는다.
+export async function listPublicCounselors(): Promise<Counselor[]> {
   const { data, error } = await publicCounselors()
     .order("sort_order")
     .order("sort_order", { referencedTable: "consult_products" });
   if (error) throw new Error(`상담사 조회 실패: ${error.message}`);
   return (data as unknown as CounselorRow[]).map(mapCounselor);
+}
+
+export async function getCounselors(): Promise<Counselor[]> {
+  await connection();
+  return listPublicCounselors();
 }
 
 export const getCounselor = cache(
