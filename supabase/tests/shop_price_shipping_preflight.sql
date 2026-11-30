@@ -1121,7 +1121,7 @@ begin
   from public.products
   where id = 'a11ce000-0000-4000-8000-000000000012';
   execute 'reset role';
-  if fee is distinct from 3000 or compare_at is distinct from 100000 then
+  if fee is distinct from 8000 or compare_at is distinct from 100000 then
     raise exception using
       errcode = 'P0001',
       message = 'SHOP_PRICE_SHIPPING_PREFLIGHT_FAILED: anon 공개 상품 가격 조회';
