@@ -321,6 +321,17 @@ test("저장된 이름과 가격은 읽지 않고 현재 가격으로 합계를 
   });
   assert.equal(viewed.state, "ready");
   assert.equal(viewed.total, 24000);
+  assert.equal(viewed.shippingFee, 0);
+  assert.equal(viewed.payable, 24000);
+  const shipped = cart.cartLookupState([{ id: openId, quantity: 1 }], {
+    ok: true,
+    products: [{ ...open, shipping_fee: 3000, compare_at_price: 100000 }],
+  });
+  assert.equal(shipped.shippingFee, 3000);
+  assert.equal(shipped.total, 12000);
+  assert.equal(shipped.payable, 15000);
+  assert.equal(shipped.catalog[openId].shipping_fee, 3000);
+  assert.equal(shipped.catalog[openId].compare_at_price, 100000);
   assert.equal(viewed.rows[0].kind, "available");
   assert.equal(viewed.rows[0].lineTotal, 24000);
   assert.equal(viewed.rows[1].kind, "sold-out");
@@ -544,7 +555,9 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   assert.match(view, /다시 조회/);
   assert.match(view, /수량 변경/);
   assert.match(view, /삭제/);
-  assert.match(view, />\s*합계/);
+  assert.match(view, /상품 금액/);
+  assert.match(view, /배송비/);
+  assert.match(view, /총 입금액/);
   assert.equal(view.includes(".description"), false);
   assert.match(view, /href="\/shop\/order"/);
   assert.match(view, /주문서 작성/);

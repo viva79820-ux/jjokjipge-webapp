@@ -20,6 +20,8 @@ export type MemberOrderSummary = {
   orderedAt: string;
   orderedAtLabel: string;
   status: OrderStatus;
+  subtotal: number;
+  shippingFee: number;
   total: number;
   items: MemberOrderItem[];
 };
@@ -42,7 +44,7 @@ export type MemberOrderDetail = {
 
 const loadError = "주문 내역을 불러오지 못했어요.";
 const summaryColumns =
-  "id,user_id,order_no,created_at,status,total,order_items(line_no,product_name,quantity)";
+  "id,user_id,order_no,created_at,status,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)";
 const detailColumns =
   "id,user_id,order_no,created_at,status,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
 const userIdPattern =
@@ -185,10 +187,20 @@ export function parseMemberOrderSummary(
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   const identity = orderIdentity(row, memberId);
+  const subtotal = storedAmount(row.subtotal, 1, 6378026431590);
+  const shippingFee = storedAmount(row.shipping_fee, 0, 2147483647);
   const total = storedAmount(row.total, 1, 6380173915237);
   const items = summaryItems(row.order_items);
-  if (!identity || total === null || !items) return null;
-  return { ...identity, total, items };
+  if (
+    !identity ||
+    subtotal === null ||
+    shippingFee === null ||
+    total === null ||
+    total !== subtotal + shippingFee ||
+    !items
+  )
+    return null;
+  return { ...identity, subtotal, shippingFee, total, items };
 }
 
 export function parseMemberOrderDetail(

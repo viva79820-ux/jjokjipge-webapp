@@ -57,7 +57,7 @@ async function Detail({ params, searchParams }: Props) {
       fields: [
         ["상품 금액", formatWon(row.subtotal)],
         ["배송비", formatWon(row.shipping_fee)],
-        ["총 금액", formatWon(row.total)],
+        ["총 입금액", formatWon(row.total)],
       ],
     },
     {

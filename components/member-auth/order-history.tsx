@@ -52,9 +52,17 @@ export function OrderHistory({ orders }: { orders: MemberOrderSummary[] }) {
                       </ul>
                     </dd>
                   </div>
-                  <div className="min-w-0">
-                    <dt className="text-caption text-muted">금액</dt>
-                    <dd className="mt-1 text-price font-extrabold text-pink">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <dt className="text-muted">상품 금액</dt>
+                    <dd>{formatWon(order.subtotal)}</dd>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <dt className="text-muted">배송비</dt>
+                    <dd>{formatWon(order.shippingFee)}</dd>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <dt className="font-bold">총 입금액</dt>
+                    <dd className="text-price font-extrabold text-pink">
                       {formatWon(order.total)}
                     </dd>
                   </div>

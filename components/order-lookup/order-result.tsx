@@ -57,7 +57,7 @@ export function OrderResult({ result }: { result: OrderLookupResult }) {
             <dd>{formatWon(result.shippingFee)}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
-            <dt className="font-bold">총 금액</dt>
+            <dt className="font-bold">총 입금액</dt>
             <dd className="text-price font-extrabold text-pink">
               {formatWon(result.total)}
             </dd>

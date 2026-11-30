@@ -58,7 +58,7 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
             <dd>{formatWon(order.shippingFee)}</dd>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <dt className="font-bold">금액</dt>
+            <dt className="font-bold">총 입금액</dt>
             <dd className="text-price font-extrabold text-pink">
               {formatWon(order.total)}
             </dd>
@@ -98,7 +98,8 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
         {order.status === "pending_payment" ? (
           <>
             <BankTransferAccount />
-            <p className="mt-3 text-price font-extrabold text-pink">
+            <p className="mt-3 text-caption text-muted">총 입금액</p>
+            <p className="text-price font-extrabold text-pink">
               {formatWon(order.total)}
             </p>
             <p className="mt-2 text-body">

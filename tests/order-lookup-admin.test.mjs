@@ -433,7 +433,7 @@ test("조회와 관리자 화면은 전용 경로와 모바일 안전 클래스�
     "min-w-0",
   ])
     assert.ok(lookup.includes(text), text);
-  for (const text of ["주문 상품", "배송 정보", "송장번호", "총 금액"])
+  for (const text of ["주문 상품", "배송 정보", "송장번호", "총 입금액"])
     assert.ok(result.includes(text), text);
   assert.match(admin, /name="status"/);
   assert.match(admin, /ORDER_PAGE_SIZE/);

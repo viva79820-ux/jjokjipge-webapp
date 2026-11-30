@@ -46,6 +46,8 @@ function form(extra = {}) {
     name: "  테스트 카드  ",
     description: "  첫째 줄\n둘째 줄  ",
     price: "12000",
+    compare_at_price: "",
+    shipping_fee: "0",
     image_path: "",
     image_alt: "",
     is_published: "false",

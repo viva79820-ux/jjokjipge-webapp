@@ -41,6 +41,8 @@ const fields = [
   "name",
   "description",
   "price",
+  "compare_at_price",
+  "shipping_fee",
   "image_path",
   "image_alt",
   "is_published",
@@ -113,6 +115,12 @@ export function ProductEditor({
   const [name, setName] = useState(initial?.name || "");
   const [description, setDescription] = useState(initial?.description || "");
   const [price, setPrice] = useState(initial ? String(initial.price) : "");
+  const [compareAtPrice, setCompareAtPrice] = useState(
+    initial?.compare_at_price == null ? "" : String(initial.compare_at_price),
+  );
+  const [shippingFee, setShippingFee] = useState(
+    initial ? String(initial.shipping_fee) : "0",
+  );
   const [path, setPath] = useState(initial?.image_path || "");
   const [alt, setAlt] = useState(initial?.image_alt || "");
   const [published, setPublished] = useState(initial?.is_published || false);
@@ -189,6 +197,8 @@ export function ProductEditor({
       setName("");
       setDescription("");
       setPrice("");
+      setCompareAtPrice("");
+      setShippingFee("0");
       setPath("");
       setAlt("");
       setPublished(false);
@@ -240,6 +250,8 @@ export function ProductEditor({
         name !== "" ||
         description !== "" ||
         price !== "" ||
+        compareAtPrice !== "" ||
+        shippingFee !== "0" ||
         path !== "" ||
         alt !== "" ||
         published ||
@@ -251,6 +263,11 @@ export function ProductEditor({
       name !== original.name ||
       description !== original.description ||
       price !== String(original.price) ||
+      compareAtPrice !==
+        (original.compare_at_price == null
+          ? ""
+          : String(original.compare_at_price)) ||
+      shippingFee !== String(original.shipping_fee) ||
       path !== (original.image_path || "") ||
       alt !== (original.image_alt || "") ||
       published !== original.is_published ||
@@ -265,6 +282,10 @@ export function ProductEditor({
     setName(row.name);
     setDescription(row.description);
     setPrice(String(row.price));
+    setCompareAtPrice(
+      row.compare_at_price == null ? "" : String(row.compare_at_price),
+    );
+    setShippingFee(String(row.shipping_fee));
     setPath(row.image_path || "");
     setAlt(row.image_alt || "");
     setPublished(row.is_published);
@@ -292,6 +313,8 @@ export function ProductEditor({
       name,
       description,
       price,
+      compare_at_price: compareAtPrice,
+      shipping_fee: shippingFee,
       image_path: image,
       image_alt: alt,
       is_published: String(published),
@@ -890,6 +913,70 @@ export function ProductEditor({
           </div>
           <div>
             <label
+              htmlFor={`${prefix}-compare_at_price`}
+              className="text-label font-semibold"
+            >
+              할인 전 가격
+            </label>
+            <input
+              id={`${prefix}-compare_at_price`}
+              name="compare_at_price"
+              inputMode="numeric"
+              value={compareAtPrice}
+              onChange={(event) => setCompareAtPrice(event.target.value)}
+              className={control}
+              aria-invalid={Boolean(errors.compare_at_price)}
+              aria-describedby={`${prefix}-compare_at_price-hint ${prefix}-compare_at_price-error`}
+            />
+            <p
+              id={`${prefix}-compare_at_price-hint`}
+              className="text-caption text-muted"
+            >
+              비워 둘 수 있습니다. 판매가보다 클 때만 손님 화면에 취소선으로
+              보입니다.
+            </p>
+            <p
+              id={`${prefix}-compare_at_price-error`}
+              role="alert"
+              className="text-caption text-error"
+            >
+              {errors.compare_at_price}
+            </p>
+          </div>
+          <div>
+            <label
+              htmlFor={`${prefix}-shipping_fee`}
+              className="text-label font-semibold"
+            >
+              배송비
+            </label>
+            <input
+              id={`${prefix}-shipping_fee`}
+              name="shipping_fee"
+              inputMode="numeric"
+              value={shippingFee}
+              onChange={(event) => setShippingFee(event.target.value)}
+              className={control}
+              aria-invalid={Boolean(errors.shipping_fee)}
+              aria-describedby={`${prefix}-shipping_fee-hint ${prefix}-shipping_fee-error`}
+            />
+            <p
+              id={`${prefix}-shipping_fee-hint`}
+              className="text-caption text-muted"
+            >
+              0원 이상 2147483647원 이하의 정수입니다. 한 주문의 배송비는 담긴
+              상품 중 가장 큰 값입니다.
+            </p>
+            <p
+              id={`${prefix}-shipping_fee-error`}
+              role="alert"
+              className="text-caption text-error"
+            >
+              {errors.shipping_fee}
+            </p>
+          </div>
+          <div>
+            <label
               htmlFor={`${prefix}-image_path`}
               className="text-label font-semibold"
             >
@@ -1152,6 +1239,20 @@ export function ProductEditor({
                 {/^[1-9]\d*$/.test(price.trim())
                   ? formatWon(Number(price.trim()))
                   : price.trim() || "가격 없음"}
+              </p>
+              {compareAtPrice.trim() ? (
+                <p>
+                  할인 전 가격{" "}
+                  {/^[1-9]\d*$/.test(compareAtPrice.trim())
+                    ? formatWon(Number(compareAtPrice.trim()))
+                    : compareAtPrice.trim()}
+                </p>
+              ) : null}
+              <p>
+                배송비{" "}
+                {/^(0|[1-9]\d*)$/.test(shippingFee.trim())
+                  ? formatWon(Number(shippingFee.trim()))
+                  : shippingFee.trim() || "배송비 없음"}
               </p>
               <p>
                 {published ? "공개" : "비공개"} ·{" "}

@@ -1,4 +1,9 @@
-import { publicDetail, uuid, type PublicProductDetail } from "./rules";
+import {
+  publicDetail,
+  resolveOrderAmounts,
+  uuid,
+  type PublicProductDetail,
+} from "./rules";
 
 export const cartStorageKey = "jjokjipge:shop-cart";
 export const maxCartQuantity = 99;
@@ -278,6 +283,8 @@ export function cartCatalogProduct(
     name: value.name,
     description: typeof value.description === "string" ? value.description : "",
     price: value.price,
+    compare_at_price: value.compare_at_price,
+    shipping_fee: value.shipping_fee,
     image_path: value.image_path,
     image_alt: value.image_alt,
     is_published: true,
@@ -328,7 +335,11 @@ export type CartRow =
 export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
   if (!catalog) return { state: "lookup-error" as const, lines };
   const rows: CartRow[] = [];
-  let total = 0;
+  const priced: {
+    unitPrice: number;
+    quantity: number;
+    shippingFee: number;
+  }[] = [];
   for (const line of lines) {
     if (!Object.hasOwn(catalog, line.id))
       return { state: "lookup-error" as const, lines };
@@ -358,9 +369,11 @@ export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
     const lineTotal = product.price * line.quantity;
     if (!Number.isSafeInteger(lineTotal))
       return { state: "lookup-error" as const, lines };
-    total += lineTotal;
-    if (!Number.isSafeInteger(total))
-      return { state: "lookup-error" as const, lines };
+    priced.push({
+      unitPrice: product.price,
+      quantity: line.quantity,
+      shippingFee: product.shipping_fee,
+    });
     rows.push({
       kind: "available",
       id: line.id,
@@ -372,7 +385,15 @@ export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
       lineTotal,
     });
   }
-  return { state: "ready" as const, rows, total };
+  const amounts = resolveOrderAmounts({ lines: priced });
+  if (!amounts) return { state: "lookup-error" as const, lines };
+  return {
+    state: "ready" as const,
+    rows,
+    total: amounts.subtotal,
+    shippingFee: amounts.shippingFee,
+    payable: amounts.total,
+  };
 }
 
 export function cartLookupState(

@@ -27,6 +27,7 @@ import { appContentSizes, productGridSizes } from "@/lib/images";
 import {
   formatWon,
   pageSize,
+  visibleCompareAtPrice,
   productEditUrl,
   productFilters,
   productListUrl,
@@ -40,6 +41,29 @@ import {
 
 const filterFocus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+function SalePrice({
+  price,
+  compareAt,
+}: {
+  price: number;
+  compareAt: number | null;
+}) {
+  const previous = visibleCompareAtPrice(compareAt, price);
+  return (
+    <p className="flex flex-wrap items-baseline gap-2">
+      {previous !== null ? (
+        <s className="text-caption font-semibold text-muted">
+          <span className="sr-only">할인 전 가격 </span>
+          {formatWon(previous)}
+        </s>
+      ) : null}
+      <span className="text-price font-extrabold text-pink">
+        {formatWon(price)}
+      </span>
+    </p>
+  );
+}
 
 function ProductCard({
   row,
@@ -69,9 +93,13 @@ function ProductCard({
           >
             {row.name}
           </h2>
-          <p className="text-price font-extrabold text-pink">
-            {formatWon(row.price)}
-          </p>
+          {admin ? (
+            <p className="text-price font-extrabold text-pink">
+              {formatWon(row.price)}
+            </p>
+          ) : (
+            <SalePrice price={row.price} compareAt={row.compare_at_price} />
+          )}
           {(row.is_sold_out || admin) && (
             <div className="flex flex-wrap gap-2">
               {row.is_sold_out ? <Badge>품절</Badge> : null}
@@ -257,9 +285,7 @@ export async function ProductDetailPage({
         <p className="text-body wrap-anywhere whitespace-pre-wrap break-all text-muted">
           {row.description}
         </p>
-        <p className="text-price font-extrabold text-pink">
-          {formatWon(row.price)}
-        </p>
+        <SalePrice price={row.price} compareAt={row.compare_at_price} />
         <Badge>{row.is_sold_out ? "품절" : "판매 가능"}</Badge>
       </header>
       {row.is_sold_out && (

@@ -67,7 +67,7 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
             <dd>{formatWon(order.shippingFee)}</dd>
           </div>
           <div>
-            <dt className="text-caption text-muted">입금할 금액</dt>
+            <dt className="text-caption text-muted">총 입금액</dt>
             <dd className="text-price font-extrabold text-pink">
               {formatWon(order.total)}
             </dd>
@@ -78,7 +78,8 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
       <div className="rounded-card bg-brand-soft p-3 @3xl/app:p-4">
         <h2 className="text-subtitle font-bold">입금 안내</h2>
         <BankTransferAccount />
-        <p className="mt-3 text-price font-extrabold text-pink">
+        <p className="mt-3 text-caption text-muted">총 입금액</p>
+        <p className="text-price font-extrabold text-pink">
           {formatWon(order.total)}
         </p>
         <p className="mt-2 text-body">
