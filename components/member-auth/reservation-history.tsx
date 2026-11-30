@@ -37,7 +37,10 @@ export function ReservationHistory({
               >
                 <article>
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <StatusBadge status={reservation.status} />
+                    <StatusBadge
+                      status={reservation.status}
+                      cancelReason={reservation.cancel_reason}
+                    />
                     {reviewsReady &&
                     canWriteReview(reservation, reviewedReservationIds) ? (
                       <Button href={`/mypage/reviews/new/${reservation.id}`}>
