@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import {
   AdminPageSkeleton,
@@ -12,6 +13,7 @@ import {
 } from "@/components/admin/reservation-date-range";
 import { getReservationList } from "@/lib/admin/reservations";
 import {
+  hidesCancelled,
   listUrl,
   parseFilters,
   statusLabels,
@@ -56,6 +58,8 @@ async function Reservations({
   if (filters.page > pages) return <InvalidFilters />;
   const fieldClass =
     "min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3";
+  const toggleClass =
+    "inline-flex min-h-11 cursor-pointer items-center font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-bold">예약 관리</h1>
@@ -112,21 +116,41 @@ async function Reservations({
             ))}
           </select>
         </label>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            name="exclude_cancelled"
-            value="1"
-            defaultChecked={filters.excludeCancelled}
-          />
-          취소 예약 제외
-        </label>
+        {filters.includeCancelled ? (
+          <input type="hidden" name="include_cancelled" value="1" />
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">필터 적용</Button>
           <ResetReservationFilters />
         </div>
       </form>
       <p className="text-sm text-muted">총 {result.count}건 · 페이지당 20건</p>
+      {hidesCancelled(filters) ? (
+        <p className="text-sm">
+          <Link
+            href={listUrl(
+              { ...filters, includeCancelled: true, excludeCancelled: false },
+              1,
+            )}
+            className={toggleClass}
+          >
+            취소 {result.hiddenCancelled}건 숨김 · 보기
+          </Link>
+        </p>
+      ) : null}
+      {filters.includeCancelled && filters.status === "" ? (
+        <p className="text-sm">
+          <Link
+            href={listUrl(
+              { ...filters, includeCancelled: false, excludeCancelled: false },
+              1,
+            )}
+            className={toggleClass}
+          >
+            취소 건을 함께 보는 중 · 숨기기
+          </Link>
+        </p>
+      ) : null}
       <ReservationCards rows={result.data} returnTo={listUrl(filters)} />
       <nav
         aria-label="예약 목록 페이지"

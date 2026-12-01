@@ -11,7 +11,14 @@ export type OrderSearch = Record<string, string | string[] | undefined>;
 export type OrderFilters = {
   status: AdminOrderStatus | "";
   page: number;
+  includeCancelled: boolean;
 };
+
+export function hidesCancelled(
+  filters: Pick<OrderFilters, "status" | "includeCancelled">,
+) {
+  return filters.status === "" && !filters.includeCancelled;
+}
 
 export const ORDER_PAGE_SIZE = 20;
 export const orderConflictMessage =
@@ -25,19 +32,29 @@ export function isOrderUuid(value: string) {
 
 export function parseOrderFilters(search: OrderSearch): OrderFilters | null {
   if (
-    Object.keys(search).some((key) => key !== "status" && key !== "page") ||
+    Object.keys(search).some(
+      (key) =>
+        key !== "status" && key !== "page" && key !== "include_cancelled",
+    ) ||
     Array.isArray(search.status) ||
-    Array.isArray(search.page)
+    Array.isArray(search.page) ||
+    Array.isArray(search.include_cancelled)
   )
     return null;
   const status = typeof search.status === "string" ? search.status : "";
   const page =
     typeof search.page === "string" && search.page ? search.page : "1";
+  const includeCancelled =
+    typeof search.include_cancelled === "string"
+      ? search.include_cancelled
+      : "";
   if (status && !Object.hasOwn(orderStatusLabels, status)) return null;
   if (!/^[1-9]\d{0,6}$/.test(page)) return null;
+  if (includeCancelled && includeCancelled !== "1") return null;
   return {
     status: status as OrderFilters["status"],
     page: Number(page),
+    includeCancelled: includeCancelled === "1",
   };
 }
 
@@ -45,6 +62,7 @@ export function orderListUrl(filters: OrderFilters, page = filters.page) {
   const params = new URLSearchParams();
   if (filters.status) params.set("status", filters.status);
   if (page > 1) params.set("page", String(page));
+  if (filters.includeCancelled) params.set("include_cancelled", "1");
   return `/admin/orders${params.size ? `?${params}` : ""}`;
 }
 

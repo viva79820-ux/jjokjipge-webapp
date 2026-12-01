@@ -413,6 +413,7 @@ test("unknown counselors, empty data, missing detail and query errors are distin
   const empty = queryHarness([
     { data: [], error: null },
     { data: [], count: 0, error: null },
+    { count: 0, error: null },
   ]);
   assert.equal(
     (await empty.reservations.getReservationList(rules.parseFilters({}))).count,
@@ -650,6 +651,7 @@ test("ascending date sort adds no implicit current-time or future-only filter", 
     const h = queryHarness([
       { data: [], error: null },
       { data: [], count: 0, error: null },
+      { count: 0, error: null },
     ]);
     await h.reservations.getReservationList(
       rules.parseFilters({ sort: "starts_asc", from }),

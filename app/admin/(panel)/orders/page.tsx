@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import Link from "next/link";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import {
   AdminPageSkeleton,
@@ -7,6 +8,7 @@ import {
 import { OrderCards } from "@/components/admin/order-cards";
 import { Button } from "@/components/ui/button";
 import {
+  hidesCancelled,
   ORDER_PAGE_SIZE,
   orderListUrl,
   orderStatusLabels,
@@ -47,6 +49,8 @@ async function Orders({
   if (!result) return <AdminAccessDenied />;
   const pages = Math.max(1, Math.ceil(result.count / ORDER_PAGE_SIZE));
   if (filters.page > pages) return <InvalidFilters />;
+  const toggleClass =
+    "inline-flex min-h-11 cursor-pointer items-center font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
   return (
     <div className="space-y-4">
       <h1 className="text-title font-bold">주문 관리</h1>
@@ -73,6 +77,9 @@ async function Orders({
             ))}
           </select>
         </label>
+        {filters.includeCancelled ? (
+          <input type="hidden" name="include_cancelled" value="1" />
+        ) : null}
         <div className="flex flex-wrap gap-2">
           <Button type="submit">필터 적용</Button>
           <Button href="/admin/orders" variant="secondary">
@@ -83,6 +90,26 @@ async function Orders({
       <p className="text-sm text-muted">
         총 {result.count}건 · 페이지당 {ORDER_PAGE_SIZE}건
       </p>
+      {hidesCancelled(filters) ? (
+        <p className="text-sm">
+          <Link
+            href={orderListUrl({ ...filters, includeCancelled: true }, 1)}
+            className={toggleClass}
+          >
+            취소 {result.hiddenCancelled}건 숨김 · 보기
+          </Link>
+        </p>
+      ) : null}
+      {filters.includeCancelled && filters.status === "" ? (
+        <p className="text-sm">
+          <Link
+            href={orderListUrl({ ...filters, includeCancelled: false }, 1)}
+            className={toggleClass}
+          >
+            취소 건을 함께 보는 중 · 숨기기
+          </Link>
+        </p>
+      ) : null}
       <OrderCards rows={result.data} returnTo={orderListUrl(filters)} />
       <nav
         aria-label="주문 목록 페이지"

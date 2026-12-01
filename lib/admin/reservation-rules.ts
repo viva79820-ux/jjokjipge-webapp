@@ -18,8 +18,14 @@ export type Filters = {
   counselor: string;
   page: number;
   sort: keyof typeof sortLabels;
-  excludeCancelled?: boolean;
+  includeCancelled: boolean;
+  excludeCancelled: boolean;
 };
+export function hidesCancelled(
+  filters: Pick<Filters, "status" | "includeCancelled">,
+) {
+  return filters.status === "" && !filters.includeCancelled;
+}
 export const PAGE_SIZE = 20;
 export const conflictMessage =
   "다른 작업으로 예약이 변경됐습니다. 새로고침 후 다시 확인해 주세요.";
@@ -58,6 +64,7 @@ export function parseFilters(search: Search): Filters | null {
     "counselor",
     "page",
     "exclude_cancelled",
+    "include_cancelled",
     "sort",
   ];
   if (fields.some((key) => Array.isArray(search[key]))) return null;
@@ -86,6 +93,10 @@ export function parseFilters(search: Search): Filters | null {
   if (!/^[1-9]\d{0,6}$/.test(page)) return null;
   if (value("exclude_cancelled") && value("exclude_cancelled") !== "1")
     return null;
+  if (value("include_cancelled") && value("include_cancelled") !== "1")
+    return null;
+  if (value("include_cancelled") === "1" && value("exclude_cancelled") === "1")
+    return null;
   return {
     status: status as Filters["status"],
     from,
@@ -93,6 +104,7 @@ export function parseFilters(search: Search): Filters | null {
     counselor,
     page: Number(page),
     sort,
+    includeCancelled: value("include_cancelled") === "1",
     excludeCancelled: value("exclude_cancelled") === "1",
   };
 }
@@ -101,7 +113,8 @@ export function listUrl(filters: Filters, page = filters.page) {
   for (const key of ["status", "from", "to", "counselor"] as const)
     if (filters[key]) params.set(key, filters[key]);
   if (page > 1) params.set("page", String(page));
-  if (filters.excludeCancelled) params.set("exclude_cancelled", "1");
+  if (filters.includeCancelled) params.set("include_cancelled", "1");
+  else if (filters.excludeCancelled) params.set("exclude_cancelled", "1");
   if (filters.sort !== "created_desc") params.set("sort", filters.sort);
   return `/admin/reservations${params.size ? `?${params}` : ""}`;
 }
