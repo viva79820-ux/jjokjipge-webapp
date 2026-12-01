@@ -609,12 +609,75 @@ test("이어서 보기 위치와 localStorage 실패", async () => {
   });
   assert.equal(member.signedIn, true);
   assert.deepEqual(member.positions, { [lessonId]: 15 });
+
+  const { writeLectureProgress } =
+    await import("../lib/lectures/progress-write.ts");
+  const userId = "22222222-2222-4222-8222-222222222222";
+  const rows = [];
+  const calls = [];
+  const store = {
+    async insert(row) {
+      calls.push(["insert", { ...row }]);
+      const exists = rows.some(
+        (item) =>
+          item.user_id === row.user_id && item.lesson_id === row.lesson_id,
+      );
+      if (exists) return { error: { code: "23505" } };
+      rows.push({ ...row });
+      return { error: null };
+    },
+    async update(positionSeconds, ownerId, targetLessonId) {
+      calls.push(["update", positionSeconds, ownerId, targetLessonId]);
+      const row = rows.find(
+        (item) => item.user_id === ownerId && item.lesson_id === targetLessonId,
+      );
+      if (!row) return { error: { code: "42501" } };
+      row.position_seconds = positionSeconds;
+      return { error: null };
+    },
+  };
+  assert.deepEqual(await writeLectureProgress(store, userId, lessonId, 20), {
+    ok: true,
+  });
+  assert.deepEqual(calls, [
+    ["insert", { user_id: userId, lesson_id: lessonId, position_seconds: 20 }],
+  ]);
+  assert.deepEqual(await writeLectureProgress(store, userId, lessonId, 21), {
+    ok: true,
+  });
+  assert.equal(rows[0].position_seconds, 21);
+  assert.deepEqual(calls.at(-1), ["update", 21, userId, lessonId]);
+  const blocked = {
+    async insert() {
+      return { error: { code: "42501" } };
+    },
+    async update() {
+      throw new Error("권한 오류인데 위치 갱신을 호출하면 안 됩니다.");
+    },
+  };
+  assert.deepEqual(await writeLectureProgress(blocked, userId, lessonId, 8), {
+    ok: false,
+  });
+  const updateFailed = {
+    async insert() {
+      return { error: { code: "23505" } };
+    },
+    async update() {
+      return { error: { code: "42501" } };
+    },
+  };
+  assert.deepEqual(
+    await writeLectureProgress(updateFailed, userId, lessonId, 9),
+    { ok: false },
+  );
 });
 
 test("재생 화면 속성과 조회수 갱신 코드가 없다", () => {
   const player = read("../components/lectures/player.tsx");
   const pub = read("../lib/lectures/public.ts");
   const progress = read("../lib/lectures/progress-action.ts");
+  assert.match(progress, /writeLectureProgress/);
+  assert.doesNotMatch(progress, /\.upsert\(/);
   assert.match(player, /controlsList="nodownload"/);
   assert.match(player, /playsInline/);
   assert.match(player, /<video/);

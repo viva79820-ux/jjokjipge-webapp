@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { browser, stop, until } from "./notices-browser-tools.mjs";
@@ -17,17 +17,11 @@ const png = Buffer.from(
   "hex",
 );
 const seen = [];
-
-let mp4 = Buffer.alloc(0);
-try {
-  const response = await fetch(
-    "https://github.com/mathiasbynens/small/raw/master/mp4.mp4",
-    { signal: AbortSignal.timeout(8000) },
-  );
-  if (response.ok) mp4 = Buffer.from(await response.arrayBuffer());
-} catch {
-  mp4 = Buffer.alloc(0);
-}
+const progressRows = [];
+const progressWrites = [];
+const sampleMp4 =
+  "C:/Users/angel/Desktop/jjokjipge/jjokjipge-webapp-2/tmp/railway-e2e-2/test-60s.mp4";
+const mp4 = readFileSync(sampleMp4);
 
 const lecture = {
   id: lectureId,
@@ -114,6 +108,93 @@ function matches(row, url) {
   return true;
 }
 
+function readBody(request) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    request.on("data", (chunk) => chunks.push(chunk));
+    request.on("end", () => {
+      const raw = Buffer.concat(chunks).toString("utf8");
+      if (!raw) {
+        resolve(null);
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch (error) {
+        reject(error);
+      }
+    });
+    request.on("error", reject);
+  });
+}
+
+function sendProgressError(response, status, code, message) {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify({ code, message }));
+}
+
+async function handleProgressWrite(request, response, url) {
+  const actor = actorFrom(request);
+  if (!actor) {
+    sendProgressError(response, 401, "401", "no user");
+    return;
+  }
+  const prefer = request.headers.prefer || "";
+  if (prefer.includes("merge-duplicates")) {
+    sendProgressError(
+      response,
+      403,
+      "42501",
+      "permission denied for column user_id",
+    );
+    return;
+  }
+  const parsed = await readBody(request);
+  const body = Array.isArray(parsed) ? parsed[0] : parsed;
+  const record = body && typeof body === "object" ? body : {};
+  progressWrites.push({
+    method: request.method,
+    keys: Object.keys(record),
+  });
+  if (request.method === "POST") {
+    const row = {
+      user_id: record.user_id,
+      lesson_id: record.lesson_id,
+      position_seconds: record.position_seconds,
+    };
+    const exists = progressRows.some(
+      (item) =>
+        item.user_id === row.user_id && item.lesson_id === row.lesson_id,
+    );
+    if (exists) {
+      sendProgressError(
+        response,
+        409,
+        "23505",
+        "duplicate key value violates unique constraint",
+      );
+      return;
+    }
+    progressRows.push(row);
+    response.writeHead(201, { "content-type": "application/json" });
+    response.end("[]");
+    return;
+  }
+  const position = record.position_seconds;
+  const userId = eq(url, "user_id");
+  const targetLessonId = eq(url, "lesson_id");
+  const row = progressRows.find(
+    (item) => item.user_id === userId && item.lesson_id === targetLessonId,
+  );
+  if (!row || typeof position !== "number") {
+    sendProgressError(response, 403, "42501", "permission denied");
+    return;
+  }
+  row.position_seconds = position;
+  response.writeHead(200, { "content-type": "application/json" });
+  response.end("[]");
+}
+
 function sendJson(response, body, object) {
   response.setHeader("content-type", "application/json");
   if (!object && Array.isArray(body)) {
@@ -172,8 +253,26 @@ const fixture = createServer((request, response) => {
     response.end(request.method === "HEAD" ? undefined : png);
     return;
   }
-  if (url.pathname.endsWith(`/${videoKey}`) || url.pathname.endsWith(videoKey)) {
-    const body = mp4.length ? mp4 : Buffer.from("fixture-mp4");
+  if (
+    url.pathname.endsWith(`/${videoKey}`) ||
+    url.pathname.endsWith(videoKey)
+  ) {
+    const body = mp4;
+    const range = request.headers.range || "";
+    const matched = /^bytes=(\d+)-(\d*)$/.exec(range);
+    if (matched && request.method !== "HEAD") {
+      const start = Number(matched[1]);
+      const end = matched[2] ? Number(matched[2]) : body.length - 1;
+      const slice = body.subarray(start, end + 1);
+      response.writeHead(206, {
+        "content-type": "video/mp4",
+        "content-length": String(slice.length),
+        "content-range": `bytes ${start}-${end}/${body.length}`,
+        "accept-ranges": "bytes",
+      });
+      response.end(slice);
+      return;
+    }
     response.writeHead(200, {
       "content-type": "video/mp4",
       "content-length": String(body.length),
@@ -189,6 +288,16 @@ const fixture = createServer((request, response) => {
     return;
   }
   const table = url.pathname.split("/").at(-1);
+  if (
+    table === "lecture_progress" &&
+    (request.method === "POST" || request.method === "PATCH")
+  ) {
+    void handleProgressWrite(request, response, url).catch(() => {
+      if (!response.headersSent) response.writeHead(500);
+      response.end();
+    });
+    return;
+  }
   const object = request.headers.accept?.includes("object+json");
   const rowsFor = () => {
     if (table === "profiles") {
@@ -221,7 +330,7 @@ const fixture = createServer((request, response) => {
     }
     if (table === "lectures") return [lecture];
     if (table === "lecture_lessons") return [lesson];
-    if (table === "lecture_progress") return [];
+    if (table === "lecture_progress") return progressRows;
     return [];
   };
   let rows = rowsFor().filter((row) => matches(row, url));
@@ -415,6 +524,69 @@ try {
     assert.equal(play.poster, true);
     await shot(`play-${suffix}.png`);
   }
+
+  await page.evaluate(`(async () => {
+    const video = document.querySelector("video");
+    if (!video) throw new Error("영상이 없습니다.");
+    if (video.readyState < 1) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error("메타데이터 대기")), 15000);
+        video.addEventListener("loadedmetadata", () => {
+          clearTimeout(timer);
+          resolve();
+        }, { once: true });
+      });
+    }
+    if (!(video.duration > 30)) throw new Error("영상 길이가 짧습니다.");
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("위치 이동 대기")), 15000);
+      const done = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      if (Math.abs(video.currentTime - 20) < 0.2) done();
+      else video.addEventListener("seeked", done, { once: true });
+      video.currentTime = 20;
+    });
+    video.pause();
+  })()`);
+  await until(
+    () =>
+      progressRows.some(
+        (row) =>
+          row.lesson_id === lessonId &&
+          row.position_seconds >= 15 &&
+          row.position_seconds <= 20,
+      ),
+    "resume save",
+    20000,
+  );
+  await page.go(`${base}/class/lectures/${lectureId}`);
+  await until(
+    async () => {
+      const current = await page.evaluate(`(() => {
+      const video = document.querySelector("video");
+      if (!video || !(video.duration > 30)) return 0;
+      return video.currentTime;
+    })()`);
+      return current >= 15 && current <= 20;
+    },
+    "resume position",
+    20000,
+  );
+  const resumed = await page.evaluate(
+    `document.querySelector("video").currentTime`,
+  );
+  assert.ok(resumed >= 15 && resumed <= 20, `resumed at ${resumed}`);
+  assert.ok(progressWrites.some((row) => row.method === "POST"));
+  assert.ok(
+    progressWrites
+      .filter((row) => row.method === "PATCH")
+      .every(
+        (row) => row.keys.length === 1 && row.keys[0] === "position_seconds",
+      ),
+  );
+  console.log(`PASS resume at ${resumed}`);
   console.log("PASS railway ui screens at 360 and PC 560");
 } catch (error) {
   console.error(seen.slice(-40).join("\n"));
