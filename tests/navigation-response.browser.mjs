@@ -586,6 +586,7 @@ try {
   );
   assert.equal(
     noticePending.includes("공지를 불러오고 있습니다.") ||
+      noticePending.includes("목록으로 돌아가기") ||
       noticePending.includes("공지 본문 더미"),
     true,
   );

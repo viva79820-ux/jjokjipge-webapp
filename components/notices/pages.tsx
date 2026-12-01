@@ -114,6 +114,19 @@ export async function NoticeListPage({
     </div>
   );
 }
+export async function NoticeBackLink({
+  searchParams,
+}: {
+  searchParams: Promise<Query>;
+}) {
+  const back = returnUrl((await searchParams).returnTo, false);
+  return (
+    <Button href={back} variant="secondary">
+      목록으로 돌아가기
+    </Button>
+  );
+}
+
 export async function NoticeDetailPage({
   params,
   searchParams,
@@ -123,14 +136,14 @@ export async function NoticeDetailPage({
   searchParams: Promise<Query>;
   admin?: boolean;
 }) {
-  await connection();
-  const access = admin ? await requireAdmin() : null;
-  if (admin && !access) return <AdminAccessDenied />;
-  const back = returnUrl((await searchParams).returnTo, admin);
-  if (!params) return <NoticeEditor initial={null} returnTo={back} />;
-  const row = await noticeDetail((await params).id, admin);
-  if (!row) notFound();
-  if (admin)
+  if (admin) {
+    await connection();
+    const access = await requireAdmin();
+    if (!access) return <AdminAccessDenied />;
+    const back = returnUrl((await searchParams).returnTo, true);
+    if (!params) return <NoticeEditor initial={null} returnTo={back} />;
+    const row = await noticeDetail((await params).id, true);
+    if (!row) notFound();
     return (
       <NoticeEditor
         key={row.id}
@@ -138,17 +151,18 @@ export async function NoticeDetailPage({
         returnTo={back}
         initialCleanup={
           row.image_path
-            ? cleanupAction(row.image_path, access!.userId, undefined, row)
+            ? cleanupAction(row.image_path, access.userId, undefined, row)
             : undefined
         }
       />
     );
+  }
+  if (!params) notFound();
+  const row = await noticeDetail((await params).id, false);
+  if (!row) notFound();
   const src = publicImageUrl(row.image_path);
   return (
-    <article className="space-y-6 wrap-anywhere @3xl/app:space-y-8">
-      <Button href={back} variant="secondary">
-        목록으로 돌아가기
-      </Button>
+    <>
       <header className="space-y-3 border-b border-border pb-4 @3xl/app:pb-6">
         <h1 className="text-2xl leading-tight font-extrabold">{row.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
@@ -168,6 +182,6 @@ export async function NoticeDetailPage({
           />
         </div>
       )}
-    </article>
+    </>
   );
 }

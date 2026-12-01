@@ -144,6 +144,7 @@ test("참고 가격 문구는 설정값에서 만들고 금액 차이를 유지�
   assert.equal(byKey.naming.group, "saju");
   const price = read("../components/store/price-table.tsx");
   const page = read("../app/(site)/stores/page.tsx");
+  const frame = read("../components/store/list-skeleton.tsx");
   const board = read("../components/store/store-board.tsx");
   const present = read("../components/store/present.ts");
   assert.equal(price.includes("storePriceConfig"), true);
@@ -157,7 +158,8 @@ test("참고 가격 문구는 설정값에서 만들고 금액 차이를 유지�
   assert.equal(page.includes("counselor.storeName === store.name"), false);
   assert.equal(page.includes("공개된 매장이 없습니다."), true);
   assert.equal(page.includes("매장 정보를 불러오지 못했습니다."), true);
-  assert.equal(page.includes('href="/consult"'), true);
+  assert.equal(page.includes("<StorePageFrame>"), true);
+  assert.equal(frame.includes('href="/consult"'), true);
   assert.equal(page.includes("0507-1498-0232"), false);
   assert.equal(page.includes("쪽집게천사 사주타로1,2호점"), false);
   assert.equal(

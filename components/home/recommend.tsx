@@ -14,40 +14,52 @@ import { RepresentativeBadge } from "@/components/counselor/representative-badge
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
-export function HomeRecommend({ counselors }: { counselors: Counselor[] }) {
+export function HomeRecommendHeading() {
+  return (
+    <div className="mb-3 flex items-center justify-between gap-2">
+      <h2
+        id="home-recommend-title"
+        className="min-w-0 text-title font-bold wrap-anywhere"
+      >
+        추천 선생님
+      </h2>
+      <Link
+        href="/consult"
+        className={`flex min-h-11 shrink-0 items-center gap-0.5 text-caption font-semibold text-muted ${focus}`}
+      >
+        전체 보기
+        <ChevronRight size={14} aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
+
+export function HomeRecommend({
+  counselors,
+  showHeading = true,
+}: {
+  counselors: Counselor[];
+  showHeading?: boolean;
+}) {
+  const cards =
+    counselors.length === 0 ? (
+      <p className="text-body text-muted">추천 선생님이 아직 없어요.</p>
+    ) : (
+      <div data-home-recommend>
+        <DragRow containerClassName="-ml-2.5">
+          {counselors.map((counselor) => (
+            <div key={counselor.id} className="min-w-0 flex-[0_0_158px] pl-2.5">
+              <RecommendCard counselor={counselor} />
+            </div>
+          ))}
+        </DragRow>
+      </div>
+    );
+  if (!showHeading) return cards;
   return (
     <section aria-labelledby="home-recommend-title">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2
-          id="home-recommend-title"
-          className="min-w-0 text-title font-bold wrap-anywhere"
-        >
-          추천 선생님
-        </h2>
-        <Link
-          href="/consult"
-          className={`flex min-h-11 shrink-0 items-center gap-0.5 text-caption font-semibold text-muted ${focus}`}
-        >
-          전체 보기
-          <ChevronRight size={14} aria-hidden="true" />
-        </Link>
-      </div>
-      {counselors.length === 0 ? (
-        <p className="text-body text-muted">추천 선생님이 아직 없어요.</p>
-      ) : (
-        <div data-home-recommend>
-          <DragRow containerClassName="-ml-2.5">
-            {counselors.map((counselor) => (
-              <div
-                key={counselor.id}
-                className="min-w-0 flex-[0_0_158px] pl-2.5"
-              >
-                <RecommendCard counselor={counselor} />
-              </div>
-            ))}
-          </DragRow>
-        </div>
-      )}
+      <HomeRecommendHeading />
+      {cards}
     </section>
   );
 }
