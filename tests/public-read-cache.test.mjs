@@ -274,7 +274,7 @@ test("손님 목록은 10개, 관리자 목록은 20개로 나눈다", async () 
 
   const pagesSource = read("../components/contents/pages.tsx");
   const publicPage = pagesSource.slice(
-    pagesSource.indexOf("export async function ContentListPage"),
+    pagesSource.indexOf("export function ContentPageIntro"),
     pagesSource.indexOf("export async function AdminContentListPage"),
   );
   const adminPage = pagesSource.slice(

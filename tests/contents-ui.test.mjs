@@ -890,7 +890,7 @@ test("공식 채널은 확인된 주소만 연결하고 임시 주소는 누르�
   const pages = read("components/contents/pages.tsx");
   const channel = read("components/contents/channel.tsx");
   const thumbnail = read("components/contents/thumbnail.tsx");
-  const start = pages.indexOf("export async function ContentListPage");
+  const start = pages.indexOf("export function ContentPageIntro");
   const end = pages.indexOf("export async function AdminContentListPage");
   const pub = pages.slice(start, end);
   const order = [

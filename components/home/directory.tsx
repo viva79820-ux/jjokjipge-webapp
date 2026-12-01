@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, use, useState } from "react";
 import Link from "next/link";
 import { Phone } from "lucide-react";
 import type { Counselor } from "@/lib/data/counselors";
@@ -11,16 +11,18 @@ import { Chip } from "@/components/ui/chip";
 import { CounselorName } from "@/components/counselor/name";
 import { CounselorPhoto } from "@/components/counselor/photo";
 import { homeListPhotoSizes } from "@/lib/images";
+import { HomeDirectorySkeleton } from "@/components/home/skeleton";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
-export function HomeDirectory({ counselors }: { counselors: Counselor[] }) {
+export function HomeDirectory({
+  counselors,
+}: {
+  counselors: Promise<Counselor[]>;
+}) {
   const [selected, setSelected] = useState<"recommended" | "new">(
     "recommended",
-  );
-  const visible = counselors.filter((counselor) =>
-    selected === "recommended" ? counselor.isRecommended : counselor.isNew,
   );
   return (
     <section aria-labelledby="home-directory-title" data-home-directory>
@@ -55,15 +57,9 @@ export function HomeDirectory({ counselors }: { counselors: Counselor[] }) {
           </button>
         ))}
       </div>
-      {visible.length === 0 ? (
-        <p className="text-body text-muted">해당하는 선생님이 아직 없어요.</p>
-      ) : (
-        <ul className="flex min-w-0 flex-col gap-2.5">
-          {visible.map((counselor) => (
-            <DirectoryCard key={counselor.id} counselor={counselor} />
-          ))}
-        </ul>
-      )}
+      <Suspense fallback={<HomeDirectorySkeleton />}>
+        <HomeDirectoryList counselors={counselors} selected={selected} />
+      </Suspense>
       <Link
         href="/reviews"
         className={`mt-3 inline-flex min-h-11 items-center text-label font-bold text-brand ${focus}`}
@@ -71,6 +67,30 @@ export function HomeDirectory({ counselors }: { counselors: Counselor[] }) {
         상담 후기 보기
       </Link>
     </section>
+  );
+}
+
+function HomeDirectoryList({
+  counselors,
+  selected,
+}: {
+  counselors: Promise<Counselor[]>;
+  selected: "recommended" | "new";
+}) {
+  const visible = use(counselors).filter((counselor) =>
+    selected === "recommended" ? counselor.isRecommended : counselor.isNew,
+  );
+  if (visible.length === 0) {
+    return (
+      <p className="text-body text-muted">해당하는 선생님이 아직 없어요.</p>
+    );
+  }
+  return (
+    <ul className="flex min-w-0 flex-col gap-2.5">
+      {visible.map((counselor) => (
+        <DirectoryCard key={counselor.id} counselor={counselor} />
+      ))}
+    </ul>
   );
 }
 
