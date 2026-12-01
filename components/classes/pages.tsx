@@ -7,8 +7,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClassAdminFilter } from "@/components/classes/admin-filter";
 import { ClassDetailBody } from "@/components/classes/detail-body";
-import { ClassDetailFrame } from "@/components/classes/detail-frame";
-import { ClassDetailHeader } from "@/components/classes/detail-header";
 import { ClassEditor } from "@/components/classes/editor";
 import { ClassInquiryBar } from "@/components/classes/inquiry-bar";
 import { ClassPoster } from "@/components/classes/poster";
@@ -307,13 +305,10 @@ export async function ClassDetailPage({
   const row = await publicClassDetail((await params).id);
   if (!row) notFound();
   return (
-    <ClassDetailFrame>
-      <article className="-mx-4 -mt-6 min-w-0 wrap-anywhere @3xl/app:-mx-6">
-        <ClassDetailHeader />
-        <ClassDetailBody row={row} />
-        <ClassInquiryBar videoUrl={row.video_url} />
-      </article>
-    </ClassDetailFrame>
+    <>
+      <ClassDetailBody row={row} />
+      <ClassInquiryBar videoUrl={row.video_url} />
+    </>
   );
 }
 

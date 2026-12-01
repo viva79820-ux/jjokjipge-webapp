@@ -1,11 +1,11 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
+import { ClassDetailBodySkeleton } from "@/components/classes/detail-skeleton";
+import { ClassDetailShell } from "@/components/classes/detail-shell";
 import { ClassDetailPage } from "@/components/classes/pages";
 import { publicClassDetail } from "@/lib/classes/data";
 import { siteConfig } from "@/lib/site-config";
-
-export const instant = false;
 
 export async function generateMetadata({
   params,
@@ -20,8 +20,10 @@ export async function generateMetadata({
 
 export default function Page(props: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<p role="status">클래스를 불러오고 있습니다.</p>}>
-      <ClassDetailPage {...props} />
-    </Suspense>
+    <ClassDetailShell>
+      <Suspense fallback={<ClassDetailBodySkeleton />}>
+        <ClassDetailPage {...props} />
+      </Suspense>
+    </ClassDetailShell>
   );
 }
