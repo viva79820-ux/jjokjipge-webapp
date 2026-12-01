@@ -1,4 +1,5 @@
 import "server-only";
+import { updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { versionValid } from "@/lib/admin/support-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -204,6 +205,8 @@ async function finishDeleted(
   db: StoreClient,
   source: DeleteSource,
 ): Promise<StoreDeleteResult> {
+  updateTag("stores");
+  updateTag("counselors");
   const cleanup = await cleanupDeletedPhoto(db, source);
   if (!cleanup.done)
     return {

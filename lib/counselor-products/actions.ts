@@ -1,6 +1,6 @@
 "use server";
 import "server-only";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { versionValid } from "@/lib/admin/support-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -53,6 +53,8 @@ function invalidate(slug: string, counselorId: string, productId: string) {
     ...customerPaths(slug),
   ])
     revalidatePath(path);
+  updateTag("counselors");
+  updateTag(`counselor:${slug}`);
 }
 
 function rejectedWrite(code?: string): Result | null {

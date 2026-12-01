@@ -175,6 +175,7 @@ function harness({
     },
   };
   const paths = [];
+  const tags = [];
   const cleanup = load("../lib/stores/cleanup.ts", {
     "server-only": {},
     "@/lib/admin/auth": auth,
@@ -184,7 +185,10 @@ function harness({
   const actions = load("../lib/stores/actions.ts", {
     "server-only": {},
     "node:crypto": { randomUUID: () => "22222222-2222-4222-8222-222222222222" },
-    "next/cache": { revalidatePath: (path) => paths.push(path) },
+    "next/cache": {
+      revalidatePath: (path) => paths.push(path),
+      updateTag: (tag) => tags.push(tag),
+    },
     "@/lib/admin/auth": auth,
     "@/lib/admin/support-rules": {
       versionValid: (value) => value === version || value === nextVersion,
@@ -198,6 +202,7 @@ function harness({
     ...cleanup,
     calls,
     paths,
+    tags,
     removed,
     infoCalls: () => infoCalls,
     setCurrent(value) {
@@ -227,6 +232,7 @@ function deleteHarness({
   const linked = [...counselors];
   const removed = [];
   const paths = [];
+  const tags = [];
   const events = [];
   const queries = [];
   let deleteCount = 0;
@@ -333,7 +339,10 @@ function deleteHarness({
   }
   const adapters = {
     "server-only": {},
-    "next/cache": { revalidatePath: (path) => paths.push(path) },
+    "next/cache": {
+      revalidatePath: (path) => paths.push(path),
+      updateTag: (tag) => tags.push(tag),
+    },
     "@/lib/admin/auth": {
       requireAdmin: async () =>
         admin ? { userId: id, email: "admin@example.invalid" } : null,
@@ -351,6 +360,7 @@ function deleteHarness({
     linked,
     removed,
     paths,
+    tags,
     events,
     queries,
     getCurrent: () => saved,
@@ -1097,4 +1107,30 @@ test("admin list keeps an empty page distinct from a failed query", async () => 
     clientFor({ data: null, count: null, error: { message: "db" } }),
   );
   assert.deepEqual(await failed.storeAdminList(1, ""), { error: true });
+});
+test("saving a store clears the store and counselor cache tags", async () => {
+  const ready = harness();
+  const saved = await ready.saveStore(
+    form({ name: "매장 가", is_active: "false" }),
+  );
+  assert.equal(saved.state, "saved");
+  assert.deepEqual(ready.tags, ["stores", "counselors"]);
+  const denied = harness({ admin: false });
+  assert.equal((await denied.saveStore(form())).state, "rejected");
+  assert.deepEqual(denied.tags, []);
+});
+test("prepared store deletion clears cache tags only after the row is deleted", async () => {
+  const ready = deleteHarness();
+  const plan = await ready.prepareStoreDelete(deletePrepare());
+  assert.equal(plan.state, "ready");
+  assert.deepEqual(ready.tags, []);
+  const result = await plan.execute(deleteRequest());
+  assert.equal(result.state, "deleted");
+  assert.deepEqual(ready.tags, ["stores", "counselors"]);
+  const blocked = deleteHarness({ current: { ...row, is_active: true } });
+  assert.equal(
+    (await blocked.prepareStoreDelete(deletePrepare())).state,
+    "blocked",
+  );
+  assert.deepEqual(blocked.tags, []);
 });

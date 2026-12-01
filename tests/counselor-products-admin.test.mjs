@@ -274,6 +274,7 @@ function world(extra = {}) {
 
 function modules(state, auth) {
   const paths = [];
+  const tags = [];
   let clients = 0;
   const server = {
     createClient: async () => {
@@ -284,7 +285,10 @@ function modules(state, auth) {
   };
   const actions = load("lib/counselor-products/actions.ts", {
     "server-only": {},
-    "next/cache": { revalidatePath: (path) => paths.push(path) },
+    "next/cache": {
+      revalidatePath: (path) => paths.push(path),
+      updateTag: (tag) => tags.push(tag),
+    },
     "@/lib/admin/auth": auth,
     "@/lib/admin/support-rules": support,
     "@/lib/supabase/server": server,
@@ -296,7 +300,7 @@ function modules(state, auth) {
     "@/lib/supabase/server": server,
     "./rules": rules,
   });
-  return { ...actions, ...data, paths, clients: () => clients };
+  return { ...actions, ...data, paths, tags, clients: () => clients };
 }
 
 const adminAuth = {
@@ -816,4 +820,19 @@ test("lists by sort order and keeps reservation snapshots", async () => {
   );
   assert.match(customer, /\.eq\("is_active", true\)/);
   assert.match(customer, /\.eq\("approval_status", "approved"\)/);
+});
+test("saving a consult product clears the counselor list and detail cache tags", async () => {
+  const state = world();
+  const api = modules(state, adminAuth);
+  const saved = await api.saveProduct(
+    form({ mode: "create", id: attemptId, is_active: "false" }),
+  );
+  assert.equal(saved.state, "saved");
+  assert.deepEqual(api.tags, ["counselors", "counselor:test-counselor"]);
+  const denied = modules(state, {
+    requireAdmin: async () => null,
+    blockClient: false,
+  });
+  assert.equal((await denied.saveProduct(form())).state, "rejected");
+  assert.deepEqual(denied.tags, []);
 });
