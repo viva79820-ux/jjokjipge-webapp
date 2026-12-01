@@ -84,6 +84,7 @@ function execute(world, query) {
 function shop(world) {
   const data = load("lib/products/data.ts", {
     "server-only": {},
+    "next/cache": { cacheLife() {}, cacheTag() {} },
     "@/lib/admin/auth": {
       async requireAdmin() {
         throw Error("admin");

@@ -1,4 +1,5 @@
 import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
@@ -18,18 +19,20 @@ import {
   type PublicProductSummary,
 } from "./rules";
 
+export const PRODUCTS_TAG = "products";
+
+export function productCacheTag(id: string) {
+  return `product:${id}`;
+}
+
 function rangeError(error: { code?: string } | null, page: number) {
   return error?.code === "PGRST103" && page > 1;
 }
 
-export async function publicProductList(page: number, category = "") {
-  if (
-    !Number.isInteger(page) ||
-    page < 1 ||
-    page > 9999999 ||
-    !shopCategoryFilters.some((item) => item.value === category)
-  )
-    throw Error("목록 조건이 올바르지 않습니다.");
+async function loadPublicProductList(page: number, category: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(PRODUCTS_TAG);
   const db = createPublicClient();
   let listed = db
     .from("products")
@@ -80,8 +83,21 @@ export async function publicProductList(page: number, category = "") {
   };
 }
 
-export async function publicProductDetail(id: string) {
-  if (!uuid(id)) return null;
+export async function publicProductList(page: number, category = "") {
+  if (
+    !Number.isInteger(page) ||
+    page < 1 ||
+    page > 9999999 ||
+    !shopCategoryFilters.some((item) => item.value === category)
+  )
+    throw Error("목록 조건이 올바르지 않습니다.");
+  return loadPublicProductList(page, category);
+}
+
+async function loadPublicProductDetail(id: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(PRODUCTS_TAG, productCacheTag(id));
   const db = createPublicClient();
   const { data, error } = await db
     .from("products")
@@ -94,6 +110,11 @@ export async function publicProductDetail(id: string) {
   const row = publicDetail(data);
   if (!row) throw Error("상품을 불러오지 못했습니다.");
   return row;
+}
+
+export async function publicProductDetail(id: string) {
+  if (!uuid(id)) return null;
+  return loadPublicProductDetail(id);
 }
 
 export async function publicCartProducts(ids: unknown) {
