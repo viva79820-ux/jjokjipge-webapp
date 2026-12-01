@@ -70,3 +70,4 @@ AI 사주 탭은 `/ai-saju`로 연결한다. 입력 틀과 예시 결과는 아�
 - 로고와 매장 사진은 `public/images/brand/`에 있다. DB `image_path`에 자동 등록하지 않는다.
 - 기존 `docs/design/mood-*.png`는 이전 시안 기록으로 남겨 둔다. 화면 기준은 v2 명세다.
 - 11/24: 홈·전화상담·매장 화면 그림과 HTML을 11/20 수정본(상단 탭 6개, 운세통 한 줄 헤더, 상담사 2명)으로 교체했다. 2차 화면과 11/20 지시는 DESIGN-SPEC-2차.md에 있다.
+- 12/1: 강의 영상 저장소 Bunny Stream → Railway Storage Buckets(대표님 결정 11/30). mp4만, 변환 없음, <video> 재생
