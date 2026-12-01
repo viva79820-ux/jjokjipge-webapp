@@ -11,7 +11,7 @@ const menus = [
   ["예약 관리", "/admin/reservations"],
   ["주문 관리", "/admin/orders"],
   ["후기", "/admin/reviews"],
-  ["고객센터", "/admin/support"],
+  ["고객센터", "/admin/support/inquiries"],
   ["공지사항", "/admin/notices"],
   ["클래스", "/admin/classes"],
   ["선생님", "/admin/teachers"],
@@ -25,12 +25,20 @@ const menus = [
 // Same distance Embla uses before it treats a touch as a drag and cancels the click.
 const dragSlop = 10;
 
-function selectedMenuIndex(pathname: string) {
-  return menus.findIndex(
-    ([, href]) =>
-      pathname === href ||
-      (href !== "/admin" && pathname.startsWith(`${href}/`)),
-  );
+// The menu opens the inquiry list directly. Selection still covers the
+// whole /admin/support tree, including the old redirect and FAQ screens.
+function menuPrefix(href: string) {
+  return href === "/admin/support/inquiries" ? "/admin/support" : href;
+}
+
+export function selectedMenuIndex(pathname: string) {
+  return menus.findIndex(([, href]) => {
+    const prefix = menuPrefix(href);
+    return (
+      pathname === prefix ||
+      (prefix !== "/admin" && pathname.startsWith(`${prefix}/`))
+    );
+  });
 }
 
 function adminLogoutVisible() {
