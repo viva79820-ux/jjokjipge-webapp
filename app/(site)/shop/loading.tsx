@@ -1,3 +1,15 @@
+import {
+  ShopCategoryLinks,
+  ShopListHeading,
+} from "@/components/products/pages";
+import { ShopProductSkeleton } from "@/components/products/shop-skeleton";
+
 export default function Loading() {
-  return <p role="status">상품 목록을 불러오고 있습니다.</p>;
+  return (
+    <div className="space-y-7 wrap-anywhere">
+      <ShopListHeading />
+      <ShopCategoryLinks category="" />
+      <ShopProductSkeleton />
+    </div>
+  );
 }

@@ -225,7 +225,12 @@ export function OrderCheckout() {
   if (state.success) return <OrderComplete order={state.success} />;
 
   if (stored.state === "pending")
-    return <p role="status">주문할 상품을 확인하고 있어요.</p>;
+    return (
+      <div className="space-y-3">
+        <h1 className="text-display font-extrabold">주문서</h1>
+        <p role="status">주문할 상품을 확인하고 있어요.</p>
+      </div>
+    );
   if (stored.state === "storage-error")
     return (
       <div className="space-y-3">
@@ -248,7 +253,12 @@ export function OrderCheckout() {
       </div>
     );
   if (!catalog && !lookupFailed)
-    return <p role="status">주문할 상품을 확인하고 있어요.</p>;
+    return (
+      <div className="space-y-3">
+        <h1 className="text-display font-extrabold">주문서</h1>
+        <p role="status">주문할 상품을 확인하고 있어요.</p>
+      </div>
+    );
   if (lookupFailed || !catalog)
     return (
       <div className="space-y-3">

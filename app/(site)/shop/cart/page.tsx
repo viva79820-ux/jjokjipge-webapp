@@ -6,8 +6,6 @@ export const metadata: Metadata = {
   title: `장바구니 | ${siteConfig.name}`,
 };
 
-export const instant = false;
-
 export default function Page() {
   return <CartView />;
 }
