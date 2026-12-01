@@ -23,6 +23,7 @@ import {
   type CartRow,
 } from "@/lib/products/cart";
 import { formatWon, publicImageUrl } from "@/lib/products/rules";
+import { shopCartDispatchNotice } from "@/lib/shop-policy-config";
 
 function catalogCovers(source: CartCatalog, items: CartLine[]) {
   return items.every((line) => Object.hasOwn(source, line.id));
@@ -323,22 +324,25 @@ export function CartView() {
           {ready.rows.some((row) => row.kind !== "available") && (
             <p className="text-body text-muted">{cartMessages.excluded}</p>
           )}
-          <dl className="space-y-2 text-body">
-            <div className="flex justify-between gap-3">
-              <dt>상품 금액</dt>
-              <dd>{formatWon(ready.total)}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt>배송비</dt>
-              <dd>{formatWon(ready.shippingFee)}</dd>
-            </div>
-            <div className="flex justify-between gap-3 font-bold">
-              <dt>총 입금액</dt>
-              <dd className="text-price font-extrabold text-pink">
-                {formatWon(ready.payable)}
-              </dd>
-            </div>
-          </dl>
+          <div className="space-y-2">
+            <dl className="space-y-2 text-body">
+              <div className="flex justify-between gap-3">
+                <dt>상품 금액</dt>
+                <dd>{formatWon(ready.total)}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt>배송비</dt>
+                <dd>{formatWon(ready.shippingFee)}</dd>
+              </div>
+              <div className="flex justify-between gap-3 font-bold">
+                <dt>총 입금액</dt>
+                <dd className="text-price font-extrabold text-pink">
+                  {formatWon(ready.payable)}
+                </dd>
+              </div>
+            </dl>
+            <p className="text-caption text-muted">{shopCartDispatchNotice}</p>
+          </div>
           {ready.rows.length > 0 &&
           ready.rows.every((row) => row.kind === "available") ? (
             <Button href="/shop/order">주문서 작성</Button>

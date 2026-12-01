@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Truck } from "lucide-react";
-import { shopPolicyNotice } from "@/lib/shop-policy-config";
+import { shopPolicyNotice, shopShippingLines } from "@/lib/shop-policy-config";
 
 export function ShopPolicyNotice({ icon = false }: { icon?: boolean }) {
   return (
@@ -19,7 +19,10 @@ export function ShopPolicyNotice({ icon = false }: { icon?: boolean }) {
           aria-hidden="true"
         />
       ) : null}
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-2">
+        {shopShippingLines.map((line) => (
+          <p key={line}>{line}</p>
+        ))}
         <p>{shopPolicyNotice}</p>
         <Link
           href="/refund-policy"
