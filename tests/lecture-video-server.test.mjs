@@ -21,6 +21,12 @@ registerHooks({
     if (specifier === "server-only" && lectureParent(context.parentURL)) {
       return { url: emptyServerOnly, shortCircuit: true };
     }
+    if (specifier === "next/cache" && lectureParent(context.parentURL)) {
+      return {
+        url: pathToFileURL(path.join(root, "tests/next-cache-stub.mjs")).href,
+        shortCircuit: true,
+      };
+    }
     if (specifier.startsWith("@/") && lectureParent(context.parentURL)) {
       const rel = specifier.slice(2);
       const withExt = path.extname(rel) ? rel : `${rel}.ts`;

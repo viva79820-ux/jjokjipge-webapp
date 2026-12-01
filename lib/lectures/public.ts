@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cacheLife, cacheTag } from "next/cache";
 import { publicThumbnailUrl, uuid, type LectureField } from "./rules";
 import { resolveLessonPlayback } from "./playback";
 import { normalizeProgressSeconds, type LessonPlayback } from "./resume";
@@ -403,10 +404,17 @@ function teacherIdsOf(rows: unknown[]) {
   ];
 }
 
-export async function listPublicLectures(field: string, source?: PublicSource) {
-  const selected = publicField(field);
-  const reader = source ?? (await supabaseSource());
-  const lectures = await reader.lectures(selected);
+export const LECTURES_TAG = "lectures";
+
+export function lectureCacheTag(id: string) {
+  return `lecture:${id}`;
+}
+
+async function readLectureCatalog(
+  field: "" | LectureField,
+  reader: PublicSource,
+) {
+  const lectures = await reader.lectures(field);
   if (lectures.missing) return [] as PublicLectureSummary[];
   if (lectures.error) throw new Error("강의를 불러오지 못했습니다.");
   const ids = lectures.rows.flatMap((row) => {
@@ -414,11 +422,26 @@ export async function listPublicLectures(field: string, source?: PublicSource) {
     return lecture ? [lecture.id] : [];
   });
   if (!ids.length) return [] as PublicLectureSummary[];
-  const lessons = await reader.lessons(ids);
+  const [lessons, names] = await Promise.all([
+    reader.lessons(ids),
+    reader.names(teacherIdsOf(lectures.rows)),
+  ]);
   if (lessons.missing) return [] as PublicLectureSummary[];
   if (lessons.error) throw new Error("강의를 불러오지 못했습니다.");
-  const names = await reader.names(teacherIdsOf(lectures.rows));
-  return catalogFromRows(lectures.rows, lessons.rows, names, selected);
+  return catalogFromRows(lectures.rows, lessons.rows, names, field);
+}
+
+async function loadCachedPublicLectures(field: "" | LectureField) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(LECTURES_TAG);
+  return readLectureCatalog(field, await supabaseSource());
+}
+
+export async function listPublicLectures(field: string, source?: PublicSource) {
+  const selected = publicField(field);
+  if (source) return readLectureCatalog(selected, source);
+  return loadCachedPublicLectures(selected);
 }
 
 export function positionsFromRows(rows: unknown) {
@@ -511,6 +534,29 @@ async function withPlayback(
   };
 }
 
+async function readLectureDetail(id: string, reader: PublicSource) {
+  const lecture = await reader.lecture(id);
+  if (lecture.missing) return null;
+  if (lecture.error) throw new Error("강의를 불러오지 못했습니다.");
+  if (lecture.row == null) return null;
+  const parsed = asLecture(lecture.row);
+  if (!parsed) return null;
+  const [lessons, names] = await Promise.all([
+    reader.lessons([parsed.id]),
+    reader.names([parsed.teacherId]),
+  ]);
+  if (lessons.missing) return null;
+  if (lessons.error) throw new Error("강의를 불러오지 못했습니다.");
+  return detailFromRows(lecture.row, lessons.rows, names);
+}
+
+async function loadCachedLectureDetail(id: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(LECTURES_TAG, lectureCacheTag(id));
+  return readLectureDetail(id, await supabaseSource());
+}
+
 export async function publicLectureDetail(
   id: string,
   options?: {
@@ -520,18 +566,9 @@ export async function publicLectureDetail(
   },
 ) {
   if (!uuid(id)) return null;
-  const reader = options?.source ?? (await supabaseSource());
-  const lecture = await reader.lecture(id);
-  if (lecture.missing) return null;
-  if (lecture.error) throw new Error("강의를 불러오지 못했습니다.");
-  if (lecture.row == null) return null;
-  const parsed = asLecture(lecture.row);
-  if (!parsed) return null;
-  const lessons = await reader.lessons([parsed.id]);
-  if (lessons.missing) return null;
-  if (lessons.error) throw new Error("강의를 불러오지 못했습니다.");
-  const names = await reader.names([parsed.teacherId]);
-  const detail = detailFromRows(lecture.row, lessons.rows, names);
+  const detail = options?.source
+    ? await readLectureDetail(id, options.source)
+    : await loadCachedLectureDetail(id);
   if (!detail) return null;
   const playback = options?.playback;
   if (playback === false) {

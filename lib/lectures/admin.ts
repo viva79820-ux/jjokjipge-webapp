@@ -2,7 +2,7 @@
 
 import "server-only";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -208,6 +208,8 @@ export async function unpublishLecture(form: FormData) {
   revalidatePath("/admin/lectures");
   revalidatePath("/mypage/lectures");
   revalidatePath(`/mypage/lectures/${id}`);
+  updateTag("lectures");
+  updateTag(`lecture:${id}`);
   redirect("/admin/lectures?result=unpublished");
 }
 
@@ -239,6 +241,8 @@ export async function hideLectureLesson(form: FormData) {
   revalidatePath(`/mypage/lectures/${lectureId}`);
   revalidatePath("/class");
   revalidatePath(`/class/lectures/${lectureId}`);
+  updateTag("lectures");
+  updateTag(`lecture:${lectureId}`);
   redirect(`/admin/lectures/${lectureId}?result=hidden`);
 }
 

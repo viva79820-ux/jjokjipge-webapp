@@ -3,7 +3,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getMember } from "@/lib/member-auth/session";
 import { isTeacher } from "./data";
@@ -40,6 +40,8 @@ function invalidate(id?: string) {
   revalidatePath("/mypage/lectures/new");
   revalidatePath("/admin/lectures");
   if (id) revalidatePath(`/mypage/lectures/${id}`);
+  updateTag("lectures");
+  if (id) updateTag(`lecture:${id}`);
 }
 
 async function requireTeacher() {

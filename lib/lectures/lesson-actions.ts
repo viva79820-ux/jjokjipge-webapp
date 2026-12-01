@@ -2,7 +2,7 @@
 
 import "server-only";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { lessonDeps } from "./lesson-db";
 import {
   completeLessonUploadWith,
@@ -27,6 +27,8 @@ function invalidate(lectureId?: string) {
   revalidatePath("/admin/lectures");
   revalidatePath("/class");
   if (lectureId) revalidatePath(`/mypage/lectures/${lectureId}`);
+  updateTag("lectures");
+  if (lectureId) updateTag(`lecture:${lectureId}`);
 }
 
 function failed(message: string): LessonActionResult {

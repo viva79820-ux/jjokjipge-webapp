@@ -330,7 +330,10 @@ function modules(state, auth) {
   };
   const actions = load("lib/classes/actions.ts", {
     "server-only": {},
-    "next/cache": { revalidatePath: (path) => paths.push(path) },
+    "next/cache": {
+      revalidatePath: (path) => paths.push(path),
+      updateTag() {},
+    },
     "@/lib/admin/auth": auth,
     "@/lib/admin/support-rules": support,
     "@/lib/supabase/server": server,
@@ -369,6 +372,7 @@ function modules(state, auth) {
   });
   const data = load("lib/classes/data.ts", {
     "server-only": {},
+    "next/cache": { cacheLife() {}, cacheTag() {} },
     "@/lib/admin/auth": auth,
     "@/lib/supabase/public": publicClient,
     "@/lib/supabase/server": server,
