@@ -1,15 +1,17 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { InquiryHistory } from "@/components/member-auth/inquiry-history";
 import { LogoutForm } from "@/components/member-auth/logout-form";
+import {
+  gateMemberPage,
+  MyPageFrame,
+  MyPageSkeleton,
+} from "@/components/member-auth/mypage-skeleton";
 import { ReloadRestoredPage } from "@/components/member-auth/navigation-reset";
 import { OrderHistory } from "@/components/member-auth/order-history";
 import { ProfileForm } from "@/components/member-auth/profile-form";
 import { ReservationHistory } from "@/components/member-auth/reservation-history";
 import { MyReviews } from "@/components/member-auth/my-reviews";
-import { linkClass, noteClass } from "@/components/member-auth/styles";
 import { Button } from "@/components/ui/button";
 import { getAdmin } from "@/lib/admin/auth";
 import { isTeacher } from "@/lib/lectures/data";
@@ -18,7 +20,6 @@ import { getMemberOrders } from "@/lib/member-auth/orders";
 import { getMemberReservations } from "@/lib/member-auth/reservations";
 import { listMyReviews } from "@/lib/reviews/member-data";
 import { canWriteReview } from "@/lib/reviews/member-rules";
-import { getMember } from "@/lib/member-auth/session";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -33,11 +34,11 @@ export default function Page({
   searchParams: Promise<{ notice?: string | string[] }>;
 }) {
   return (
-    <div className="min-w-0 px-4 py-6 @3xl/app:px-6">
-      <Suspense fallback={<p role="status">계정 정보를 확인하고 있어요.</p>}>
+    <MyPageFrame>
+      <Suspense fallback={<MyPageSkeleton />}>
         <MemberPage searchParams={searchParams} />
       </Suspense>
-    </div>
+    </MyPageFrame>
   );
 }
 
@@ -46,8 +47,7 @@ async function MemberPage({
 }: {
   searchParams: Promise<{ notice?: string | string[] }>;
 }) {
-  await connection();
-  const member = await getMember();
+  const member = await gateMemberPage();
   if (!member) redirect("/login");
   const [admin, orders, reservations, reviews, inquiries, teacher] =
     await Promise.all([
@@ -73,29 +73,23 @@ async function MemberPage({
         canWriteReview(reservation, reviewedReservationIds),
       ).length;
   return (
-    <section key={member.id} className="mx-auto w-full max-w-md min-w-0">
+    <div key={member.id}>
       <ReloadRestoredPage />
-      <h1 className="text-display font-extrabold wrap-anywhere">마이페이지</h1>
       {notice === "password" && (
-        <p role="status" className="mt-3 text-label font-semibold text-brand">
+        <p role="status" className="mt-5 text-label font-semibold text-brand">
           비밀번호를 변경했어요.
         </p>
       )}
       {notice === "review-saved" && (
-        <p role="status" className="mt-3 text-label font-semibold text-brand">
+        <p role="status" className="mt-5 text-label font-semibold text-brand">
           후기를 저장했어요.
         </p>
       )}
       {notice === "review-deleted" && (
-        <p role="status" className="mt-3 text-label font-semibold text-brand">
+        <p role="status" className="mt-5 text-label font-semibold text-brand">
           후기를 삭제했어요.
         </p>
       )}
-      <p className={`mt-3 ${noteClass}`}>
-        회원 계정으로 예약한 내역만 보여요. 로그인 전에 남긴 비회원 예약은 예약
-        조회에서 확인해 주세요. 회원 계정으로 주문한 내역만 보여요. 로그인 전에
-        남긴 비회원 주문은 비회원 주문 조회에서 확인해 주세요.
-      </p>
       <dl className="mt-5 space-y-4 rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
         <div>
           <dt className="text-caption text-muted">이름</dt>
@@ -140,20 +134,6 @@ async function MemberPage({
       <div className={admin ? "mt-3" : "mt-5"}>
         <LogoutForm />
       </div>
-      <div className="mt-4 flex flex-col">
-        <Link href="/booking/lookup" className={linkClass}>
-          비회원 예약 조회
-        </Link>
-        <Link href="/shop/order/lookup" className={linkClass}>
-          비회원 주문 조회
-        </Link>
-        <Link href="/support/lookup" className={linkClass}>
-          문의 조회
-        </Link>
-        <Link href="/mypage/withdraw" className={linkClass}>
-          회원 탈퇴
-        </Link>
-      </div>
-    </section>
+    </div>
   );
 }

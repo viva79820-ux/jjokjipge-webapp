@@ -237,6 +237,10 @@ test("마이페이지는 본인 주문 목록·상세와 비회원 조회를 유
     new URL("../app/(site)/mypage/page.tsx", import.meta.url),
     "utf8",
   );
+  const shell = readFileSync(
+    new URL("../components/member-auth/mypage-skeleton.tsx", import.meta.url),
+    "utf8",
+  );
   const detailPage = readFileSync(
     new URL("../app/(site)/mypage/orders/[orderNo]/page.tsx", import.meta.url),
     "utf8",
@@ -267,8 +271,8 @@ test("마이페이지는 본인 주문 목록·상세와 비회원 조회를 유
   );
 
   assert.match(page, /getMemberOrders\(member\.id\)/);
-  assert.match(page, /회원 계정으로 주문한 내역만 보여요/);
-  assert.match(page, /비회원 주문 조회/);
+  assert.match(shell, /회원 계정으로 주문한 내역만 보여요/);
+  assert.match(shell, /비회원 주문 조회/);
   assert.match(history, /주문·배송 내역/);
   assert.match(history, /주문번호/);
   assert.match(history, /주문일/);
