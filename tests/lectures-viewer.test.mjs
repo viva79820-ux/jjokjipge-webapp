@@ -449,20 +449,24 @@ test("강의 상세는 비공개를 빼고 ready 차시를 순서대로 둔다",
   }
 });
 
-test("모형 재생은 자리표시, Bunny는 ready 임베드만 돌려준다", async () => {
+test("모형 재생은 자리표시, Railway는 ready 파일 주소만 돌려준다", async () => {
   const { resolveLessonPlayback } = await import("../lib/lectures/playback.ts");
   const calls = [];
   const store = {
     async getPlayback(videoId) {
       calls.push(videoId);
-      return { embedUrl: `mock://embed/${videoId}` };
+      return { embedUrl: `https://storage.example/${videoId}` };
     },
   };
   assert.equal(
     await resolveLessonPlayback(
-      { status: "processing", provider: "bunny", providerVideoId: "video-1" },
+      {
+        status: "processing",
+        provider: "railway",
+        providerVideoId: "video-1",
+      },
       store,
-      "bunny",
+      "railway",
     ),
     null,
   );
@@ -470,45 +474,32 @@ test("모형 재생은 자리표시, Bunny는 ready 임베드만 돌려준다", 
     await resolveLessonPlayback(
       {
         status: "ready",
-        provider: "bunny",
+        provider: "railway",
         providerVideoId: "video-hidden",
         adminHidden: true,
       },
       store,
-      "bunny",
+      "railway",
     ),
     null,
   );
   assert.deepEqual(calls, []);
   assert.deepEqual(
     await resolveLessonPlayback(
-      { status: "ready", provider: "bunny", providerVideoId: "video-1" },
+      { status: "ready", provider: "railway", providerVideoId: "video-1" },
       store,
       "mock",
     ),
     { kind: "mock" },
   );
   assert.deepEqual(calls, ["video-1"]);
-  assert.equal(
-    await resolveLessonPlayback(
-      { status: "ready", provider: "bunny", providerVideoId: "video-1" },
-      store,
-      "bunny",
-    ),
-    null,
-  );
-  const embed = "https://player.mediadelivery.net/embed/library/video-2";
   assert.deepEqual(
     await resolveLessonPlayback(
-      { status: "ready", provider: "bunny", providerVideoId: "video-2" },
-      {
-        async getPlayback() {
-          return { embedUrl: embed };
-        },
-      },
-      "bunny",
+      { status: "ready", provider: "railway", providerVideoId: "video-2" },
+      store,
+      "railway",
     ),
-    { kind: "embed", url: embed },
+    { kind: "file", url: "https://storage.example/video-2" },
   );
   assert.deepEqual(
     await resolveLessonPlayback(
@@ -518,19 +509,19 @@ test("모형 재생은 자리표시, Bunny는 ready 임베드만 돌려준다", 
           throw new Error("키가 없습니다.");
         },
       },
-      "bunny",
+      "railway",
     ),
     { kind: "mock" },
   );
   assert.equal(
     await resolveLessonPlayback(
-      { status: "ready", provider: "bunny", providerVideoId: "video-4" },
+      { status: "ready", provider: "railway", providerVideoId: "video-4" },
       {
         async getPlayback() {
           throw new Error("키가 없습니다.");
         },
       },
-      "bunny",
+      "railway",
     ),
     null,
   );
@@ -624,13 +615,10 @@ test("재생 화면 속성과 조회수 갱신 코드가 없다", () => {
   const player = read("../components/lectures/player.tsx");
   const pub = read("../lib/lectures/public.ts");
   const progress = read("../lib/lectures/progress-action.ts");
-  assert.match(
-    player,
-    /allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"/,
-  );
-  assert.match(player, /allowFullScreen/);
+  assert.match(player, /controlsList="nodownload"/);
+  assert.match(player, /playsInline/);
+  assert.match(player, /<video/);
   assert.match(player, /영상 미리보기\(모형\)/);
-  assert.match(player, /https:\/\/bunny\.net\/docs\/stream\/playback-api/);
   assert.doesNotMatch(pub, /\.update\(|\.upsert\(/);
   assert.match(progress, /lecture_progress/);
   assert.doesNotMatch(progress, /view_count/);

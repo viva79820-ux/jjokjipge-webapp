@@ -1,8 +1,8 @@
 import { lessonTitleError } from "@/lib/lectures/video/limits";
 import {
-  bunnyVideoMessage,
   lessonFileProblem,
   lessonMimeType,
+  movVideoMessage,
   railwayOnlyMessage,
 } from "./lesson-view";
 
@@ -13,7 +13,7 @@ export type UploadAuthorization = {
   expireUnix: number;
   libraryId: string;
   metadata: { filetype: string; title: string };
-  method?: "tus" | "presigned-put";
+  method?: "presigned-put";
   expiresInSeconds?: number;
 };
 
@@ -62,7 +62,7 @@ export async function prepareLessonUpload(input: {
   if (!mimeType) {
     return {
       state: "rejected",
-      message: input.railway ? railwayOnlyMessage : bunnyVideoMessage,
+      message: input.railway ? railwayOnlyMessage : movVideoMessage,
     };
   }
   const created = await input.createLesson({
@@ -96,7 +96,7 @@ export async function prepareLessonResume(input: {
   if (!mimeType) {
     return {
       state: "rejected",
-      message: input.railway ? railwayOnlyMessage : bunnyVideoMessage,
+      message: input.railway ? railwayOnlyMessage : movVideoMessage,
     };
   }
   const signed = await input.resign({

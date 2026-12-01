@@ -54,7 +54,7 @@ const read = (file) =>
 const mp4 = { name: "lesson.mp4", type: "video/mp4", size: 1200 };
 const remoteUpload = {
   videoId: "video-1",
-  endpoint: "https://video.bunnycdn.com/tusupload",
+  endpoint: "https://storage.example/upload",
   signature: "signed",
   expireUnix: 1700000000,
   libraryId: "lib-1",
@@ -167,20 +167,8 @@ test("차시 화면은 상태 문구, 순서, 용량을 화면에서 먼저 가�
   assert.equal(calls[0].sizeBytes, maxBytes);
 });
 
-test("모형 업로드는 네트워크 없이 마치고 새로고침하고, 이어 올리기는 재서명 뒤에 찾는다", async () => {
+test("모형 업로드는 네트워크 없이 마치고 새로고침하고, 이어 올리기는 재서명한다", async () => {
   const flow = await import("../components/lectures/upload-flow.ts");
-  const tus = await import("../components/lectures/tus-upload.ts");
-  const { bunnyUploadHeader } = await import("../lib/lectures/video/types.ts");
-  const headers = tus.tusHeaders(remoteUpload);
-  assert.equal(headers[bunnyUploadHeader.signature], "signed");
-  assert.equal(headers[bunnyUploadHeader.expire], "1700000000");
-  assert.equal(headers[bunnyUploadHeader.libraryId], "lib-1");
-  assert.equal(headers[bunnyUploadHeader.videoId], "video-1");
-  const file = { name: "lesson.mp4", size: 1200, type: "video/mp4" };
-  assert.notEqual(
-    await tus.lectureUploadFingerprint("video-a")(file),
-    await tus.lectureUploadFingerprint("video-b")(file),
-  );
 
   const network = [];
   const original = globalThis.fetch;
@@ -247,75 +235,6 @@ test("모형 업로드는 네트워크 없이 마치고 새로고침하고, 이�
   });
   assert.equal(remote.kind, "remote");
   assert.deepEqual(order, [["resign", "video/mp4", 1200]]);
-
-  class FakeUpload {
-    constructor(_file, options) {
-      order.push(["upload", options.headers.VideoId]);
-      this.options = options;
-    }
-    async findPreviousUploads() {
-      order.push("findPreviousUploads");
-      return [
-        {
-          uploadUrl: "https://video.bunnycdn.com/tusupload/abc",
-          urlStorageKey: "key",
-          size: 1200,
-          metadata: {},
-          creationTime: "2026-11-27T00:00:00.000Z",
-          parallelUploadUrls: null,
-        },
-      ];
-    }
-    resumeFromPreviousUpload(previous) {
-      order.push(["resume", previous.uploadUrl]);
-    }
-    start() {
-      order.push("start");
-    }
-  }
-  await tus.openResumableUpload({
-    file: new Blob(["1234"]),
-    authorization: remoteUpload,
-    handlers: {
-      onProgress() {},
-      onSuccess() {},
-      onError() {},
-      suppressed: () => false,
-    },
-    UploadImpl: FakeUpload,
-  });
-  assert.deepEqual(order.slice(1), [
-    ["upload", "video-1"],
-    "findPreviousUploads",
-    ["resume", "https://video.bunnycdn.com/tusupload/abc"],
-    "start",
-  ]);
-  const freshOrder = [];
-  class FreshUpload extends FakeUpload {
-    constructor(file, options) {
-      super(file, options);
-      freshOrder.push("construct");
-    }
-    async findPreviousUploads() {
-      freshOrder.push("findPreviousUploads");
-      return [];
-    }
-    start() {
-      freshOrder.push("start");
-    }
-  }
-  tus.startFreshUpload({
-    file: new Blob(["1234"]),
-    authorization: remoteUpload,
-    handlers: {
-      onProgress() {},
-      onSuccess() {},
-      onError() {},
-      suppressed: () => false,
-    },
-    UploadImpl: FreshUpload,
-  });
-  assert.deepEqual(freshOrder, ["construct", "start"]);
 });
 
 test("화면은 차시 액션, 이탈 경고, 10초 새로고침을 연결한다", async () => {
@@ -332,7 +251,7 @@ test("화면은 차시 액션, 이탈 경고, 10초 새로고침을 연결한다
     "beforeunload",
     "lessonStatusRefreshMs",
     "deleteMediaWarning",
-    "openResumableUpload",
+    "runPresignedUpload",
     "runMockUpload",
     "prepareLessonUpload",
   ]) {
@@ -340,7 +259,7 @@ test("화면은 차시 액션, 이탈 경고, 10초 새로고침을 연결한다
   }
   const resignAt = source.indexOf("resign: resignLessonUpload");
   const resumeAt = source.indexOf(
-    "startRemote(lessonId, chosen, prepared.upload, true)",
+    "startPut(lessonId, chosen, prepared.upload, durationSeconds)",
   );
   assert.equal(resignAt > 0 && resumeAt > resignAt, true);
   assert.equal(list.includes("summarizeLessons"), true);

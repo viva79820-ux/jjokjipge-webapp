@@ -26,7 +26,7 @@ test("사전 검사는 provider 마이그레이션 전체를 그대로 포함한
   );
   assert.match(
     migration,
-    /check \(provider in \('mock', 'bunny', 'railway'\)\)/,
+    /check \(provider in \('mock', '[a-z]+', 'railway'\)\)/,
   );
   assert.match(migration, /drop constraint lecture_lessons_provider_check/);
   assert.match(migration, /20261130125523_lecture_service_role_grants\.sql/);

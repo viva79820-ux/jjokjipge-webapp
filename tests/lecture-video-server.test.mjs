@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash, createHmac } from "node:crypto";
 import { registerHooks } from "node:module";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -125,7 +124,7 @@ function harness(overrides = {}) {
         calls.push(["sign", input]);
         return {
           videoId: input.videoId,
-          endpoint: "https://video.bunnycdn.com/tusupload",
+          endpoint: "https://storage.example/upload",
           signature: "signed",
           expireUnix: 1700000000,
           libraryId: "lib-1",
@@ -190,264 +189,6 @@ test("모형은 네트워크 없이 created에서 ready와 failed로 바뀐다",
   } finally {
     globalThis.fetch = original;
   }
-});
-
-test("Bunny 요청 형태와 업로드 서명에는 API 키가 없다", async () => {
-  const { createBunnyLectureVideoStore, bunnyUploadSignature } =
-    await import("../lib/lectures/video/bunny.ts");
-  const { lessonStatusFromBunnyGetVideo, lessonStatusFromBunnyWebhook } =
-    await import("../lib/lectures/video/types.ts");
-  const calls = [];
-  const fetchImpl = async (url, init) => {
-    calls.push({ url, init });
-    if (init.method === "POST") {
-      return Response.json({ guid: "video-1" });
-    }
-    if (init.method === "DELETE") {
-      return new Response(null, { status: 404 });
-    }
-    if (String(url).includes("api.bunny.net")) {
-      return Response.json({
-        StorageUsage: 80,
-        Name: "do-not-log",
-        ApiKey: "do-not-log",
-      });
-    }
-    const status = String(url).endsWith("/videos/ready-1") ? 4 : 3;
-    return Response.json({
-      status,
-      encodeProgress: status === 4 ? 100 : 20,
-      length: 15,
-      storageSize: 50,
-      title: "do-not-log",
-    });
-  };
-  const store = createBunnyLectureVideoStore({
-    fetch: fetchImpl,
-    env: {
-      BUNNY_STREAM_LIBRARY_ID: "lib-1",
-      BUNNY_STREAM_API_KEY: "stream-key",
-      BUNNY_ACCOUNT_API_KEY: "account-key",
-    },
-    now: () => 1_700_000_000_000,
-  });
-  const created = await store.createVideo({ title: "1강" });
-  assert.equal(created.videoId, "video-1");
-  assert.equal(calls[0].url, "https://video.bunnycdn.com/library/lib-1/videos");
-  assert.equal(calls[0].init.method, "POST");
-  assert.equal(calls[0].init.headers.AccessKey, "stream-key");
-  assert.deepEqual(JSON.parse(calls[0].init.body), { title: "1강" });
-
-  const beforeSign = calls.length;
-  const issued = await store.issueUpload({ videoId: "video-1" });
-  assert.equal(calls.length, beforeSign);
-  const expireUnix = 1700000000 + 24 * 60 * 60;
-  assert.equal(
-    issued.signature,
-    bunnyUploadSignature({
-      libraryId: "lib-1",
-      apiKey: "stream-key",
-      expireUnix,
-      videoId: "video-1",
-    }),
-  );
-  assert.equal(
-    issued.signature,
-    createHash("sha256")
-      .update(`lib-1stream-key${expireUnix}video-1`)
-      .digest("hex"),
-  );
-  assert.equal(issued.endpoint, "https://video.bunnycdn.com/tusupload");
-  assert.equal(issued.expireUnix, expireUnix);
-  assert.equal(issued.libraryId, "lib-1");
-  assert.equal(JSON.stringify(issued).includes("stream-key"), false);
-
-  const processing = await store.getStatus("video-1");
-  assert.equal(processing.status, "processing");
-  assert.equal(lessonStatusFromBunnyGetVideo(4), "ready");
-  assert.equal(lessonStatusFromBunnyGetVideo(1), "processing");
-  assert.equal(await store.getPlayback("video-1"), null);
-  const ready = await store.getStatus("ready-1");
-  assert.equal(ready.status, "ready");
-  assert.equal(ready.durationSeconds, 15);
-  assert.equal(ready.storageBytes, 50);
-  assert.deepEqual(await store.getPlayback("ready-1"), {
-    embedUrl: "https://player.mediadelivery.net/embed/lib-1/ready-1",
-  });
-  assert.equal(lessonStatusFromBunnyWebhook(3), "ready");
-  assert.equal(lessonStatusFromBunnyWebhook(4), "processing");
-  assert.equal(lessonStatusFromBunnyWebhook(5), "failed");
-  assert.equal(lessonStatusFromBunnyWebhook(8), "failed");
-
-  await store.deleteVideo("video-1");
-  assert.equal(calls.at(-1).init.method, "DELETE");
-  assert.equal(
-    calls.at(-1).url,
-    "https://video.bunnycdn.com/library/lib-1/videos/video-1",
-  );
-  const logs = [];
-  const original = console.log;
-  console.log = (...args) => logs.push(args);
-  try {
-    const usage = await store.getStorageUsage();
-    assert.equal(usage.usedBytes, 80);
-  } finally {
-    console.log = original;
-  }
-  assert.equal(logs.length, 0);
-  const usageCall = calls.at(-1);
-  assert.equal(usageCall.url, "https://api.bunny.net/videolibrary/lib-1");
-  assert.equal(usageCall.init.headers.AccessKey, "account-key");
-  assert.equal(JSON.stringify(usageCall.init).includes("do-not-log"), false);
-});
-
-test("Bunny 환경변수가 없으면 호출 전에 오류를 던진다", async () => {
-  const { createBunnyLectureVideoStore } =
-    await import("../lib/lectures/video/bunny.ts");
-  let called = false;
-  const store = createBunnyLectureVideoStore({
-    fetch: async () => {
-      called = true;
-      return Response.json({});
-    },
-    env: { BUNNY_STREAM_LIBRARY_ID: "lib-1" },
-  });
-  await assert.rejects(
-    () => store.createVideo({ title: "1강" }),
-    (error) => {
-      assert.match(error.message, /BUNNY_STREAM_API_KEY/);
-      assert.equal(error.message.includes("stream-key"), false);
-      return true;
-    },
-  );
-  await assert.rejects(() => store.getStorageUsage(), /BUNNY_ACCOUNT_API_KEY/);
-  assert.equal(called, false);
-});
-
-test("웹훅 서명 성공·실패·중복·순서를 가른다", async () => {
-  const { receiveBunnyWebhook } = await import("../lib/lectures/lesson-ops.ts");
-  const secret = "readonly-test";
-  const lesson = {
-    id: lessonId,
-    lastEventAt: null,
-    status: "created",
-    providerStatus: null,
-  };
-  const events = new Set();
-  let updates = 0;
-  const db = {
-    async findEvent(eventId) {
-      return events.has(eventId);
-    },
-    async insertEvent(event) {
-      if (events.has(event.eventId)) return "duplicate";
-      events.add(event.eventId);
-      return "ok";
-    },
-    async findLesson() {
-      return lesson;
-    },
-    async updateLessonIfCurrent(id, patch, timestamp) {
-      updates += 1;
-      if (
-        lesson.lastEventAt &&
-        Date.parse(timestamp) < Date.parse(lesson.lastEventAt)
-      ) {
-        return "stale";
-      }
-      lesson.status = patch.status;
-      lesson.providerStatus = patch.providerStatus;
-      lesson.lastEventAt = timestamp;
-      assert.equal(id, lessonId);
-      return "updated";
-    },
-  };
-  const send = async (body, signature = null) => {
-    const rawBody = JSON.stringify(body);
-    const signed =
-      signature ??
-      createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
-    return receiveBunnyWebhook({
-      rawBody,
-      signature: signed,
-      version: "v1",
-      algorithm: "hmac-sha256",
-      secret,
-      libraryId: "133",
-      openDb: async () => db,
-    });
-  };
-  let opened = false;
-  const rejected = await receiveBunnyWebhook({
-    rawBody: "{}",
-    signature: "00".repeat(32),
-    version: "v1",
-    algorithm: "hmac-sha256",
-    secret,
-    libraryId: "133",
-    openDb: async () => {
-      opened = true;
-      throw new Error("db");
-    },
-  });
-  assert.equal(rejected.status, 401);
-  assert.equal(opened, false);
-
-  const playing = await send({
-    VideoLibraryId: 133,
-    VideoGuid: "video-1",
-    Status: 4,
-    EventId: "event-play",
-    Timestamp: "2026-10-01T12:00:00.0000000Z",
-  });
-  assert.equal(playing.status, 200);
-  assert.equal(lesson.status, "processing");
-  assert.notEqual(lesson.status, "ready");
-
-  const ready = await send({
-    VideoLibraryId: 133,
-    VideoGuid: "video-1",
-    Status: 3,
-    EventId: "event-ready",
-    Timestamp: "2026-10-01T12:30:15.1234567Z",
-  });
-  assert.equal(ready.status, 200);
-  assert.equal(lesson.status, "ready");
-  assert.equal(lesson.providerStatus, "3");
-  const updatesAfterReady = updates;
-
-  const stale = await send({
-    VideoLibraryId: 133,
-    VideoGuid: "video-1",
-    Status: 5,
-    EventId: "event-old",
-    Timestamp: "2026-10-01T12:10:00.0000000Z",
-  });
-  assert.equal(stale.status, 200);
-  assert.equal(lesson.status, "ready");
-  assert.equal(updates, updatesAfterReady);
-
-  const duplicate = await send({
-    VideoLibraryId: 133,
-    VideoGuid: "video-1",
-    Status: 8,
-    EventId: "event-ready",
-    Timestamp: "2026-10-01T12:40:00.0000000Z",
-  });
-  assert.equal(duplicate.status, 200);
-  assert.equal(lesson.status, "ready");
-  assert.equal(updates, updatesAfterReady);
-
-  const failed = await send({
-    VideoLibraryId: 133,
-    VideoGuid: "video-1",
-    Status: 8,
-    EventId: "event-failed",
-    Timestamp: "2026-10-01T12:50:00.0000000Z",
-  });
-  assert.equal(failed.status, 200);
-  assert.equal(lesson.status, "failed");
-  assert.equal(lesson.providerStatus, "8");
 });
 
 test("권한 없는 사용자는 차시를 만들거나 지우지 못한다", async () => {
@@ -673,7 +414,8 @@ test("상태와 용량은 서버 기록으로만 바꾸고 제목은 세션 수�
     await import("../lib/lectures/video/limits.ts");
   assert.equal(lectureVideoMaxBytes, 5 * 10 ** 9);
   assert.equal(lectureVideoProviderName(undefined), "mock");
-  assert.equal(lectureVideoProviderName("bunny"), "bunny");
+  assert.equal(lectureVideoProviderName("railway"), "railway");
+  assert.throws(() => lectureVideoProviderName("nope"));
 
   const refreshed = harness();
   const status = await refreshLessonWith(lessonId, refreshed.deps);
@@ -780,7 +522,6 @@ test("용량 점검 권한과 80퍼센트 기록", async () => {
   const { cronAuthorized, runStorageCheck, shouldAlertStorage } =
     await import("../lib/lectures/lesson-ops.ts");
   const { GET } = await import("../app/api/lectures/storage-check/route.ts");
-  const { POST } = await import("../app/api/lectures/bunny-webhook/route.ts");
   assert.equal(cronAuthorized(null, undefined), false);
   assert.equal(
     cronAuthorized("Bearer unit-test-cron-reject", undefined),
@@ -796,14 +537,6 @@ test("용량 점검 권한과 80퍼센트 기록", async () => {
   );
   assert.equal(missing.status, 401);
   assert.equal(wrong.status, 401);
-  const webhook = await POST(
-    new Request("http://localhost/api/lectures/bunny-webhook", {
-      method: "POST",
-      headers: { "x-bunnystream-signature": "00".repeat(32) },
-      body: "{}",
-    }),
-  );
-  assert.equal(webhook.status, 401);
 
   assert.equal(shouldAlertStorage(80, 100, null), true);
   assert.equal(shouldAlertStorage(79, 100, null), false);
@@ -854,9 +587,9 @@ test("용량 점검 권한과 80퍼센트 기록", async () => {
   assert.match(vercel, /"schedule": "0 18 \* \* \*"/);
 });
 
-test("운영에서 Bunny가 없으면 영상 저장소는 준비 안 됨이다", async () => {
+test("운영에서 Railway가 없으면 영상 저장소는 준비 안 됨이다", async () => {
   const {
-    lectureBunnyRequiredEnv,
+    lectureRailwayRequiredEnv,
     lectureVideoStorageJudgment,
     lectureVideoStorageNotReady,
   } = await import("../lib/lectures/video/index.ts");
@@ -868,26 +601,30 @@ test("운영에서 Bunny가 없으면 영상 저장소는 준비 안 됨이다",
   );
   assert.equal(lectureVideoStorageNotReady, "영상 저장소 준비 안 됨");
   assert.deepEqual(
-    [...lectureBunnyRequiredEnv],
+    [...lectureRailwayRequiredEnv],
     [
-      "BUNNY_STREAM_LIBRARY_ID",
-      "BUNNY_STREAM_API_KEY",
-      "BUNNY_ACCOUNT_API_KEY",
+      "RAILWAY_BUCKET_ENDPOINT",
+      "RAILWAY_BUCKET_NAME",
+      "RAILWAY_BUCKET_REGION",
+      "RAILWAY_BUCKET_ACCESS_KEY_ID",
+      "RAILWAY_BUCKET_SECRET_ACCESS_KEY",
     ],
   );
 
   const connected = {
     VERCEL_ENV: "production",
-    LECTURE_VIDEO_PROVIDER: "bunny",
-    BUNNY_STREAM_LIBRARY_ID: "lib-1",
-    BUNNY_STREAM_API_KEY: "stream-key",
-    BUNNY_ACCOUNT_API_KEY: "account-key",
+    LECTURE_VIDEO_PROVIDER: "railway",
+    RAILWAY_BUCKET_ENDPOINT: "https://storage.example",
+    RAILWAY_BUCKET_NAME: "lecture-bucket",
+    RAILWAY_BUCKET_REGION: "auto",
+    RAILWAY_BUCKET_ACCESS_KEY_ID: "access-key",
+    RAILWAY_BUCKET_SECRET_ACCESS_KEY: "secret-value-should-not-leak",
   };
   assert.equal(lectureVideoStorageJudgment(connected), null);
   assert.equal(
     lectureVideoStorageJudgment({
       ...connected,
-      LECTURE_VIDEO_PROVIDER: " bunny ",
+      LECTURE_VIDEO_PROVIDER: " railway ",
     }),
     null,
   );
@@ -914,21 +651,14 @@ test("운영에서 Bunny가 없으면 영상 저장소는 준비 안 됨이다",
   assert.equal(
     lectureVideoStorageJudgment({
       ...connected,
-      BUNNY_STREAM_API_KEY: "  ",
+      RAILWAY_BUCKET_SECRET_ACCESS_KEY: "  ",
     }),
     lectureVideoStorageNotReady,
   );
   assert.equal(
     lectureVideoStorageJudgment({
       ...connected,
-      BUNNY_ACCOUNT_API_KEY: "",
-    }),
-    lectureVideoStorageNotReady,
-  );
-  assert.equal(
-    lectureVideoStorageJudgment({
-      ...connected,
-      BUNNY_STREAM_LIBRARY_ID: "lib 1",
+      RAILWAY_BUCKET_NAME: "",
     }),
     lectureVideoStorageNotReady,
   );
@@ -936,9 +666,9 @@ test("운영에서 Bunny가 없으면 영상 저장소는 준비 안 됨이다",
     String(
       lectureVideoStorageJudgment({
         ...connected,
-        BUNNY_STREAM_API_KEY: "",
+        RAILWAY_BUCKET_ACCESS_KEY_ID: "",
       }),
-    ).includes("account-key"),
+    ).includes("secret-value-should-not-leak"),
     false,
   );
 

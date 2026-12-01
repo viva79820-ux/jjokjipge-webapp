@@ -9,8 +9,6 @@ type PlaybackStore = {
   getPlayback(videoId: string): Promise<{ embedUrl: string } | null>;
 };
 
-const embedPrefix = "https://player.mediadelivery.net/embed/";
-
 export async function resolveLessonPlayback(
   input: {
     status: string;
@@ -41,11 +39,7 @@ export async function resolveLessonPlayback(
   }
   if (input.provider === "railway") {
     if (providerName !== "railway" || !playback?.embedUrl) return null;
-    if (playback.embedUrl.startsWith(embedPrefix)) return null;
     return { kind: "file", url: playback.embedUrl };
-  }
-  if (playback?.embedUrl.startsWith(embedPrefix)) {
-    return { kind: "embed", url: playback.embedUrl };
   }
   return null;
 }
