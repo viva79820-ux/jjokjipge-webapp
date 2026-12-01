@@ -41,6 +41,7 @@ function loadTree(specifier, adapters = {}) {
       (name) => {
         if (name in adapters) return adapters[name];
         if (name === "server-only") return {};
+        if (name === "react") return { cache: (fn) => fn };
         if (name.startsWith("node:")) return require(name);
         if (name.startsWith(".") || name.startsWith("@/"))
           return instantiate(resolveFile(name, parent));

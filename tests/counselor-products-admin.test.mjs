@@ -324,6 +324,7 @@ function reservationModules(state, session = null) {
   });
   const availability = load("lib/reservations/availability.ts", {
     "server-only": {},
+    react: { cache: (fn) => fn },
     "@/lib/supabase/admin": admin,
     "@/lib/booking-time": bookingTime,
     "./deposit-expiry": depositExpiry,
