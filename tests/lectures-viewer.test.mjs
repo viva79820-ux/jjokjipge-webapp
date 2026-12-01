@@ -635,3 +635,13 @@ test("재생 화면 속성과 조회수 갱신 코드가 없다", () => {
   assert.match(progress, /lecture_progress/);
   assert.doesNotMatch(progress, /view_count/);
 });
+
+test("강의 공개 안내는 고객 목록에 나오는 조건과 같다", () => {
+  const editor = read("../components/lectures/editor.tsx").replace(/\s+/g, " ");
+  assert.match(
+    editor,
+    /공개로 저장하고 숨기지 않은 공개 가능 차시가 1개 이상 있으면 고객 강의 목록에 나와요\. 모든 강의는 무료예요\./,
+  );
+  assert.equal(editor.includes("아직 나오지 않아요"), false);
+  assert.equal(editor.includes("무료입니다"), false);
+});

@@ -217,8 +217,8 @@ export function LectureEditor({
           ))}
         </div>
         <p className="mt-2 text-caption text-muted">
-          공개로 저장해도 고객용 강의 목록에는 아직 나오지 않아요. 모든 강의는
-          무료입니다.
+          공개로 저장하고 숨기지 않은 공개 가능 차시가 1개 이상 있으면 고객 강의
+          목록에 나와요. 모든 강의는 무료예요.
         </p>
       </fieldset>
       {needsConsent ? (
