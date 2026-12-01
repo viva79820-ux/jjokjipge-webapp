@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useLinkStatus } from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { DragRow } from "@/components/ui/drag-row";
 
 const menus = [
@@ -20,6 +22,9 @@ const menus = [
   ["매장", "/admin/stores"],
 ] as const;
 
+// Same distance Embla uses before it treats a touch as a drag and cancels the click.
+const dragSlop = 10;
+
 function selectedMenuIndex(pathname: string) {
   return menus.findIndex(
     ([, href]) =>
@@ -28,33 +33,136 @@ function selectedMenuIndex(pathname: string) {
   );
 }
 
-function MenuLinks({ pathname }: { pathname?: string }) {
-  const selectedIndex =
-    pathname === undefined ? -1 : selectedMenuIndex(pathname);
+function adminLogoutVisible() {
+  return [...document.querySelectorAll("button")].some(
+    (button) => button.textContent?.replace(/\s+/g, " ").trim() === "로그아웃",
+  );
+}
+
+// The menu shell is in the static HTML before the account check finishes.
+// Prefetch only after the admin logout control is on screen, so a logged-out
+// visit does not request the other admin routes.
+function usePrefetchAdminMenus() {
+  const router = useRouter();
+
+  useEffect(() => {
+    let cancelled = false;
+    let started = false;
+    const observer = new MutationObserver(() => prefetch());
+    const prefetch = () => {
+      if (cancelled || started || !adminLogoutVisible()) return;
+      started = true;
+      observer.disconnect();
+      for (const [, href] of menus) router.prefetch(href);
+    };
+    prefetch();
+    if (!started) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [router]);
+}
+
+function MenuFace({ label, selected }: { label: string; selected: boolean }) {
+  const { pending } = useLinkStatus();
+  const active = selected || pending;
+  return (
+    <span
+      className={`flex min-h-12 w-full items-center justify-center border-b-2 px-4 text-body font-semibold whitespace-nowrap ${active ? "border-brand text-brand" : "border-transparent text-muted"}`}
+    >
+      {label}
+    </span>
+  );
+}
+
+function MenuLinks({
+  pathname,
+  pendingHref,
+  onSelect,
+}: {
+  pathname?: string;
+  pendingHref?: string | null;
+  onSelect?: (href: string | null) => void;
+}) {
+  const pathIndex = pathname === undefined ? -1 : selectedMenuIndex(pathname);
+  const press = useRef<{ href: string; x: number; y: number } | null>(null);
+  const visualHref =
+    pendingHref ?? (pathIndex >= 0 ? menus[pathIndex][1] : null);
+
+  function select(href: string) {
+    press.current = null;
+    onSelect?.(href);
+  }
+
+  function pressTab(href: string, event: PointerEvent<HTMLAnchorElement>) {
+    if (event.button !== 0) return;
+    press.current = { href, x: event.clientX, y: event.clientY };
+    onSelect?.(href);
+  }
+
+  function moveTab(event: PointerEvent<HTMLElement>) {
+    const current = press.current;
+    if (!current) return;
+    const distance = Math.hypot(
+      event.clientX - current.x,
+      event.clientY - current.y,
+    );
+    if (distance <= dragSlop) return;
+    press.current = null;
+    onSelect?.(null);
+  }
 
   return (
     <nav
       aria-label="관리자 메뉴"
       className="border-b border-border px-4 @3xl/app:px-6"
+      onPointerMove={moveTab}
+      onPointerCancel={() => {
+        press.current = null;
+        onSelect?.(null);
+      }}
     >
-      <DragRow selectedIndex={selectedIndex}>
-        {menus.map(([label, href], index) => (
-          <Link
-            key={href}
-            href={href}
-            aria-current={index === selectedIndex ? "page" : undefined}
-            className={`flex min-h-12 shrink-0 cursor-pointer items-center justify-center border-b-2 px-4 text-body font-semibold whitespace-nowrap @3xl/app:flex-1 ${index === selectedIndex ? "border-brand text-brand" : "border-transparent text-muted"}`}
-          >
-            {label}
-          </Link>
-        ))}
+      <DragRow selectedIndex={pathIndex}>
+        {menus.map(([label, href]) => {
+          const selected = href === visualHref;
+          return (
+            <Link
+              key={href}
+              href={href}
+              aria-current={selected ? "page" : undefined}
+              onPointerDown={(event) => pressTab(href, event)}
+              onClick={() => select(href)}
+              className="flex shrink-0 cursor-pointer @3xl/app:flex-1"
+            >
+              <MenuFace label={label} selected={selected} />
+            </Link>
+          );
+        })}
       </DragRow>
     </nav>
   );
 }
 
 export function AdminMenuTabs() {
-  return <MenuLinks pathname={usePathname()} />;
+  const pathname = usePathname();
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [seenPath, setSeenPath] = useState(pathname);
+  if (seenPath !== pathname) {
+    setSeenPath(pathname);
+    setPendingHref(null);
+  }
+  usePrefetchAdminMenus();
+
+  return (
+    <MenuLinks
+      pathname={pathname}
+      pendingHref={pendingHref}
+      onSelect={setPendingHref}
+    />
+  );
 }
 
 export function AdminMenuFallback() {
