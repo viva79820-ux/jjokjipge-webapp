@@ -268,6 +268,11 @@ function harness(options = {}) {
     "@/lib/supabase/server": {
       createClient: async () => client,
     },
+    react: {
+      cache(fn) {
+        return fn;
+      },
+    },
     "./consents": {
       async recordSignupConsent(id) {
         calls.push(["recordSignupConsent", id]);

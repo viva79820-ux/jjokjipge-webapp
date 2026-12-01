@@ -68,6 +68,11 @@ function accountModule(client) {
       },
     },
     "@/lib/supabase/server": { createClient: async () => client },
+    react: {
+      cache(fn) {
+        return fn;
+      },
+    },
   });
 }
 
