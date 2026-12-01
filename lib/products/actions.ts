@@ -1,7 +1,7 @@
 "use server";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { versionValid } from "@/lib/admin/support-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -55,6 +55,11 @@ const missing: Result = {
 };
 const rejectedCodes = ["23514", "23502", "22P02", "22003"];
 
+function refreshProduct(id: string) {
+  updateTag("products");
+  updateTag(`product:${id}`);
+}
+
 function invalidate(id: string) {
   for (const path of [
     "/shop",
@@ -64,6 +69,7 @@ function invalidate(id: string) {
     `/admin/shop-products/${id}`,
   ])
     revalidatePath(path);
+  refreshProduct(id);
 }
 
 function rejectedWrite(code?: string): Result | null {
@@ -108,8 +114,9 @@ function savedResult(
   };
 }
 
-function deletedResult(): Result {
+function deletedResult(id: string): Result {
   // 확인 중에는 편집 화면을 다시 그리지 않는다. 상품이 없으면 복구 버튼이 사라진다.
+  refreshProduct(id);
   return {
     state: "saved",
     message: "상품을 삭제했습니다.",
@@ -334,7 +341,7 @@ export async function confirmProduct(
     const row = asProduct(read.data);
     if (read.data && !row) return unknown;
     if (mode === "delete") {
-      if (!row) return deletedResult();
+      if (!row) return deletedResult(id);
       if (row.updated_at === version)
         return {
           state: "rejected",

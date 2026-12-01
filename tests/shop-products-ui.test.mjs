@@ -335,7 +335,7 @@ function harness(state) {
     "node:crypto": {
       randomUUID: () => "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
     },
-    "next/cache": { revalidatePath() {} },
+    "next/cache": { revalidatePath() {}, updateTag() {} },
     "@/lib/admin/auth": auth,
     "@/lib/admin/support-rules": support,
     "@/lib/supabase/server": server,
@@ -344,6 +344,7 @@ function harness(state) {
   });
   const data = load("lib/products/data.ts", {
     "server-only": {},
+    "next/cache": { cacheLife() {}, cacheTag() {} },
     "@/lib/admin/auth": auth,
     "@/lib/supabase/public": {
       createPublicClient: () => {
