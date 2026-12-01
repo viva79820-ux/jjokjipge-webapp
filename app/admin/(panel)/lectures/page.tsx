@@ -1,16 +1,16 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { LectureStorageCard } from "@/components/admin/lecture-storage-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { requireAdmin } from "@/lib/admin/auth";
 import { listLecturesForAdmin, unpublishLecture } from "@/lib/lectures/admin";
 import { readLectureStorageForAdmin } from "@/lib/lectures/admin-read";
 import { fieldLabel } from "@/lib/lectures/rules";
 import { storageUsageView } from "@/lib/lectures/storage-view";
-
-export const instant = false;
 
 const results: Record<string, string> = {
   unpublished: "강의를 비공개로 바꿨어요.",
@@ -25,7 +25,14 @@ export default function Page({
   searchParams: Promise<{ result?: string }>;
 }) {
   return (
-    <Suspense fallback={<p role="status">강의 목록을 확인하고 있어요.</p>}>
+    <Suspense
+      fallback={
+        <AdminPageSkeleton
+          title="강의 비공개"
+          description="어떤 강의든 바로 비공개로 바꿀 수 있어요. 제목이나 소개는 바꾸지 않아요."
+        />
+      }
+    >
       <LectureModeration searchParams={searchParams} />
     </Suspense>
   );
@@ -36,8 +43,7 @@ async function LectureModeration({
 }: {
   searchParams: Promise<{ result?: string }>;
 }) {
-  await connection();
-  const admin = await requireAdmin();
+  const admin = await gateAdminPage();
   if (!admin) return <AdminAccessDenied />;
   const result = (await searchParams).result || "";
   const storage = await readLectureStorageForAdmin();

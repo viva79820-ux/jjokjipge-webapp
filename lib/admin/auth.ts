@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -7,8 +8,8 @@ import { getAdminNext } from "./rules";
 
 type Admin = { userId: string; email: string };
 
-// No persistent cache: both identity and role are read for the current request.
-async function getAdminSession() {
+// Same request only. React cache does not keep identity or role across requests.
+const getAdminSession = cache(async function getAdminSession() {
   const supabase = await createClient();
   const { data, error } = await supabase.auth.getClaims();
   const claims = data?.claims;
@@ -25,7 +26,7 @@ async function getAdminSession() {
       ? { userId: claims.sub, email: claims.email ?? "" }
       : null;
   return { authenticated: true, admin };
-}
+});
 
 export async function getAdmin(): Promise<Admin | null> {
   return (await getAdminSession()).admin;

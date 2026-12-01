@@ -1,16 +1,26 @@
 import { Suspense } from "react";
+import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { AdminContentEditorPage } from "@/components/contents/pages";
 import type { Query } from "@/lib/contents/rules";
 
-export const instant = false;
-
-export default function Page(props: {
+type Props = {
   params: Promise<{ id: string }>;
   searchParams: Promise<Query>;
-}) {
+};
+
+export default function Page(props: Props) {
   return (
-    <Suspense fallback={<p role="status">콘텐츠를 불러오고 있습니다.</p>}>
-      <AdminContentEditorPage {...props} />
+    <Suspense fallback={<AdminPageSkeleton title="콘텐츠 편집" rows={5} />}>
+      <Body {...props} />
     </Suspense>
   );
+}
+
+async function Body(props: Props) {
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
+  return <AdminContentEditorPage {...props} />;
 }

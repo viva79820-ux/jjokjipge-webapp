@@ -126,6 +126,7 @@ function harness(options = {}) {
     "next/headers": { headers: async () => ({ get: () => null }) },
     "@/lib/supabase/server": { createClient: async () => client },
     "server-only": {},
+    react: { cache: (fn) => fn },
   });
   return { ...actions, calls };
 }

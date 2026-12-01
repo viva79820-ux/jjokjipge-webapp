@@ -1,11 +1,12 @@
 import { siteConfig } from "@/lib/site-config";
 import { Suspense } from "react";
+import { connection } from "next/server";
+import { navigation } from "next/cache";
 import { redirect } from "next/navigation";
+import { AdminLoginSkeleton } from "@/components/admin/admin-skeleton";
 import { LoginForm } from "@/components/admin/login-form";
 import { getAdmin } from "@/lib/admin/auth";
 import { getAdminNext } from "@/lib/admin/rules";
-
-export const instant = false;
 
 type Props = {
   searchParams: Promise<{ next?: string | string[] }>;
@@ -18,9 +19,7 @@ export default function AdminLoginPage(props: Props) {
         <h1 className="mb-7 text-2xl font-extrabold text-brand">
           {siteConfig.name} 관리자
         </h1>
-        <Suspense
-          fallback={<p role="status">로그인 상태를 확인하고 있어요.</p>}
-        >
+        <Suspense fallback={<AdminLoginSkeleton />}>
           <LoginContent {...props} />
         </Suspense>
       </div>
@@ -29,6 +28,8 @@ export default function AdminLoginPage(props: Props) {
 }
 
 async function LoginContent({ searchParams }: Props) {
+  await navigation();
+  await connection();
   if (await getAdmin()) redirect("/admin");
   const { next } = await searchParams;
   return <LoginForm next={getAdminNext(next)} />;

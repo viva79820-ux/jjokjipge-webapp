@@ -1,15 +1,27 @@
 import { Suspense } from "react";
+import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { SupportList } from "@/components/admin/support-list";
 import type { Search } from "@/lib/admin/support-rules";
-export const instant = false;
+
 export default function Page({
   searchParams,
 }: {
   searchParams: Promise<Search>;
 }) {
   return (
-    <Suspense fallback={<p role="status">FAQ 목록을 불러오는 중입니다.</p>}>
-      <SupportList kind="faqs" searchParams={searchParams} />
+    <Suspense
+      fallback={<AdminPageSkeleton title="FAQ 관리" heading="xl" filter />}
+    >
+      <Body searchParams={searchParams} />
     </Suspense>
   );
+}
+
+async function Body({ searchParams }: { searchParams: Promise<Search> }) {
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
+  return <SupportList kind="faqs" searchParams={searchParams} />;
 }

@@ -1468,6 +1468,7 @@ test("a normal member is not an admin and member code does not use the secret ke
   const calls = [];
   const admin = load("../lib/admin/auth.ts", {
     "server-only": {},
+    react: { cache: (fn) => fn },
     "next/headers": {
       headers: async () => ({ get: () => "/admin" }),
     },
