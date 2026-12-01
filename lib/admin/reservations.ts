@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   dayStart,
   dayEndExclusive,
+  hidesCancelled,
   isUuid,
   PAGE_SIZE,
   type Filters,
@@ -59,7 +60,7 @@ export async function getReservationList(filters: Filters) {
     .from("reservations")
     .select(summaryColumns, { count: "exact" });
   if (filters.status) query = query.eq("status", filters.status);
-  if (filters.excludeCancelled) query = query.neq("status", "cancelled");
+  else if (hidesCancelled(filters)) query = query.neq("status", "cancelled");
   if (filters.from) query = query.gte("starts_at", dayStart(filters.from));
   if (filters.to) query = query.lt("starts_at", dayEndExclusive(filters.to));
   if (filters.counselor) query = query.eq("counselor_id", filters.counselor);
@@ -71,7 +72,29 @@ export async function getReservationList(filters: Filters) {
     .returns<ReservationSummary[]>();
   if (error || !data || count === null)
     throw new Error("예약 목록을 불러오지 못했습니다.");
-  return { invalid: false as const, data, count, counselors };
+  let hiddenCancelled = 0;
+  if (hidesCancelled(filters)) {
+    let hidden = db
+      .from("reservations")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "cancelled");
+    if (filters.from) hidden = hidden.gte("starts_at", dayStart(filters.from));
+    if (filters.to)
+      hidden = hidden.lt("starts_at", dayEndExclusive(filters.to));
+    if (filters.counselor)
+      hidden = hidden.eq("counselor_id", filters.counselor);
+    const hiddenResult = await hidden;
+    if (hiddenResult.error || hiddenResult.count === null)
+      throw new Error("예약 목록을 불러오지 못했습니다.");
+    hiddenCancelled = hiddenResult.count;
+  }
+  return {
+    invalid: false as const,
+    data,
+    count,
+    counselors,
+    hiddenCancelled,
+  };
 }
 export async function getReservationDetail(id: string) {
   if (!(await requireAdmin())) return null;

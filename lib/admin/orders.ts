@@ -2,6 +2,7 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
 import {
+  hidesCancelled,
   isOrderUuid,
   ORDER_PAGE_SIZE,
   type AdminOrderStatus,
@@ -48,6 +49,7 @@ export async function getOrderList(filters: OrderFilters) {
   const db = await createClient();
   let query = db.from("orders").select(summaryColumns, { count: "exact" });
   if (filters.status) query = query.eq("status", filters.status);
+  else if (hidesCancelled(filters)) query = query.neq("status", "cancelled");
   const { data, error, count } = await query
     .order("created_at", { ascending: false })
     .order("id", { ascending: false })
@@ -58,7 +60,17 @@ export async function getOrderList(filters: OrderFilters) {
     .returns<AdminOrderSummary[]>();
   if (error || !data || count === null)
     throw new Error("주문 목록을 불러오지 못했습니다.");
-  return { data, count };
+  let hiddenCancelled = 0;
+  if (hidesCancelled(filters)) {
+    const hidden = await db
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "cancelled");
+    if (hidden.error || hidden.count === null)
+      throw new Error("주문 목록을 불러오지 못했습니다.");
+    hiddenCancelled = hidden.count;
+  }
+  return { data, count, hiddenCancelled };
 }
 
 export async function getOrderDetail(id: string) {
