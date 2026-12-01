@@ -508,6 +508,7 @@ function faqHarness({ rows = [], error = null, fail = false } = {}) {
   };
   const data = loadModule("../lib/data/faqs.ts", {
     "server-only": {},
+    "next/cache": { cacheLife() {}, cacheTag() {} },
     "@/lib/supabase/public": {
       createPublicClient: () => {
         if (fail) throw new Error("private data");

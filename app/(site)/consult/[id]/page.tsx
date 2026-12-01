@@ -6,12 +6,8 @@ import { Check, Phone, Store } from "lucide-react";
 import { Suspense } from "react";
 import { ReviewCard } from "@/components/reviews/card";
 import { getCounselor } from "@/lib/data/counselors";
-import { reviewList } from "@/lib/reviews/data";
-import {
-  counselorReviewPreview,
-  isUuid,
-  reviewListUrl,
-} from "@/lib/reviews/rules";
+import { counselorPublicReviewPreview } from "@/lib/reviews/data";
+import { isUuid, reviewListUrl } from "@/lib/reviews/rules";
 import { counselorHeading, displayChips } from "@/lib/counselors/rules";
 import { CounselorName } from "@/components/counselor/name";
 import { RepresentativeBadge } from "@/components/counselor/representative-badge";
@@ -53,11 +49,9 @@ async function CounselorContent({ params }: Props) {
       ? counselor.description
       : "";
   const storeName = counselor.storeName.trim() ? counselor.storeName : "";
-  const listed = isUuid(counselor.recordId)
-    ? await reviewList(1, "", false, counselor.recordId)
-    : { data: [], count: 0 };
-  if (!listed) throw Error("후기 목록을 불러오지 못했습니다.");
-  const preview = counselorReviewPreview(listed.data, listed.count);
+  const preview = isUuid(counselor.recordId)
+    ? await counselorPublicReviewPreview(counselor.recordId)
+    : { reviews: [], hasMore: false };
   return (
     <CounselorDetailFrame>
       <CounselorDetailHeader />

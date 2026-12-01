@@ -118,7 +118,7 @@ test("채널별 최근 건수만 남긴다", () => {
 test("공개 목록은 피드를 섞고 읽기 실패를 오류 화면으로 올리지 않는다", () => {
   const source = readFileSync("lib/contents/data.ts", "utf8");
   const fn = source.slice(
-    source.indexOf("export async function publicContentList"),
+    source.indexOf("function listFromSource"),
     source.indexOf("export async function adminContentList"),
   );
   assert.match(fn, /loadExternalContents\(/);

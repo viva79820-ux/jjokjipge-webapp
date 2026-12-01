@@ -182,9 +182,19 @@ function actionHarness(steps) {
     return builder;
   };
   const redirects = [];
+  const tags = [];
   const actions = load("../lib/reviews/member-actions.ts", {
     "server-only": {},
-    "next/cache": { revalidatePath() {} },
+    "next/cache": {
+      revalidatePath() {},
+      updateTag(tag) {
+        tags.push(tag);
+      },
+    },
+    "./data": {
+      REVIEWS_TAG: "reviews",
+      counselorReviewsTag: (counselorId) => `reviews:counselor:${counselorId}`,
+    },
     "next/navigation": {
       redirect(path) {
         redirects.push(path);
@@ -212,7 +222,7 @@ function actionHarness(steps) {
       }),
     },
   });
-  return { ...actions, calls, redirects };
+  return { ...actions, calls, redirects, tags };
 }
 
 const eligibleRow = {
@@ -301,6 +311,77 @@ test("같은 예약의 중복 후기와 데이터베이스 거부를 막는다",
     reservation_id: reservationId,
     publish_consent: true,
   });
+});
+
+function myReview() {
+  return {
+    id: "55555555-5555-4555-8555-555555555555",
+    reservation_id: reservationId,
+    counselor_id: counselorId,
+    counselor_name: "상담사 A",
+    rating: 5,
+    body: "기존 후기",
+    is_published: true,
+    publish_consent: true,
+    hidden_by_admin: false,
+    created_at: "2026-11-25T00:00:00.000Z",
+    updated_at: "2026-11-25T00:00:00.000Z",
+  };
+}
+
+test("회원 후기 작성·수정·삭제가 성공하면 목록과 상담사 캐시를 비운다", async () => {
+  const tags = ["reviews", `reviews:counselor:${counselorId}`];
+  const created = actionHarness([
+    eligibleRow,
+    { data: [], error: null },
+    { error: null },
+  ]);
+  await assert.rejects(
+    () =>
+      created.createMyReview(
+        { status: "idle", message: "" },
+        formData({ rating: "5", body: "새 후기" }),
+      ),
+    /REDIRECT:\/mypage\?notice=review-saved/,
+  );
+  assert.deepEqual(created.tags, tags);
+
+  const edit = new FormData();
+  edit.set("rating", "4");
+  edit.set("body", "고친 후기");
+  edit.set("id", myReview().id);
+  edit.set("version", myReview().updated_at);
+  const updated = actionHarness([
+    { data: [myReview()], error: null },
+    { data: { id: myReview().id }, error: null },
+  ]);
+  await assert.rejects(
+    () => updated.updateMyReview({ status: "idle", message: "" }, edit),
+    /REDIRECT:\/mypage\?notice=review-saved/,
+  );
+  assert.deepEqual(updated.tags, tags);
+
+  const remove = new FormData();
+  remove.set("id", myReview().id);
+  remove.set("version", myReview().updated_at);
+  const deleted = actionHarness([
+    { data: [myReview()], error: null },
+    { data: [{ id: myReview().id }], error: null },
+  ]);
+  await assert.rejects(
+    () => deleted.deleteMyReview({ status: "idle", message: "" }, remove),
+    /REDIRECT:\/mypage\?notice=review-deleted/,
+  );
+  assert.deepEqual(deleted.tags, tags);
+
+  const rejected = actionHarness([
+    { data: { ...eligibleRow.data, status: "confirmed" }, error: null },
+  ]);
+  await rejected.createMyReview(
+    { status: "idle", message: "" },
+    formData({ rating: "5", body: "후기" }),
+  );
+  assert.deepEqual(rejected.tags, []);
 });
 
 test("화면은 완료 예약에서 후기를 쓰고 공개 이름은 가린다", () => {

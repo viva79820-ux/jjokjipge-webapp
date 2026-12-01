@@ -579,6 +579,7 @@ function harness(extra = {}, admin = true) {
     ...extra,
   };
   const paths = [];
+  const tags = [];
   let clients = 0;
   const authAdapter = {
     requireAdmin: async () =>
@@ -599,15 +600,41 @@ function harness(extra = {}, admin = true) {
   const actions = load("lib/contents/actions.ts", {
     "server-only": {},
     "node:crypto": { randomUUID: () => id },
-    "next/cache": { revalidatePath: (path) => paths.push(path) },
+    "next/cache": {
+      revalidatePath: (path) => paths.push(path),
+      updateTag: (tag) => tags.push(tag),
+    },
+    "./data": { CONTENTS_TAG: "contents" },
     "@/lib/admin/auth": authAdapter,
     "@/lib/admin/support-rules": support,
     "@/lib/supabase/server": serverAdapter,
     "./cleanup": cleanup,
     "./rules": rules,
   });
-  return { state, paths, actions, cleanup, clients: () => clients };
+  return { state, paths, tags, actions, cleanup, clients: () => clients };
 }
+
+test("콘텐츠 저장·확인이 성공하면 contents 캐시만 비운다", async () => {
+  const denied = harness({}, false);
+  await denied.actions.saveContent(form());
+  await denied.actions.confirmContent(id, form());
+  assert.deepEqual(denied.tags, []);
+
+  const saved = harness();
+  assert.equal(
+    (await saved.actions.saveContent(form({ title: "바꾼 제목" }))).state,
+    "saved",
+  );
+  assert.deepEqual(saved.tags, ["contents"]);
+
+  const confirmed = harness();
+  confirmed.state.rows[0].updated_at = nextVersion;
+  assert.equal(
+    (await confirmed.actions.confirmContent(id, form())).state,
+    "saved",
+  );
+  assert.deepEqual(confirmed.tags, ["contents"]);
+});
 
 test("권한·충돌·없음·응답 유실에서 조건부 저장을 지킨다", async () => {
   const denied = harness({}, false);
@@ -932,12 +959,26 @@ test("고객 조회 코드는 공개 클라이언트와 공개 조건만 사용�
   const pages = read("components/contents/pages.tsx");
   const editor = read("components/contents/editor.tsx");
   const publicFn = data.slice(
-    data.indexOf("export async function publicContentList"),
+    data.indexOf("export const CONTENTS_TAG"),
     data.indexOf("export async function adminContentList"),
   );
-  assert.equal(publicFn.includes("createPublicClient("), true);
+  assert.match(publicFn, /createPublicClient\(/);
   assert.equal(publicFn.includes("createClient("), false);
+  assert.match(publicFn, /"use cache"/);
+  assert.match(publicFn, /cacheLife\("hours"\)/);
+  assert.match(publicFn, /cacheTag\(CONTENTS_TAG\)/);
+  assert.match(publicFn, /Promise\.all\(/);
+  assert.match(publicFn, /loadExternalContents\(/);
+  assert.match(publicFn, /page \* pageSize/);
   assert.match(publicFn, /is_published", true/);
+  for (const forbidden of [
+    "cookies(",
+    "headers(",
+    "connection(",
+    "getUser(",
+    "getClaims(",
+  ])
+    assert.equal(publicFn.includes(forbidden), false, forbidden);
   for (const source of [data, actions, pages, editor])
     assert.equal(source.includes("SUPABASE_SECRET_KEY"), false);
   assert.equal(actions.includes('revalidatePath("/contents")'), true);
