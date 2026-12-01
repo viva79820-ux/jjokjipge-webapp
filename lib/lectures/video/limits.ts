@@ -11,9 +11,9 @@ export const lectureVideoStoragePendingMessage =
 
 export function lectureVideoProviderName(
   value: string | undefined,
-): "mock" | "bunny" {
+): "mock" | "bunny" | "railway" {
   const name = value?.trim() || "mock";
-  if (name === "mock" || name === "bunny") return name;
+  if (name === "mock" || name === "bunny" || name === "railway") return name;
   throw new Error(
     "강의 영상 저장소 설정 LECTURE_VIDEO_PROVIDER를 확인해 주세요.",
   );

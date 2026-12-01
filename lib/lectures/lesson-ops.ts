@@ -6,8 +6,10 @@ import {
   sortOrderError,
 } from "./video/limits";
 import {
+  LectureStorageRejected,
   lessonStatusFromBunnyWebhook,
   type LectureUploadAuthorization,
+  type LectureVideoProviderName,
   type LectureVideoStore,
   type LessonVideoStatus,
 } from "./video/types";
@@ -26,7 +28,7 @@ export type OwnedLesson = {
   teacherId: string;
   title: string;
   sortOrder: number;
-  provider: "mock" | "bunny";
+  provider: LectureVideoProviderName;
   providerVideoId: string | null;
   status: LessonVideoStatus;
   lastEventAt: string | null;
@@ -44,7 +46,7 @@ export type LessonDeps = {
     teacherId: string;
     title: string;
     sortOrder: number;
-    provider: "mock" | "bunny";
+    provider: LectureVideoProviderName;
     providerVideoId: string;
     status: "created";
   }): Promise<{ id: string }>;
@@ -67,7 +69,7 @@ export type LessonDeps = {
   deleteLecture(lectureId: string, teacherId: string): Promise<boolean>;
   removeThumbnail(userId: string, path: string): Promise<boolean>;
   store: LectureVideoStore;
-  provider: "mock" | "bunny";
+  provider: LectureVideoProviderName;
 };
 
 export type CreateLessonInput = {
@@ -187,7 +189,7 @@ function publicUpload(
   upload: LectureUploadAuthorization,
   metadata: { filetype: string; title: string },
 ): LectureUploadAuthorization {
-  return {
+  const issued: LectureUploadAuthorization = {
     videoId: upload.videoId,
     endpoint: upload.endpoint,
     signature: upload.signature,
@@ -195,6 +197,11 @@ function publicUpload(
     libraryId: upload.libraryId,
     metadata,
   };
+  if (upload.method) issued.method = upload.method;
+  if (upload.expiresInSeconds != null) {
+    issued.expiresInSeconds = upload.expiresInSeconds;
+  }
+  return issued;
 }
 
 async function requireTeacher(deps: LessonDeps) {
@@ -251,9 +258,13 @@ export async function createLessonWith(
 
   let videoId: string;
   try {
-    const created = await deps.store.createVideo({ title: input.title });
+    const created = await deps.store.createVideo({
+      title: input.title,
+      mimeType: input.mimeType,
+    });
     videoId = created.videoId;
-  } catch {
+  } catch (error) {
+    if (error instanceof LectureStorageRejected) return rejected(error.message);
     return unknown("영상을 만들지 못했어요.");
   }
 
@@ -279,7 +290,11 @@ export async function createLessonWith(
   }
 
   try {
-    const issued = await deps.store.issueUpload({ videoId });
+    const issued = await deps.store.issueUpload({
+      videoId,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+    });
     return {
       state: "saved",
       message: "차시를 만들었어요.",
@@ -290,13 +305,14 @@ export async function createLessonWith(
         title: input.title,
       }),
     };
-  } catch {
+  } catch (error) {
     try {
       await deps.deleteLesson(lessonId, gate.actor.id);
       await deps.store.deleteVideo(videoId);
     } catch {
       return unknown("업로드 서명을 만들지 못했고 차시가 남아 있을 수 있어요.");
     }
+    if (error instanceof LectureStorageRejected) return rejected(error.message);
     return unknown("업로드 서명을 만들지 못했어요.");
   }
 }
@@ -325,6 +341,8 @@ export async function resignLessonWith(
   try {
     const issued = await deps.store.issueUpload({
       videoId: lesson.providerVideoId,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
     });
     return {
       state: "saved",
@@ -336,8 +354,64 @@ export async function resignLessonWith(
         title: lesson.title,
       }),
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof LectureStorageRejected) return rejected(error.message);
     return unknown("업로드 서명을 만들지 못했어요.");
+  }
+}
+
+export async function completeLessonUploadWith(
+  input: { lessonId: string; durationSeconds: number },
+  deps: LessonDeps,
+): Promise<LessonActionResult> {
+  const gate = await requireTeacher(deps);
+  if (!gate.actor) return gate.failure ?? loginNeeded;
+  if (!uuidPattern.test(input.lessonId)) return badRequest;
+  const lesson = await deps.lesson(gate.actor.id, input.lessonId);
+  if (!lesson) return lessonMissing;
+  if (
+    deps.provider !== "railway" ||
+    lesson.provider !== "railway" ||
+    !lesson.providerVideoId
+  ) {
+    return rejected("이 차시의 저장소와 현재 설정이 달라요.");
+  }
+  if (
+    lesson.status !== "created" &&
+    lesson.status !== "uploading" &&
+    lesson.status !== "failed"
+  ) {
+    return rejected("지금 상태에서는 업로드 완료를 확인할 수 없어요.");
+  }
+  if (!deps.store.confirmUpload) {
+    return unknown("업로드 완료를 확인하지 못했어요.");
+  }
+  try {
+    const report = await deps.store.confirmUpload({
+      videoId: lesson.providerVideoId,
+      durationSeconds: input.durationSeconds,
+    });
+    if (report.status !== "ready") {
+      return unknown("업로드 완료를 확인하지 못했어요.");
+    }
+    const saved = await deps.updateServerFields(lesson.id, gate.actor.id, {
+      status: report.status,
+      durationSeconds: report.durationSeconds,
+      storageBytes: report.storageBytes,
+    });
+    if (!saved) return unknown("차시 상태를 저장하지 못했어요.");
+    return {
+      state: "saved",
+      message: "영상을 확인했어요.",
+      lessonId: lesson.id,
+      lectureId: lesson.lectureId,
+      status: report.status,
+      durationSeconds: report.durationSeconds,
+      storageBytes: report.storageBytes,
+    };
+  } catch (error) {
+    if (error instanceof LectureStorageRejected) return rejected(error.message);
+    return unknown("업로드 완료를 확인하지 못했어요.");
   }
 }
 

@@ -16,6 +16,7 @@ import { lectureVideoProviderName, storageLimitFromEnv } from "./video/limits";
 import {
   lectureVideoProviders,
   lessonVideoStatuses,
+  type LectureVideoProviderName,
   type LessonVideoStatus,
 } from "./video/types";
 
@@ -32,12 +33,12 @@ function asStatus(value: unknown): LessonVideoStatus {
   throw new Error("차시 상태를 읽지 못했어요.");
 }
 
-function asProvider(value: unknown): "mock" | "bunny" {
+function asProvider(value: unknown): LectureVideoProviderName {
   if (
     typeof value === "string" &&
-    lectureVideoProviders.includes(value as "mock" | "bunny")
+    lectureVideoProviders.includes(value as LectureVideoProviderName)
   ) {
-    return value as "mock" | "bunny";
+    return value as LectureVideoProviderName;
   }
   throw new Error("차시 저장소를 읽지 못했어요.");
 }
