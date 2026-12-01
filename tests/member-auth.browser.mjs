@@ -595,7 +595,10 @@ try {
   assert.ok((await textOf()).includes("대표자 구정미"));
   assert.ok((await textOf()).includes("504-92-01447"));
   assert.equal((await textOf()).includes("[대표자명]"), false);
-  assert.equal((await textOf()).includes("통신판매업"), false);
+  assert.ok(
+    (await textOf()).includes("통신판매업 신고번호 2021-대구중구-0716"),
+  );
+  assert.equal((await textOf()).includes("["), false);
   await assertWidths("terms", {
     tabs: true,
     labels: loggedOutLabels,

@@ -647,11 +647,12 @@ test("legal documents keep the approved terms and match signup collection fields
   ).replaceAll("\r\n", "\n");
   assert.equal(
     createHash("sha256").update(terms).digest("hex"),
-    "30a21fbd14ccbf8745baa2fa00ea60377f3a1c34fa82bbd51cdf0c3342c270e4",
+    "b5c7d82fadd5ac29ad23d437d1f001953f049110df9711dd45574bf62cd07411",
   );
   assert.match(terms, /대표자 \{\{representative\}\}/);
   assert.match(terms, /사업자등록번호 \{\{registrationNumber\}\}/);
-  assert.equal(terms.includes("통신판매업"), false);
+  assert.match(terms, /통신판매업 신고번호 \{\{mailOrderNumber\}\}/);
+  assert.equal(terms.includes("2021-대구중구-0716"), false);
   assert.equal(terms.includes("[대표자명]"), false);
   assert.equal(terms.includes("[사업자등록번호]"), false);
   assert.equal(terms.includes("[신고번호]"), false);

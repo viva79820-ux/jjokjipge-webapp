@@ -49,7 +49,8 @@ export function HomeFooter() {
       <p className="wrap-anywhere">
         상호 {siteConfig.business.name} · 대표{" "}
         {siteConfig.business.representative} · 사업자등록번호{" "}
-        {siteConfig.business.registrationNumber}
+        {siteConfig.business.registrationNumber} · 통신판매업 신고번호{" "}
+        {siteConfig.business.mailOrderNumber}
       </p>
       <p className="wrap-anywhere">주소 {siteConfig.business.address}</p>
     </footer>
