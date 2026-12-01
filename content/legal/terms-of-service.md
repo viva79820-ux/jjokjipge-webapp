@@ -102,4 +102,4 @@
 이 약관은 2026년 11월 25일부터 시행합니다.
 
 ---
-사업자 정보: 상호 {{businessName}} · 대표자 {{representative}} · 사업자등록번호 {{registrationNumber}} · 주소 {{address}} · 전화 {{phone}}
+사업자 정보: 상호 {{businessName}} · 대표자 {{representative}} · 사업자등록번호 {{registrationNumber}} · 통신판매업 신고번호 {{mailOrderNumber}} · 주소 {{address}} · 전화 {{phone}}

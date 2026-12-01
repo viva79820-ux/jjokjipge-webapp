@@ -5,6 +5,7 @@ export const siteConfig = {
     name: "쪽집게천사",
     representative: "구정미",
     registrationNumber: "504-92-01447",
+    mailOrderNumber: "2021-대구중구-0716",
     address: "대구광역시 중구 동성로3길 39",
     privacyOfficer: "구정미",
     privacyEmail: "viva79820@gmail.com",

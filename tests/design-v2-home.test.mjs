@@ -68,13 +68,15 @@ test("배너 경력은 두 줄로 제한하고 푸터는 3호점까지 적는다
   assert.equal(footer.includes("1호점 · 2호점 · 3호점"), true);
   assert.equal(footer.includes("siteConfig.business.representative"), true);
   assert.equal(footer.includes("siteConfig.business.registrationNumber"), true);
+  assert.equal(footer.includes("siteConfig.business.mailOrderNumber"), true);
+  assert.equal(footer.includes("통신판매업 신고번호"), true);
   assert.equal(footer.includes("siteConfig.business.address"), true);
   assert.equal(footer.includes('href="/terms"'), true);
   assert.equal(footer.includes('href="/privacy"'), true);
   assert.equal(footer.includes('href="/refund-policy"'), true);
   assert.equal(footer.includes("[대표자명]"), false);
   assert.equal(footer.includes("[매장 주소]"), false);
-  assert.equal(footer.includes("통신판매업"), false);
+  assert.equal(footer.includes("2021-대구중구-0716"), false);
   assert.equal(detail.includes("line-clamp"), false);
 });
 

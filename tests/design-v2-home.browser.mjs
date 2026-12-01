@@ -670,7 +670,11 @@ try {
   assert.equal(home.footer.includes("대구광역시 중구 동성로3길 39"), true);
   assert.equal(home.footer.includes("민원·환불 처리방침"), true);
   assert.equal(home.footer.includes("[대표자명]"), false);
-  assert.equal(home.footer.includes("통신판매업"), false);
+  assert.equal(
+    home.footer.includes("통신판매업 신고번호 2021-대구중구-0716"),
+    true,
+  );
+  assert.equal(home.footer.includes("["), false);
   assert.equal(home.footerLinks.includes("/terms"), true);
   assert.equal(home.footerLinks.includes("/privacy"), true);
   assert.equal(home.footerLinks.includes("/refund-policy"), true);
