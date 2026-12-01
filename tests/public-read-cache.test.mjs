@@ -55,7 +55,7 @@ const current = {
   fail: false,
 };
 
-function fakeContents() {
+function contentsDb(store) {
   return {
     from(table) {
       assert.equal(table, "contents");
@@ -70,7 +70,7 @@ function fakeContents() {
         select(_columns, options) {
           state.head = options?.head === true;
           state.count = options?.count === "exact";
-          current.calls.push(["select", options ?? null]);
+          store.calls.push(["select", options ?? null]);
           return api;
         },
         eq(column, value) {
@@ -83,17 +83,17 @@ function fakeContents() {
         },
         range(from, to) {
           state.range = [from, to];
-          current.calls.push(["range", from, to]);
+          store.calls.push(["range", from, to]);
           return api;
         },
         then(resolve) {
-          if (current.fail)
+          if (store.fail)
             return Promise.resolve({
               data: null,
               error: { message: "down" },
               count: null,
             }).then(resolve);
-          let selected = current.rows.filter((row) =>
+          let selected = store.rows.filter((row) =>
             state.filters.every(([column, value]) => row[column] === value),
           );
           selected = [...selected].sort((left, right) => {
@@ -122,6 +122,10 @@ function fakeContents() {
       return api;
     },
   };
+}
+
+function fakeContents() {
+  return contentsDb(current);
 }
 
 const contents = load("../lib/contents/data.ts", {
@@ -178,10 +182,10 @@ function expectedList(page, channel) {
   const filtered = channel
     ? merged.filter((row) => row.channel === channel)
     : merged;
-  const start = (page - 1) * rules.pageSize;
+  const start = (page - 1) * rules.publicPageSize;
   return {
     error: false,
-    rows: filtered.slice(start, start + rules.pageSize),
+    rows: filtered.slice(start, start + rules.publicPageSize),
     count: filtered.length,
     catalogTotal: merged.length,
   };
@@ -215,8 +219,8 @@ test("공개 콘텐츠는 필요한 범위만 읽고 전체 병합과 같은 페
   assert.deepEqual(
     current.calls.filter((call) => call[0] === "range"),
     [
-      ["range", 0, 19],
-      ["range", 20, 24],
+      ["range", 0, 9],
+      ["range", 10, 24],
     ],
   );
   assert.equal(
@@ -257,6 +261,121 @@ test("공개 콘텐츠는 필요한 범위만 읽고 전체 병합과 같은 페
 
   current.fail = true;
   assert.deepEqual(await contents.publicContentList(1, ""), { error: true });
+});
+
+test("손님 목록은 10개, 관리자 목록은 20개로 나눈다", async () => {
+  assert.equal(rules.publicPageSize, 10);
+  assert.equal(rules.adminPageSize, 20);
+  assert.equal(rules.publicListUrl(1, "blog"), "/contents?channel=blog");
+  assert.equal(
+    rules.publicListUrl(2, "youtube"),
+    "/contents?page=2&channel=youtube",
+  );
+
+  const pagesSource = read("../components/contents/pages.tsx");
+  const publicPage = pagesSource.slice(
+    pagesSource.indexOf("export async function ContentListPage"),
+    pagesSource.indexOf("export async function AdminContentListPage"),
+  );
+  const adminPage = pagesSource.slice(
+    pagesSource.indexOf("export async function AdminContentListPage"),
+    pagesSource.indexOf("export async function AdminContentEditorPage"),
+  );
+  assert.match(publicPage, /result\.count \/ publicPageSize/);
+  assert.equal(publicPage.includes("adminPageSize"), false);
+  assert.match(publicPage, /publicListUrl\(1, ""\)/);
+  assert.match(publicPage, /publicListUrl\(1, channel\)/);
+  assert.match(
+    publicPage,
+    /filters\.page > pages\) redirect\(publicListUrl\(pages, filters\.channel\)\)/,
+  );
+  assert.match(
+    publicPage,
+    /publicListUrl\(filters\.page \+ 1, filters\.channel\)/,
+  );
+  assert.equal(publicPage.includes("scroll={false}"), false);
+  assert.match(adminPage, /result\.count \/ adminPageSize/);
+  assert.equal(adminPage.includes("publicPageSize"), false);
+
+  const store = {
+    rows: Array.from({ length: 21 }, (_, index) => {
+      const number = index + 1;
+      const channel =
+        number <= 11 ? "blog" : number <= 17 ? "instagram" : "youtube";
+      const row = storedRow(
+        number,
+        channel,
+        `https://example.com/${channel}/${number}`,
+      );
+      return {
+        ...row,
+        description: null,
+        sort_order: number,
+        created_at: "2026-10-01T00:00:00.000Z",
+        updated_at: "2026-10-01T00:00:00.000Z",
+      };
+    }),
+    calls: [],
+    fail: false,
+    external: { blog: [], youtube: [] },
+  };
+  const listed = load("../lib/contents/data.ts", {
+    "server-only": {},
+    "next/cache": { cacheLife() {}, cacheTag() {} },
+    "@/lib/admin/auth": { requireAdmin: async () => true },
+    "@/lib/supabase/public": { createPublicClient: () => contentsDb(store) },
+    "@/lib/supabase/server": { createClient: async () => contentsDb(store) },
+    "./feed-load": { loadExternalContents: async () => store.external },
+    "./feeds": feeds,
+    "./rules": rules,
+  });
+
+  store.calls = [];
+  const first = await listed.publicContentList(1, "");
+  assert.equal(first.error, false);
+  assert.equal(first.count, 21);
+  assert.equal(first.rows.length, rules.publicPageSize);
+  assert.equal(Math.ceil(first.count / rules.publicPageSize), 3);
+  assert.deepEqual(
+    store.calls.filter((call) => call[0] === "range").slice(0, 1),
+    [["range", 0, 9]],
+  );
+  const second = await listed.publicContentList(2, "");
+  const third = await listed.publicContentList(3, "");
+  assert.equal(second.rows.length, 10);
+  assert.equal(third.rows.length, 1);
+  assert.equal(second.count, 21);
+  assert.equal(third.count, 21);
+
+  const blogFirst = await listed.publicContentList(1, "blog");
+  const blogSecond = await listed.publicContentList(2, "blog");
+  assert.equal(blogFirst.count, 11);
+  assert.equal(blogFirst.rows.length, 10);
+  assert.equal(blogSecond.rows.length, 1);
+  assert.ok(blogFirst.rows.every((row) => row.channel === "blog"));
+  assert.equal(blogSecond.rows[0].channel, "blog");
+  assert.equal(Math.ceil(blogFirst.count / rules.publicPageSize), 2);
+  const instagram = await listed.publicContentList(1, "instagram");
+  assert.equal(instagram.count, 6);
+  assert.equal(instagram.rows.length, 6);
+  assert.ok(instagram.rows.every((row) => row.channel === "instagram"));
+  const instagramNext = await listed.publicContentList(2, "instagram");
+  assert.equal(instagramNext.count, 6);
+  assert.equal(instagramNext.rows.length, 0);
+
+  store.calls = [];
+  const adminFirst = await listed.adminContentList(1, "");
+  assert.equal(adminFirst.error, false);
+  assert.equal(adminFirst.count, 21);
+  assert.equal(adminFirst.rows.length, rules.adminPageSize);
+  assert.equal(Math.ceil(adminFirst.count / rules.adminPageSize), 2);
+  assert.deepEqual(
+    store.calls.filter((call) => call[0] === "range"),
+    [["range", 0, 19]],
+  );
+  const adminSecond = await listed.adminContentList(2, "");
+  assert.equal(adminSecond.rows.length, 1);
+  assert.equal(adminSecond.count, 21);
 });
 
 test("공개 캐시 함수는 쿠키 없는 공개 클라이언트와 고정 태그만 쓴다", () => {
