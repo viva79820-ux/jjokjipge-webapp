@@ -67,7 +67,10 @@ test("사전 검사와 롤백은 적용 전 실패와 적용 후 service_role �
     preflight.indexOf("적용 후 service_role 차시 추가와 processing 기록") >
       migrationEnd,
   );
-  assert.match(preflight, /'bunny',\n\s+'\[테스트\]용 임의 값',\n\s+'created'/);
+  assert.match(
+    preflight,
+    /provider,\n\s+provider_video_id,\n\s+status\n\) values \([\s\S]*?'\[테스트\]용 임의 값',\n\s+'created'/,
+  );
   assert.match(preflight, /status = 'processing'/);
   assert.match(preflight, /lecture-service-role-teacher@example\.invalid/);
   assert.match(preflight, /c3c3c3c3-c3c3-43c3-83c3-c3c3c3c3c3c3/);

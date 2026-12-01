@@ -2,7 +2,6 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Upload } from "tus-js-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -37,7 +36,6 @@ import {
   type LessonStatus,
   type LessonView,
 } from "./lesson-view";
-import { openResumableUpload, startFreshUpload } from "./tus-upload";
 import {
   durationUnreadableMessage,
   finishMockUpload,
@@ -50,7 +48,7 @@ import {
   uploadRetryMessage,
   type UploadAuthorization,
 } from "./upload-flow";
-type VideoProviderName = "mock" | "bunny" | "railway";
+type VideoProviderName = "mock" | "railway";
 
 const inputClass =
   "mt-1 w-full min-h-11 min-w-0 rounded-input border border-border bg-surface p-3 text-body outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -59,7 +57,7 @@ type Session = {
   lessonId: string;
   percent: number;
   paused: boolean;
-  transport: "mock" | "tus" | "put";
+  transport: "mock" | "put";
 };
 
 type PendingDelete =
@@ -83,8 +81,6 @@ export function LessonManager({
   const lock = useRef(false);
   const generation = useRef(0);
   const controlRef = useRef({ paused: false, stopped: false });
-  const suppressError = useRef(false);
-  const tusRef = useRef<Upload | null>(null);
   const putRef = useRef<{ abort: () => void } | null>(null);
   const alive = useRef(true);
   const railway = videoProvider === "railway";
@@ -124,7 +120,6 @@ export function LessonManager({
       alive.current = false;
       controlRef.current.stopped = true;
       putRef.current?.abort();
-      void tusRef.current?.abort();
     };
   }, []);
 
@@ -268,13 +263,8 @@ export function LessonManager({
     generation.current += 1;
     controlRef.current.stopped = true;
     controlRef.current.paused = false;
-    suppressError.current = true;
-    const current = tusRef.current;
-    tusRef.current = null;
-    if (current) void current.abort();
     putRef.current?.abort();
     putRef.current = null;
-    suppressError.current = false;
     sessionRef.current = null;
     setSession(null);
   }
@@ -378,84 +368,6 @@ export function LessonManager({
     applyRefresh(lessonId, result);
   }
 
-  function handlersFor(lessonId: string, token: number) {
-    return {
-      onProgress: (percent: number) => {
-        if (generation.current !== token) return;
-        setSession((current) =>
-          current && current.lessonId === lessonId
-            ? { ...current, percent }
-            : current,
-        );
-      },
-      onSuccess: () => {
-        if (generation.current !== token) return;
-        tusRef.current = null;
-        sessionRef.current = null;
-        setSession(null);
-        void refreshLessonVideo(lessonId).then((result) => {
-          if (generation.current !== token) return;
-          applyRefresh(lessonId, result);
-        });
-      },
-      onError: () => {
-        if (generation.current !== token) return;
-        tusRef.current = null;
-        sessionRef.current = null;
-        setSession(null);
-        note(
-          "영상을 올리지 못했어요. 이어서 올리기를 다시 시도해 주세요.",
-          "alert",
-        );
-      },
-      suppressed: () => suppressError.current || generation.current !== token,
-    };
-  }
-
-  function startRemote(
-    lessonId: string,
-    chosen: File,
-    authorization: UploadAuthorization,
-    resume: boolean,
-  ) {
-    const token = ++generation.current;
-    controlRef.current = { paused: false, stopped: false };
-    const next: Session = {
-      lessonId,
-      percent: 0,
-      paused: false,
-      transport: "tus",
-    };
-    sessionRef.current = next;
-    setSession(next);
-    const handlers = handlersFor(lessonId, token);
-    const open = resume ? openResumableUpload : startFreshUpload;
-    void Promise.resolve(
-      open({
-        file: chosen,
-        authorization,
-        handlers,
-        UploadImpl: Upload,
-      }),
-    )
-      .then((upload) => {
-        if (generation.current !== token) {
-          void upload.abort();
-          return;
-        }
-        tusRef.current = upload;
-      })
-      .catch(() => {
-        if (generation.current !== token) return;
-        sessionRef.current = null;
-        setSession(null);
-        note(
-          "영상을 올리지 못했어요. 이어서 올리기를 다시 시도해 주세요.",
-          "alert",
-        );
-      });
-  }
-
   async function onUpload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!videoStorageReady || lock.current || sessionRef.current) return;
@@ -498,7 +410,7 @@ export function LessonManager({
         startPut(prepared.lessonId, chosen, prepared.upload, durationSeconds);
         return;
       }
-      startRemote(prepared.lessonId, chosen, prepared.upload, false);
+      note(uploadRetryMessage, "alert");
     } finally {
       lock.current = false;
       setBusy(false);
@@ -532,7 +444,7 @@ export function LessonManager({
         startPut(lessonId, chosen, prepared.upload, durationSeconds);
         return;
       }
-      startRemote(lessonId, chosen, prepared.upload, true);
+      note(uploadRetryMessage, "alert");
     } finally {
       lock.current = false;
       setBusy(false);
@@ -656,10 +568,6 @@ export function LessonManager({
   function pause() {
     controlRef.current.paused = true;
     setSession((current) => (current ? { ...current, paused: true } : current));
-    suppressError.current = true;
-    void tusRef.current?.abort(false).finally(() => {
-      suppressError.current = false;
-    });
   }
 
   function resumeTransfer() {
@@ -667,7 +575,6 @@ export function LessonManager({
     setSession((current) =>
       current ? { ...current, paused: false } : current,
     );
-    tusRef.current?.start();
   }
 
   const ordered = [...lessons].sort(

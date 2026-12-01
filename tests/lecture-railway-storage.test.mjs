@@ -393,7 +393,7 @@ test("Railway 재생은 공개 ready만 서명 주소를 주고 완료 확인이
     ),
     { kind: "file", url: "https://storage.example/play" },
   );
-  assert.equal(
+  assert.deepEqual(
     await resolveLessonPlayback(
       {
         status: "ready",
@@ -405,9 +405,9 @@ test("Railway 재생은 공개 ready만 서명 주소를 주고 완료 확인이
           return { embedUrl: "https://storage.example/play" };
         },
       },
-      "bunny",
+      "mock",
     ),
-    null,
+    { kind: "mock" },
   );
 
   const lessonId = "33333333-3333-4333-8333-333333333333";
@@ -558,7 +558,7 @@ test("Railway 주소 방식은 true일 때만 path-style이다", async () => {
     lectureVideoFileError({
       mimeType: "video/quicktime",
       sizeBytes: 10,
-      provider: "bunny",
+      provider: "mock",
     }),
     null,
   );

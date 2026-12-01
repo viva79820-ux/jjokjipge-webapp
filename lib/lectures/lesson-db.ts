@@ -5,12 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { hasLectureConsent, isTeacher } from "./data";
 import { getMember } from "@/lib/member-auth/session";
 import { bucket, thumbnailPathFor } from "./rules";
-import type {
-  LessonDeps,
-  OwnedLesson,
-  StorageRow,
-  WebhookDb,
-} from "./lesson-ops";
+import type { LessonDeps, OwnedLesson, StorageRow } from "./lesson-ops";
 import { getLectureVideoStore } from "./video";
 import { lectureVideoProviderName, storageLimitFromEnv } from "./video/limits";
 import {
@@ -204,61 +199,6 @@ export async function lessonDeps(): Promise<LessonDeps> {
     },
     store,
     provider,
-  };
-}
-
-export async function webhookDb(): Promise<WebhookDb> {
-  const db = createAdminClient();
-  return {
-    async findEvent(eventId) {
-      const { data, error } = await db
-        .from("lecture_webhook_events")
-        .select("event_id")
-        .eq("event_id", eventId)
-        .maybeSingle();
-      if (error) throw new Error("웹훅 기록을 읽지 못했어요.");
-      return !!data;
-    },
-    async insertEvent(event) {
-      const { error } = await db.from("lecture_webhook_events").insert({
-        event_id: event.eventId,
-        provider_video_id: event.videoGuid,
-        status: event.status,
-        happened_at: event.timestamp,
-      });
-      if (!error) return "ok";
-      if (error.code === "23505") return "duplicate";
-      return "error";
-    },
-    async findLesson(videoId) {
-      const { data, error } = await db
-        .from("lecture_lessons")
-        .select("id,last_event_at")
-        .eq("provider", "bunny")
-        .eq("provider_video_id", videoId)
-        .maybeSingle();
-      if (error) throw new Error("차시를 읽지 못했어요.");
-      if (!data) return null;
-      return {
-        id: data.id,
-        lastEventAt:
-          typeof data.last_event_at === "string" ? data.last_event_at : null,
-      };
-    },
-    async updateLessonIfCurrent(lessonId, patch, timestamp) {
-      const { data, error } = await db
-        .from("lecture_lessons")
-        .update({
-          status: patch.status,
-          provider_status: patch.providerStatus,
-          last_event_at: timestamp,
-        })
-        .eq("id", lessonId)
-        .or(`last_event_at.is.null,last_event_at.lte."${timestamp}"`)
-        .select("id");
-      if (error) return "error";
-      return Array.isArray(data) && data.length > 0 ? "updated" : "stale";
-    },
   };
 }
 

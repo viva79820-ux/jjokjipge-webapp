@@ -16,10 +16,12 @@ const disconnectedEnv = {
 };
 const connectedEnv = {
   VERCEL_ENV: "production",
-  LECTURE_VIDEO_PROVIDER: "bunny",
-  BUNNY_STREAM_LIBRARY_ID: "lib-1",
-  BUNNY_STREAM_API_KEY: "stream-key",
-  BUNNY_ACCOUNT_API_KEY: "account-key",
+  LECTURE_VIDEO_PROVIDER: "railway",
+  RAILWAY_BUCKET_ENDPOINT: "https://storage.example",
+  RAILWAY_BUCKET_NAME: "lecture-bucket",
+  RAILWAY_BUCKET_REGION: "auto",
+  RAILWAY_BUCKET_ACCESS_KEY_ID: "access-key",
+  RAILWAY_BUCKET_SECRET_ACCESS_KEY: "secret-value-should-not-leak",
 };
 
 function load(specifier, adapters) {
@@ -86,7 +88,6 @@ const adapters = {
   "next/navigation": {
     useRouter: () => ({ refresh() {}, push() {} }),
   },
-  "tus-js-client": { Upload: class Upload {} },
   "lucide-react": { ChevronRight: () => null },
   "@/lib/lectures/lesson-actions": {
     async createLesson() {

@@ -136,7 +136,7 @@ test("Railway 올리기는 mp4만 받고 presigned-put으로 진행률과 완료
     "mp4 파일만 올릴 수 있어요. 아이폰은 설정 → 카메라 → 포맷 → '높은 호환성'으로 찍으면 mp4로 저장돼요.",
   );
 
-  const bunny = await flow.prepareLessonUpload({
+  const movUpload = await flow.prepareLessonUpload({
     lectureId,
     title: "1강",
     file: mov,
@@ -150,7 +150,7 @@ test("Railway 올리기는 mp4만 받고 presigned-put으로 진행률과 완료
       };
     },
   });
-  assert.equal(bunny.kind, "mock");
+  assert.equal(movUpload.kind, "mock");
   assert.equal(creates[0].mimeType, "video/quicktime");
 
   const progress = [];
@@ -339,7 +339,9 @@ test("Railway 올리기는 mp4만 받고 presigned-put으로 진행률과 완료
   assert.equal(manager.includes("beforeunload"), true);
   assert.equal(manager.includes("railwayUploadHint"), true);
   assert.equal(
-    manager.includes("startRemote(lessonId, chosen, prepared.upload, true)"),
+    manager.includes(
+      "startPut(lessonId, chosen, prepared.upload, durationSeconds)",
+    ),
     true,
   );
   assert.equal(manager.includes('transport: "put"'), true);
@@ -453,11 +455,11 @@ test("파일 재생은 이어 보기 위치로 옮기고 기존 주기로 저장
   assert.match(player, /poster=\{posterUrl/);
   assert.match(player, /bindFileLesson/);
   assert.match(player, /filePlaybackErrorMessage/);
-  assert.match(player, /kind === "embed"/);
+  assert.match(player, /kind === "file"/);
   assert.equal(
     playback.filePlaybackErrorMessage,
     "영상을 불러오지 못했어요. 새로고침해 주세요.",
   );
   assert.match(page, /posterUrl=\{row\.thumbnailUrl\}/);
-  assert.match(player, /https:\/\/bunny\.net\/docs\/stream\/playback-api/);
+  assert.match(player, /<video/);
 });

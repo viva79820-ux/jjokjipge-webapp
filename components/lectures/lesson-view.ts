@@ -22,7 +22,7 @@ export const railwayUploadHint =
 
 export const railwayOnlyMessage = "영상은 mp4만 올릴 수 있어요.";
 
-export const bunnyVideoMessage = "영상은 mp4 또는 mov만 올릴 수 있어요.";
+export const movVideoMessage = "영상은 mp4 또는 mov만 올릴 수 있어요.";
 
 export type LessonView = {
   id: string;
@@ -122,7 +122,7 @@ export function lessonFileProblem(
 ) {
   const mimeType = lessonMimeType(file, options);
   if (!mimeType) {
-    return options?.railway ? railwayOnlyMessage : bunnyVideoMessage;
+    return options?.railway ? railwayOnlyMessage : movVideoMessage;
   }
   return lectureVideoFileError({
     mimeType,

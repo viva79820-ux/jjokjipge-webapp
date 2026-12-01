@@ -188,11 +188,7 @@ function asLesson(value: unknown): LessonRow | null {
   ) {
     return null;
   }
-  if (
-    value.provider !== "mock" &&
-    value.provider !== "bunny" &&
-    value.provider !== "railway"
-  ) {
+  if (value.provider !== "mock" && value.provider !== "railway") {
     return null;
   }
   const duration = value.duration_seconds;

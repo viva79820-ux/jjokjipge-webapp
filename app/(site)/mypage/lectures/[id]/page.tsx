@@ -92,7 +92,7 @@ async function LessonSection({
   userId: string;
   canUpload: boolean;
   videoStorageReady: boolean;
-  videoProvider: "mock" | "bunny" | "railway";
+  videoProvider: "mock" | "railway";
 }) {
   const lessonLoad = await listLessonRecords(userId);
   if (lessonLoad.error || !lessonLoad.rows) {

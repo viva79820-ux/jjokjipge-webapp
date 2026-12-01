@@ -5,7 +5,6 @@ import { saveLectureProgress } from "@/lib/lectures/progress-action";
 import {
   browserStorage,
   readGuestProgress,
-  resumePosition,
   writeGuestProgress,
   type LessonPlayback,
 } from "@/lib/lectures/resume";
@@ -14,33 +13,7 @@ import {
   createProgressWriter,
   filePlaybackErrorMessage,
   progressSaveIntervalMs,
-  watchPlaybackProgress,
 } from "./playback-progress";
-
-// Bunny Stream player.js
-// https://bunny.net/docs/stream/playback-api
-const playerScriptUrl =
-  "https://assets.mediadelivery.net/playerjs/playerjs-latest.min.js";
-
-type BunnyPlayer = {
-  on(event: "ready", callback: () => void): void;
-  on(
-    event: "timeupdate",
-    callback: (data: { seconds?: number; duration?: number }) => void,
-  ): void;
-  on(event: "pause", callback: () => void): void;
-  off(event: string): void;
-  getDuration(callback: (seconds: number) => void): void;
-  setCurrentTime(seconds: number): void;
-};
-
-declare global {
-  interface Window {
-    playerjs?: {
-      Player: new (iframe: HTMLIFrameElement) => BunnyPlayer;
-    };
-  }
-}
 
 export type LecturePlayerLesson = {
   id: string;
@@ -48,27 +21,6 @@ export type LecturePlayerLesson = {
   durationSeconds: number | null;
   playback: LessonPlayback | null;
 };
-
-let playerScript: Promise<void> | null = null;
-
-function loadBunnyPlayerScript() {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.playerjs?.Player) return Promise.resolve();
-  if (!playerScript) {
-    playerScript = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = playerScriptUrl;
-      script.async = true;
-      script.onload = () => resolve();
-      script.onerror = () => {
-        playerScript = null;
-        reject(new Error("player.js"));
-      };
-      document.head.append(script);
-    });
-  }
-  return playerScript;
-}
 
 function savedSeconds(
   signedIn: boolean,
@@ -89,26 +41,6 @@ function progressWriter(signedIn: boolean, lessonId: string) {
     saveGuest: (id, seconds) => {
       writeGuestProgress(browserStorage(), id, seconds);
     },
-  });
-}
-
-function browserProgressWatch(
-  readSeconds: () => number | null,
-  persist: (seconds: number | null) => void,
-) {
-  return watchPlaybackProgress({
-    readSeconds,
-    persist,
-    intervalMs: progressSaveIntervalMs,
-    setInterval: (callback, ms) => window.setInterval(callback, ms),
-    clearInterval: (id) => window.clearInterval(id),
-    addWindow: (type, listener) => window.addEventListener(type, listener),
-    removeWindow: (type, listener) =>
-      window.removeEventListener(type, listener),
-    addDocument: (type, listener) => document.addEventListener(type, listener),
-    removeDocument: (type, listener) =>
-      document.removeEventListener(type, listener),
-    visibility: () => document.visibilityState,
   });
 }
 
@@ -195,64 +127,6 @@ export function LecturePlayer({
   const [currentId, setCurrentId] = useState(lessons[0]?.id ?? "");
   const current =
     lessons.find((lesson) => lesson.id === currentId) ?? lessons[0];
-  const iframeRef = useRef<HTMLIFrameElement>(null);
-  const positionsRef = useRef(positions);
-
-  useEffect(() => {
-    positionsRef.current = positions;
-    if (!current || current.playback?.kind !== "embed") return;
-    const iframe = iframeRef.current;
-    if (!iframe) return;
-    const lessonId = current.id;
-    const durationSeconds = current.durationSeconds;
-    let stopped = false;
-    let player: BunnyPlayer | null = null;
-    let latest: number | null = null;
-    const persist = progressWriter(signedIn, lessonId);
-    let stopWatch = () => {};
-    const connect = () => {
-      if (stopped || !window.playerjs?.Player || !iframeRef.current) return;
-      player = new window.playerjs.Player(iframeRef.current);
-      player.on("ready", () => {
-        const seek = (duration: number | null) => {
-          if (stopped) return;
-          const start = resumePosition(
-            savedSeconds(signedIn, lessonId, positionsRef.current),
-            duration,
-          );
-          if (start > 0) player?.setCurrentTime(start);
-        };
-        try {
-          player?.getDuration((duration) => {
-            seek(
-              typeof duration === "number" && duration > 0
-                ? duration
-                : durationSeconds,
-            );
-          });
-        } catch {
-          seek(durationSeconds);
-        }
-      });
-      player.on("timeupdate", (data) => {
-        if (typeof data?.seconds === "number") latest = data.seconds;
-      });
-      player.on("pause", () => persist(latest));
-      stopWatch = browserProgressWatch(() => latest, persist);
-    };
-
-    loadBunnyPlayerScript()
-      .then(connect)
-      .catch(() => undefined);
-
-    return () => {
-      stopWatch();
-      stopped = true;
-      player?.off("ready");
-      player?.off("timeupdate");
-      player?.off("pause");
-    };
-  }, [current, positions, signedIn]);
 
   if (!current) return null;
   const playback = current.playback;
@@ -261,20 +135,7 @@ export function LecturePlayer({
   return (
     <div className="space-y-3">
       <p className="text-subtitle font-bold wrap-anywhere">{current.title}</p>
-      {playback?.kind === "embed" ? (
-        <div className="relative aspect-video w-full overflow-hidden rounded-card border border-border bg-brand-soft">
-          <iframe
-            ref={iframeRef}
-            key={current.id}
-            src={playback.url}
-            title={current.title}
-            className="absolute inset-0 h-full w-full border-0"
-            allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-        </div>
-      ) : playback?.kind === "file" ? (
+      {playback?.kind === "file" ? (
         <FileLessonVideo
           lessonId={current.id}
           title={current.title}

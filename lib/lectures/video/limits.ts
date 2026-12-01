@@ -11,9 +11,9 @@ export const lectureVideoStoragePendingMessage =
 
 export function lectureVideoProviderName(
   value: string | undefined,
-): "mock" | "bunny" | "railway" {
+): "mock" | "railway" {
   const name = value?.trim() || "mock";
-  if (name === "mock" || name === "bunny" || name === "railway") return name;
+  if (name === "mock" || name === "railway") return name;
   throw new Error(
     "강의 영상 저장소 설정 LECTURE_VIDEO_PROVIDER를 확인해 주세요.",
   );
@@ -38,7 +38,7 @@ export function storageLimitFromEnv(value: string | undefined): number | null {
 export function lectureVideoFileError(input: {
   mimeType: unknown;
   sizeBytes: unknown;
-  provider?: "mock" | "bunny" | "railway";
+  provider?: "mock" | "railway";
 }): string | null {
   const railway = input.provider === "railway";
   const allowed: readonly string[] = railway

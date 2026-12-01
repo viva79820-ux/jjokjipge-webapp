@@ -1,5 +1,4 @@
 import { timingSafeEqual } from "node:crypto";
-import { bunnyWebhookSignatureMatches } from "./video/bunny";
 import {
   lectureVideoFileError,
   lessonTitleError,
@@ -7,7 +6,6 @@ import {
 } from "./video/limits";
 import {
   LectureStorageRejected,
-  lessonStatusFromBunnyWebhook,
   type LectureUploadAuthorization,
   type LectureVideoProviderName,
   type LectureVideoStore,
@@ -166,23 +164,6 @@ export function shouldAlertStorage(
   }
   if (usedBytes < 0 || limitBytes < 0) return false;
   return BigInt(usedBytes) * BigInt(10) >= BigInt(limitBytes) * BigInt(8);
-}
-
-export function eventTimeMs(value: string) {
-  if (
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/.test(
-      value,
-    )
-  ) {
-    return null;
-  }
-  const normalized = value.replace(
-    /\.(\d+)(Z|[+-]\d{2}:\d{2})$/,
-    (_, fraction: string, zone: string) =>
-      `.${fraction.slice(0, 3).padEnd(3, "0")}${zone}`,
-  );
-  const time = Date.parse(normalized);
-  return Number.isFinite(time) ? time : null;
 }
 
 function publicUpload(
@@ -577,25 +558,6 @@ export async function updateLessonWith(
   };
 }
 
-export type WebhookDb = {
-  findEvent(eventId: string): Promise<boolean>;
-  insertEvent(event: {
-    eventId: string;
-    videoGuid: string;
-    status: number;
-    timestamp: string;
-  }): Promise<"ok" | "duplicate" | "error">;
-  findLesson(videoId: string): Promise<{
-    id: string;
-    lastEventAt: string | null;
-  } | null>;
-  updateLessonIfCurrent(
-    lessonId: string,
-    patch: { status: LessonVideoStatus; providerStatus: string },
-    timestamp: string,
-  ): Promise<"updated" | "stale" | "error">;
-};
-
 export type StorageRow = {
   usedBytes: number;
   limitBytes: number | null;
@@ -624,110 +586,4 @@ export async function runStorageCheck(deps: {
     alerted80At,
   });
   return { alerted };
-}
-
-function textId(value: unknown, max: number) {
-  return (
-    typeof value === "string" &&
-    value.length <= max &&
-    /\S/.test(value) &&
-    !/[\u0000-\u001F\u007F]/.test(value)
-  );
-}
-
-export async function receiveBunnyWebhook(input: {
-  rawBody: string;
-  signature: string | null;
-  version: string | null;
-  algorithm: string | null;
-  secret: string;
-  libraryId: string;
-  openDb: () => Promise<WebhookDb>;
-}): Promise<Response> {
-  if (
-    !bunnyWebhookSignatureMatches({
-      rawBody: input.rawBody,
-      signature: input.signature,
-      version: input.version,
-      algorithm: input.algorithm,
-      secret: input.secret,
-    })
-  ) {
-    return new Response(null, { status: 401 });
-  }
-
-  let payload: unknown;
-  try {
-    payload = JSON.parse(input.rawBody) as unknown;
-  } catch {
-    return new Response(null, { status: 400 });
-  }
-  if (typeof payload !== "object" || payload === null) {
-    return new Response(null, { status: 400 });
-  }
-  const body = payload as Record<string, unknown>;
-  const libraryValue = body.VideoLibraryId;
-  const libraryText =
-    typeof libraryValue === "number" && Number.isSafeInteger(libraryValue)
-      ? String(libraryValue)
-      : typeof libraryValue === "string"
-        ? libraryValue
-        : "";
-  if (!libraryText) return new Response(null, { status: 400 });
-  if (input.libraryId && libraryText !== input.libraryId) {
-    return new Response(null, { status: 401 });
-  }
-  if (!textId(body.EventId, 200) || !textId(body.VideoGuid, 200)) {
-    return new Response(null, { status: 400 });
-  }
-  if (typeof body.Status !== "number" || !Number.isInteger(body.Status)) {
-    return new Response(null, { status: 400 });
-  }
-  if (
-    typeof body.Timestamp !== "string" ||
-    eventTimeMs(body.Timestamp) == null
-  ) {
-    return new Response(null, { status: 400 });
-  }
-
-  const event = {
-    eventId: body.EventId as string,
-    videoGuid: body.VideoGuid as string,
-    status: body.Status,
-    timestamp: body.Timestamp,
-  };
-  const db = await input.openDb();
-  if (await db.findEvent(event.eventId)) {
-    return new Response(null, { status: 200 });
-  }
-  const lesson = await db.findLesson(event.videoGuid);
-  if (!lesson) {
-    const inserted = await db.insertEvent(event);
-    if (inserted === "error") return new Response(null, { status: 500 });
-    return new Response(null, { status: 200 });
-  }
-  if (lesson.lastEventAt) {
-    const current = eventTimeMs(lesson.lastEventAt);
-    const incoming = eventTimeMs(event.timestamp);
-    if (current == null || incoming == null) {
-      return new Response(null, { status: 500 });
-    }
-    if (incoming < current) {
-      const inserted = await db.insertEvent(event);
-      if (inserted === "error") return new Response(null, { status: 500 });
-      return new Response(null, { status: 200 });
-    }
-  }
-  const updated = await db.updateLessonIfCurrent(
-    lesson.id,
-    {
-      status: lessonStatusFromBunnyWebhook(event.status),
-      providerStatus: String(event.status),
-    },
-    event.timestamp,
-  );
-  if (updated === "error") return new Response(null, { status: 500 });
-  const inserted = await db.insertEvent(event);
-  if (inserted === "error") return new Response(null, { status: 500 });
-  return new Response(null, { status: 200 });
 }
