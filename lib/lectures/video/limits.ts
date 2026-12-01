@@ -11,9 +11,9 @@ export const lectureVideoStoragePendingMessage =
 
 export function lectureVideoProviderName(
   value: string | undefined,
-): "mock" | "bunny" {
+): "mock" | "bunny" | "railway" {
   const name = value?.trim() || "mock";
-  if (name === "mock" || name === "bunny") return name;
+  if (name === "mock" || name === "bunny" || name === "railway") return name;
   throw new Error(
     "강의 영상 저장소 설정 LECTURE_VIDEO_PROVIDER를 확인해 주세요.",
   );
@@ -38,12 +38,16 @@ export function storageLimitFromEnv(value: string | undefined): number | null {
 export function lectureVideoFileError(input: {
   mimeType: unknown;
   sizeBytes: unknown;
+  provider?: "mock" | "bunny" | "railway";
 }): string | null {
-  if (
-    typeof input.mimeType !== "string" ||
-    !lectureVideoMimeTypes.includes(input.mimeType as LectureVideoMimeType)
-  ) {
-    return "영상은 mp4 또는 mov만 올릴 수 있어요.";
+  const railway = input.provider === "railway";
+  const allowed: readonly string[] = railway
+    ? ["video/mp4"]
+    : lectureVideoMimeTypes;
+  if (typeof input.mimeType !== "string" || !allowed.includes(input.mimeType)) {
+    return railway
+      ? "영상은 mp4만 올릴 수 있어요."
+      : "영상은 mp4 또는 mov만 올릴 수 있어요.";
   }
   if (
     typeof input.sizeBytes !== "number" ||

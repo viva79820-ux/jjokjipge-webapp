@@ -17,6 +17,13 @@ export const lessonStatusRefreshMs = 10_000;
 
 export const deleteMediaWarning = "영상 파일도 함께 지워지고 되돌릴 수 없어요.";
 
+export const railwayUploadHint =
+  "mp4 파일만 올릴 수 있어요. 아이폰은 설정 → 카메라 → 포맷 → '높은 호환성'으로 찍으면 mp4로 저장돼요.";
+
+export const railwayOnlyMessage = "영상은 mp4만 올릴 수 있어요.";
+
+export const bunnyVideoMessage = "영상은 mp4 또는 mov만 올릴 수 있어요.";
+
 export type LessonView = {
   id: string;
   title: string;
@@ -71,8 +78,30 @@ export function summarizeLessons(statuses: string[]) {
   };
 }
 
-export function lessonMimeType(file: { name: string; type: string }) {
+export function lessonAccept(railway: boolean) {
+  return railway ? "video/mp4,.mp4" : "video/mp4,video/quicktime,.mp4,.mov";
+}
+
+export function lessonFileHint(railway: boolean) {
+  return railway ? "mp4 · 최대 5GB" : "mp4, mov · 최대 5GB";
+}
+
+export function lessonMimeType(
+  file: { name: string; type: string },
+  options?: { railway?: boolean },
+) {
   const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  if (options?.railway) {
+    if (extension !== "mp4") return null;
+    if (
+      file.type === "video/mp4" ||
+      file.type === "" ||
+      file.type === "application/octet-stream"
+    ) {
+      return "video/mp4";
+    }
+    return null;
+  }
   if (extension !== "mp4" && extension !== "mov") return null;
   if (file.type === "video/mp4" || file.type === "video/quicktime") {
     return file.type;
@@ -83,14 +112,23 @@ export function lessonMimeType(file: { name: string; type: string }) {
   return null;
 }
 
-export function lessonFileProblem(file: {
-  name: string;
-  type: string;
-  size: number;
-}) {
-  const mimeType = lessonMimeType(file);
-  if (!mimeType) return "영상은 mp4 또는 mov만 올릴 수 있어요.";
-  return lectureVideoFileError({ mimeType, sizeBytes: file.size });
+export function lessonFileProblem(
+  file: {
+    name: string;
+    type: string;
+    size: number;
+  },
+  options?: { railway?: boolean },
+) {
+  const mimeType = lessonMimeType(file, options);
+  if (!mimeType) {
+    return options?.railway ? railwayOnlyMessage : bunnyVideoMessage;
+  }
+  return lectureVideoFileError({
+    mimeType,
+    sizeBytes: file.size,
+    provider: options?.railway ? "railway" : undefined,
+  });
 }
 
 export function lessonListKey(

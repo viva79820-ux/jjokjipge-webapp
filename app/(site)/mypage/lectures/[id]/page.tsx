@@ -13,6 +13,7 @@ import {
 } from "@/lib/lectures/data";
 import { publicThumbnailUrl, uuid } from "@/lib/lectures/rules";
 import { lectureVideoStorageJudgment } from "@/lib/lectures/video";
+import { lectureVideoProviderName } from "@/lib/lectures/video/limits";
 import { getMember } from "@/lib/member-auth/session";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
@@ -72,6 +73,9 @@ async function EditLecture({ params }: { params: Promise<{ id: string }> }) {
         userId={member.id}
         canUpload={consented}
         videoStorageReady={lectureVideoStorageJudgment() === null}
+        videoProvider={lectureVideoProviderName(
+          process.env.LECTURE_VIDEO_PROVIDER,
+        )}
       />
     </section>
   );
@@ -82,11 +86,13 @@ async function LessonSection({
   userId,
   canUpload,
   videoStorageReady,
+  videoProvider,
 }: {
   lectureId: string;
   userId: string;
   canUpload: boolean;
   videoStorageReady: boolean;
+  videoProvider: "mock" | "bunny" | "railway";
 }) {
   const lessonLoad = await listLessonRecords(userId);
   if (lessonLoad.error || !lessonLoad.rows) {
@@ -101,6 +107,7 @@ async function LessonSection({
       lectureId={lectureId}
       canUpload={canUpload}
       videoStorageReady={videoStorageReady}
+      videoProvider={videoProvider}
       lessons={lessonsForLecture(lessonLoad.rows, lectureId)}
     />
   );

@@ -4,12 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import { saveLectureProgress } from "@/lib/lectures/progress-action";
 import {
   browserStorage,
-  progressSaveIntervalMs,
   readGuestProgress,
   resumePosition,
   writeGuestProgress,
   type LessonPlayback,
 } from "@/lib/lectures/resume";
+import {
+  bindFileLesson,
+  createProgressWriter,
+  filePlaybackErrorMessage,
+  progressSaveIntervalMs,
+  watchPlaybackProgress,
+} from "./playback-progress";
 
 // Bunny Stream player.js
 // https://bunny.net/docs/stream/playback-api
@@ -73,14 +79,118 @@ function savedSeconds(
   return readGuestProgress(browserStorage(), lessonId);
 }
 
+function progressWriter(signedIn: boolean, lessonId: string) {
+  return createProgressWriter({
+    signedIn,
+    lessonId,
+    saveRemote: (id, seconds) => {
+      void saveLectureProgress(id, seconds).catch(() => undefined);
+    },
+    saveGuest: (id, seconds) => {
+      writeGuestProgress(browserStorage(), id, seconds);
+    },
+  });
+}
+
+function browserProgressWatch(
+  readSeconds: () => number | null,
+  persist: (seconds: number | null) => void,
+) {
+  return watchPlaybackProgress({
+    readSeconds,
+    persist,
+    intervalMs: progressSaveIntervalMs,
+    setInterval: (callback, ms) => window.setInterval(callback, ms),
+    clearInterval: (id) => window.clearInterval(id),
+    addWindow: (type, listener) => window.addEventListener(type, listener),
+    removeWindow: (type, listener) =>
+      window.removeEventListener(type, listener),
+    addDocument: (type, listener) => document.addEventListener(type, listener),
+    removeDocument: (type, listener) =>
+      document.removeEventListener(type, listener),
+    visibility: () => document.visibilityState,
+  });
+}
+
+function FileLessonVideo({
+  lessonId,
+  title,
+  url,
+  posterUrl,
+  signedIn,
+  durationSeconds,
+  saved,
+}: {
+  lessonId: string;
+  title: string;
+  url: string;
+  posterUrl: string | null;
+  signedIn: boolean;
+  durationSeconds: number | null;
+  saved: number | null;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    setFailed(false);
+    return bindFileLesson({
+      video,
+      savedSeconds: saved,
+      knownDuration: durationSeconds,
+      persist: progressWriter(signedIn, lessonId),
+      onError: () => setFailed(true),
+      intervalMs: progressSaveIntervalMs,
+      setInterval: (callback, ms) => window.setInterval(callback, ms),
+      clearInterval: (id) => window.clearInterval(id),
+      addWindow: (type, listener) => window.addEventListener(type, listener),
+      removeWindow: (type, listener) =>
+        window.removeEventListener(type, listener),
+      addDocument: (type, listener) =>
+        document.addEventListener(type, listener),
+      removeDocument: (type, listener) =>
+        document.removeEventListener(type, listener),
+      visibility: () => document.visibilityState,
+    });
+  }, [durationSeconds, lessonId, saved, signedIn, url]);
+
+  return (
+    <div className="space-y-2">
+      <div className="relative aspect-video w-full overflow-hidden rounded-card border border-border bg-brand-soft">
+        <video
+          ref={videoRef}
+          key={url}
+          src={url}
+          poster={posterUrl ?? undefined}
+          controls
+          playsInline
+          preload="metadata"
+          controlsList="nodownload"
+          aria-label={title}
+          className="absolute inset-0 h-full w-full bg-brand-soft"
+        />
+      </div>
+      {failed ? (
+        <p role="alert" className="text-body text-error">
+          {filePlaybackErrorMessage}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function LecturePlayer({
   lessons,
   signedIn,
   positions,
+  posterUrl = null,
 }: {
   lessons: LecturePlayerLesson[];
   signedIn: boolean;
   positions: Record<string, number>;
+  posterUrl?: string | null;
 }) {
   const [currentId, setCurrentId] = useState(lessons[0]?.id ?? "");
   const current =
@@ -96,32 +206,10 @@ export function LecturePlayer({
     const lessonId = current.id;
     const durationSeconds = current.durationSeconds;
     let stopped = false;
-    let timer = 0;
     let player: BunnyPlayer | null = null;
     let latest: number | null = null;
-    let lastSaved: number | null = null;
-
-    const persist = (seconds: number | null) => {
-      if (seconds == null) return;
-      const position = Math.floor(seconds);
-      if (
-        !Number.isInteger(position) ||
-        position < 0 ||
-        position === lastSaved
-      ) {
-        return;
-      }
-      lastSaved = position;
-      if (signedIn) {
-        void saveLectureProgress(lessonId, position).catch(() => undefined);
-        return;
-      }
-      writeGuestProgress(browserStorage(), lessonId, position);
-    };
-    const onLeave = () => persist(latest);
-    const onHide = () => {
-      if (document.visibilityState === "hidden") persist(latest);
-    };
+    const persist = progressWriter(signedIn, lessonId);
+    let stopWatch = () => {};
     const connect = () => {
       if (stopped || !window.playerjs?.Player || !iframeRef.current) return;
       player = new window.playerjs.Player(iframeRef.current);
@@ -150,9 +238,7 @@ export function LecturePlayer({
         if (typeof data?.seconds === "number") latest = data.seconds;
       });
       player.on("pause", () => persist(latest));
-      timer = window.setInterval(() => persist(latest), progressSaveIntervalMs);
-      window.addEventListener("pagehide", onLeave);
-      document.addEventListener("visibilitychange", onHide);
+      stopWatch = browserProgressWatch(() => latest, persist);
     };
 
     loadBunnyPlayerScript()
@@ -160,10 +246,7 @@ export function LecturePlayer({
       .catch(() => undefined);
 
     return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("pagehide", onLeave);
-      document.removeEventListener("visibilitychange", onHide);
-      persist(latest);
+      stopWatch();
       stopped = true;
       player?.off("ready");
       player?.off("timeupdate");
@@ -173,6 +256,7 @@ export function LecturePlayer({
 
   if (!current) return null;
   const playback = current.playback;
+  const saved = savedSeconds(signedIn, current.id, positions);
 
   return (
     <div className="space-y-3">
@@ -190,6 +274,16 @@ export function LecturePlayer({
             referrerPolicy="strict-origin-when-cross-origin"
           />
         </div>
+      ) : playback?.kind === "file" ? (
+        <FileLessonVideo
+          lessonId={current.id}
+          title={current.title}
+          url={playback.url}
+          posterUrl={posterUrl}
+          signedIn={signedIn}
+          durationSeconds={current.durationSeconds}
+          saved={saved}
+        />
       ) : playback?.kind === "mock" ? (
         <div className="flex aspect-video w-full items-center justify-center rounded-card border border-border bg-brand-soft px-4">
           <p className="text-center text-body font-bold text-brand-deep">

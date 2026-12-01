@@ -5,6 +5,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { lessonDeps } from "./lesson-db";
 import {
+  completeLessonUploadWith,
   createLessonWith,
   deleteLectureWith,
   deleteLessonWith,
@@ -63,6 +64,23 @@ export async function resignLessonUpload(
     return await resignLessonWith(input, await lessonDeps());
   } catch {
     return failed("업로드 서명을 만들지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+}
+
+export async function completeLessonUpload(input: {
+  lessonId: string;
+  durationSeconds: number;
+}): Promise<LessonActionResult> {
+  const blocked = storageNotReady();
+  if (blocked) return blocked;
+  try {
+    const result = await completeLessonUploadWith(input, await lessonDeps());
+    if (result.state === "saved") invalidate(result.lectureId);
+    return result;
+  } catch {
+    return failed(
+      "업로드 완료를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.",
+    );
   }
 }
 

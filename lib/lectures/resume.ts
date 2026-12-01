@@ -2,7 +2,10 @@ export const progressSaveIntervalMs = 5000;
 export const resumeTailSeconds = 10;
 export const maxProgressSeconds = 60 * 60 * 24 * 10;
 
-export type LessonPlayback = { kind: "mock" } | { kind: "embed"; url: string };
+export type LessonPlayback =
+  | { kind: "mock" }
+  | { kind: "embed"; url: string }
+  | { kind: "file"; url: string };
 
 export type GuestStorage = {
   getItem(key: string): string | null;

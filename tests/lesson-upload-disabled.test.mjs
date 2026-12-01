@@ -51,7 +51,13 @@ function load(specifier, adapters) {
       (name) => {
         if (name in adapters) return adapters[name];
         if (name === "server-only") return {};
-        if (name === "node:crypto") return require(name);
+        if (
+          name === "node:crypto" ||
+          name === "@aws-sdk/client-s3" ||
+          name === "@aws-sdk/s3-request-presigner"
+        ) {
+          return require(name);
+        }
         if (
           name === "react" ||
           name === "react/jsx-runtime" ||

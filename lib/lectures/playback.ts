@@ -3,6 +3,7 @@ import "server-only";
 import type { LessonPlayback } from "./resume";
 import { getLectureVideoStore } from "./video/index";
 import { lectureVideoProviderName } from "./video/limits";
+import type { LectureVideoProviderName } from "./video/types";
 
 type PlaybackStore = {
   getPlayback(videoId: string): Promise<{ embedUrl: string } | null>;
@@ -18,7 +19,7 @@ export async function resolveLessonPlayback(
     adminHidden?: boolean;
   },
   store: PlaybackStore = getLectureVideoStore(),
-  providerName: "mock" | "bunny" = lectureVideoProviderName(
+  providerName: LectureVideoProviderName = lectureVideoProviderName(
     process.env.LECTURE_VIDEO_PROVIDER,
   ),
 ): Promise<LessonPlayback | null> {
@@ -37,6 +38,11 @@ export async function resolveLessonPlayback(
   }
   if (providerName === "mock" || input.provider === "mock") {
     return { kind: "mock" };
+  }
+  if (input.provider === "railway") {
+    if (providerName !== "railway" || !playback?.embedUrl) return null;
+    if (playback.embedUrl.startsWith(embedPrefix)) return null;
+    return { kind: "file", url: playback.embedUrl };
   }
   if (playback?.embedUrl.startsWith(embedPrefix)) {
     return { kind: "embed", url: playback.embedUrl };
