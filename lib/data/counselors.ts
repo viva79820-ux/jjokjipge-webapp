@@ -1,8 +1,13 @@
 import "server-only";
-import { cache } from "react";
-import { connection } from "next/server";
+import { cacheLife, cacheTag } from "next/cache";
 import { publicImageUrl } from "@/lib/counselors/rules";
 import { createPublicClient } from "@/lib/supabase/public";
+
+export const COUNSELORS_TAG = "counselors";
+
+export function counselorCacheTag(slug: string) {
+  return `counselor:${slug}`;
+}
 
 export type Counselor = {
   id: string;
@@ -40,6 +45,8 @@ type CounselorRow = {
   consult_products: Counselor["products"];
 };
 
+type CounselorListRow = Omit<CounselorRow, "id" | "description">;
+
 function mapCounselor(row: CounselorRow): Counselor {
   return {
     id: row.slug,
@@ -61,10 +68,18 @@ function mapCounselor(row: CounselorRow): Counselor {
   };
 }
 
-const columns =
+function mapListCounselor(row: CounselorListRow): Counselor {
+  return mapCounselor({ ...row, id: "", description: null });
+}
+
+// 카드에 없는 상세 소개와 내부 id는 목록에서 빼 둔다.
+const listColumns =
+  "slug,name,field,fields,tags,careers,intro,image_path,is_recommended,is_new,stores(name,slug),consult_products(id,name,minutes,price)";
+
+const detailColumns =
   "id,slug,name,field,fields,tags,careers,intro,description,image_path,is_recommended,is_new,stores(name,slug),consult_products(id,name,minutes,price)";
 
-function publicCounselors() {
+function publicCounselors(columns: string) {
   return createPublicClient()
     .from("counselors")
     .select(columns)
@@ -72,28 +87,30 @@ function publicCounselors() {
     .eq("approval_status", "approved");
 }
 
-// 전화상담 목록과 같은 공개 조건이다. connection()은 요청 시각용이라 여기 두지 않는다.
+// 전화상담 목록과 같은 공개 조건이다. 카드에 필요한 칸만 읽는다.
 export async function listPublicCounselors(): Promise<Counselor[]> {
-  const { data, error } = await publicCounselors()
+  "use cache";
+  cacheLife("hours");
+  cacheTag(COUNSELORS_TAG);
+  const { data, error } = await publicCounselors(listColumns)
     .order("sort_order")
     .order("sort_order", { referencedTable: "consult_products" });
   if (error) throw new Error(`상담사 조회 실패: ${error.message}`);
-  return (data as unknown as CounselorRow[]).map(mapCounselor);
+  return (data as unknown as CounselorListRow[]).map(mapListCounselor);
 }
 
 export async function getCounselors(): Promise<Counselor[]> {
-  await connection();
   return listPublicCounselors();
 }
 
-export const getCounselor = cache(
-  async (slug: string): Promise<Counselor | null> => {
-    await connection();
-    const { data, error } = await publicCounselors()
-      .eq("slug", slug)
-      .order("sort_order", { referencedTable: "consult_products" })
-      .maybeSingle();
-    if (error) throw new Error(`상담사 조회 실패: ${error.message}`);
-    return data ? mapCounselor(data as unknown as CounselorRow) : null;
-  },
-);
+export async function getCounselor(slug: string): Promise<Counselor | null> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(COUNSELORS_TAG, counselorCacheTag(slug));
+  const { data, error } = await publicCounselors(detailColumns)
+    .eq("slug", slug)
+    .order("sort_order", { referencedTable: "consult_products" })
+    .maybeSingle();
+  if (error) throw new Error(`상담사 조회 실패: ${error.message}`);
+  return data ? mapCounselor(data as unknown as CounselorRow) : null;
+}

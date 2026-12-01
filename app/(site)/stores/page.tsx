@@ -9,7 +9,7 @@ import {
   type StoreEntry,
 } from "@/components/store/store-board";
 import { getCounselors, type Counselor } from "@/lib/data/counselors";
-import { getStores, type Store } from "@/lib/data/stores";
+import { getStores } from "@/lib/data/stores";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = { title: `매장상담 | ${siteConfig.name}` };
@@ -23,21 +23,23 @@ export default function StoresPage() {
 }
 
 async function StoresContent() {
-  let stores: Store[] | null = null;
-  let storeError = false;
-  try {
-    stores = await getStores();
-  } catch {
-    storeError = true;
-  }
+  const [storesResult, counselorsResult] = await Promise.all([
+    getStores().then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    ),
+    getCounselors().then(
+      (value) => ({ ok: true as const, value }),
+      () => ({ ok: false as const }),
+    ),
+  ]);
+  const storeError = !storesResult.ok;
+  const stores = storesResult.ok ? storesResult.value : null;
   let counselors: Counselor[] | null = null;
   let counselorError = false;
   if (!storeError) {
-    try {
-      counselors = await getCounselors();
-    } catch {
-      counselorError = true;
-    }
+    if (counselorsResult.ok) counselors = counselorsResult.value;
+    else counselorError = true;
   }
   const entries: StoreEntry[] =
     stores?.map((store) => ({

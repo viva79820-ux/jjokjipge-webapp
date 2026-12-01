@@ -2,7 +2,7 @@
 import "server-only";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createClient } from "@/lib/supabase/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { randomUUID } from "node:crypto";
 import {
   columns,
@@ -43,6 +43,7 @@ function invalidate(id: string) {
     `/notices/${id}`,
   ])
     revalidatePath(path);
+  updateTag("notices");
 }
 export async function prepareNoticeUpload(ext: string) {
   const admin = await requireAdmin();
@@ -198,6 +199,7 @@ export async function saveNotice(form: FormData): Promise<Result> {
         /* DB 성공은 유지한다. */
       }
     }
+    updateTag("notices");
     return {
       state: "saved",
       message:

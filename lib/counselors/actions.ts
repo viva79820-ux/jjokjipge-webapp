@@ -1,7 +1,7 @@
 "use server";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { versionValid } from "@/lib/admin/support-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -223,6 +223,11 @@ export async function saveCounselor(form: FormData): Promise<Result> {
       }
     }
     invalidate(saved);
+    updateTag("counselors");
+    updateTag(`counselor:${saved.slug}`);
+    if ((current?.store_id ?? null) !== (saved.store_id ?? null)) {
+      updateTag("stores");
+    }
     return {
       state: "saved",
       message: "상담사를 저장했습니다.",

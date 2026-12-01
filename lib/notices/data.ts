@@ -1,5 +1,5 @@
 import "server-only";
-import { connection } from "next/server";
+import { cacheLife, cacheTag } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "@/lib/admin/auth";
@@ -63,7 +63,14 @@ export async function noticeDetail(id: string, admin = false) {
   if (error) throw Error("공지를 불러오지 못했습니다.");
   return data as Notice | null;
 }
+export const NOTICES_TAG = "notices";
+
+const homeNoticeColumns = "id,title,is_published";
+
 export async function homePopupNotice() {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(NOTICES_TAG);
   const { data, error } = await createPublicClient()
     .from("notices")
     .select(popupColumns)
@@ -77,7 +84,6 @@ export async function homePopupNotice() {
   return (data as NoticePopup | null) ?? null;
 }
 export async function loadHomePopup() {
-  await connection();
   try {
     return await homePopupNotice();
   } catch {
@@ -85,12 +91,28 @@ export async function loadHomePopup() {
   }
 }
 
+async function readHomeNoticeLine(): Promise<HomeNoticeLine> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(NOTICES_TAG);
+  const { data, error } = await createPublicClient()
+    .from("notices")
+    .select(homeNoticeColumns)
+    .eq("is_published", true)
+    .order("is_pinned", { ascending: false })
+    .order("published_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw Error("홈 공지를 불러오지 못했습니다.");
+  return homeNoticeFromList(
+    data as { id: string; title: string; is_published: boolean } | null,
+  );
+}
+
 export async function loadHomeNoticeLine(): Promise<HomeNoticeLine> {
   try {
-    await connection();
-    const list = await noticeList(1);
-    if (!list) return { status: "error" };
-    return homeNoticeFromList(list.data[0]);
+    return await readHomeNoticeLine();
   } catch {
     return { status: "error" };
   }

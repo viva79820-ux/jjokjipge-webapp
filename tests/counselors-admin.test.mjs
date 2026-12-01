@@ -194,6 +194,7 @@ function harness({
     },
   };
   const paths = [];
+  const tags = [];
   const cleanup = load("../lib/counselors/cleanup.ts", {
     "server-only": {},
     "@/lib/admin/auth": auth,
@@ -203,7 +204,10 @@ function harness({
   const actions = load("../lib/counselors/actions.ts", {
     "server-only": {},
     "node:crypto": { randomUUID: () => "22222222-2222-4222-8222-222222222222" },
-    "next/cache": { revalidatePath: (path) => paths.push(path) },
+    "next/cache": {
+      revalidatePath: (path) => paths.push(path),
+      updateTag: (tag) => tags.push(tag),
+    },
     "@/lib/admin/auth": auth,
     "@/lib/admin/support-rules": {
       versionValid: (value) => value === version || value === nextVersion,
@@ -217,6 +221,7 @@ function harness({
     ...cleanup,
     calls,
     paths,
+    tags,
     removed,
     infoCalls: () => infoCalls,
     setCurrent(value) {
@@ -720,4 +725,22 @@ test("public counselor query keeps the public client conditions", () => {
   assert.equal(actionSource.includes("supabase/admin"), false);
   assert.equal(actionSource.includes(".upsert("), false);
   assert.equal(actionSource.includes("slug: id"), true);
+});
+test("save clears counselor cache tags and the store tag only when affiliation changes", async () => {
+  const same = harness();
+  assert.equal((await same.saveCounselor(form())).state, "saved");
+  assert.deepEqual(same.tags, ["counselors", "counselor:a"]);
+  const moved = harness();
+  assert.equal(
+    (
+      await moved.saveCounselor(
+        form({ store_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }),
+      )
+    ).state,
+    "saved",
+  );
+  assert.deepEqual(moved.tags, ["counselors", "counselor:a", "stores"]);
+  const denied = harness({ admin: false });
+  assert.equal((await denied.saveCounselor(form())).state, "rejected");
+  assert.deepEqual(denied.tags, []);
 });

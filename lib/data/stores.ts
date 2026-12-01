@@ -1,7 +1,9 @@
 import "server-only";
-import { connection } from "next/server";
+import { cacheLife, cacheTag } from "next/cache";
 import { publicImageUrl } from "@/lib/stores/rules";
 import { createPublicClient } from "@/lib/supabase/public";
+
+export const STORES_TAG = "stores";
 
 export type Store = {
   id: string;
@@ -14,7 +16,9 @@ export type Store = {
 };
 
 export async function getStores(): Promise<Store[]> {
-  await connection();
+  "use cache";
+  cacheLife("hours");
+  cacheTag(STORES_TAG);
   const { data, error } = await createPublicClient()
     .from("stores")
     .select("slug,name,address,hours,description,phone,image_path")

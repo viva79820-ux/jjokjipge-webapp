@@ -125,6 +125,8 @@ function harness({
 } = {}) {
   const calls = [],
     paths = [],
+    tags = [],
+    cacheTags = [],
     uses = { public: 0, server: 0 };
   const db = {
     from(table) {
@@ -193,14 +195,22 @@ function harness({
       requireAdmin: async () => (admin ? { userId: id } : null),
     },
     "@/lib/supabase/server": server,
-    "next/cache": { revalidatePath: (p) => paths.push(p) },
+    "next/cache": {
+      revalidatePath: (p) => paths.push(p),
+      updateTag: (tag) => tags.push(tag),
+    },
     "node:crypto": crypto,
     "./rules": rules,
     "@/lib/admin/support-rules": { versionValid: (s) => s === version },
   });
   const data = load("../lib/notices/data.ts", {
     "server-only": {},
-    "next/server": { connection: async () => {} },
+    "next/cache": {
+      cacheLife() {},
+      cacheTag(...args) {
+        cacheTags.push(args);
+      },
+    },
     "@/lib/admin/auth": { requireAdmin: async () => (admin ? {} : null) },
     "@/lib/supabase/server": server,
     "@/lib/supabase/public": {
@@ -217,6 +227,8 @@ function harness({
     ...data,
     calls,
     paths,
+    tags,
+    cacheTags,
     uses,
     setCurrent(value, error = null) {
       current = value;
@@ -939,4 +951,47 @@ test("expired today records keep earlier session closes invalid", () => {
   });
   assert.equal(popup.popupDismissed(memoryStore(), local, keeper, next), true);
   assert.equal(popup.popupDismissed(session, local, keeper, next), true);
+});
+test("saving a notice clears the notices cache tag", async () => {
+  const saved = await harness().saveNotice(form());
+  assert.equal(saved.state, "saved");
+  const h = harness();
+  assert.equal((await h.saveNotice(form())).state, "saved");
+  assert.deepEqual(h.tags, ["notices"]);
+  const denied = harness({ admin: false });
+  assert.equal((await denied.saveNotice(form())).state, "rejected");
+  assert.deepEqual(denied.tags, []);
+});
+test("home notice line reads one published notice through the public client", async () => {
+  const h = harness({
+    current: {
+      ...row,
+      title: "공개 공지",
+      is_published: true,
+      is_pinned: true,
+    },
+  });
+  assert.deepEqual(await h.loadHomeNoticeLine(), {
+    status: "ready",
+    id,
+    title: "공개 공지",
+  });
+  assert.equal(h.uses.public, 1);
+  assert.equal(h.uses.server, 0);
+  const steps = h.calls[0].steps;
+  assert.equal(
+    steps.find((step) => step[0] === "select")[1],
+    "id,title,is_published",
+  );
+  assert.deepEqual(
+    steps.find((step) => step[0] === "limit"),
+    ["limit", 1],
+  );
+  assert.equal(
+    steps.some((step) => step[0] === "range"),
+    false,
+  );
+  assert.deepEqual(h.cacheTags, [["notices"]]);
+  const failed = harness({ readError: { code: "XX" } });
+  assert.deepEqual(await failed.loadHomeNoticeLine(), { status: "error" });
 });
