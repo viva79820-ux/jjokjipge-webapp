@@ -42,7 +42,7 @@ test("robots.txt는 전체를 허용하고 관리자, 마이페이지, API, 인�
 });
 
 test("클래스 분야 필터는 이름이 있는 그룹이다", () => {
-  const source = read("components/classes/pages.tsx").toString("utf8");
+  const source = read("components/classes/class-tabs.tsx").toString("utf8");
   assert.match(source, /role="group"\s+aria-label="분야"/);
 });
 

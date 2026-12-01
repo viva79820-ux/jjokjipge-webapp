@@ -116,6 +116,7 @@ function lessonRows() {
       provider: "mock",
       provider_video_id: "video-1",
       status: "ready",
+      admin_hidden: false,
       duration_seconds: 120,
     },
     {
@@ -127,6 +128,7 @@ function lessonRows() {
       provider: "mock",
       provider_video_id: "video-2",
       status: "ready",
+      admin_hidden: false,
       duration_seconds: 90,
     },
     {
@@ -138,6 +140,7 @@ function lessonRows() {
       provider: "mock",
       provider_video_id: "video-3",
       status: "ready",
+      admin_hidden: false,
       duration_seconds: 80,
     },
     {
@@ -149,6 +152,7 @@ function lessonRows() {
       provider: "mock",
       provider_video_id: "video-4",
       status: "processing",
+      admin_hidden: false,
       duration_seconds: null,
     },
     {
@@ -160,6 +164,7 @@ function lessonRows() {
       provider: "mock",
       provider_video_id: "video-5",
       status: "ready",
+      admin_hidden: false,
       duration_seconds: 60,
     },
     {
@@ -171,6 +176,7 @@ function lessonRows() {
       provider: "mock",
       provider_video_id: "video-6",
       status: "processing",
+      admin_hidden: false,
       duration_seconds: null,
     },
   ];
@@ -469,13 +475,17 @@ try {
   showLecture = true;
   await emulate(360, false);
   await open("/class");
+  await text("테스트 오프라인 과정");
+  await absent("테스트 사주 강의");
+  await open("/class?type=video");
   await text("테스트 사주 강의");
   await text("선생님 A");
   await text("차시 3개");
   await text("조회 7");
   await text("테스트 타로 강의");
   await text("차시 1개");
-  await text("테스트 오프라인 과정");
+  await text("영상 강의 2개");
+  await absent("테스트 오프라인 과정");
   await absent("테스트 비공개 강의");
   await absent("테스트 차시없음");
   await absent("숨은 변환중");
@@ -484,7 +494,7 @@ try {
   assert.equal(box.overflow, false);
   await shot("class-list-360.png");
   await emulate(1280, true);
-  await open("/class");
+  await open("/class?type=video");
   await text("테스트 사주 강의");
   box = await metrics();
   assert.equal(box.app, 560);
@@ -492,10 +502,14 @@ try {
   await shot("class-list-pc560.png");
 
   await open("/class?field=tarot");
-  await text("테스트 타로 강의");
   await text("테스트 온라인 과정");
+  await absent("테스트 타로 강의");
   await absent("테스트 사주 강의");
   await absent("테스트 오프라인 과정");
+  await open("/class?field=tarot&type=video");
+  await text("테스트 타로 강의");
+  await absent("테스트 사주 강의");
+  await absent("테스트 온라인 과정");
 
   await emulate(360, false);
   await open(`/class/lectures/${lectureId}`);

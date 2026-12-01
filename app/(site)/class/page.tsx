@@ -1,17 +1,32 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { ClassListPage } from "@/components/classes/pages";
+import {
+  ClassBrowseNav,
+  ClassBrowseNavView,
+  ClassListBoundary,
+} from "@/components/classes/class-tabs";
+import {
+  ClassListSkeleton,
+  ClassPageIntro,
+} from "@/components/classes/list-skeleton";
+import { PublicClassCatalog } from "@/components/classes/pages";
 import type { ClassQuery } from "@/lib/classes/rules";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = { title: `클래스 | ${siteConfig.name}` };
 
-export const instant = false;
-
 export default function Page(props: { searchParams: Promise<ClassQuery> }) {
   return (
-    <Suspense fallback={<p role="status">클래스 목록을 불러오고 있습니다.</p>}>
-      <ClassListPage {...props} />
-    </Suspense>
+    <div className="space-y-7 wrap-anywhere">
+      <ClassPageIntro />
+      <Suspense fallback={<ClassBrowseNavView type="" field="" />}>
+        <ClassBrowseNav />
+      </Suspense>
+      <Suspense fallback={<ClassListSkeleton />}>
+        <ClassListBoundary>
+          <PublicClassCatalog searchParams={props.searchParams} />
+        </ClassListBoundary>
+      </Suspense>
+    </div>
   );
 }

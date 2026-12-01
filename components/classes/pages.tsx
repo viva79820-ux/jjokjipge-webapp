@@ -24,8 +24,8 @@ import {
   classFilters,
   classListUrl,
   classNewUrl,
-  publicFieldFilters,
   fieldLabel,
+  lectureWindow,
   pageSize,
   summarize,
   type ClassQuery,
@@ -37,6 +37,115 @@ import {
 } from "@/lib/lectures/public";
 import { fieldLabel as lectureFieldLabel } from "@/lib/lectures/rules";
 
+export async function PublicClassCatalog({
+  searchParams,
+}: {
+  searchParams: Promise<ClassQuery>;
+}) {
+  const filters = classFilters(await searchParams, false);
+  if (!filters)
+    return (
+      <div role="alert" className="space-y-3">
+        <p>목록 조건이 올바르지 않습니다.</p>
+        <Button href={classListUrl(false)} variant="secondary">
+          조건 초기화
+        </Button>
+      </div>
+    );
+  if (filters.type === "video") {
+    return <VideoLectureList field={filters.field} page={filters.page} />;
+  }
+  return <CourseList field={filters.field} page={filters.page} />;
+}
+
+async function CourseList({ field, page }: { field: string; page: number }) {
+  const result = await publicClassList(page, field);
+  const pages = Math.max(1, Math.ceil(result.count / pageSize));
+  if (page > pages) redirect(classListUrl(false, pages, "", "", field, ""));
+  return (
+    <div className="space-y-7">
+      <p className="text-caption text-muted">과정 {result.count}개</p>
+      {!result.data.length && (
+        <div className="space-y-3">
+          <p role="status">등록된 클래스가 없습니다.</p>
+          <Button href="/class?type=video">영상 강의 보기</Button>
+        </div>
+      )}
+      <div className="space-y-3">
+        {result.data.map((row) => (
+          <PublicClassCard key={row.id} row={row} />
+        ))}
+      </div>
+      <ClassPager page={page} pages={pages} field={field} type="" />
+    </div>
+  );
+}
+
+async function VideoLectureList({
+  field,
+  page,
+}: {
+  field: string;
+  page: number;
+}) {
+  const rows = await listPublicLectures(field);
+  const window = lectureWindow(rows, page);
+  if (page > window.pages) {
+    redirect(classListUrl(false, window.pages, "", "", field, "video"));
+  }
+  return (
+    <div className="space-y-7">
+      <p className="text-caption text-muted">영상 강의 {rows.length}개</p>
+      {!rows.length && <p role="status">공개된 영상 강의가 없습니다.</p>}
+      <div className="space-y-3">
+        {window.rows.map((row) => (
+          <LectureCard key={row.id} row={row} />
+        ))}
+      </div>
+      <ClassPager page={page} pages={window.pages} field={field} type="video" />
+    </div>
+  );
+}
+
+function ClassPager({
+  page,
+  pages,
+  field,
+  type,
+}: {
+  page: number;
+  pages: number;
+  field: string;
+  type: "" | "video";
+}) {
+  return (
+    <nav
+      aria-label="클래스 페이지"
+      className="flex flex-wrap items-center justify-center gap-3"
+    >
+      {page > 1 && (
+        <Button
+          href={classListUrl(false, page - 1, "", "", field, type)}
+          variant="secondary"
+        >
+          이전
+        </Button>
+      )}
+      <span className="text-body">
+        {page} / {pages}
+      </span>
+      {page < pages && (
+        <Button
+          href={classListUrl(false, page + 1, "", "", field, type)}
+          variant="secondary"
+        >
+          다음
+        </Button>
+      )}
+    </nav>
+  );
+}
+
 export async function ClassListPage({
   searchParams,
   admin = false,
@@ -44,9 +153,10 @@ export async function ClassListPage({
   searchParams: Promise<ClassQuery>;
   admin?: boolean;
 }) {
+  if (!admin) return <PublicClassCatalog searchParams={searchParams} />;
   await connection();
-  if (admin && !(await requireAdmin())) return <AdminAccessDenied />;
-  const filters = classFilters(await searchParams, admin);
+  if (!(await requireAdmin())) return <AdminAccessDenied />;
+  const filters = classFilters(await searchParams, true);
   if (!filters)
     return (
       <div role="alert" className="space-y-3">
@@ -56,112 +166,66 @@ export async function ClassListPage({
         </Button>
       </div>
     );
-  const result = admin
-    ? await adminClassList(filters.page, filters.status)
-    : await publicClassList(filters.page, filters.field);
+  const result = await adminClassList(filters.page, filters.status);
   if (!result) return <AdminAccessDenied />;
-  const lectureRows = admin ? [] : await listPublicLectures(filters.field);
-  const visibleLectures = filters.page === 1 ? lectureRows : [];
   const pages = Math.max(1, Math.ceil(result.count / pageSize));
   if (filters.page > pages)
-    redirect(classListUrl(admin, pages, filters.status, "", filters.field));
+    redirect(classListUrl(true, pages, filters.status, "", ""));
   return (
     <div className="space-y-7 wrap-anywhere">
       <div className="space-y-2">
         <h1 className="text-display font-extrabold">클래스</h1>
         <p className="text-body text-muted">
-          {admin
-            ? "강의를 등록하고 공개 여부를 관리합니다."
-            : "사주·타로 수강 과정과 공개 강의입니다. 카드의 온라인·오프라인 표시로 수업 형태를 확인합니다."}
+          강의를 등록하고 공개 여부를 관리합니다.
         </p>
       </div>
-      {admin && filters.result === "deleted" && (
+      {filters.result === "deleted" && (
         <p role="status" className="text-body text-brand">
           클래스를 삭제했습니다.
         </p>
       )}
-      {admin && (
-        <>
-          <Button href={classNewUrl(filters.page, filters.status)}>
-            클래스 등록
-          </Button>
-          <ClassAdminFilter
-            status={filters.status}
-            page={filters.page}
-            result={filters.result}
-          />
-        </>
-      )}
-      {!admin && (
-        <div
-          role="group"
-          aria-label="분야"
-          className="flex max-w-full gap-2 overflow-x-auto"
-        >
-          {publicFieldFilters.map((item) => {
-            const selected = filters.field === item.value;
-            return (
-              <Button
-                key={item.label}
-                href={classListUrl(false, 1, "", "", item.value)}
-                variant={selected ? "primary" : "secondary"}
-                className="shrink-0"
-              >
-                {item.label}
-              </Button>
-            );
-          })}
-        </div>
-      )}
-      <p className="text-caption text-muted">
-        {admin
-          ? `총 ${result.count}건`
-          : `과정 ${result.count + lectureRows.length}개`}
-      </p>
-      {!result.data.length && !lectureRows.length && (
-        <p role="status">등록된 클래스가 없습니다.</p>
-      )}
+      <Button href={classNewUrl(filters.page, filters.status)}>
+        클래스 등록
+      </Button>
+      <ClassAdminFilter
+        status={filters.status}
+        page={filters.page}
+        result={filters.result}
+      />
+      <p className="text-caption text-muted">총 {result.count}건</p>
+      {!result.data.length && <p role="status">등록된 클래스가 없습니다.</p>}
       <div className="space-y-3">
-        {!admin &&
-          visibleLectures.map((row) => <LectureCard key={row.id} row={row} />)}
-        {!admin &&
-          result.data.map((row) =>
-            "is_online" in row && !("is_published" in row) ? (
-              <PublicClassCard key={row.id} row={row} />
-            ) : null,
-          )}
-        {admin &&
-          result.data.map((row) => {
-            const href = classEditUrl(row.id, filters.page, filters.status);
-            return (
-              <article
-                key={row.id}
-                className="space-y-2 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+        {result.data.map((row) => {
+          const href = classEditUrl(row.id, filters.page, filters.status);
+          return (
+            <article
+              key={row.id}
+              className="space-y-2 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+            >
+              <Link
+                href={href}
+                className="inline-flex min-h-11 items-center text-subtitle font-bold wrap-anywhere text-brand"
               >
-                <Link
-                  href={href}
-                  className="inline-flex min-h-11 items-center text-subtitle font-bold wrap-anywhere text-brand"
-                >
-                  {row.title}
-                </Link>
-                <div className="flex flex-wrap gap-2">
-                  <Badge>{fieldLabel(row.field)}</Badge>
-                  {admin && "is_online" in row && (
-                    <Badge>{deliveryLabel(row.is_online)}</Badge>
-                  )}
-                  {admin && "is_published" in row && (
-                    <Badge>{row.is_published ? "공개" : "비공개"}</Badge>
-                  )}
-                  {admin && "sort_order" in row && (
-                    <Badge>표시 순서 {row.sort_order}</Badge>
-                  )}
-                </div>
-                <p className="text-body wrap-anywhere text-foreground">
-                  {summarize(row.description)}
-                </p>
-              </article>
-            );
-          })}
+                {row.title}
+              </Link>
+              <div className="flex flex-wrap gap-2">
+                <Badge>{fieldLabel(row.field)}</Badge>
+                {"is_online" in row && (
+                  <Badge>{deliveryLabel(row.is_online)}</Badge>
+                )}
+                {"is_published" in row && (
+                  <Badge>{row.is_published ? "공개" : "비공개"}</Badge>
+                )}
+                {"sort_order" in row && (
+                  <Badge>표시 순서 {row.sort_order}</Badge>
+                )}
+              </div>
+              <p className="text-body wrap-anywhere text-foreground">
+                {summarize(row.description)}
+              </p>
+            </article>
+          );
+        })}
       </div>
       <nav
         aria-label="클래스 페이지"

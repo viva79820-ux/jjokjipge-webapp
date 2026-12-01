@@ -84,11 +84,14 @@ export function fieldLabel(field: string) {
 
 export type ClassQuery = Record<string, string | string[] | undefined>;
 
+export type ClassListType = "" | "video";
+
 export type ClassFilters = {
   page: number;
   status: string;
   result: string;
   field: string;
+  type: ClassListType;
 };
 
 export const publicFieldFilters = [
@@ -101,7 +104,9 @@ export function classFilters(
   query: ClassQuery,
   admin = false,
 ): ClassFilters | null {
-  const allowed = admin ? ["page", "status", "result"] : ["page", "field"];
+  const allowed = admin
+    ? ["page", "status", "result"]
+    : ["page", "field", "type"];
   if (
     Object.keys(query).some(
       (key) => !allowed.includes(key) || typeof query[key] !== "string",
@@ -112,19 +117,34 @@ export function classFilters(
   const status = admin ? query.status || "" : "";
   const result = admin ? query.result || "" : "";
   const field = admin ? "" : query.field || "";
+  const typeValue = admin ? "" : query.type || "";
   if (
     typeof page !== "string" ||
     !/^[1-9]\d{0,6}$/.test(page) ||
     !["", "public", "private"].includes(String(status)) ||
     !["", "saved", "deleted"].includes(String(result)) ||
-    !["", "saju", "tarot"].includes(String(field))
+    !["", "saju", "tarot"].includes(String(field)) ||
+    (typeValue !== "" && typeValue !== "video")
   )
     return null;
+  const type: ClassListType = typeValue === "video" ? "video" : "";
   return {
     page: Number(page),
     status: String(status),
     result: String(result),
     field: String(field),
+    type,
+  };
+}
+
+export const lectureListPageSize = 10;
+
+export function lectureWindow<T>(rows: readonly T[], page: number) {
+  const pages = Math.max(1, Math.ceil(rows.length / lectureListPageSize));
+  const start = (page - 1) * lectureListPageSize;
+  return {
+    pages,
+    rows: rows.slice(start, start + lectureListPageSize),
   };
 }
 
@@ -134,12 +154,14 @@ export function classListUrl(
   status = "",
   result = "",
   field = "",
+  type = "",
 ) {
   const params = new URLSearchParams();
   if (page > 1) params.set("page", String(page));
   if (admin && status) params.set("status", status);
   if (admin && result) params.set("result", result);
   if (!admin && field) params.set("field", field);
+  if (!admin && type === "video") params.set("type", "video");
   const base = admin ? "/admin/classes" : "/class";
   return `${base}${params.size ? `?${params}` : ""}`;
 }
