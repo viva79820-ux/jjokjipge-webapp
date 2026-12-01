@@ -266,7 +266,9 @@ test("관리자 껍질은 권한 확인을 기다리지 않고 메뉴는 껍질�
   assert.equal(shell.includes("admin.email"), false);
   assert.match(account, /admin\.email/);
   const menu = read("components/admin/menu-tabs.tsx");
-  assert.equal(menu.includes("prefetch"), false);
+  assert.match(menu, /router\.prefetch\(href\)/);
+  assert.equal(menu.includes("prefetch={true}"), false);
+  assert.equal(menu.includes('prefetch="true"'), false);
   const instant = walk(join(root, "app", "admin")).filter((file) =>
     readFileSync(file, "utf8").includes("export const instant"),
   );
