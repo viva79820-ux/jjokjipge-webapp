@@ -18,14 +18,15 @@ import {
   adminEditUrl,
   adminFilters,
   adminListUrl,
+  adminPageSize,
   channelLabels,
   confirmedSocialHref,
   formatPostedOn,
   isChannel,
-  pageSize,
   publicChannels,
   publicFilters,
   publicListUrl,
+  publicPageSize,
   returnUrl,
   type Query,
 } from "@/lib/contents/rules";
@@ -64,7 +65,7 @@ export async function ContentListPage({
         <ContentRetry />
       </div>
     );
-  const pages = Math.max(1, Math.ceil(result.count / pageSize));
+  const pages = Math.max(1, Math.ceil(result.count / publicPageSize));
   if (filters.page > pages) redirect(publicListUrl(pages, filters.channel));
   const emptyCatalog = result.catalogTotal === 0;
   return (
@@ -241,7 +242,7 @@ export async function AdminContentListPage({
         <ContentRetry />
       </div>
     );
-  const pages = Math.max(1, Math.ceil(result.count / pageSize));
+  const pages = Math.max(1, Math.ceil(result.count / adminPageSize));
   if (filters.page > pages)
     redirect(adminListUrl(pages, filters.status, filters.deleted));
   const back = adminListUrl(filters.page, filters.status);

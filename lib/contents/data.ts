@@ -6,12 +6,13 @@ import { createClient } from "@/lib/supabase/server";
 import { loadExternalContents } from "./feed-load";
 import { addressKeys, mergePublicContents } from "./feeds";
 import {
+  adminPageSize,
   columns,
   contentRecord,
-  pageSize,
   parseExternalUrl,
   presentPublic,
   publicColumns,
+  publicPageSize,
   uuid,
   type Channel,
   type ContentRecord,
@@ -181,7 +182,7 @@ async function loadPublishedContentWindow(
   cacheLife("hours");
   cacheTag(CONTENTS_TAG);
   const db = createPublicClient();
-  const limit = Math.min(publishedReadCap, page * pageSize);
+  const limit = Math.min(publishedReadCap, page * publicPageSize);
   const window = await readPublishedWindow(db, channel, limit);
   if (window) return window;
   return { kind: "all", rows: await readPublishedCatalog(db) };
@@ -205,7 +206,7 @@ function listFromSource(
   page: number,
   channel: Channel | "",
 ): PublicList {
-  const start = (page - 1) * pageSize;
+  const start = (page - 1) * publicPageSize;
   if (source.kind === "all") {
     const merged = mergePublicContents(source.rows, external);
     const filtered = channel
@@ -213,7 +214,7 @@ function listFromSource(
       : merged;
     return {
       error: false,
-      rows: filtered.slice(start, start + pageSize),
+      rows: filtered.slice(start, start + publicPageSize),
       count: filtered.length,
       catalogTotal: merged.length,
     };
@@ -235,7 +236,7 @@ function listFromSource(
           : surviving;
   return {
     error: false,
-    rows: merged.slice(start, start + pageSize),
+    rows: merged.slice(start, start + publicPageSize),
     count: source.scopedTotal + scopedSurviving,
     catalogTotal: source.catalogAdmin + surviving,
   };
@@ -285,7 +286,7 @@ export async function adminContentList(
     .order("sort_order", { ascending: true })
     .order("posted_on", { ascending: false, nullsFirst: false })
     .order("id", { ascending: false })
-    .range((page - 1) * pageSize, page * pageSize - 1);
+    .range((page - 1) * adminPageSize, page * adminPageSize - 1);
   if (outOfRange(error, page)) {
     let total = db
       .from("contents")

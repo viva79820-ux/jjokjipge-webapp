@@ -53,7 +53,8 @@ export const publicColumns =
   "id,title,channel,external_url,thumbnail_path,thumbnail_alt,posted_on,is_published,sort_order";
 export const bucket = "public-images";
 export const maxBytes = 5242880;
-export const pageSize = 20;
+export const publicPageSize = 10;
+export const adminPageSize = 20;
 export const titleLimit = 100;
 export const descriptionLimit = 1000;
 export const altLimit = 200;

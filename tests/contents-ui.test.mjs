@@ -969,7 +969,7 @@ test("고객 조회 코드는 공개 클라이언트와 공개 조건만 사용�
   assert.match(publicFn, /cacheTag\(CONTENTS_TAG\)/);
   assert.match(publicFn, /Promise\.all\(/);
   assert.match(publicFn, /loadExternalContents\(/);
-  assert.match(publicFn, /page \* pageSize/);
+  assert.match(publicFn, /page \* publicPageSize/);
   assert.match(publicFn, /is_published", true/);
   for (const forbidden of [
     "cookies(",
