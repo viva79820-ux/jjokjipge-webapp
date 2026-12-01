@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { SectionTitle } from "@/components/ui/section-title";
 import {
+  completeLessonUpload,
   createLesson,
   deleteLecture,
   deleteLesson,
@@ -24,10 +25,13 @@ import {
   deleteMediaWarning,
   durationLabel,
   isLessonStatus,
+  lessonAccept,
+  lessonFileHint,
   lessonListKey,
   lessonStatusLabel,
   lessonStatusRefreshMs,
   mergeLessons,
+  railwayUploadHint,
   reorderLessons,
   sortPatches,
   type LessonStatus,
@@ -35,17 +39,28 @@ import {
 } from "./lesson-view";
 import { openResumableUpload, startFreshUpload } from "./tus-upload";
 import {
+  durationUnreadableMessage,
   finishMockUpload,
+  isPresignedPut,
   prepareLessonResume,
   prepareLessonUpload,
+  readVideoDuration,
   runMockUpload,
+  runPresignedUpload,
+  uploadRetryMessage,
   type UploadAuthorization,
 } from "./upload-flow";
+type VideoProviderName = "mock" | "bunny" | "railway";
 
 const inputClass =
   "mt-1 w-full min-h-11 min-w-0 rounded-input border border-border bg-surface p-3 text-body outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
-type Session = { lessonId: string; percent: number; paused: boolean };
+type Session = {
+  lessonId: string;
+  percent: number;
+  paused: boolean;
+  transport: "mock" | "tus" | "put";
+};
 
 type PendingDelete =
   { kind: "lesson"; id: string; title: string } | { kind: "lecture" };
@@ -54,11 +69,13 @@ export function LessonManager({
   lectureId,
   canUpload,
   videoStorageReady,
+  videoProvider,
   lessons: initialLessons,
 }: {
   lectureId: string;
   canUpload: boolean;
   videoStorageReady: boolean;
+  videoProvider: VideoProviderName;
   lessons: LessonView[];
 }) {
   const router = useRouter();
@@ -68,6 +85,9 @@ export function LessonManager({
   const controlRef = useRef({ paused: false, stopped: false });
   const suppressError = useRef(false);
   const tusRef = useRef<Upload | null>(null);
+  const putRef = useRef<{ abort: () => void } | null>(null);
+  const alive = useRef(true);
+  const railway = videoProvider === "railway";
   const resumeTarget = useRef<string | null>(null);
   const resumeInputRef = useRef<HTMLInputElement>(null);
   const incomingKey = lessonListKey(initialLessons);
@@ -99,8 +119,11 @@ export function LessonManager({
   }, [incomingKey]);
 
   useEffect(() => {
+    alive.current = true;
     return () => {
+      alive.current = false;
       controlRef.current.stopped = true;
+      putRef.current?.abort();
       void tusRef.current?.abort();
     };
   }, []);
@@ -249,15 +272,86 @@ export function LessonManager({
     const current = tusRef.current;
     tusRef.current = null;
     if (current) void current.abort();
+    putRef.current?.abort();
+    putRef.current = null;
     suppressError.current = false;
     sessionRef.current = null;
     setSession(null);
   }
 
+  async function readDurationOrStop(chosen: File) {
+    if (!railway) return "skip" as const;
+    const duration = await readVideoDuration(chosen);
+    if (!alive.current) return null;
+    if (duration == null) {
+      note(durationUnreadableMessage, "alert");
+      return null;
+    }
+    return duration;
+  }
+
+  function startPut(
+    lessonId: string,
+    chosen: File,
+    authorization: UploadAuthorization,
+    durationSeconds: number,
+  ) {
+    const token = ++generation.current;
+    controlRef.current = { paused: false, stopped: false };
+    const next: Session = {
+      lessonId,
+      percent: 0,
+      paused: false,
+      transport: "put",
+    };
+    sessionRef.current = next;
+    setSession(next);
+    void runPresignedUpload({
+      lessonId,
+      authorization,
+      file: chosen,
+      durationSeconds,
+      onProgress: (percent) => {
+        if (generation.current !== token) return;
+        setSession((current) =>
+          current && current.lessonId === lessonId
+            ? { ...current, percent }
+            : current,
+        );
+      },
+      isStopped: () =>
+        controlRef.current.stopped || generation.current !== token,
+      onStart: (control) => {
+        if (generation.current !== token) {
+          control.abort();
+          return;
+        }
+        putRef.current = control;
+      },
+      complete: completeLessonUpload,
+    }).then((result) => {
+      if (!alive.current || generation.current !== token) return;
+      if (result.state === "stopped") return;
+      putRef.current = null;
+      sessionRef.current = null;
+      setSession(null);
+      if (result.state === "saved") {
+        applyRefresh(lessonId, result);
+        return;
+      }
+      note(result.message || uploadRetryMessage, "alert");
+    });
+  }
+
   async function runMockSession(lessonId: string) {
     const token = ++generation.current;
     controlRef.current = { paused: false, stopped: false };
-    const next = { lessonId, percent: 0, paused: false };
+    const next: Session = {
+      lessonId,
+      percent: 0,
+      paused: false,
+      transport: "mock",
+    };
     sessionRef.current = next;
     setSession(next);
     const result = await finishMockUpload({
@@ -326,7 +420,12 @@ export function LessonManager({
   ) {
     const token = ++generation.current;
     controlRef.current = { paused: false, stopped: false };
-    const next = { lessonId, percent: 0, paused: false };
+    const next: Session = {
+      lessonId,
+      percent: 0,
+      paused: false,
+      transport: "tus",
+    };
     sessionRef.current = next;
     setSession(next);
     const handlers = handlersFor(lessonId, token);
@@ -369,10 +468,13 @@ export function LessonManager({
         return;
       }
       const chosen = file;
+      const durationSeconds = await readDurationOrStop(chosen);
+      if (!alive.current || durationSeconds == null) return;
       const prepared = await prepareLessonUpload({
         lectureId,
         title,
         file: { name: chosen.name, type: chosen.type, size: chosen.size },
+        railway,
         createLesson,
       });
       if (
@@ -391,6 +493,11 @@ export function LessonManager({
         void runMockSession(prepared.lessonId);
         return;
       }
+      if (isPresignedPut(prepared.upload)) {
+        if (typeof durationSeconds !== "number") return;
+        startPut(prepared.lessonId, chosen, prepared.upload, durationSeconds);
+        return;
+      }
       startRemote(prepared.lessonId, chosen, prepared.upload, false);
     } finally {
       lock.current = false;
@@ -404,9 +511,12 @@ export function LessonManager({
     setBusy(true);
     note("");
     try {
+      const durationSeconds = await readDurationOrStop(chosen);
+      if (!alive.current || durationSeconds == null) return;
       const prepared = await prepareLessonResume({
         lessonId,
         file: { name: chosen.name, type: chosen.type, size: chosen.size },
+        railway,
         resign: resignLessonUpload,
       });
       if (prepared.state !== "saved" || !prepared.upload || !prepared.kind) {
@@ -415,6 +525,11 @@ export function LessonManager({
       }
       if (prepared.kind === "mock") {
         void runMockSession(lessonId);
+        return;
+      }
+      if (isPresignedPut(prepared.upload)) {
+        if (typeof durationSeconds !== "number") return;
+        startPut(lessonId, chosen, prepared.upload, durationSeconds);
         return;
       }
       startRemote(lessonId, chosen, prepared.upload, true);
@@ -622,11 +737,16 @@ export function LessonManager({
                 <input
                   id={`${prefix}-file`}
                   type="file"
-                  accept="video/mp4,video/quicktime,.mp4,.mov"
+                  accept={lessonAccept(railway)}
                   className="sr-only"
                   disabled={busy || !!session || !videoStorageReady}
                   aria-describedby={
-                    videoStorageReady ? undefined : storageNoteId
+                    [
+                      videoStorageReady ? undefined : storageNoteId,
+                      railway ? `${prefix}-file-hint` : undefined,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
                   }
                   onChange={(event) => {
                     setFile(event.target.files?.[0] ?? null);
@@ -634,9 +754,17 @@ export function LessonManager({
                 />
               </label>
               <span className="min-w-0 text-caption wrap-anywhere text-muted">
-                {file ? file.name : "mp4, mov · 최대 5GB"}
+                {file ? file.name : lessonFileHint(railway)}
               </span>
             </div>
+            {railway ? (
+              <p
+                id={`${prefix}-file-hint`}
+                className="mt-2 text-caption text-muted"
+              >
+                {railwayUploadHint}
+              </p>
+            ) : null}
           </div>
           <Button
             type="submit"
@@ -748,24 +876,26 @@ export function LessonManager({
                     <p className="mt-2 text-caption text-muted">
                       {session.percent}%
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={session.paused}
-                        onClick={pause}
-                      >
-                        일시정지
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={!session.paused}
-                        onClick={resumeTransfer}
-                      >
-                        다시 시작
-                      </Button>
-                    </div>
+                    {session.transport === "put" ? null : (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={session.paused}
+                          onClick={pause}
+                        >
+                          일시정지
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          disabled={!session.paused}
+                          onClick={resumeTransfer}
+                        >
+                          다시 시작
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 ) : null}
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -823,7 +953,7 @@ export function LessonManager({
       <input
         ref={resumeInputRef}
         type="file"
-        accept="video/mp4,video/quicktime,.mp4,.mov"
+        accept={lessonAccept(railway)}
         className="sr-only"
         onChange={(event) => {
           const chosen = event.target.files?.[0];

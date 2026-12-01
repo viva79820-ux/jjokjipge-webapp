@@ -54,6 +54,7 @@ async function LectureDetail({ params }: { params: Promise<{ id: string }> }) {
         lessons={row.lessons}
         signedIn={progress.signedIn}
         positions={progress.positions}
+        posterUrl={row.thumbnailUrl}
       />
       {row.description && (
         <p className="text-body whitespace-pre-wrap text-foreground">

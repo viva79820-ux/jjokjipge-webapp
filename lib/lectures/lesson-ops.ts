@@ -247,7 +247,11 @@ export async function createLessonWith(
   if (!lecture) return notFound;
   const titleError = lessonTitleError(input.title);
   if (titleError) return rejected(titleError);
-  const fileError = lectureVideoFileError(input);
+  const fileError = lectureVideoFileError({
+    mimeType: input.mimeType,
+    sizeBytes: input.sizeBytes,
+    provider: deps.provider,
+  });
   if (fileError) return rejected(fileError);
   const existing = await deps.lessons(gate.actor.id, input.lectureId);
   const sortOrder =
@@ -326,7 +330,11 @@ export async function resignLessonWith(
   if (!uuidPattern.test(input.lessonId)) return badRequest;
   const lesson = await deps.lesson(gate.actor.id, input.lessonId);
   if (!lesson) return lessonMissing;
-  const fileError = lectureVideoFileError(input);
+  const fileError = lectureVideoFileError({
+    mimeType: input.mimeType,
+    sizeBytes: input.sizeBytes,
+    provider: deps.provider,
+  });
   if (fileError) return rejected(fileError);
   if (lesson.provider !== deps.provider || !lesson.providerVideoId) {
     return rejected("이 차시의 저장소와 현재 설정이 달라요.");

@@ -85,15 +85,18 @@ test("Railway 키와 서명 PUT은 1시간, Content-Type, 크기 상한을 지�
   assert.equal(created.videoId, `lectures/${videoId}.mp4`);
   assert.equal(calls.length, 0);
 
-  const mov = await store.createVideo({
-    title: "2강",
-    mimeType: "video/quicktime",
-  });
-  assert.equal(mov.videoId, `lectures/${videoId}.mov`);
+  await assert.rejects(
+    () =>
+      store.createVideo({
+        title: "2강",
+        mimeType: "video/quicktime",
+      }),
+    /mp4만/,
+  );
 
   await assert.rejects(
     () => store.createVideo({ title: "3강", mimeType: "video/webm" }),
-    /mp4 또는 mov/,
+    /mp4만/,
   );
 
   const issued = await store.issueUpload({
@@ -117,13 +120,16 @@ test("Railway 키와 서명 PUT은 1시간, Content-Type, 크기 상한을 지�
     false,
   );
 
-  const quick = await store.issueUpload({
-    videoId: mov.videoId,
-    mimeType: "video/quicktime",
-    sizeBytes: 10,
-  });
-  assert.equal(signs[1].command.input.ContentType, "video/quicktime");
-  assert.equal(quick.metadata.filetype, "video/quicktime");
+  await assert.rejects(
+    () =>
+      store.issueUpload({
+        videoId: created.videoId,
+        mimeType: "video/quicktime",
+        sizeBytes: 10,
+      }),
+    /mp4만/,
+  );
+  assert.equal(signs.length, 1);
 
   const before = signs.length;
   await assert.rejects(
@@ -497,4 +503,63 @@ test("Railway 재생은 공개 ready만 서명 주소를 주고 완료 확인이
   assert.deepEqual(saved, [
     { status: "ready", durationSeconds: 120, storageBytes: 4096 },
   ]);
+});
+
+test("Railway 주소 방식은 true일 때만 path-style이다", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { railwayAddressStyle, railwayForcePathStyle } =
+    await import("../lib/lectures/video/railway.ts");
+  const { lectureVideoFileError } =
+    await import("../lib/lectures/video/limits.ts");
+  assert.equal(railwayForcePathStyle(undefined), false);
+  assert.equal(railwayForcePathStyle(""), false);
+  assert.equal(railwayForcePathStyle("false"), false);
+  assert.equal(railwayForcePathStyle("TRUE"), false);
+  assert.equal(railwayForcePathStyle("1"), false);
+  assert.equal(railwayForcePathStyle(" true "), true);
+  assert.equal(railwayAddressStyle(railwayEnv).forcePathStyle, false);
+  assert.equal(
+    railwayAddressStyle({
+      ...railwayEnv,
+      RAILWAY_BUCKET_FORCE_PATH_STYLE: "true",
+    }).forcePathStyle,
+    true,
+  );
+  assert.equal(
+    railwayAddressStyle({
+      ...railwayEnv,
+      RAILWAY_BUCKET_FORCE_PATH_STYLE: "false",
+    }).forcePathStyle,
+    false,
+  );
+  const source = readFileSync(
+    new URL("../lib/lectures/video/railway.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /forcePathStyle: address\.forcePathStyle/);
+  assert.equal(source.includes("forcePathStyle: true"), false);
+  assert.equal(
+    lectureVideoFileError({
+      mimeType: "video/quicktime",
+      sizeBytes: 10,
+      provider: "railway",
+    }),
+    "영상은 mp4만 올릴 수 있어요.",
+  );
+  assert.equal(
+    lectureVideoFileError({
+      mimeType: "video/mp4",
+      sizeBytes: 10,
+      provider: "railway",
+    }),
+    null,
+  );
+  assert.equal(
+    lectureVideoFileError({
+      mimeType: "video/quicktime",
+      sizeBytes: 10,
+      provider: "bunny",
+    }),
+    null,
+  );
 });

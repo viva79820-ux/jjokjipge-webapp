@@ -37,9 +37,11 @@ railway bucket create <이름> --region sin
 
 ## 2. 주소 방식
 
-이 서버는 경로 방식(path-style)으로 서명 주소를 만든다. 엔드포인트는 환경변수로 받는다.
+Railway 문서의 새 버킷은 버킷 이름이 서브도메인인 virtual-hosted 주소가 기본이다. 이 서버도 기본은 virtual-hosted로 서명 주소를 만든다. 엔드포인트는 환경변수로 받는다.
 
-Railway 문서의 새 버킷은 버킷 이름이 서브도메인인 virtual-hosted 주소가 기본이다. 그 변경 전에 만든 버킷은 경로 방식이 필요할 수 있다. Credentials 탭이 어느 쪽인지 알려 준다. 이 서버와 맞으려면 탭의 URL style이 path여야 한다.
+`RAILWAY_BUCKET_FORCE_PATH_STYLE`의 앞뒤 공백을 뺀 값이 `true`일 때만 path-style로 서명한다. 변수가 없거나 다른 값이면 virtual-hosted다.
+
+그 변경 전에 만든 버킷은 경로 방식이 필요할 수 있다. Credentials 탭의 URL style이 path이면 Vercel에 이 변수를 `true`로 둔다. virtual이면 변수를 두지 않는다.
 
 출처: [Storage Buckets](https://docs.railway.com/storage-buckets)의 URL style. CLI 출력의 `AWS_S3_URL_STYLE`은 [railway bucket](https://docs.railway.com/cli/bucket)의 credentials다.
 
@@ -55,10 +57,11 @@ Railway 문서의 새 버킷은 버킷 이름이 서브도메인인 virtual-host
 | `RAILWAY_BUCKET_REGION`            | S3 서명 지역     | Credentials의 `REGION`. 문서 예시는 `auto`이며, 위에서 고른 `sin` 같은 위치 코드가 아니다 |
 | `RAILWAY_BUCKET_ACCESS_KEY_ID`     | 액세스 키        | Credentials의 `ACCESS_KEY_ID`                                                             |
 | `RAILWAY_BUCKET_SECRET_ACCESS_KEY` | 시크릿 키        | Credentials의 `SECRET_ACCESS_KEY`                                                         |
+| `RAILWAY_BUCKET_FORCE_PATH_STYLE`  | `true` 또는 비움 | path-style일 때만 `true`. 없거나 다른 값이면 virtual-hosted. 연결 여부에는 쓰지 않는다    |
 
 `LECTURE_STORAGE_LIMIT_BYTES`와 `CRON_SECRET`은 Bunny 안내와 같이 용량 한도와 점검 호출에 쓴다. 비우면 관리자 카드는 한도 미설정이다.
 
-여섯 값이 모두 있어야 업로드가 연결됨이다. 하나라도 없으면 연결 전이라 차시를 올리지 못한다. `railway`가 아니면 기존처럼 mock 또는 bunny를 쓴다.
+위의 여섯 값(`LECTURE_VIDEO_PROVIDER`부터 `RAILWAY_BUCKET_SECRET_ACCESS_KEY`)이 모두 있어야 업로드가 연결됨이다. 하나라도 없으면 연결 전이라 차시를 올리지 못한다. `RAILWAY_BUCKET_FORCE_PATH_STYLE`은 그 여섯에 들어가지 않는다. `railway`가 아니면 기존처럼 mock 또는 bunny를 쓴다.
 
 운영과 미리보기는 같은 Supabase를 쓴다. 환경변수는 Production과 Preview를 둘 다 켠다. 저장만으로는 이미 배포된 서버가 새 값을 읽지 않는다. Deployments에서 각각 Redeploy한다.
 
@@ -95,13 +98,15 @@ aws s3api put-bucket-cors --bucket <S3 API 버킷 이름> --endpoint-url <엔드
 
 미리보기 주소는 배포마다 바뀐다. 위 규칙에는 넣지 않는다. 미리보기 도메인에서 브라우저로 직접 올리면 CORS가 막는다.
 
-## 5. 서버가 하는 일
+## 5. 서버와 화면
 
-화면의 올리기·재생은 다음 작업이다. 서버는 지금 아래를 한다.
+Railway는 영상을 변환하지 않는다. 아이폰 HEVC mov는 안드로이드·윈도우 크롬에서 재생이 안 될 수 있어, railway일 때는 mp4만 받는다. Bunny 경로의 mp4·mov 허용은 그대로다.
 
-1. 객체 키는 `lectures/<무작위 uuid>.mp4`(mov는 `.mov`)이고, 이 키가 `provider_video_id`다.
-2. 올리기 주소는 그 키의 서명 PUT이다. 유효 시간은 1시간이고 `Content-Type`은 `video/mp4` 또는 `video/quicktime`으로 고정한다. 반환의 `method`는 `presigned-put`이다.
+1. 객체 키는 `lectures/<무작위 uuid>.mp4`이고, 이 키가 `provider_video_id`다.
+2. 올리기 주소는 그 키의 서명 PUT이다. 유효 시간은 1시간이고 `Content-Type`은 `video/mp4`로 고정한다. 반환의 `method`는 `presigned-put`이다.
 3. 한 번에 올리는 크기는 기존 파일 상한(5GB, 십진)과 S3 단일 PUT 상한(5GiB) 중 작은 값이다. 지금 작은 값은 기존 5GB다. 넘으면 서버가 서명 주소를 만들지 않는다.
 4. 브라우저가 업로드를 마쳤다고 알리면 서버가 Head로 객체와 실제 크기를 확인한다. 웹훅은 없다. 상태가 `ready`가 되고 `storage_bytes`는 Head의 크기다. 재생 시간은 브라우저 값을 0초에서 24시간까지 검사해 저장한다.
 5. 재생 주소는 서명 GET이고 유효 시간은 6시간이다. 숨김, 준비 전, 권한이 없는 차시는 기존과 같이 주소를 만들지 않는다.
 6. 삭제는 그 객체만 지운다. 용량 점검은 `lectures/` 아래 객체 크기를 더한다.
+7. 화면은 `presigned-put`이면 서명 주소에 PUT으로 파일을 올린다. `Content-Type`은 반환의 `metadata.filetype`이다. 올리기 전에 브라우저가 영상 길이를 읽고, 못 읽으면 올리지 않는다. PUT이 끝나면 서버에 완료를 알린다. 실패하거나 서명이 만료되면 이어서 올리기로 서명을 다시 받아 시도한다.
+8. 재생은 `<video>`로 서명 GET을 연다. 포스터는 강의 썸네일이고, 이어 보기 위치는 기존 저장 주기와 같다. 주소를 못 열면 새로고침 안내를 보여 준다.

@@ -10,11 +10,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import {
-  lectureVideoMaxBytes,
-  lectureVideoMimeTypes,
-  type LectureVideoMimeType,
-} from "./limits";
+import { lectureVideoMaxBytes, type LectureVideoMimeType } from "./limits";
 import {
   LectureStorageRejected,
   type LectureUploadAuthorization,
@@ -30,7 +26,7 @@ const maxDurationSeconds = 24 * 60 * 60;
 const s3SinglePutMaxBytes = 5 * 1024 ** 3;
 const listPageLimit = 1000;
 const keyPattern =
-  /^lectures\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(mp4|mov)$/i;
+  /^lectures\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.mp4$/i;
 
 type Env = Record<string, string | undefined>;
 
@@ -73,21 +69,27 @@ function isMissingObject(error: unknown) {
   return isRecord(metadata) && metadata.httpStatusCode === 404;
 }
 
-function contentTypeForMime(mimeType: string): LectureVideoMimeType {
-  if (lectureVideoMimeTypes.includes(mimeType as LectureVideoMimeType)) {
-    return mimeType as LectureVideoMimeType;
-  }
-  throw new LectureStorageRejected("영상은 mp4 또는 mov만 올릴 수 있어요.");
+// 새 버킷 기본은 virtual-hosted. "true"일 때만 path-style.
+export function railwayForcePathStyle(value: string | undefined) {
+  return value?.trim() === "true";
 }
 
-function extensionFor(mimeType: LectureVideoMimeType) {
-  if (mimeType === "video/quicktime") return "mov";
-  return "mp4";
+export function railwayAddressStyle(env: Env) {
+  return {
+    endpoint: setting(env, "RAILWAY_BUCKET_ENDPOINT"),
+    region: setting(env, "RAILWAY_BUCKET_REGION"),
+    forcePathStyle: railwayForcePathStyle(env.RAILWAY_BUCKET_FORCE_PATH_STYLE),
+  };
+}
+
+function contentTypeForMime(mimeType: string): LectureVideoMimeType {
+  if (mimeType === "video/mp4") return "video/mp4";
+  throw new LectureStorageRejected("영상은 mp4만 올릴 수 있어요.");
 }
 
 function contentTypeForKey(videoId: string): LectureVideoMimeType {
-  if (videoId.toLowerCase().endsWith(".mov")) return "video/quicktime";
-  return "video/mp4";
+  if (videoId.toLowerCase().endsWith(".mp4")) return "video/mp4";
+  throw new LectureStorageRejected("영상은 mp4만 올릴 수 있어요.");
 }
 
 function requireKey(videoId: string) {
@@ -149,10 +151,11 @@ export function createRailwayLectureVideoStore(
 
   function realClient() {
     if (cached) return cached;
+    const address = railwayAddressStyle(env);
     cached = new S3Client({
-      region: setting(env, "RAILWAY_BUCKET_REGION"),
-      endpoint: setting(env, "RAILWAY_BUCKET_ENDPOINT"),
-      forcePathStyle: true,
+      region: address.region,
+      endpoint: address.endpoint,
+      forcePathStyle: address.forcePathStyle,
       credentials: {
         accessKeyId: setting(env, "RAILWAY_BUCKET_ACCESS_KEY_ID"),
         secretAccessKey: setting(env, "RAILWAY_BUCKET_SECRET_ACCESS_KEY"),
@@ -207,8 +210,8 @@ export function createRailwayLectureVideoStore(
       if (typeof title !== "string" || !title.trim()) {
         throw new Error("영상 제목이 필요해요.");
       }
-      const contentType = contentTypeForMime(mimeType ?? "video/mp4");
-      const videoId = `lectures/${createId()}.${extensionFor(contentType)}`;
+      contentTypeForMime(mimeType ?? "video/mp4");
+      const videoId = `lectures/${createId()}.mp4`;
       requireKey(videoId);
       return { videoId };
     },
@@ -219,9 +222,7 @@ export function createRailwayLectureVideoStore(
         mimeType ?? contentTypeForKey(key),
       );
       if (contentType !== contentTypeForKey(key)) {
-        throw new LectureStorageRejected(
-          "영상은 mp4 또는 mov만 올릴 수 있어요.",
-        );
+        throw new LectureStorageRejected("영상은 mp4만 올릴 수 있어요.");
       }
       const command = new PutObjectCommand({
         Bucket: bucket(),

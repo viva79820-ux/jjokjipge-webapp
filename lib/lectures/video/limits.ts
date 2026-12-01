@@ -38,12 +38,16 @@ export function storageLimitFromEnv(value: string | undefined): number | null {
 export function lectureVideoFileError(input: {
   mimeType: unknown;
   sizeBytes: unknown;
+  provider?: "mock" | "bunny" | "railway";
 }): string | null {
-  if (
-    typeof input.mimeType !== "string" ||
-    !lectureVideoMimeTypes.includes(input.mimeType as LectureVideoMimeType)
-  ) {
-    return "영상은 mp4 또는 mov만 올릴 수 있어요.";
+  const railway = input.provider === "railway";
+  const allowed: readonly string[] = railway
+    ? ["video/mp4"]
+    : lectureVideoMimeTypes;
+  if (typeof input.mimeType !== "string" || !allowed.includes(input.mimeType)) {
+    return railway
+      ? "영상은 mp4만 올릴 수 있어요."
+      : "영상은 mp4 또는 mov만 올릴 수 있어요.";
   }
   if (
     typeof input.sizeBytes !== "number" ||
