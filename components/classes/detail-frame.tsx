@@ -24,22 +24,29 @@ export function ClassDetailFrame({ children }: { children: ReactNode }) {
     const frame = frameRef.current;
     if (!frame) return;
     let active = true;
+    const observed = new Set<Element>();
     const apply = () => {
       if (!active) return;
       syncInquirySpace(frame);
+      const bar = frame.querySelector<HTMLElement>("[data-class-inquiry]");
+      if (bar && !observed.has(bar)) {
+        observed.add(bar);
+        resizeObserver.observe(bar, { box: "border-box" });
+      }
     };
+    const resizeObserver = new ResizeObserver(() => apply());
     apply();
-    const observer = new ResizeObserver(() => apply());
-    const bar = frame.querySelector<HTMLElement>("[data-class-inquiry]");
-    if (bar) observer.observe(bar, { box: "border-box" });
+    const mutationObserver = new MutationObserver(() => apply());
+    mutationObserver.observe(frame, { childList: true, subtree: true });
     const main = frame.closest<HTMLElement>("main");
-    if (main) observer.observe(main, { box: "border-box" });
+    if (main) resizeObserver.observe(main, { box: "border-box" });
     window.addEventListener("resize", apply);
     const viewport = window.visualViewport;
     viewport?.addEventListener("resize", apply);
     return () => {
       active = false;
-      observer.disconnect();
+      mutationObserver.disconnect();
+      resizeObserver.disconnect();
       window.removeEventListener("resize", apply);
       viewport?.removeEventListener("resize", apply);
       frame.style.marginBottom = "";
