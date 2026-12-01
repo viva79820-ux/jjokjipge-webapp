@@ -1,0 +1,57 @@
+const cardKeys = ["1", "2", "3", "4"];
+
+export function ShopProductSkeleton() {
+  return (
+    <div role="status" data-shop-list-skeleton="">
+      <p className="sr-only">상품 목록을 불러오고 있습니다.</p>
+      <div aria-hidden="true" className="grid grid-cols-2 gap-3">
+        {cardKeys.map((key) => (
+          <div
+            key={key}
+            className="min-w-0 overflow-hidden rounded-card border border-border bg-surface"
+          >
+            <div className="h-[170px] w-full bg-surface-muted" />
+            <div className="space-y-2 p-3 @3xl/app:p-4">
+              <div className="h-5 w-4/5 rounded-full bg-surface-muted" />
+              <div className="h-5 w-2/5 rounded-full bg-surface-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ShopDetailSkeleton() {
+  return (
+    <div role="status" className="space-y-7" data-shop-detail-skeleton="">
+      <p className="sr-only">상품을 불러오고 있습니다.</p>
+      <div
+        aria-hidden="true"
+        className="aspect-square w-full rounded-card bg-surface-muted"
+      />
+      <div aria-hidden="true" className="space-y-3">
+        <div className="h-8 w-4/5 rounded-full bg-surface-muted" />
+        <div className="h-8 w-3/5 rounded-full bg-surface-muted" />
+      </div>
+    </div>
+  );
+}
+
+export function ShopCartSkeleton() {
+  return (
+    <section role="status" className="space-y-7 wrap-anywhere">
+      <h1 className="text-display font-extrabold">장바구니</h1>
+      <p className="sr-only">장바구니를 확인하고 있습니다.</p>
+      <div
+        aria-hidden="true"
+        data-shop-cart-skeleton=""
+        className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+      >
+        <div className="aspect-square w-full rounded-card bg-surface-muted" />
+        <div className="h-6 w-2/3 rounded-full bg-surface-muted" />
+        <div className="h-6 w-2/5 rounded-full bg-surface-muted" />
+      </div>
+    </section>
+  );
+}

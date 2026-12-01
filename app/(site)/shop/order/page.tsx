@@ -6,8 +6,6 @@ export const metadata: Metadata = {
   title: `주문서 | ${siteConfig.name}`,
 };
 
-export const instant = false;
-
 export default function Page() {
   return <OrderCheckout />;
 }

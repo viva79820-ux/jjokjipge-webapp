@@ -542,7 +542,12 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   );
   assert.match(detail, /ProductCartActions/);
   assert.match(detail, /soldOut=\{row\.is_sold_out\}/);
-  assert.match(list, /ShopCartLink/);
+  assert.match(pages, /export function ShopListHeading/);
+  assert.match(pages, /ShopCartLink/);
+  assert.match(
+    readFileSync(new URL("app/(site)/shop/page.tsx", root), "utf8"),
+    /ShopListHeading/,
+  );
   assert.match(list, /grid-cols-2/);
   assert.match(list, /admin \? "grid gap-3" : "grid grid-cols-2 gap-3"/);
   assert.match(list, /!admin &&/);

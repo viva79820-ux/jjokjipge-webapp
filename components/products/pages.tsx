@@ -42,6 +42,52 @@ import {
 const filterFocus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
+export function ShopListHeading() {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-display font-extrabold">천사샵</h1>
+        <ShopCartLink />
+      </div>
+      <p className="text-body text-muted">
+        매장에서 쓰는 카드와 천사부적을 집에서 받아 보세요.
+      </p>
+    </div>
+  );
+}
+
+export function ShopCategoryLinks({ category }: { category: string }) {
+  return (
+    <nav
+      aria-label="상품 분류"
+      className="flex max-w-full min-w-0 gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
+      {shopCategoryFilters.map((item) => {
+        const selected = category === item.value;
+        return (
+          <Link
+            key={item.label}
+            href={productListUrl(false, 1, "", "", item.value)}
+            aria-current={selected ? "page" : undefined}
+            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border px-4.5 text-label font-bold whitespace-nowrap ${filterFocus} ${selected ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
+          >
+            {item.label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+export async function ShopCategoryFromQuery({
+  searchParams,
+}: {
+  searchParams: Promise<ProductQuery>;
+}) {
+  const filters = productFilters(await searchParams, false);
+  return <ShopCategoryLinks category={filters?.category ?? ""} />;
+}
+
 function SalePrice({
   price,
   compareAt,
@@ -153,17 +199,17 @@ export async function ProductListPage({
   const charms = admin ? null : await publicProductList(1, "charm");
   return (
     <div className="space-y-7 wrap-anywhere">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="text-display font-extrabold">천사샵</h1>
-          {!admin && <ShopCartLink />}
+      {admin && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="text-display font-extrabold">천사샵</h1>
+          </div>
+          <p className="text-body text-muted">
+            타로카드 상품의 공개와 품절을 관리합니다. 상담 상품과는 따로
+            저장됩니다.
+          </p>
         </div>
-        <p className="text-body text-muted">
-          {admin
-            ? "타로카드 상품의 공개와 품절을 관리합니다. 상담 상품과는 따로 저장됩니다."
-            : "매장에서 쓰는 카드와 천사부적을 집에서 받아 보세요."}
-        </p>
-      </div>
+      )}
       {admin && filters.result === "deleted" && (
         <p role="status" className="text-body text-brand">
           상품을 삭제했습니다.
@@ -171,26 +217,6 @@ export async function ProductListPage({
       )}
       {!admin && charms && (
         <CharmBand rows={charms.data} count={charms.count} />
-      )}
-      {!admin && (
-        <nav
-          aria-label="상품 분류"
-          className="flex max-w-full min-w-0 gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        >
-          {shopCategoryFilters.map((item) => {
-            const selected = filters.category === item.value;
-            return (
-              <Link
-                key={item.label}
-                href={productListUrl(false, 1, "", "", item.value)}
-                aria-current={selected ? "page" : undefined}
-                className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border px-4.5 text-label font-bold whitespace-nowrap ${filterFocus} ${selected ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
       )}
       {admin && (
         <>
