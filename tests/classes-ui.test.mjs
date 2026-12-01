@@ -556,15 +556,30 @@ test("class text, url, publication and sort order stay strict", () => {
     status: "private",
     result: "",
     field: "",
+    type: "",
   });
   assert.equal(rules.classFilters({ field: "online" }), null);
   assert.equal(rules.classFilters({ delivery: "offline" }), null);
+  assert.equal(rules.classFilters({ type: "video" }, true), null);
+  assert.equal(rules.classFilters({ type: "course" }), null);
+  assert.equal(rules.classFilters({ type: ["video"] }), null);
   assert.deepEqual(rules.classFilters({ field: "saju", page: "2" }), {
     page: 2,
     status: "",
     result: "",
     field: "saju",
+    type: "",
   });
+  assert.deepEqual(
+    rules.classFilters({ type: "video", field: "tarot", page: "3" }),
+    {
+      page: 3,
+      status: "",
+      result: "",
+      field: "tarot",
+      type: "video",
+    },
+  );
   assert.equal(
     rules.classListUrl(false, 2, "", "", "tarot"),
     "/class?page=2&field=tarot",
@@ -574,6 +589,33 @@ test("class text, url, publication and sort order stay strict", () => {
     "/class?field=saju",
   );
   assert.equal(rules.classListUrl(false), "/class");
+  assert.equal(
+    rules.classListUrl(false, 1, "", "", "", "video"),
+    "/class?type=video",
+  );
+  assert.equal(
+    rules.classListUrl(false, 1, "", "", "saju", "video"),
+    "/class?field=saju&type=video",
+  );
+  assert.equal(
+    rules.classListUrl(false, 2, "", "", "tarot", "video"),
+    "/class?page=2&field=tarot&type=video",
+  );
+  assert.equal(
+    rules.classListUrl(true, 2, "private", "saved", "saju", "video"),
+    "/admin/classes?page=2&status=private&result=saved",
+  );
+  assert.equal(rules.classListUrl(true), "/admin/classes");
+  assert.equal(rules.lectureListPageSize, 10);
+  assert.deepEqual(rules.lectureWindow(["가", "나"], 1), {
+    pages: 1,
+    rows: ["가", "나"],
+  });
+  const many = Array.from({ length: 25 }, (_, index) => index);
+  assert.equal(rules.lectureWindow(many, 1).rows.length, 10);
+  assert.equal(rules.lectureWindow(many, 3).pages, 3);
+  assert.deepEqual(rules.lectureWindow(many, 3).rows, [20, 21, 22, 23, 24]);
+  assert.deepEqual(rules.lectureWindow([], 1), { pages: 1, rows: [] });
 });
 
 test("offline classes can publish without video and posters stay paired", async () => {
@@ -906,6 +948,42 @@ test("class screens do not render raw html or refresh the whole app", () => {
   );
   assert.equal(menu.includes('["클래스", "/admin/classes"]'), true);
   assert.equal(menu.includes('["콘텐츠", "/admin/contents"]'), true);
+});
+
+test("public class page paints the shell before either catalog", () => {
+  const page = readFileSync(new URL("app/(site)/class/page.tsx", root), "utf8");
+  assert.equal(page.includes("export const instant"), false);
+  assert.equal(page.includes("connection("), false);
+  assert.match(page, /ClassPageIntro/);
+  assert.match(page, /<Suspense fallback=\{<ClassBrowseNavView/);
+  assert.match(page, /<Suspense fallback=\{<ClassListSkeleton/);
+  const catalog = readFileSync(
+    new URL("components/classes/pages.tsx", root),
+    "utf8",
+  );
+  const courseStart = catalog.indexOf("async function CourseList");
+  const videoStart = catalog.indexOf("async function VideoLectureList");
+  const pagerStart = catalog.indexOf("function ClassPager");
+  const course = catalog.slice(courseStart, videoStart);
+  const video = catalog.slice(videoStart, pagerStart);
+  assert.equal(course.includes("listPublicLectures"), false);
+  assert.equal(course.includes("publicClassList"), true);
+  assert.match(course, /영상 강의 보기/);
+  assert.equal(video.includes("publicClassList"), false);
+  assert.equal(video.includes("listPublicLectures"), true);
+  assert.equal(video.includes("connection("), false);
+  const admin = catalog.slice(
+    catalog.indexOf("export async function ClassListPage"),
+  );
+  assert.match(admin, /await connection\(\)/);
+  assert.match(admin, /requireAdmin\(\)/);
+  const tabs = readFileSync(
+    new URL("components/classes/class-tabs.tsx", root),
+    "utf8",
+  );
+  assert.match(tabs, /aria-current=\{courseCurrent \? "page" : undefined\}/);
+  assert.match(tabs, /수강 과정/);
+  assert.match(tabs, /영상 강의/);
 });
 
 test("lost delete response reconciles by reading and does not delete again", async () => {

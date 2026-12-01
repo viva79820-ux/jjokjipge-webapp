@@ -1,3 +1,15 @@
+import { ClassBrowseNavView } from "@/components/classes/class-tabs";
+import {
+  ClassListSkeleton,
+  ClassPageIntro,
+} from "@/components/classes/list-skeleton";
+
 export default function Loading() {
-  return <p role="status">클래스를 불러오고 있습니다.</p>;
+  return (
+    <div className="space-y-7 wrap-anywhere">
+      <ClassPageIntro />
+      <ClassBrowseNavView type="" field="" />
+      <ClassListSkeleton />
+    </div>
+  );
 }
