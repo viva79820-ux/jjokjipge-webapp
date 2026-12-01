@@ -1,16 +1,15 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import {
-  AdminLoading,
-  ReservationCards,
-} from "@/components/admin/reservation-cards";
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
+import { ReservationCards } from "@/components/admin/reservation-cards";
 import { Button } from "@/components/ui/button";
 import {
   ReservationDateRange,
   ResetReservationFilters,
 } from "@/components/admin/reservation-date-range";
-import { requireAdmin } from "@/lib/admin/auth";
 import { getReservationList } from "@/lib/admin/reservations";
 import {
   listUrl,
@@ -21,15 +20,22 @@ import {
   type Search,
 } from "@/lib/admin/reservation-rules";
 
-export const instant = false;
-
 export default function AdminReservationsPage({
   searchParams,
 }: {
   searchParams: Promise<Search>;
 }) {
   return (
-    <Suspense fallback={<AdminLoading />}>
+    <Suspense
+      fallback={
+        <AdminPageSkeleton
+          title="예약 관리"
+          heading="xl"
+          description="상담 시작일 기준 · 한국 시간(Asia/Seoul)"
+          filter
+        />
+      }
+    >
       <Reservations searchParams={searchParams} />
     </Suspense>
   );
@@ -40,8 +46,7 @@ async function Reservations({
 }: {
   searchParams: Promise<Search>;
 }) {
-  await connection();
-  if (!(await requireAdmin())) return <AdminAccessDenied />;
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
   const filters = parseFilters(await searchParams);
   if (!filters) return <InvalidFilters />;
   const result = await getReservationList(filters);

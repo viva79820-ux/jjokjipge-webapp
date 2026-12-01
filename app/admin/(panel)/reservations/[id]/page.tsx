@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
-import { AdminLoading } from "@/components/admin/reservation-cards";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { ReservationControls } from "@/components/admin/reservation-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { requireAdmin } from "@/lib/admin/auth";
 import { getReservationDetail } from "@/lib/admin/reservations";
 import {
   formatTime,
@@ -16,18 +17,18 @@ import {
 } from "@/lib/admin/reservation-rules";
 import { cancellationStatusLabel } from "@/lib/reservations/deposit-expiry";
 
-export const instant = false;
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<Search> };
 export default function Page(props: Props) {
   return (
-    <Suspense fallback={<AdminLoading />}>
+    <Suspense
+      fallback={<AdminPageSkeleton title="예약 상세" heading="xl" rows={5} />}
+    >
       <Detail {...props} />
     </Suspense>
   );
 }
 async function Detail({ params, searchParams }: Props) {
-  await connection();
-  if (!(await requireAdmin())) return <AdminAccessDenied />;
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
   const { id } = await params;
   const row = await getReservationDetail(id);
   if (!row) notFound();

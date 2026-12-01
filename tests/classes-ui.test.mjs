@@ -393,6 +393,7 @@ const adminAuth = {
 function authModule(session, role) {
   return load("lib/admin/auth.ts", {
     "server-only": {},
+    react: { cache: (fn) => fn },
     "next/headers": {
       headers: async () => ({ get: () => "/admin/classes" }),
     },

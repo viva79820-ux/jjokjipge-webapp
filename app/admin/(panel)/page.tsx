@@ -1,28 +1,33 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import {
-  AdminLoading,
-  ReservationCards,
-} from "@/components/admin/reservation-cards";
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
+import { ReservationCards } from "@/components/admin/reservation-cards";
 import { Button } from "@/components/ui/button";
 import { SectionTitle } from "@/components/ui/section-title";
-import { requireAdmin } from "@/lib/admin/auth";
 import { getDashboard } from "@/lib/admin/dashboard";
-
-export const instant = false;
 
 export default function AdminPage() {
   return (
-    <Suspense fallback={<AdminLoading />}>
+    <Suspense
+      fallback={
+        <AdminPageSkeleton
+          title="대시보드"
+          heading="xl"
+          description="모든 날짜와 시각은 한국 시간(Asia/Seoul) 기준입니다."
+          rows={5}
+        />
+      }
+    >
       <Dashboard />
     </Suspense>
   );
 }
 
 async function Dashboard() {
-  await connection();
-  if (!(await requireAdmin())) return <AdminAccessDenied />;
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
   const data = await getDashboard();
   if (!data) return <AdminAccessDenied />;
   return (

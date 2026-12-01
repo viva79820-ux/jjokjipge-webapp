@@ -1,13 +1,23 @@
 import { Suspense } from "react";
+import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { CounselorAdminListPage } from "@/components/admin/counselors/pages";
 import type { Query } from "@/lib/counselors/rules";
 
-export const instant = false;
-
 export default function Page(props: { searchParams: Promise<Query> }) {
   return (
-    <Suspense fallback={<p role="status">상담사 목록을 불러오고 있습니다.</p>}>
-      <CounselorAdminListPage {...props} />
+    <Suspense
+      fallback={<AdminPageSkeleton title="상담사 관리" heading="xl" filter />}
+    >
+      <Body searchParams={props.searchParams} />
     </Suspense>
   );
+}
+
+async function Body({ searchParams }: { searchParams: Promise<Query> }) {
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
+  return <CounselorAdminListPage searchParams={searchParams} />;
 }

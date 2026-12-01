@@ -1,9 +1,11 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
-import { OrderAdminLoading, OrderCards } from "@/components/admin/order-cards";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
+import { OrderCards } from "@/components/admin/order-cards";
 import { Button } from "@/components/ui/button";
-import { requireAdmin } from "@/lib/admin/auth";
 import {
   ORDER_PAGE_SIZE,
   orderListUrl,
@@ -13,15 +15,21 @@ import {
 } from "@/lib/admin/order-rules";
 import { getOrderList } from "@/lib/admin/orders";
 
-export const instant = false;
-
 export default function AdminOrdersPage({
   searchParams,
 }: {
   searchParams: Promise<OrderSearch>;
 }) {
   return (
-    <Suspense fallback={<OrderAdminLoading />}>
+    <Suspense
+      fallback={
+        <AdminPageSkeleton
+          title="주문 관리"
+          description="주문 접수 최신순 · 모든 날짜와 시각은 한국 시간 기준입니다."
+          filter
+        />
+      }
+    >
       <Orders searchParams={searchParams} />
     </Suspense>
   );
@@ -32,8 +40,7 @@ async function Orders({
 }: {
   searchParams: Promise<OrderSearch>;
 }) {
-  await connection();
-  if (!(await requireAdmin())) return <AdminAccessDenied />;
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
   const filters = parseOrderFilters(await searchParams);
   if (!filters) return <InvalidFilters />;
   const result = await getOrderList(filters);

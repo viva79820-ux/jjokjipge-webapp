@@ -1,13 +1,30 @@
 import { Suspense } from "react";
+import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { ClassListPage } from "@/components/classes/pages";
 import type { ClassQuery } from "@/lib/classes/rules";
 
-export const instant = false;
-
 export default function Page(props: { searchParams: Promise<ClassQuery> }) {
   return (
-    <Suspense fallback={<p role="status">클래스 목록을 불러오고 있습니다.</p>}>
-      <ClassListPage {...props} admin />
+    <Suspense
+      fallback={
+        <AdminPageSkeleton
+          title="클래스"
+          heading="display"
+          description="강의를 등록하고 공개 여부를 관리합니다."
+          filter
+        />
+      }
+    >
+      <Body searchParams={props.searchParams} />
     </Suspense>
   );
+}
+
+async function Body({ searchParams }: { searchParams: Promise<ClassQuery> }) {
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
+  return <ClassListPage searchParams={searchParams} admin />;
 }

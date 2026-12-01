@@ -452,6 +452,7 @@ test("logged-out and member sessions cannot save products", async () => {
   function authModule(session, role) {
     return load("lib/admin/auth.ts", {
       "server-only": {},
+      react: { cache: (fn) => fn },
       "next/headers": {
         headers: async () => ({
           get: () => `/admin/counselors/${counselorId}/products`,

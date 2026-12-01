@@ -1,18 +1,17 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
-import { OrderAdminLoading } from "@/components/admin/order-cards";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { OrderControls } from "@/components/admin/order-controls";
 import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
 import { Button } from "@/components/ui/button";
-import { requireAdmin } from "@/lib/admin/auth";
 import { safeOrderReturn, type OrderSearch } from "@/lib/admin/order-rules";
 import { getOrderDetail } from "@/lib/admin/orders";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import { formatWon } from "@/lib/products/rules";
-
-export const instant = false;
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -21,15 +20,14 @@ type Props = {
 
 export default function Page(props: Props) {
   return (
-    <Suspense fallback={<OrderAdminLoading />}>
+    <Suspense fallback={<AdminPageSkeleton title="주문 상세" rows={5} />}>
       <Detail {...props} />
     </Suspense>
   );
 }
 
 async function Detail({ params, searchParams }: Props) {
-  await connection();
-  if (!(await requireAdmin())) return <AdminAccessDenied />;
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
   const { id } = await params;
   const row = await getOrderDetail(id);
   if (!row) notFound();

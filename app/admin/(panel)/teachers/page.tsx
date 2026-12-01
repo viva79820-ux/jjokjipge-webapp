@@ -1,16 +1,16 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { Button } from "@/components/ui/button";
-import { requireAdmin } from "@/lib/admin/auth";
 import {
   grantTeacher,
   listTeachers,
   lookupMember,
   revokeTeacher,
 } from "@/lib/lectures/admin";
-
-export const instant = false;
 
 const results: Record<string, string> = {
   granted: "선생님 권한을 줬어요.",
@@ -28,7 +28,15 @@ export default function Page({
   searchParams: Promise<{ email?: string; result?: string }>;
 }) {
   return (
-    <Suspense fallback={<p role="status">선생님 권한을 확인하고 있어요.</p>}>
+    <Suspense
+      fallback={
+        <AdminPageSkeleton
+          title="선생님 권한"
+          description="이메일로 회원을 찾아 선생님 권한을 주거나 회수해요."
+          filter
+        />
+      }
+    >
       <TeachersPage searchParams={searchParams} />
     </Suspense>
   );
@@ -39,8 +47,7 @@ async function TeachersPage({
 }: {
   searchParams: Promise<{ email?: string; result?: string }>;
 }) {
-  await connection();
-  const admin = await requireAdmin();
+  const admin = await gateAdminPage();
   if (!admin) return <AdminAccessDenied />;
   const query = await searchParams;
   const email = typeof query.email === "string" ? query.email : "";

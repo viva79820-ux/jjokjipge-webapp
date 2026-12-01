@@ -1,7 +1,10 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 import { HideLessonButton } from "@/components/admin/hide-lesson-button";
 import {
   durationLabel,
@@ -9,13 +12,10 @@ import {
 } from "@/components/lectures/lesson-view";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { requireAdmin } from "@/lib/admin/auth";
 import { unpublishLecture } from "@/lib/lectures/admin";
 import { readLectureDetailForAdmin } from "@/lib/lectures/admin-read";
 import { fieldLabel, uuid } from "@/lib/lectures/rules";
 import { formatByteSize } from "@/lib/lectures/storage-view";
-
-export const instant = false;
 
 const results: Record<string, string> = {
   hidden: "차시를 숨겼어요. 다시 공개할 수 없어요.",
@@ -31,7 +31,7 @@ export default function Page({
   searchParams: Promise<{ result?: string }>;
 }) {
   return (
-    <Suspense fallback={<p role="status">강의를 확인하고 있어요.</p>}>
+    <Suspense fallback={<AdminPageSkeleton title="강의 상세" rows={5} />}>
       <LectureDetail params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -44,11 +44,10 @@ async function LectureDetail({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ result?: string }>;
 }) {
-  await connection();
+  const admin = await gateAdminPage();
+  if (!admin) return <AdminAccessDenied />;
   const result = (await searchParams).result ?? "";
   const notice = results[result];
-  const admin = await requireAdmin();
-  if (!admin) return <AdminAccessDenied />;
   const { id } = await params;
   if (!uuid(id)) notFound();
   const detail = await readLectureDetailForAdmin(id);

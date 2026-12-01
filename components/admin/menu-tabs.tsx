@@ -20,13 +20,17 @@ const menus = [
   ["매장", "/admin/stores"],
 ] as const;
 
-export function AdminMenuTabs() {
-  const pathname = usePathname();
-  const selectedIndex = menus.findIndex(
+function selectedMenuIndex(pathname: string) {
+  return menus.findIndex(
     ([, href]) =>
       pathname === href ||
       (href !== "/admin" && pathname.startsWith(`${href}/`)),
   );
+}
+
+function MenuLinks({ pathname }: { pathname?: string }) {
+  const selectedIndex =
+    pathname === undefined ? -1 : selectedMenuIndex(pathname);
 
   return (
     <nav
@@ -38,7 +42,6 @@ export function AdminMenuTabs() {
           <Link
             key={href}
             href={href}
-            prefetch={false}
             aria-current={index === selectedIndex ? "page" : undefined}
             className={`flex min-h-12 shrink-0 cursor-pointer items-center justify-center border-b-2 px-4 text-body font-semibold whitespace-nowrap @3xl/app:flex-1 ${index === selectedIndex ? "border-brand text-brand" : "border-transparent text-muted"}`}
           >
@@ -48,4 +51,12 @@ export function AdminMenuTabs() {
       </DragRow>
     </nav>
   );
+}
+
+export function AdminMenuTabs() {
+  return <MenuLinks pathname={usePathname()} />;
+}
+
+export function AdminMenuFallback() {
+  return <MenuLinks />;
 }

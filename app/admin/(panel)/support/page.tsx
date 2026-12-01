@@ -1,20 +1,21 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { requireAdmin } from "@/lib/admin/auth";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
-
-export const instant = false;
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
 
 export default function AdminSupportPage() {
   return (
-    <Suspense fallback={<p role="status">불러오는 중입니다.</p>}>
+    <Suspense
+      fallback={<AdminPageSkeleton title="고객센터" heading="xl" rows={3} />}
+    >
       <Entry />
     </Suspense>
   );
 }
 async function Entry() {
-  await connection();
-  if (!(await requireAdmin())) return <AdminAccessDenied />;
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
   redirect("/admin/support/inquiries");
 }
