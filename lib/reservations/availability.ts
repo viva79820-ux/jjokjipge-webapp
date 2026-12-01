@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   addDays,
@@ -63,17 +64,31 @@ async function occupiedRanges(
   return data ?? [];
 }
 
+// Same request only. React cache misses when a key is a Date, because each call makes a new object.
+const requestNowMs = cache(() => Date.now());
+
+const loadBusyIntervals = cache(async function loadBusyIntervals(
+  counselorId: string,
+  first: string,
+  last: string,
+  nowMs: number,
+) {
+  const now = new Date(nowMs);
+  const [pending, confirmed] = await Promise.all([
+    occupiedRanges(counselorId, first, last, "pending_payment", now),
+    occupiedRanges(counselorId, first, last, "confirmed", now),
+  ]);
+  return [...pending, ...confirmed];
+});
+
 async function getBusyIntervals(
   counselorId: string,
   first: string,
   last: string,
   now: Date,
 ) {
-  const [pending, confirmed] = await Promise.all([
-    occupiedRanges(counselorId, first, last, "pending_payment", now),
-    occupiedRanges(counselorId, first, last, "confirmed", now),
-  ]);
-  return [...pending, ...confirmed];
+  const busy = await loadBusyIntervals(counselorId, first, last, now.getTime());
+  return busy.slice();
 }
 
 export async function getAvailableSlots(
@@ -92,10 +107,11 @@ export async function getAvailableSlots(
 export async function getAvailabilityCalendar(
   counselorSlug: string,
   productId: string,
+  nowMs = requestNowMs(),
 ) {
   const context = await getBookingProduct(counselorSlug, productId);
   if (!context) return [];
-  const now = new Date();
+  const now = new Date(nowMs);
   const dates = bookingDates(now);
   const busy = await getBusyIntervals(
     context.counselor.id,
