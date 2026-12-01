@@ -34,12 +34,15 @@ export async function PublicReviewPage({
       </div>
     );
 
-  const result = await reviewList(filters.page, "", false, filters.counselor);
+  const [result, member] = await Promise.all([
+    reviewList(filters.page, "", false, filters.counselor),
+    getMember(),
+  ]);
   if (!result) throw Error("후기 목록을 불러오지 못했습니다.");
   const pages = Math.max(1, Math.ceil(result.count / pageSize));
   if (filters.page > pages)
     redirect(reviewListUrl(false, pages, "", filters.counselor));
-  const writeHref = reviewWriteHref(Boolean(await getMember()));
+  const writeHref = reviewWriteHref(Boolean(member));
 
   return (
     <div className="min-w-0 px-4 pt-6 @3xl/app:px-6 @3xl/app:pt-8">

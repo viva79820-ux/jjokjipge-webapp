@@ -2,10 +2,11 @@
 
 import "server-only";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import { getMember } from "@/lib/member-auth/session";
 import { createClient } from "@/lib/supabase/server";
+import { counselorReviewsTag, REVIEWS_TAG } from "./data";
 import { getReviewReservation, listMyReviews } from "./member-data";
 import {
   parseReviewDraft,
@@ -23,10 +24,12 @@ export type ReviewFormState = {
 const savedPath = "/mypage?notice=review-saved";
 const deletedPath = "/mypage?notice=review-deleted";
 
-function revalidateReviews() {
+function revalidateReviews(counselorId: string | null) {
   revalidatePath("/mypage");
   revalidatePath("/reviews");
   revalidatePath("/admin/reviews");
+  updateTag(REVIEWS_TAG);
+  if (isUuid(counselorId)) updateTag(counselorReviewsTag(counselorId));
 }
 
 function rejected(message: string, fieldErrors?: ReviewFieldErrors) {
@@ -57,6 +60,7 @@ export async function createMyReview(
   const member = await getMember();
   if (!member) redirect("/login");
 
+  let counselorId: string | null = null;
   try {
     const reservation = await getReviewReservation(member.id, reservationId);
     if (!reservation.ok)
@@ -80,11 +84,12 @@ export async function createMyReview(
       return rejected(
         databaseMessage(error.code, "이미 이 예약의 후기를 작성했어요."),
       );
+    counselorId = reservation.reservation.counselor_id;
   } catch {
     return rejected("후기를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
 
-  revalidateReviews();
+  revalidateReviews(counselorId);
   redirect(savedPath);
 }
 
@@ -111,6 +116,7 @@ export async function updateMyReview(
   const member = await getMember();
   if (!member) redirect("/login");
 
+  let counselorId: string | null = null;
   try {
     const mine = (await listMyReviews()).find((review) => review.id === id);
     if (!mine) return rejected("본인 후기만 수정할 수 있어요.");
@@ -133,11 +139,12 @@ export async function updateMyReview(
       return rejected(databaseMessage(error.code, "후기를 수정하지 못했어요."));
     if (!data)
       return rejected("다른 작업으로 후기가 변경됐어요. 다시 열어 주세요.");
+    counselorId = mine.counselor_id;
   } catch {
     return rejected("후기를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
 
-  revalidateReviews();
+  revalidateReviews(counselorId);
   redirect(savedPath);
 }
 
@@ -162,6 +169,7 @@ export async function deleteMyReview(
   const member = await getMember();
   if (!member) redirect("/login");
 
+  let counselorId: string | null = null;
   try {
     const mine = (await listMyReviews()).find((review) => review.id === id);
     if (!mine) return rejected("본인 후기만 삭제할 수 있어요.");
@@ -178,10 +186,11 @@ export async function deleteMyReview(
     if (error) return rejected("본인 후기만 삭제할 수 있어요.");
     if (!data?.length)
       return rejected("다른 작업으로 후기가 변경됐어요. 다시 열어 주세요.");
+    counselorId = mine.counselor_id;
   } catch {
     return rejected("후기를 삭제하지 못했어요. 잠시 후 다시 시도해 주세요.");
   }
 
-  revalidateReviews();
+  revalidateReviews(counselorId);
   redirect(deletedPath);
 }

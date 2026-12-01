@@ -1,7 +1,7 @@
 "use server";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { versionValid } from "@/lib/admin/support-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -11,6 +11,7 @@ import {
   confirmUploadAction,
   removeUnreferenced,
 } from "./cleanup";
+import { CONTENTS_TAG } from "./data";
 import {
   bucket,
   columns,
@@ -63,6 +64,7 @@ function invalidate(id: string) {
   revalidatePath("/contents");
   revalidatePath("/admin/contents");
   revalidatePath(`/admin/contents/${id}`);
+  updateTag(CONTENTS_TAG);
 }
 
 function writeError(code?: string): Result | null {

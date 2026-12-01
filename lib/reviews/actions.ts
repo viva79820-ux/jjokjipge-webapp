@@ -2,9 +2,10 @@
 
 import "server-only";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createClient } from "@/lib/supabase/server";
+import { counselorReviewsTag, REVIEWS_TAG } from "./data";
 import { isUuid } from "./rules";
 
 export type ReviewVisibilityResult = {
@@ -37,6 +38,7 @@ export async function changeReviewVisibility(
   )
     return { state: "rejected", message: "요청을 확인해 주세요." };
 
+  let counselorId: string | null = null;
   try {
     const { data, error } = await (
       await createClient()
@@ -45,7 +47,7 @@ export async function changeReviewVisibility(
       .update({ is_published: published === "true" })
       .eq("id", id)
       .eq("updated_at", version)
-      .select("id")
+      .select("id,counselor_id")
       .maybeSingle();
 
     if (error)
@@ -61,6 +63,8 @@ export async function changeReviewVisibility(
         state: "conflict",
         message: "다른 작업으로 후기가 변경됐습니다. 새로고침해 주세요.",
       };
+    counselorId =
+      typeof data.counselor_id === "string" ? data.counselor_id : null;
   } catch {
     return {
       state: "unknown",
@@ -70,6 +74,8 @@ export async function changeReviewVisibility(
 
   revalidatePath("/reviews");
   revalidatePath("/admin/reviews");
+  updateTag(REVIEWS_TAG);
+  if (isUuid(counselorId)) updateTag(counselorReviewsTag(counselorId));
   return {
     state: "saved",
     message:

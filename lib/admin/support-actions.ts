@@ -3,7 +3,8 @@ import "server-only";
 import { requireAdmin } from "./auth";
 import { notifyInquiryAnswered } from "@/lib/email/notify-inquiry";
 import { createClient } from "@/lib/supabase/server";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import { FAQS_TAG } from "@/lib/data/faqs";
 import {
   scalar,
   uuid,
@@ -99,6 +100,7 @@ export async function saveFaq(form: FormData): Promise<SupportResult<FaqRow>> {
   revalidatePath("/admin/support/faqs");
   revalidatePath(`/admin/support/faqs/${saved.id}`);
   revalidatePath("/support");
+  updateTag(FAQS_TAG);
   return { success: true, message: "FAQ를 저장했습니다.", row: saved };
 }
 export async function deleteFaq(
@@ -136,6 +138,7 @@ export async function deleteFaq(
   revalidatePath("/admin/support/faqs");
   revalidatePath(`/admin/support/faqs/${id}`);
   revalidatePath("/support");
+  updateTag(FAQS_TAG);
   return { success: true, deleted: true, message: "FAQ를 삭제했습니다." };
 }
 export async function saveInquiryAnswer(

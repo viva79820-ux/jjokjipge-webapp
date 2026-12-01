@@ -118,6 +118,7 @@ function harness({
 } = {}) {
   const calls = [],
     invalidations = [],
+    tags = [],
     mailCalls = [];
   let clients = 0;
   const db = {
@@ -162,7 +163,11 @@ function harness({
   const actions = load("../lib/admin/support-actions.ts", {
     ...adapters,
     "./support-data": data,
-    "next/cache": { revalidatePath: (p) => invalidations.push(p) },
+    "next/cache": {
+      revalidatePath: (p) => invalidations.push(p),
+      updateTag: (tag) => tags.push(tag),
+    },
+    "@/lib/data/faqs": { FAQS_TAG: "faqs" },
     "@/lib/email/notify-inquiry": {
       notifyInquiryAnswered: async (notice) => {
         mailCalls.push(notice);
@@ -176,6 +181,7 @@ function harness({
     ...actions,
     calls,
     invalidations,
+    tags,
     mailCalls,
     clients: () => clients,
   };
@@ -257,11 +263,13 @@ test("FAQ create writes only five fields with explicit non-public value", async 
     `/admin/support/faqs/${id}`,
     "/support",
   ]);
+  assert.deepEqual(h.tags, ["faqs"]);
 });
 test("FAQ update/delete preserve exact version in precheck and mutation; stale and racing updates fail", async () => {
   for (const action of ["saveFaq", "deleteFaq"]) {
     const h = harness();
     assert.equal((await h[action](form())).success, true);
+    assert.deepEqual(h.tags, ["faqs"]);
     assert.ok(
       h.calls[1].some(
         (s) => s[0] === "eq" && s[1] === "updated_at" && s[2] === version,
