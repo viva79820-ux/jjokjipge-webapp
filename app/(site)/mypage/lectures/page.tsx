@@ -1,7 +1,11 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import {
+  gateMemberPage,
+  LectureListSkeleton,
+  LectureManageFrame,
+} from "@/components/member-auth/mypage-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { summarizeLessons } from "@/components/lectures/lesson-view";
@@ -9,7 +13,6 @@ import { LectureThumbnail } from "@/components/lectures/thumbnail";
 import { isTeacher, listMyLectures } from "@/lib/lectures/data";
 import { listLessonRecords } from "./lesson-records";
 import { fieldLabel, publicThumbnailUrl } from "@/lib/lectures/rules";
-import { getMember } from "@/lib/member-auth/session";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -18,33 +21,29 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const instant = false;
-
 export default function Page() {
   return (
-    <div className="min-w-0 px-4 py-6 @3xl/app:px-6">
-      <Suspense fallback={<p role="status">강의 목록을 확인하고 있어요.</p>}>
+    <LectureManageFrame>
+      <Suspense fallback={<LectureListSkeleton />}>
         <LectureList />
       </Suspense>
-    </div>
+    </LectureManageFrame>
   );
 }
 
 async function LectureList() {
-  await connection();
-  const member = await getMember();
+  const member = await gateMemberPage();
   if (!member) redirect("/login");
   if (!(await isTeacher(member.id))) {
     return (
-      <section className="mx-auto w-full min-w-0 max-w-md">
-        <h1 className="text-display font-extrabold">강의 관리</h1>
-        <p className="mt-3 text-body text-muted">선생님 권한이 필요해요.</p>
+      <>
+        <p className="mt-5 text-body text-muted">선생님 권한이 필요해요.</p>
         <div className="mt-5">
           <Button href="/mypage" variant="secondary">
             마이페이지
           </Button>
         </div>
-      </section>
+      </>
     );
   }
   const loaded = await listMyLectures(member.id);
@@ -56,9 +55,7 @@ async function LectureList() {
     grouped.set(row.lectureId, statuses);
   }
   return (
-    <section className="mx-auto w-full min-w-0 max-w-md">
-      <h1 className="text-display font-extrabold">강의 관리</h1>
-      <p className="mt-3 text-caption text-muted">내가 만든 강의만 보여요.</p>
+    <>
       <div className="mt-5">
         <Button href="/mypage/lectures/new" className="w-full">
           강의 만들기
@@ -111,7 +108,7 @@ async function LectureList() {
       ) : (
         <p className="mt-5 text-body text-muted">아직 만든 강의가 없어요.</p>
       )}
-    </section>
+    </>
   );
 }
 

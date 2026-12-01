@@ -130,6 +130,10 @@ test("mypage renders status, schedule, counselor, product and an empty state", (
     new URL("../app/(site)/mypage/page.tsx", import.meta.url),
     "utf8",
   );
+  const shell = readFileSync(
+    new URL("../components/member-auth/mypage-skeleton.tsx", import.meta.url),
+    "utf8",
+  );
   const component = readFileSync(
     new URL(
       "../components/member-auth/reservation-history.tsx",
@@ -150,7 +154,7 @@ test("mypage renders status, schedule, counselor, product and an empty state", (
   );
 
   assert.match(page, /getMemberReservations\(member\.id\)/);
-  assert.match(page, /회원 계정으로 예약한 내역만 보여요/);
+  assert.match(shell, /회원 계정으로 예약한 내역만 보여요/);
   assert.match(component, /예약·상담 내역/);
   assert.match(component, /StatusBadge/);
   assert.match(component, /상담사/);

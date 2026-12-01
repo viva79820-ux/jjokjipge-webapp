@@ -1,9 +1,12 @@
 import { Suspense } from "react";
-import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { LectureEditor } from "@/components/lectures/editor";
 import { LessonManager } from "@/components/lectures/lesson-manager";
 import { lessonsForLecture } from "@/components/lectures/lesson-view";
+import {
+  gateMemberPage,
+  LectureEditSkeleton,
+} from "@/components/member-auth/mypage-skeleton";
 import { Button } from "@/components/ui/button";
 import { listLessonRecords } from "../lesson-records";
 import {
@@ -14,7 +17,6 @@ import {
 import { publicThumbnailUrl, uuid } from "@/lib/lectures/rules";
 import { lectureVideoStorageJudgment } from "@/lib/lectures/video";
 import { lectureVideoProviderName } from "@/lib/lectures/video/limits";
-import { getMember } from "@/lib/member-auth/session";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -23,12 +25,10 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export const instant = false;
-
 export default function Page({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="min-w-0 px-4 py-6 @3xl/app:px-6">
-      <Suspense fallback={<p role="status">강의를 확인하고 있어요.</p>}>
+      <Suspense fallback={<LectureEditSkeleton />}>
         <EditLecture params={params} />
       </Suspense>
     </div>
@@ -36,8 +36,7 @@ export default function Page({ params }: { params: Promise<{ id: string }> }) {
 }
 
 async function EditLecture({ params }: { params: Promise<{ id: string }> }) {
-  await connection();
-  const member = await getMember();
+  const member = await gateMemberPage();
   if (!member) redirect("/login");
   const { id } = await params;
   if (!(await isTeacher(member.id)) || !uuid(id)) {
