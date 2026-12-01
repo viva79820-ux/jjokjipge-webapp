@@ -487,13 +487,44 @@ test("고객 분류는 상품명으로 나누고 배송 안내는 환불 방침�
     policy.shopPolicyNotice,
     "받은 날부터 7일 이내에 반품을 신청할 수 있어요. 불량·오배송은 판매자가 배송비를 부담하고, 사용 흔적이 있으면 반품할 수 없어요.",
   );
+  assert.deepEqual(policy.shopShippingLines, [
+    "택배로 보내요. 택배비는 상품 화면에 표시된 금액이고, 여러 상품을 함께 주문해도 그중 가장 큰 금액을 한 번만 받아요.",
+    "입금이 확인된 날부터 3영업일 안에 발송해요.",
+    "택배사와 송장번호는 발송할 때 안내해 드려요.",
+  ]);
+  assert.equal(
+    policy.shopCartDispatchNotice,
+    "입금 확인 후 3영업일 안에 발송해요.",
+  );
+  const shippingText = policy.shopShippingLines.join("\n");
+  assert.equal(shippingText.includes("원"), false);
+  assert.equal(shippingText.includes("3,000"), false);
+  assert.equal(shippingText.includes("3000"), false);
   assert.equal(policy.shopPolicyNotice.includes("원"), false);
   assert.equal(policy.shopPolicyNotice.includes("준비 중"), false);
   const notice = readFileSync(
     new URL("../components/products/policy-notice.tsx", import.meta.url),
     "utf8",
   );
+  assert.match(notice, /shopShippingLines/);
   assert.match(notice, /href="\/refund-policy"/);
+  const refund = readFileSync(
+    new URL("../content/legal/refund-policy.md", import.meta.url),
+    "utf8",
+  ).replaceAll("\r\n", "\n");
+  assert.match(refund, /^버전 1\.0 · 시행일 2026년 11월 30일$/m);
+  assert.match(refund, /이 방침은 2026년 11월 30일부터 시행합니다\./);
+  const shippingAt = refund.indexOf("## 천사샵 배송");
+  const returnsAt = refund.indexOf("## 타로카드 등 실물 상품");
+  assert.ok(shippingAt > 0 && returnsAt > shippingAt);
+  assert.equal(refund.includes(policy.shopShippingLines[0]), true);
+  assert.equal(
+    refund.includes(
+      "입금이 확인된 날부터 3영업일 안에 발송해요(전자상거래법 제15조 선지급식 통신판매 공급 기한).",
+    ),
+    true,
+  );
+  assert.equal(refund.includes(policy.shopShippingLines[2]), true);
   assert.equal(rules.shopCategoryOf("천사부적 사랑·인연"), "charm");
   assert.equal(rules.shopCategoryOf("천사부적 소원성취"), "charm");
   assert.equal(rules.shopCategoryOf("천사부적 재물"), "charm");

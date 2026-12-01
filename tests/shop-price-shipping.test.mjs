@@ -180,6 +180,9 @@ test("주문 저장 SQL은 호출 배송비 대신 상품 배송비의 최댓값
   assert.match(editor, /name="is_limited"/);
   assert.match(editor, /한정판매/);
   assert.match(shopPolicy, /받은 날부터 7일/);
+  assert.match(shopPolicy, /택배로 보내요/);
+  assert.match(shopPolicy, /그중 가장 큰 금액/);
+  assert.doesNotMatch(shopPolicy, /3,000|3000/);
   assert.match(
     read("components/products/policy-notice.tsx"),
     /\/refund-policy/,

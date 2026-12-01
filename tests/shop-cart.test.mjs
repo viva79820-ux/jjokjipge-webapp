@@ -558,6 +558,9 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   assert.match(view, /상품 금액/);
   assert.match(view, /배송비/);
   assert.match(view, /총 입금액/);
+  assert.ok(
+    view.indexOf("{shopCartDispatchNotice}") > view.indexOf("총 입금액"),
+  );
   assert.equal(view.includes(".description"), false);
   assert.match(view, /href="\/shop\/order"/);
   assert.match(view, /주문서 작성/);
