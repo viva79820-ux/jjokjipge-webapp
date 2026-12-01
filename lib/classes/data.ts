@@ -1,4 +1,5 @@
 import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
@@ -16,18 +17,16 @@ import {
   type PublicClassSummary,
 } from "./rules";
 
+export const CLASSES_TAG = "classes";
+
 function rangeError(error: { code?: string } | null, page: number) {
   return error?.code === "PGRST103" && page > 1;
 }
 
-export async function publicClassList(page: number, field = "") {
-  if (
-    !Number.isInteger(page) ||
-    page < 1 ||
-    page > 9999999 ||
-    !["", "saju", "tarot"].includes(field)
-  )
-    throw Error("목록 조건이 올바르지 않습니다.");
+async function loadPublicClassList(page: number, field: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CLASSES_TAG);
   const db = createPublicClient();
   let list = db
     .from("classes")
@@ -57,8 +56,21 @@ export async function publicClassList(page: number, field = "") {
   };
 }
 
-export async function publicClassDetail(id: string) {
-  if (!uuid(id)) return null;
+export async function publicClassList(page: number, field = "") {
+  if (
+    !Number.isInteger(page) ||
+    page < 1 ||
+    page > 9999999 ||
+    !["", "saju", "tarot"].includes(field)
+  )
+    throw Error("목록 조건이 올바르지 않습니다.");
+  return loadPublicClassList(page, field);
+}
+
+async function loadPublicClassDetail(id: string) {
+  "use cache";
+  cacheLife("hours");
+  cacheTag(CLASSES_TAG);
   const db = createPublicClient();
   const { data, error } = await db
     .from("classes")
@@ -73,6 +85,11 @@ export async function publicClassDetail(id: string) {
     ...summary,
     video_url: publicVideoHref(data.video_url),
   } satisfies PublicClassDetail;
+}
+
+export async function publicClassDetail(id: string) {
+  if (!uuid(id)) return null;
+  return loadPublicClassDetail(id);
 }
 
 export async function adminClassList(page: number, status = "") {

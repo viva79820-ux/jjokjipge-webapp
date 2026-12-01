@@ -1,7 +1,7 @@
 "use server";
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { versionValid } from "@/lib/admin/support-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -62,6 +62,7 @@ function invalidate(id: string) {
     `/admin/classes/${id}`,
   ])
     revalidatePath(path);
+  updateTag("classes");
 }
 
 function rejectedWrite(code?: string): Result | null {

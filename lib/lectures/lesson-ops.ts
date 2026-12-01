@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { updateTag } from "next/cache";
 import {
   lectureVideoFileError,
   lessonTitleError,
@@ -214,6 +215,11 @@ function lessonsLabel(count: number) {
 
 const lectureLabel = "강의";
 
+function touchPublicLecture(lectureId: string) {
+  updateTag("lectures");
+  updateTag(`lecture:${lectureId}`);
+}
+
 export async function createLessonWith(
   input: CreateLessonInput,
   deps: LessonDeps,
@@ -280,6 +286,7 @@ export async function createLessonWith(
       mimeType: input.mimeType,
       sizeBytes: input.sizeBytes,
     });
+    touchPublicLecture(input.lectureId);
     return {
       state: "saved",
       message: "차시를 만들었어요.",
@@ -389,6 +396,7 @@ export async function completeLessonUploadWith(
       storageBytes: report.storageBytes,
     });
     if (!saved) return unknown("차시 상태를 저장하지 못했어요.");
+    touchPublicLecture(lesson.lectureId);
     return {
       state: "saved",
       message: "영상을 확인했어요.",
@@ -424,6 +432,7 @@ export async function refreshLessonWith(
       storageBytes: report.storageBytes,
     });
     if (!saved) return unknown("차시 상태를 저장하지 못했어요.");
+    touchPublicLecture(lesson.lectureId);
     return {
       state: "saved",
       message: "차시 상태를 새로고침했어요.",
@@ -462,6 +471,7 @@ export async function deleteLessonWith(
   if (!removed) {
     return partial(["차시 1건"]);
   }
+  touchPublicLecture(lesson.lectureId);
   return {
     state: "saved",
     message: "차시를 삭제했어요.",
@@ -520,6 +530,7 @@ export async function deleteLectureWith(
     return partial([lessonsLabel(lessons.length), lectureLabel]);
   const lectureDeleted = await deps.deleteLecture(lectureId, gate.actor.id);
   if (!lectureDeleted) return partial([lectureLabel]);
+  touchPublicLecture(lectureId);
   return {
     state: "saved",
     message: "강의를 삭제했어요.",
@@ -550,6 +561,7 @@ export async function updateLessonWith(
   }
   const saved = await deps.updateTitleOrder(lesson.id, gate.actor.id, patch);
   if (!saved) return unknown("차시 제목이나 순서를 저장하지 못했어요.");
+  touchPublicLecture(lesson.lectureId);
   return {
     state: "saved",
     message: "차시를 수정했어요.",

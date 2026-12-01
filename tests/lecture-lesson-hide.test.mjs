@@ -75,6 +75,7 @@ function harness({
   result = { data: { id: lessonId, admin_hidden: true }, error: null },
 } = {}) {
   const invalidations = [];
+  const tags = [];
   let clientCalls = 0;
   const state = { patch: null, filters: [] };
   const api = {
@@ -95,7 +96,10 @@ function harness({
   };
   const action = loadModule("../lib/lectures/admin.ts", {
     "server-only": {},
-    "next/cache": { revalidatePath: (path) => invalidations.push(path) },
+    "next/cache": {
+      revalidatePath: (path) => invalidations.push(path),
+      updateTag: (tag) => tags.push(tag),
+    },
     "next/navigation": { redirect },
     "@/lib/admin/auth": { requireAdmin: async () => admin },
     "@/lib/supabase/admin": { createAdminClient: () => ({}) },
@@ -110,6 +114,7 @@ function harness({
   return {
     action,
     invalidations,
+    tags,
     state,
     clientCalls: () => clientCalls,
   };
@@ -156,6 +161,7 @@ test("관리자 차시 숨기기는 admin_hidden만 true로 바꾸고 공개 화
     "/class",
     `/class/lectures/${lectureId}`,
   ]);
+  assert.deepEqual(hidden.tags, ["lectures", `lecture:${lectureId}`]);
 
   const failed = await harness({
     result: { data: null, error: { code: "42501" } },

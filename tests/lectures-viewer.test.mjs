@@ -21,6 +21,12 @@ registerHooks({
     if (specifier === "server-only" && lectureParent(context.parentURL)) {
       return { url: emptyServerOnly, shortCircuit: true };
     }
+    if (specifier === "next/cache" && lectureParent(context.parentURL)) {
+      return {
+        url: pathToFileURL(path.join(root, "tests/next-cache-stub.mjs")).href,
+        shortCircuit: true,
+      };
+    }
     if (specifier.startsWith("@/") && lectureParent(context.parentURL)) {
       const rel = specifier.slice(2);
       const withExt = path.extname(rel) ? rel : `${rel}.ts`;
@@ -323,6 +329,37 @@ test("공개 목록은 ready 차시가 있는 공개 강의만 남긴다", async
       }),
     /강의를 불러오지 못했습니다/,
   );
+});
+
+test("공개 강의 목록은 차시와 선생님 이름을 함께 읽는다", async () => {
+  const { listPublicLectures } = await import("../lib/lectures/public.ts");
+  let active = 0;
+  let maxActive = 0;
+  const wait = async (value) => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    active -= 1;
+    return value;
+  };
+  const rows = await listPublicLectures("saju", {
+    async lectures() {
+      return { rows: [lecture()], missing: false, error: false };
+    },
+    lessons() {
+      return wait({ rows: [lesson()], missing: false, error: false });
+    },
+    names() {
+      return wait(new Map([[teacherId, "선생님 A"]]));
+    },
+    async lecture() {
+      throw new Error("상세를 조회하면 안 됩니다.");
+    },
+  });
+  assert.equal(maxActive, 2);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].teacherName, "선생님 A");
+  assert.equal(rows[0].lessonCount, 1);
 });
 
 test("강의 상세는 비공개를 빼고 ready 차시를 순서대로 둔다", async () => {
