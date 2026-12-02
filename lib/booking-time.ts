@@ -41,11 +41,34 @@ export function timeLabel(iso: string) {
   }).format(new Date(iso));
 }
 
+export function endsAtNextSeoulMidnight(start: string, end: string) {
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) return false;
+  const shifted = new Date(endMs + 9 * 60 * 60 * 1000);
+  return (
+    shifted.getUTCHours() === 0 &&
+    shifted.getUTCMinutes() === 0 &&
+    shifted.getUTCSeconds() === 0 &&
+    shifted.getUTCMilliseconds() === 0 &&
+    koreanDate(new Date(endMs)) === addDays(koreanDate(new Date(startMs)), 1)
+  );
+}
+
 export function reservationTimeLabel(start: string, end: string) {
-  return `${dateLabel(koreanDate(new Date(start)))} ${timeLabel(start)}~${timeLabel(end)}`;
+  const endText = endsAtNextSeoulMidnight(start, end) ? "자정" : timeLabel(end);
+  return `${dateLabel(koreanDate(new Date(start)))} ${timeLabel(start)}~${endText}`;
 }
 
 export type Slot = { startsAt: string; available: boolean };
+
+// 24시는 다음 날 00:00(서울)로 넘긴다.
+function seoulHourIso(date: string, hour: number) {
+  const day = addDays(date, Math.floor(hour / 24));
+  const clockHour = hour % 24;
+  return `${day}T${String(clockHour).padStart(2, "0")}:00:00+09:00`;
+}
+
 export function calculateSlots(
   date: string,
   minutes: number,
@@ -54,12 +77,8 @@ export function calculateSlots(
 ): Slot[] {
   if (!isBookingDate(date, now) || !Number.isInteger(minutes) || minutes <= 0)
     return [];
-  const opening = Date.parse(
-    `${date}T${String(bookingConfig.openHour).padStart(2, "0")}:00:00+09:00`,
-  );
-  const closing = Date.parse(
-    `${date}T${String(bookingConfig.closeHour).padStart(2, "0")}:00:00+09:00`,
-  );
+  const opening = Date.parse(seoulHourIso(date, bookingConfig.openHour));
+  const closing = Date.parse(seoulHourIso(date, bookingConfig.closeHour));
   const slots: Slot[] = [];
   for (
     let start = opening;
@@ -67,11 +86,11 @@ export function calculateSlots(
     start += bookingConfig.slotMinutes * 60000
   ) {
     const end = start + minutes * 60000;
+    if (end > closing) continue;
     slots.push({
       startsAt: new Date(start).toISOString(),
       available:
         start >= now.getTime() + bookingConfig.minLeadMinutes * 60000 &&
-        end <= closing &&
         !busy.some(
           (r) => start < Date.parse(r.ends_at) && end > Date.parse(r.starts_at),
         ),

@@ -1,3 +1,4 @@
+import { endsAtNextSeoulMidnight } from "@/lib/booking-time";
 import type { PaymentMethod, ReservationStatus } from "./types";
 
 export const statusLabels = {
@@ -32,9 +33,13 @@ export function formatSeoulTime(iso: string) {
 export function formatSchedule(startsAt: string, endsAt: string) {
   const startDate = formatSeoulDate(startsAt);
   const endDate = formatSeoulDate(endsAt);
+  const midnight = endsAtNextSeoulMidnight(startsAt, endsAt);
   return {
-    date: startDate === endDate ? startDate : `${startDate} ~ ${endDate}`,
+    date:
+      midnight || startDate === endDate
+        ? startDate
+        : `${startDate} ~ ${endDate}`,
     startTime: formatSeoulTime(startsAt),
-    endTime: formatSeoulTime(endsAt),
+    endTime: midnight ? "자정" : formatSeoulTime(endsAt),
   };
 }
