@@ -2,7 +2,7 @@ import { bankTransferConfig } from "@/lib/bank-transfer-config";
 
 export const bookingConfig = {
   openHour: 12,
-  closeHour: 22,
+  closeHour: 24,
   slotMinutes: 30,
   maxDaysAhead: 14,
   minLeadMinutes: 120,

@@ -26,7 +26,16 @@ const rules = loadModule("../lib/reservations/rules.ts");
 const validation = loadModule("../lib/reservations/lookup/validation.ts", {
   "../rules": rules,
 });
-const display = loadModule("../lib/reservations/lookup/display.ts");
+const bankTransfer = loadModule("../lib/bank-transfer-config.ts");
+const bookingConfig = loadModule("../lib/booking-config.ts", {
+  "@/lib/bank-transfer-config": bankTransfer,
+});
+const bookingTime = loadModule("../lib/booking-time.ts", {
+  "@/lib/booking-config": bookingConfig,
+});
+const display = loadModule("../lib/reservations/lookup/display.ts", {
+  "@/lib/booking-time": bookingTime,
+});
 const publicResult = loadModule("../lib/reservations/lookup/public-result.ts");
 const columns =
   "reservation_no,status,product_name,minutes,price,starts_at,ends_at,payment_method,cancel_reason,counselors(name)";
