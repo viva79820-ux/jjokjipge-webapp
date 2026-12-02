@@ -59,13 +59,14 @@ test("사진이 없어도 추천 상담사는 배너에 남고 빈 경력은 만
   assert.deepEqual(visibleCareers([]), []);
 });
 
-test("배너 경력은 두 줄로 제한하고 푸터는 3호점까지 적는다", () => {
+test("배너 경력은 두 줄로 제한하고 푸터는 1·2·3·5호점을 적는다", () => {
   const banner = read("../components/home/banner.tsx");
   const footer = read("../components/home/footer.tsx");
   const detail = read("../app/(site)/consult/[id]/page.tsx");
   assert.equal(banner.includes("line-clamp-2"), true);
   assert.equal(banner.includes(".slice("), false);
-  assert.equal(footer.includes("1호점 · 2호점 · 3호점"), true);
+  assert.equal(footer.includes("1호점 · 2호점 · 3호점 · 5호점"), true);
+  assert.equal((footer.match(/min-w-11/g) || []).length, 3);
   assert.equal(footer.includes("siteConfig.business.representative"), true);
   assert.equal(footer.includes("siteConfig.business.registrationNumber"), true);
   assert.equal(footer.includes("siteConfig.business.mailOrderNumber"), true);
