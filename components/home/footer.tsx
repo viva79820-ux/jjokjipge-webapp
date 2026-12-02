@@ -19,7 +19,7 @@ export function HomeFooter() {
         <span className="min-w-0 wrap-anywhere">{siteConfig.name}</span>
       </div>
       <p className="wrap-anywhere">
-        대구 동성로 사주·타로·작명 전문 · 1호점 · 2호점 · 3호점
+        대구 동성로 사주·타로·작명 전문 · 1호점 · 2호점 · 3호점 · 5호점
       </p>
       <nav
         aria-label="법적 고지"
@@ -27,19 +27,19 @@ export function HomeFooter() {
       >
         <Link
           href="/terms"
-          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-foreground"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center font-bold text-foreground"
         >
           <span className="underline underline-offset-2">이용약관</span>
         </Link>
         <Link
           href="/privacy"
-          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center font-bold text-brand"
         >
           <span className="underline underline-offset-2">개인정보처리방침</span>
         </Link>
         <Link
           href="/refund-policy"
-          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-foreground"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center font-bold text-foreground"
         >
           <span className="underline underline-offset-2">
             민원·환불 처리방침

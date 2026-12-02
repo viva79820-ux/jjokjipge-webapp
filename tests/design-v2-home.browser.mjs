@@ -664,7 +664,7 @@ try {
   assert.equal(home.noticeStatus, "ready");
   assert.equal(home.reviews, true);
   assert.equal(home.footer.includes("쪽집게천사 운세통"), true);
-  assert.equal(home.footer.includes("1호점 · 2호점 · 3호점"), true);
+  assert.equal(home.footer.includes("1호점 · 2호점 · 3호점 · 5호점"), true);
   assert.equal(home.footer.includes("구정미"), true);
   assert.equal(home.footer.includes("504-92-01447"), true);
   assert.equal(home.footer.includes("대구광역시 중구 동성로3길 39"), true);
