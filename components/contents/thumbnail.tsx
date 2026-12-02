@@ -25,6 +25,16 @@ const channelMarks: Record<
   },
 };
 
+// 네이버 블로그 썸네일(pstatic)은 다른 사이트 Referer가 있으면 거절한다.
+function hidesForeignReferrer(src: string | null) {
+  if (!src) return false;
+  try {
+    return new URL(src).hostname.endsWith("pstatic.net");
+  } catch {
+    return false;
+  }
+}
+
 export function ContentThumbnail({
   src,
   alt,
@@ -50,6 +60,7 @@ export function ContentThumbnail({
   const label = src
     ? `${channelLabels[channel]} 썸네일을 불러오지 못했습니다`
     : `${channelLabels[channel]} 썸네일 없음`;
+  const referrerPolicy = hidesForeignReferrer(src) ? "no-referrer" : undefined;
   if (!src || failedSrc === src)
     return (
       <span
@@ -76,6 +87,7 @@ export function ContentThumbnail({
           ref={externalImage}
           src={src}
           alt={alt || ""}
+          referrerPolicy={referrerPolicy}
           className="h-full w-full object-cover"
           onError={() => setFailedSrc(src)}
         />

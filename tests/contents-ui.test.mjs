@@ -929,6 +929,8 @@ test("공식 채널은 확인된 주소만 연결하고 임시 주소는 누르�
   }
   assert.match(thumbnail, /bg-brand-soft/);
   assert.match(thumbnail, /object-contain/);
+  assert.match(thumbnail, /pstatic\.net/);
+  assert.match(thumbnail, /referrerPolicy=\{referrerPolicy\}/);
   assert.equal(thumbnail.includes("lucide-react"), false);
   assert.match(pub, /외부 주소를 사용할 수 없습니다/);
   assert.equal(channel.includes("<iframe"), false);
