@@ -1,0 +1,429 @@
+import "server-only";
+
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import { branchInfo, stemInfo } from "@/lib/saju/characters";
+import { hasSajuAccess } from "./access";
+import type { SajuReportContent, SajuReportSection } from "./report/schema";
+
+const orderColumns =
+  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, payment_status, paid_at, expires_at, report_status, product_id, user_id";
+const productColumns = "character_key, toc, slug";
+const reportColumns = "content";
+
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const slugPattern = /^[a-z0-9-]{1,50}$/;
+const orderNoPattern =
+  /^A-[0-9]{8}-([0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3,9})$/;
+const characterKeys = new Set(["mago", "seonnyeo", "todak"]);
+const reportStatuses = new Set<SajuReportStatus>([
+  "none",
+  "generating",
+  "ready",
+  "failed",
+]);
+const paymentStatuses = new Set(["pending", "paid", "cancelled", "refunded"]);
+const pillarFields = [
+  ["시주", "hour"],
+  ["일주", "day"],
+  ["월주", "month"],
+  ["연주", "year"],
+] as const;
+
+type SajuReportStatus = "none" | "generating" | "ready" | "failed";
+type CharacterKey = "mago" | "seonnyeo" | "todak";
+type PillarPosition = (typeof pillarFields)[number][0];
+type ViewError = "invalid" | "no_access" | "not_found" | "not_paid" | "expired";
+
+export type SajuReportPillar = {
+  position: PillarPosition;
+  hanja: string | null;
+};
+
+export type SajuReportView = {
+  orderId: string;
+  orderNo: string;
+  productSlug: string;
+  productName: string;
+  characterKey: CharacterKey;
+  targetYear: number;
+  customerName: string;
+  paidAt: string;
+  expiresAt: string;
+  reportStatus: SajuReportStatus;
+  birthLabel: string;
+  pillars: SajuReportPillar[];
+  report: SajuReportContent | null;
+};
+
+export type SajuReportViewResult =
+  { ok: true; view: SajuReportView } | { ok: false; error: ViewError };
+
+type DbResult = {
+  data: unknown;
+  error: { code?: string } | null;
+};
+
+interface RowQuery extends PromiseLike<DbResult> {
+  eq(column: string, value: string): RowQuery;
+  maybeSingle(): Promise<DbResult>;
+}
+
+type AdminDb = {
+  from(table: string): {
+    select(columns: string): RowQuery;
+  };
+};
+
+type BirthInput = {
+  calendar: "solar" | "lunar";
+  year: number;
+  month: number;
+  day: number;
+  isLeapMonth: boolean;
+  hour: number | null;
+  minute: number | null;
+};
+
+function adminDb() {
+  return createAdminClient() as unknown as AdminDb;
+}
+
+function fail(orderId: string, error: ViewError): SajuReportViewResult {
+  console.error("saju-report-view", orderId, error);
+  return { ok: false, error };
+}
+
+function errorCode(error: unknown) {
+  if (!error || typeof error !== "object" || !("code" in error)) {
+    return "unknown";
+  }
+  const code = error.code;
+  return typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)
+    ? code
+    : "unknown";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readUuid(value: unknown) {
+  if (typeof value !== "string") return null;
+  const id = value.trim().toLowerCase();
+  return uuidPattern.test(id) ? id : null;
+}
+
+function readText(value: unknown, maximum: number) {
+  if (typeof value !== "string") return null;
+  if (value !== value.trim() || !/\S/.test(value)) return null;
+  if (Array.from(value).length > maximum) return null;
+  return value;
+}
+
+function readTime(value: unknown) {
+  if (typeof value !== "string" || value.trim() === "") return null;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return parsed.toISOString();
+}
+
+function readWhole(value: unknown, min: number, max: number) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return null;
+  if (value < min || value > max) return null;
+  return value;
+}
+
+function twoDigits(value: number) {
+  return value < 10 ? `0${value}` : String(value);
+}
+
+function readBirth(value: unknown): BirthInput | null {
+  if (!isRecord(value)) return null;
+  const calendar = value.calendar;
+  if (calendar !== "solar" && calendar !== "lunar") return null;
+  const year = readWhole(value.year, 1900, 2099);
+  const month = readWhole(value.month, 1, 12);
+  const day = readWhole(value.day, 1, 31);
+  if (year === null || month === null || day === null) return null;
+  const leap = value.isLeapMonth;
+  if (leap !== undefined && typeof leap !== "boolean") return null;
+  const hourUnknown = value.hour === null && value.minute === null;
+  const hour = hourUnknown ? null : readWhole(value.hour, 0, 23);
+  const minute = hourUnknown ? null : readWhole(value.minute, 0, 59);
+  if (!hourUnknown && (hour === null || minute === null)) return null;
+  return {
+    calendar,
+    year,
+    month,
+    day,
+    isLeapMonth: leap === true,
+    hour,
+    minute,
+  };
+}
+
+function birthLabel(birth: BirthInput, gender: "female" | "male") {
+  const calendar =
+    birth.calendar === "lunar"
+      ? birth.isLeapMonth
+        ? "음력(윤)"
+        : "음력"
+      : "양력";
+  const date = `${birth.year}.${twoDigits(birth.month)}.${twoDigits(birth.day)}`;
+  const time =
+    birth.hour === null || birth.minute === null
+      ? "시간 모름"
+      : `${twoDigits(birth.hour)}:${twoDigits(birth.minute)}`;
+  const who = gender === "female" ? "여성" : "남성";
+  return `${calendar} ${date} · ${time} · ${who}`;
+}
+
+function readHanja(value: unknown) {
+  if (!isRecord(value)) return null;
+  const stem = value.stem;
+  const branch = value.branch;
+  if (typeof stem !== "string" || typeof branch !== "string") return null;
+  if (!stemInfo(stem) || !branchInfo(branch)) return null;
+  return `${stem}${branch}`;
+}
+
+function readPillars(chart: unknown, birth: BirthInput) {
+  if (!isRecord(chart)) return null;
+  const unknown = birth.hour === null || birth.minute === null;
+  const pillars: SajuReportPillar[] = [];
+  for (const [position, field] of pillarFields) {
+    const value = chart[field];
+    if (position === "시주") {
+      if (unknown) {
+        pillars.push({ position, hanja: null });
+        continue;
+      }
+      const hanja = readHanja(value);
+      if (!hanja) return null;
+      pillars.push({ position, hanja });
+      continue;
+    }
+    const hanja = readHanja(value);
+    if (!hanja) return null;
+    pillars.push({ position, hanja });
+  }
+  return pillars;
+}
+
+function readToc(value: unknown) {
+  if (!Array.isArray(value) || value.length > 10) return null;
+  if (!value.every((item) => typeof item === "string")) return null;
+  return value as string[];
+}
+
+function readSection(value: unknown): SajuReportSection | null {
+  if (!isRecord(value)) return null;
+  const heading = value.heading;
+  const body = value.body;
+  const question = value.question;
+  const answer = value.answer;
+  if (
+    typeof heading !== "string" ||
+    typeof body !== "string" ||
+    typeof question !== "string" ||
+    typeof answer !== "string" ||
+    heading === "" ||
+    body === "" ||
+    question === "" ||
+    answer === ""
+  ) {
+    return null;
+  }
+  return { heading, body, question, answer };
+}
+
+function readReport(value: unknown): SajuReportContent | null {
+  if (!isRecord(value) || !isRecord(value.content)) return null;
+  const content = value.content;
+  const title = content.title;
+  const summary = content.summary;
+  const closing = content.closing;
+  if (
+    typeof title !== "string" ||
+    typeof summary !== "string" ||
+    typeof closing !== "string" ||
+    title === "" ||
+    summary === "" ||
+    closing === "" ||
+    !Array.isArray(content.sections)
+  ) {
+    return null;
+  }
+  const sections: SajuReportSection[] = [];
+  for (const section of content.sections) {
+    const read = readSection(section);
+    if (!read) return null;
+    sections.push(read);
+  }
+  return { title, summary, sections, closing };
+}
+
+function readOwnerId(value: unknown) {
+  if (value == null) return null;
+  return readUuid(value);
+}
+
+async function sessionUserId(orderId: string) {
+  try {
+    const supabase = await createClient();
+    const { data, error } = await supabase.auth.getUser();
+    if (error?.name === "AuthSessionMissingError") return null;
+    if (error) {
+      console.error("saju-report-view", orderId, "auth");
+      return null;
+    }
+    const userId = data.user?.id;
+    if (!userId) return null;
+    const id = readUuid(userId);
+    if (!id) {
+      console.error("saju-report-view", orderId, "auth");
+      return null;
+    }
+    return id;
+  } catch {
+    console.error("saju-report-view", orderId, "auth");
+    return null;
+  }
+}
+
+async function selectOne(
+  table: string,
+  columns: string,
+  column: string,
+  value: string,
+) {
+  return adminDb().from(table).select(columns).eq(column, value).maybeSingle();
+}
+
+function logQueryError(orderId: string, error: unknown) {
+  console.error("saju-report-view", orderId, errorCode(error));
+}
+
+/**
+ * 쿠키로 열람이 허용됐거나 로그인한 회원 본인의 결제 주문이면 결과지 화면 데이터를 돌려준다.
+ */
+export async function getSajuReportView(
+  orderId: string,
+): Promise<SajuReportViewResult> {
+  const id = readUuid(orderId);
+  if (!id) {
+    console.error("saju-report-view", "invalid");
+    return { ok: false, error: "invalid" };
+  }
+
+  try {
+    const [cookieAccess, userId, orderResult] = await Promise.all([
+      hasSajuAccess(id),
+      sessionUserId(id),
+      selectOne("saju_orders", orderColumns, "id", id),
+    ]);
+    if (orderResult.error) {
+      logQueryError(id, orderResult.error);
+      return { ok: false, error: "invalid" };
+    }
+    if (orderResult.data == null) return fail(id, "not_found");
+    if (!isRecord(orderResult.data)) return fail(id, "invalid");
+
+    const row = orderResult.data;
+    const ownerId = readOwnerId(row.user_id);
+    const owned = userId !== null && ownerId === userId;
+    if (!cookieAccess && !owned) return fail(id, "no_access");
+
+    const payment = row.payment_status;
+    if (typeof payment !== "string" || !paymentStatuses.has(payment)) {
+      return fail(id, "invalid");
+    }
+    if (payment !== "paid") return fail(id, "not_paid");
+
+    const paidAt = readTime(row.paid_at);
+    const expiresAt = readTime(row.expires_at);
+    if (!paidAt || !expiresAt) return fail(id, "invalid");
+    if (new Date(expiresAt).getTime() <= Date.now()) return fail(id, "expired");
+
+    const productId = readUuid(row.product_id);
+    const orderNo = typeof row.order_no === "string" ? row.order_no : "";
+    const productName = readText(row.product_name, 100);
+    const customerName = readText(row.customer_name, 30);
+    const gender =
+      row.gender === "female" || row.gender === "male" ? row.gender : null;
+    const targetYear = readWhole(row.target_year, 2026, 2100);
+    const reportStatus =
+      typeof row.report_status === "string" &&
+      reportStatuses.has(row.report_status as SajuReportStatus)
+        ? (row.report_status as SajuReportStatus)
+        : null;
+    const birth = readBirth(row.birth_input);
+    const pillars = birth ? readPillars(row.chart, birth) : null;
+    if (
+      !productId ||
+      !orderNoPattern.test(orderNo) ||
+      !productName ||
+      !customerName ||
+      !gender ||
+      targetYear === null ||
+      !reportStatus ||
+      !birth ||
+      !pillars
+    ) {
+      return fail(id, "invalid");
+    }
+
+    const [productResult, reportResult] = await Promise.all([
+      selectOne("saju_products", productColumns, "id", productId),
+      selectOne("saju_reports", reportColumns, "order_id", id),
+    ]);
+    if (productResult.error) {
+      logQueryError(id, productResult.error);
+      return { ok: false, error: "invalid" };
+    }
+    if (reportResult.error) {
+      logQueryError(id, reportResult.error);
+      return { ok: false, error: "invalid" };
+    }
+    if (!isRecord(productResult.data)) return fail(id, "invalid");
+    const slug = productResult.data.slug;
+    const characterKey = productResult.data.character_key;
+    const toc = readToc(productResult.data.toc);
+    if (
+      typeof slug !== "string" ||
+      !slugPattern.test(slug) ||
+      typeof characterKey !== "string" ||
+      !characterKeys.has(characterKey) ||
+      !toc
+    ) {
+      return fail(id, "invalid");
+    }
+
+    const report =
+      reportResult.data == null ? null : readReport(reportResult.data);
+    if (reportResult.data != null && !report) return fail(id, "invalid");
+
+    return {
+      ok: true,
+      view: {
+        orderId: id,
+        orderNo,
+        productSlug: slug,
+        productName,
+        characterKey: characterKey as CharacterKey,
+        targetYear,
+        customerName,
+        paidAt,
+        expiresAt,
+        reportStatus,
+        birthLabel: birthLabel(birth, gender),
+        pillars,
+        report,
+      },
+    };
+  } catch {
+    return fail(id, "invalid");
+  }
+}
