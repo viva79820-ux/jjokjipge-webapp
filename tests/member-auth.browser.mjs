@@ -593,12 +593,13 @@ try {
   await goto("/terms");
   await waitText("쪽집게천사 운세통 이용약관");
   assert.ok((await textOf()).includes("대표자 구정미"));
-  assert.ok((await textOf()).includes("504-92-01447"));
+  assert.ok((await textOf()).includes("272-30-01498"));
   assert.equal((await textOf()).includes("[대표자명]"), false);
-  assert.ok(
-    (await textOf()).includes("통신판매업 신고번호 2021-대구중구-0716"),
+  assert.ok((await textOf()).includes("통신판매업 신고번호 [확인 중]"));
+  assert.equal(
+    (await textOf()).replaceAll("[확인 중]", "").includes("["),
+    false,
   );
-  assert.equal((await textOf()).includes("["), false);
   await assertWidths("terms", {
     tabs: true,
     labels: loggedOutLabels,

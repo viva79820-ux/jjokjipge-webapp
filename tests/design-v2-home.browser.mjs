@@ -666,15 +666,12 @@ try {
   assert.equal(home.footer.includes("쪽집게천사 운세통"), true);
   assert.equal(home.footer.includes("1호점 · 2호점 · 3호점 · 5호점"), true);
   assert.equal(home.footer.includes("구정미"), true);
-  assert.equal(home.footer.includes("504-92-01447"), true);
-  assert.equal(home.footer.includes("대구광역시 중구 동성로3길 39"), true);
+  assert.equal(home.footer.includes("272-30-01498"), true);
+  assert.equal(home.footer.includes("대구광역시 중구 공평로4길 23-10"), true);
   assert.equal(home.footer.includes("민원·환불 처리방침"), true);
   assert.equal(home.footer.includes("[대표자명]"), false);
-  assert.equal(
-    home.footer.includes("통신판매업 신고번호 2021-대구중구-0716"),
-    true,
-  );
-  assert.equal(home.footer.includes("["), false);
+  assert.equal(home.footer.includes("통신판매업 신고번호 [확인 중]"), true);
+  assert.equal(home.footer.replaceAll("[확인 중]", "").includes("["), false);
   assert.equal(home.footerLinks.includes("/terms"), true);
   assert.equal(home.footerLinks.includes("/privacy"), true);
   assert.equal(home.footerLinks.includes("/refund-policy"), true);
