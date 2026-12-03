@@ -34,6 +34,8 @@ function loadTree(specifier) {
     new Function("require", "exports", "module", compiled)(
       (name) => {
         if (name === "lunar-javascript") return require(name);
+        if (name === "server-only") return {};
+        if (name === "@supabase/supabase-js") return require(name);
         if (name.startsWith("node:")) return require(name);
         if (name.startsWith(".") || name.startsWith("@/")) {
           return instantiate(resolveFile(name, parent));
