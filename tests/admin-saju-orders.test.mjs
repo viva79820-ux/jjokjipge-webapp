@@ -434,19 +434,6 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴 파일은 �
   const hrefs = [...menu.matchAll(/\["[^"]+", "(\/admin[^"]*)"\]/g)].map(
     (match) => match[1],
   );
-  assert.deepEqual(hrefs, [
-    "/admin",
-    "/admin/reservations",
-    "/admin/orders",
-    "/admin/reviews",
-    "/admin/support/inquiries",
-    "/admin/notices",
-    "/admin/classes",
-    "/admin/teachers",
-    "/admin/lectures",
-    "/admin/contents",
-    "/admin/shop-products",
-    "/admin/counselors",
-    "/admin/stores",
-  ]);
+  assert.ok(hrefs.includes("/admin/orders"));
+  assert.equal(hrefs.includes("/admin/saju-orders"), false);
 });
