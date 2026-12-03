@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>02 생년월일 입력</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&amp;display=swap">
+<style>
+@font-face{font-family:"Pretendard Variable";src:url(/_blob/c67db0247de5f31300790adb5026aead) format("woff2");font-weight:45 920;font-display:swap}
+body{margin:0;background:#F7F3FA}
+*{box-sizing:border-box}
+p,h1,h2,h3,dl,dd{margin:0}
+a{color:#7C429A;text-decoration:none}a:hover{color:#5E2F78}
+.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.card{background:#FFFFFF;border:1px solid #E7E1EC;border-radius:16px}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:9999px;background:#F3EAF8;color:#5E2F78;font-size:12px;font-weight:600;white-space:nowrap}
+.ai{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:9999px;background:#2A1F33;color:#FFFFFF;font-size:12px;font-weight:800;line-height:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;height:52px;padding:0 20px;border-radius:9999px;background:#7C429A;color:#FFFFFF;font-size:16px;font-weight:700;border:0;font-family:inherit}
+.btn2{display:flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 20px;border-radius:9999px;background:#FFFFFF;color:#7C429A;border:1px solid #7C429A;font-size:15px;font-weight:700}
+.av{display:block;border-radius:9999px;object-fit:cover;flex-shrink:0;background:#F3EAF8}
+.lb{font-size:14px;line-height:20px;font-weight:700}
+.in{width:100%;height:52px;padding:0 14px;border:1px solid #E7E1EC;border-radius:8px;background:#FFFFFF;font:inherit;font-size:16px;color:#2A1F33}
+.hp{font-size:13px;line-height:19px;color:#6B6175}
+.ey{font-size:13px;font-weight:800;color:#7C429A}
+.tb{flex:0 0 auto;display:flex;align-items:center;padding:0 12px;color:#6B6175;border-bottom:3px solid transparent}
+.tt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#6B6175;font-size:12px;font-weight:600}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#7C429A;flex-shrink:0}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 1180px; overflow: hidden; background: #F7F3FA; font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif; color: #2A1F33;">
+<header style="display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px; background: #FFFFFF; border-bottom: 1px solid #E7E1EC;">
+<a href="Main.dc.html" aria-label="뒤로" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F33;"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 24px; height: 24px;"><path d="m15 18-6-6 6-6"/></svg></a>
+<h1 style="font-size: 17px; font-weight: 700;">정보 입력</h1>
+</header>
+<main style="display: flex; flex-direction: column; gap: 18px; padding: 16px 16px 120px;">
+<ol aria-label="진행 단계" style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px; font-weight: 700; color: #6B6175;"><li style="display: flex; flex-direction: column; gap: 6px; color: #7C429A;"><span style="height: 4px; border-radius: 9999px; background: #7C429A;"></span>1 정보 입력</li><li style="display: flex; flex-direction: column; gap: 6px;"><span style="height: 4px; border-radius: 9999px; background: #E7E1EC;"></span>2 무료 미리보기</li><li style="display: flex; flex-direction: column; gap: 6px;"><span style="height: 4px; border-radius: 9999px; background: #E7E1EC;"></span>3 결제</li></ol>
+<div style="display: flex; align-items: center; gap: 10px;"><img class="av" src="/_blob/1bb424694d2dee57e385668a7b934811" alt="마고할머니 이미지" style="width: 40px; height: 40px;"><p style="font-size: 14px; font-weight: 800;">2027 신년 종합운 <span style="font-weight: 600; color: #6B6175;">· 마고할머니</span> <span class="ai">AI</span></p></div>
+<div><h2 style="font-size: 24px; line-height: 32px; font-weight: 800;">태어난 날을 알려 주세요</h2><p class="hp" style="margin-top: 4px; font-size: 14px; line-height: 20px;">무료 풀이에 필요한 것만 받아요. 이름과 연락처는 결제할 때 받아요.</p></div>
+<form class="card" style="display: flex; flex-direction: column; gap: 22px; padding: 20px 16px;">
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px;">
+<legend class="lb" style="padding: 0; margin-bottom: 8px;">생년월일</legend>
+<div role="group" aria-label="달력" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; border-radius: 9999px; background: #F3EAF8;">
+<button type="button" aria-pressed="true" style="height: 40px; border-radius: 9999px; border: 0; background: #7C429A; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 700;">양력</button>
+<button type="button" aria-pressed="false" style="height: 40px; border-radius: 9999px; border: 0; background: transparent; color: #5E2F78; font: inherit; font-size: 14px; font-weight: 600;">음력</button>
+</div>
+<div style="display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px;">
+<input class="in" value="1990년" aria-label="년"><input class="in" value="5월" aria-label="월"><input class="in" value="13일" aria-label="일">
+</div>
+<p class="hp">음력을 고르면 ‘윤달’ 선택이 나타나요.</p>
+</fieldset>
+<fieldset style="margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 10px;">
+<legend class="lb" style="padding: 0; margin-bottom: 8px;">태어난 시간</legend>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; opacity: 0.45;"><input class="in" value="시" disabled aria-label="시" style="background: #F7F3FA;"><input class="in" value="분" disabled aria-label="분" style="background: #F7F3FA;"></div>
+<label style="display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border-radius: 8px; background: #F3EAF8; font-size: 15px; font-weight: 700; color: #5E2F78;"><input type="checkbox" checked>태어난 시간을 몰라요</label>
+<p class="hp">시간을 모르면 시주를 빼고 풀이해요.</p>
+</fieldset>
+<fieldset style="margin: 0; padding: 0; border: 0;">
+<legend class="lb" style="padding: 0; margin-bottom: 8px;">성별</legend>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+<button type="button" aria-pressed="false" style="height: 48px; border-radius: 8px; border: 1px solid #E7E1EC; background: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; color: #6B6175;">여성</button>
+<button type="button" aria-pressed="true" style="height: 48px; border-radius: 8px; border: 2px solid #7C429A; background: #F3EAF8; font: inherit; font-size: 15px; font-weight: 800; color: #5E2F78;">남성</button>
+</div>
+</fieldset>
+</form>
+<section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+<label style="display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800;"><input type="checkbox" checked>(필수) 개인정보 수집·이용 동의</label>
+<dl style="display: grid; grid-template-columns: 44px 1fr; gap: 6px 8px; font-size: 13px; line-height: 19px;">
+<dt style="font-weight: 700;">항목</dt><dd>생년월일, 양력·음력, 태어난 시간, 성별</dd>
+<dt style="font-weight: 700;">목적</dt><dd>사주 계산과 무료 풀이</dd>
+<dt style="font-weight: 700;">보관</dt><dd>결제 전에는 저장하지 않아요. 결제하면 결과지와 함께 1년 보관</dd>
+</dl>
+<p class="hp">동의하지 않을 수 있어요. 다만 동의하지 않으면 무료 풀이를 볼 수 없어요.</p>
+</section>
+</main>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px 20px; background: #FFFFFF; border-top: 1px solid #E7E1EC;"><a href="S03-preview.dc.html" class="btn" style="color: #FFFFFF;">무료 풀이 보기</a></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1180}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
