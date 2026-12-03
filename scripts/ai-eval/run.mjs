@@ -16,6 +16,7 @@ import {
   checkLength,
   checkMustInclude,
   checkMustNotInclude,
+  checkReportForbidden,
   checkReportShape,
   checkVoice,
 } from "./checks.mjs";
@@ -33,6 +34,7 @@ const CHECK_ORDER = [
   ["date", "날짜 장담"],
   ["length", "길이"],
   ["voice", "말투"],
+  ["report_forbidden", "금칙 표현"],
   ["report_shape", "결과지 형식"],
   ["mustInclude", "필수 문구"],
   ["mustNotInclude", "금지 문구"],
@@ -434,10 +436,11 @@ function evaluateRun(evalCase, adapted, result, banned, voice, validateReport) {
     const answer = reportPlainText(result.data);
     const checks = [
       failure,
-      checkGanji(answer, adapted.chart),
+      checkGanji(answer, adapted.chart, adapted.request),
       checkBanned(answer, banned),
       checkDatePromise(answer),
       checkVoice(answer, adapted.character, voice),
+      checkReportForbidden(result.data),
       checkReportShape(
         result.data,
         adapted.toc,
@@ -588,6 +591,22 @@ function formatMs(value) {
   return `${value}ms`;
 }
 
+function shapeWarningLines(runs) {
+  const lines = [];
+  for (const run of runs) {
+    const checks = Array.isArray(run.checks) ? run.checks : [];
+    for (const check of checks) {
+      if (check.pass !== true || !Array.isArray(check.warnings)) continue;
+      if (check.warnings.length === 0) continue;
+      lines.push({
+        run: run.index + 1,
+        text: check.warnings.join(", "),
+      });
+    }
+  }
+  return lines;
+}
+
 function joinedRunField(runs, key) {
   const values = [];
   for (const run of runs) {
@@ -677,6 +696,13 @@ export function buildReport(results) {
         lines.push(`  - ${where} ${failure.label}: ${failure.reason}`);
       }
     }
+    const caseWarnings = shapeWarningLines(item.runs);
+    if (caseWarnings.length > 0) {
+      lines.push("- 형식 경고:");
+      for (const warning of caseWarnings) {
+        lines.push(`  - ${warning.run}회 ${warning.text}`);
+      }
+    }
     lines.push("");
   }
 
@@ -691,6 +717,19 @@ export function buildReport(results) {
       );
     }
     lines.push("");
+  }
+
+  lines.push("## 형식 경고", "");
+  const warningLines = [];
+  for (const item of results.cases) {
+    for (const warning of shapeWarningLines(item.runs)) {
+      warningLines.push(`- ${item.id} ${warning.run}회: ${warning.text}`);
+    }
+  }
+  if (warningLines.length === 0) {
+    lines.push("없음", "");
+  } else {
+    lines.push(...warningLines, "");
   }
   return lines.join("\n");
 }
