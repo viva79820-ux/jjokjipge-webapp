@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+
+const root = new URL("..", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const ts = createRequire(import.meta.url)("typescript");
+
+function load(file) {
+  const exports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(read(file), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )((name) => {
+    if (name === "server-only") return {};
+    throw new Error(`unexpected import: ${name}`);
+  }, exports);
+  return exports;
+}
+
+const { isAiSajuEnabled } = load("lib/ai-saju/feature.ts");
+const { hidesSharedSiteChrome, hidesSiteBottomBar, isAiSajuSectionPath } =
+  load("lib/site-path.ts");
+const { aiSajuCharacterByKey, aiSajuCharacters, characterImageSrc } = load(
+  "components/ai-saju/shell/characters.ts",
+);
+
+test("AI 사주 스위치는 환경변수가 1일 때만 켜진다", () => {
+  const previous = process.env.AI_SAJU_ENABLED;
+  try {
+    delete process.env.AI_SAJU_ENABLED;
+    assert.equal(isAiSajuEnabled(), false);
+    process.env.AI_SAJU_ENABLED = "";
+    assert.equal(isAiSajuEnabled(), false);
+    process.env.AI_SAJU_ENABLED = "0";
+    assert.equal(isAiSajuEnabled(), false);
+    process.env.AI_SAJU_ENABLED = "true";
+    assert.equal(isAiSajuEnabled(), false);
+    process.env.AI_SAJU_ENABLED = "1";
+    assert.equal(isAiSajuEnabled(), true);
+  } finally {
+    if (previous === undefined) delete process.env.AI_SAJU_ENABLED;
+    else process.env.AI_SAJU_ENABLED = previous;
+  }
+  const feature = read("lib/ai-saju/feature.ts");
+  assert.match(feature, /^import "server-only";/);
+});
+
+test("사이트 하단 바는 스위치가 켜진 AI 사주 경로에서만 숨긴다", () => {
+  assert.equal(isAiSajuSectionPath("/ai-saju"), true);
+  assert.equal(isAiSajuSectionPath("/ai-saju/"), true);
+  assert.equal(isAiSajuSectionPath("/ai-saju?from=tab"), true);
+  assert.equal(isAiSajuSectionPath("/ai-saju/chat"), true);
+  assert.equal(isAiSajuSectionPath("/ai-saju/me/"), true);
+  assert.equal(isAiSajuSectionPath("/ai-saju/result"), true);
+  assert.equal(isAiSajuSectionPath("/consult"), false);
+  assert.equal(isAiSajuSectionPath("/ai-saju-extra"), false);
+  assert.equal(isAiSajuSectionPath(null), false);
+
+  for (const path of ["/ai-saju", "/ai-saju/chat", "/ai-saju/me", "/consult"]) {
+    assert.equal(hidesSiteBottomBar(path, false), false, path);
+  }
+  assert.equal(hidesSiteBottomBar("/ai-saju", true), true);
+  assert.equal(hidesSiteBottomBar("/ai-saju/chat/", true), true);
+  assert.equal(hidesSiteBottomBar("/ai-saju/me", true), true);
+  assert.equal(hidesSiteBottomBar("/ai-saju/result", true), true);
+  assert.equal(hidesSiteBottomBar("/consult", true), false);
+  assert.equal(hidesSiteBottomBar("/", true), false);
+  assert.equal(hidesSiteBottomBar(null, true), false);
+
+  assert.equal(hidesSharedSiteChrome("/ai-saju"), false);
+  assert.equal(hidesSharedSiteChrome("/ai-saju/chat"), false);
+  assert.equal(hidesSharedSiteChrome("/ai-saju/me"), false);
+  assert.equal(hidesSharedSiteChrome("/ai-saju/result"), true);
+
+  const chrome = read("components/site-chrome.tsx");
+  const nav = read("components/member-auth/site-bottom-nav.tsx");
+  const header = chrome.slice(
+    chrome.indexOf("function SiteHeaderGate"),
+    chrome.indexOf("function BottomTabsGate"),
+  );
+  assert.equal(header.includes("hidesSiteBottomBar"), false);
+  assert.match(chrome, /hidesSiteBottomBar\(pathname, aiSajuEnabled\)/);
+  assert.match(nav, /aiSajuEnabled=\{isAiSajuEnabled\(\)\}/);
+  assert.equal(chrome.includes("process.env"), false);
+  assert.equal(chrome.split("hidesSharedSiteChrome").length - 1, 3);
+});
+
+test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
+  const tabs = read("components/ai-saju/shell/ai-saju-tabs.tsx");
+  const layout = read("app/(site)/ai-saju/layout.tsx");
+  const chat = read("app/(site)/ai-saju/chat/page.tsx");
+  const me = read("app/(site)/ai-saju/me/page.tsx");
+  assert.match(tabs, /label: "풀이", href: "\/ai-saju"/);
+  assert.match(tabs, /label: "대화", href: "\/ai-saju\/chat"/);
+  assert.match(tabs, /label: "내 정보", href: "\/ai-saju\/me"/);
+  assert.match(tabs, /min-h-11/);
+  assert.match(tabs, /appFixedBarClass/);
+  assert.match(tabs, /aria-label="AI 사주 메뉴"/);
+  assert.match(layout, /if \(!isAiSajuEnabled\(\)\) return children/);
+  assert.match(layout, /<AiSajuTabs \/>/);
+  assert.match(chat, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
+  assert.match(me, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
+  assert.match(chat, /누구에게 물어볼까요\?/);
+  assert.match(chat, /1\/31 열려요/);
+  assert.match(chat, /disabled/);
+  assert.match(chat, /곧 열려요/);
+  assert.equal(chat.includes('href="/ai-saju/chat/'), false);
+  assert.match(me, /결과지 다시 보기/);
+  assert.match(me, /다음 작업/);
+});
+
+test("캐릭터 글자와 아바타 경로는 디자인 원문과 같다", () => {
+  assert.equal(
+    aiSajuCharacters.map((item) => item.key).join(","),
+    "mago,seonnyeo,todak",
+  );
+  const mago = aiSajuCharacterByKey.mago;
+  const seonnyeo = aiSajuCharacterByKey.seonnyeo;
+  const todak = aiSajuCharacterByKey.todak;
+  assert.equal(mago.name, "마고할머니");
+  assert.equal(mago.alt, "마고할머니 이미지");
+  assert.equal(mago.cardRole, "신년 종합운 · AI 가상 상담사");
+  assert.equal(
+    mago.role,
+    "신년 종합운 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
+  );
+  assert.deepEqual(mago.tags, ["인생 흐름", "재물", "직업"]);
+  assert.deepEqual(mago.chatTopics, ["인생 흐름", "재물·직업"]);
+  assert.equal(
+    mago.voice,
+    "아이고 야야, 결론부터 말해 주꾸마. 서두르지 말고 내 말 한번 들어 봐라.",
+  );
+  assert.equal(
+    mago.productVoice,
+    "2027년 니 한 해가 우째 흘러가는지, 결론부터 달마다 짚어 주꾸마.",
+  );
+  assert.equal(seonnyeo.name, "선녀보살");
+  assert.equal(seonnyeo.cardRole, "연애·결혼 · AI 가상 상담사");
+  assert.deepEqual(seonnyeo.tags, ["연애", "궁합", "재회"]);
+  assert.deepEqual(seonnyeo.chatTopics, ["연애·궁합", "재회"]);
+  assert.equal(seonnyeo.voice, "두 분은 물과 나무처럼 서로를 키우는 사이예요.");
+  assert.equal(
+    seonnyeo.productVoice,
+    "인연은 물길처럼 때가 있어요. 어떤 사람과, 언제 이어지는지 차분히 살펴 드릴게요.",
+  );
+  assert.equal(todak.name, "토닥토닥천사");
+  assert.equal(todak.cardRole, "대화 전용 · 고민 상담과 마음 위로");
+  assert.equal(
+    todak.role,
+    "대화 전용 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
+  );
+  assert.deepEqual(todak.tags, ["고민 상담", "마음 위로"]);
+  assert.equal(todak.voice, "많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.");
+  assert.equal(
+    todak.productNote,
+    "첫 질문은 결론 한 줄까지 무료예요. 세 상담사 모두 대화 탭에서 만날 수 있어요.",
+  );
+
+  assert.equal(
+    characterImageSrc("mago", "square"),
+    "/images/ai-saju/mago-square.webp",
+  );
+  assert.equal(
+    characterImageSrc("seonnyeo", "square"),
+    "/images/ai-saju/seonnyeo-square.webp",
+  );
+  assert.equal(
+    characterImageSrc("todak", "square"),
+    "/images/ai-saju/todak-square.webp",
+  );
+  assert.equal(
+    characterImageSrc("mago", "tall"),
+    "/images/ai-saju/mago-tall.webp",
+  );
+  assert.equal(
+    characterImageSrc("seonnyeo", "tall"),
+    "/images/ai-saju/seonnyeo-tall.webp",
+  );
+  assert.equal(
+    characterImageSrc("todak", "tall"),
+    "/images/ai-saju/todak-tall.webp",
+  );
+
+  const avatar = read("components/ai-saju/shell/character-avatar.tsx");
+  assert.match(avatar, /characterImageSrc\(characterKey, "square"\)/);
+  assert.match(avatar, /mago: "50% 30%"/);
+  assert.match(avatar, /seonnyeo: "50% 28%"/);
+  assert.match(avatar, /todak: "50% 30%"/);
+  assert.match(avatar, /scale\(1\.15\)/);
+  assert.match(avatar, /priority\?: boolean/);
+  const badge = read("components/ai-saju/shell/ai-badge.tsx");
+  assert.match(badge, />\s*AI\s*</);
+  const chat = read("app/(site)/ai-saju/chat/page.tsx");
+  assert.match(chat, /characterImageSrc\(character\.key, "tall"\)/);
+});

@@ -1,0 +1,216 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ChevronLeft } from "lucide-react";
+import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
+import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
+import {
+  aiSajuCharacterByKey,
+  type AiSajuCharacterKey,
+} from "@/components/ai-saju/shell/characters";
+import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
+import { InputStep } from "./input-step";
+import { PayStepPlaceholder } from "./pay-step-placeholder";
+import { PreviewStep } from "./preview-step";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+export type StartStep = "input" | "preview" | "pay";
+
+export type StartProduct = {
+  id: string;
+  slug: string;
+  name: string;
+  displayName: string;
+  characterKey: AiSajuCharacterKey;
+  summary: string;
+  listPrice: number | null;
+  price: number;
+  toc: string[];
+  sortOrder: number;
+};
+
+export type AiSajuBirthForm = {
+  productSlug: string;
+  calendar: "solar" | "lunar";
+  year: string;
+  month: string;
+  day: string;
+  leapMonth: boolean;
+  timeUnknown: boolean;
+  hour: string;
+  minute: string;
+  gender: "female" | "male" | "";
+  consent: boolean;
+};
+
+const steps = [
+  { id: "input", label: "1 정보 입력" },
+  { id: "preview", label: "2 무료 미리보기" },
+  { id: "pay", label: "3 결제" },
+] as const;
+
+export function emptyBirthForm(productSlug: string): AiSajuBirthForm {
+  return {
+    productSlug,
+    calendar: "solar",
+    year: "",
+    month: "",
+    day: "",
+    leapMonth: false,
+    timeUnknown: false,
+    hour: "",
+    minute: "",
+    gender: "",
+    consent: false,
+  };
+}
+
+function stepIndex(step: StartStep) {
+  return steps.findIndex((item) => item.id === step);
+}
+
+function StepList({ step }: { step: StartStep }) {
+  const current = stepIndex(step);
+  return (
+    <ol
+      aria-label="진행 단계"
+      className="grid flex-1 grid-cols-3 gap-1.5 text-fine font-bold text-muted"
+    >
+      {steps.map((item, index) => {
+        const active = index === current;
+        const done = index <= current;
+        return (
+          <li
+            key={item.id}
+            className={`flex flex-col gap-1.5 ${active ? "text-brand" : ""}`}
+            aria-current={active ? "step" : undefined}
+          >
+            <span
+              className={`h-1 rounded-full ${done ? "bg-brand" : "bg-border"}`}
+            />
+            {item.label}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function ProductLine({ product }: { product: StartProduct }) {
+  const character = aiSajuCharacterByKey[product.characterKey];
+  return (
+    <div className="flex items-center gap-2.5">
+      <CharacterAvatar characterKey={product.characterKey} size={40} />
+      <p className="min-w-0 text-label font-extrabold">
+        {product.displayName}{" "}
+        <span className="font-semibold text-muted">· {character.name}</span>{" "}
+        <AiBadge />
+      </p>
+    </div>
+  );
+}
+
+function FlowHeader({
+  title,
+  backHref,
+  backLabel,
+  onBack,
+}: {
+  title: string;
+  backHref?: string;
+  backLabel?: string;
+  onBack?: () => void;
+}) {
+  return (
+    <header className="flex h-14 items-center gap-1 border-b border-border bg-surface px-2">
+      {backHref ? (
+        <Link
+          href={backHref}
+          aria-label={backLabel}
+          className={`flex size-11 cursor-pointer items-center justify-center text-foreground ${focus}`}
+        >
+          <ChevronLeft size={24} aria-hidden="true" />
+        </Link>
+      ) : null}
+      {onBack ? (
+        <button
+          type="button"
+          onClick={onBack}
+          aria-label={backLabel}
+          className={`flex size-11 cursor-pointer items-center justify-center text-foreground ${focus}`}
+        >
+          <ChevronLeft size={24} aria-hidden="true" />
+        </button>
+      ) : null}
+      <h1 className="text-subtitle">{title}</h1>
+    </header>
+  );
+}
+
+export function StartFlow({ product }: { product: StartProduct }) {
+  const [step, setStep] = useState<StartStep>("input");
+  const [birthForm, setBirthForm] = useState<AiSajuBirthForm>(() =>
+    emptyBirthForm(product.slug),
+  );
+  const [preview, setPreview] = useState<SajuPreview | null>(null);
+  const title =
+    step === "input"
+      ? "정보 입력"
+      : step === "preview"
+        ? "무료 미리보기"
+        : "결제";
+
+  return (
+    <div data-ai-saju-start={product.slug}>
+      <FlowHeader
+        title={title}
+        backHref={step === "input" ? "/ai-saju" : undefined}
+        backLabel="뒤로"
+        onBack={step === "preview" ? () => setStep("input") : undefined}
+      />
+      <div className="flex flex-col gap-4 px-4 pt-4 pb-32 @3xl/app:px-6">
+        <div className="flex items-start gap-2">
+          <StepList step={step} />
+          {step === "preview" ? (
+            <button
+              type="button"
+              onClick={() => setStep("input")}
+              className={`shrink-0 cursor-pointer text-caption font-bold text-brand ${focus}`}
+            >
+              다시 입력
+            </button>
+          ) : null}
+        </div>
+        <ProductLine product={product} />
+        {step === "input" ? (
+          <InputStep
+            birthForm={birthForm}
+            onBirthForm={setBirthForm}
+            onPreview={(next) => {
+              setPreview(next);
+              setStep("preview");
+            }}
+          />
+        ) : null}
+        {step === "preview" && preview ? (
+          <PreviewStep
+            product={product}
+            preview={preview}
+            onPay={() => setStep("pay")}
+          />
+        ) : null}
+        {step === "pay" && preview ? (
+          <PayStepPlaceholder
+            product={product}
+            birthForm={birthForm}
+            preview={preview}
+            onBack={() => setStep("preview")}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
