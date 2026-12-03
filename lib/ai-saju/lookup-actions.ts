@@ -11,12 +11,12 @@ import {
   hashClientKey,
   isLookupLocked,
   recordLookupFailure,
+  remainingLookupAttempts,
 } from "./lookup-limit";
 import { parseLookupForm } from "./order-rules";
 
 const lockedMessage =
   "입력이 여러 번 틀려서 10분 동안 조회할 수 없어요. 잠시 뒤 다시 시도해 주세요.";
-const lookupMessage = "이름과 휴대폰 번호를 확인해 주세요.";
 const retryMessage = "잠시 뒤 다시 시도해 주세요.";
 const lookupColumns =
   "id, order_no, product_name, paid_at, report_status, expires_at";
@@ -128,6 +128,16 @@ function readOrder(row: unknown, now: number): SajuLookupOrder | null {
   };
 }
 
+async function rejectLookup(hash: string): Promise<SajuLookupState> {
+  await recordLookupFailure(hash);
+  const remaining = await remainingLookupAttempts(hash);
+  if (remaining <= 0) return { ok: false, message: lockedMessage };
+  return {
+    ok: false,
+    message: `결제할 때 입력한 이름과 번호를 확인해 주세요. (남은 시도 ${remaining}번)`,
+  };
+}
+
 function formRecord(form: FormData) {
   const raw: Record<string, unknown> = {};
   for (const key of ["name", "phone"] as const) {
@@ -155,10 +165,7 @@ export async function lookupSajuOrders(
     const parsed = parseLookupForm(
       form instanceof FormData ? formRecord(form) : {},
     );
-    if (!parsed.ok) {
-      await recordLookupFailure(hash);
-      return { ok: false, message: parsed.error };
-    }
+    if (!parsed.ok) return rejectLookup(hash);
 
     const now = Date.now();
     const { data, error } = await adminDb()
@@ -188,10 +195,7 @@ export async function lookupSajuOrders(
       }
       orders.push(order);
     }
-    if (orders.length < 1) {
-      await recordLookupFailure(hash);
-      return { ok: false, message: lookupMessage };
-    }
+    if (orders.length < 1) return rejectLookup(hash);
 
     await clearLookupFailures(hash);
     await grantSajuAccess(orders.map((order) => order.id));

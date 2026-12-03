@@ -12,8 +12,11 @@ const secret = "saju-access-test-secret-32chars!!";
 const orderId = "40000000-0000-4000-8000-000000000001";
 const lockedMessage =
   "입력이 여러 번 틀려서 10분 동안 조회할 수 없어요. 잠시 뒤 다시 시도해 주세요.";
-const lookupMessage = "이름과 휴대폰 번호를 확인해 주세요.";
 const retryMessage = "잠시 뒤 다시 시도해 주세요.";
+
+function attemptMessage(remaining) {
+  return `결제할 때 입력한 이름과 번호를 확인해 주세요. (남은 시도 ${remaining}번)`;
+}
 
 function load(specifier, adapters = {}) {
   const cache = new Map();
@@ -418,12 +421,15 @@ test("잠긴 기기에는 잠금 문구를 돌려주고 주문을 조회하지 �
   assert.equal(jar.sets, 0);
 });
 
-test("주문이 없으면 실패를 기록하고 같은 확인 문구를 돌려준다", async () => {
+test("주문이 없거나 형식이 틀리면 남은 횟수를 안내한다", async () => {
   resetMemory();
   const missed = await captureErrors(() =>
     lookup.lookupSajuOrders(null, form("홍길동", "01099990000")),
   );
-  assert.deepEqual(missed.result, { ok: false, message: lookupMessage });
+  assert.deepEqual(missed.result, {
+    ok: false,
+    message: attemptMessage(4),
+  });
   assert.equal(memory.attempts.length, 1);
   assert.deepEqual(Object.keys(memory.attempts[0]).sort(), [
     "client_key_hash",
@@ -435,8 +441,22 @@ test("주문이 없으면 실패를 기록하고 같은 확인 문구를 돌려�
 
   const before = memory.attempts.length;
   const invalid = await lookup.lookupSajuOrders(null, form("", "1234"));
-  assert.deepEqual(invalid, { ok: false, message: lookupMessage });
+  assert.deepEqual(invalid, { ok: false, message: attemptMessage(3) });
   assert.equal(memory.attempts.length, before + 1);
+});
+
+test("다섯 번째 실패는 잠금 문구를 돌려준다", async () => {
+  resetMemory();
+  const hash = limit.hashClientKey("203.0.113.10");
+  memory.attempts = Array.from({ length: 4 }, () => ({
+    client_key_hash: hash,
+    created_at: new Date().toISOString(),
+  }));
+  const result = await lookup.lookupSajuOrders(null, form("", "1234"));
+  assert.deepEqual(result, { ok: false, message: lockedMessage });
+  assert.equal(memory.attempts.length, 5);
+  assert.equal(orderCalls().length, 0);
+  assert.equal(jar.sets, 0);
 });
 
 test("조회에 성공하면 실패 기록을 지우고 열람 쿠키를 남긴다", async () => {
