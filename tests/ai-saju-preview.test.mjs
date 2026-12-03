@@ -118,7 +118,8 @@ test("스위치가 꺼지면 준비 중 입력 틀이고 켜지면 새 안내 �
   assert.match(page, /내 사주, 무료로 먼저 보기/);
   assert.match(page, /AI가 만든 가상 상담사입니다/);
   assert.match(page, /href="\/consult"/);
-  assert.match(page, /상품 카드 자리\(다음 작업\)/);
+  assert.match(page, /getAiSajuProducts\(\)/);
+  assert.match(page, /지금 준비 중인 풀이예요/);
   assert.equal(page.includes("searchParams"), false);
   assert.equal(page.includes("<form"), false);
 });

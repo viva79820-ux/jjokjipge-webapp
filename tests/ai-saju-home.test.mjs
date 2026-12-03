@@ -1,0 +1,284 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const root = new URL("..", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const ts = createRequire(import.meta.url)("typescript");
+
+function load(file, adapters = {}) {
+  const cache = new Map();
+
+  function resolveFile(name, parent) {
+    const raw = name.startsWith("@/")
+      ? new URL(`../${name.slice(2)}`, import.meta.url)
+      : new URL(name, parent);
+    const path = fileURLToPath(raw);
+    const found = [path, `${path}.ts`, `${path}.tsx`].find((item) =>
+      existsSync(item),
+    );
+    if (!found) throw new Error(`Missing module: ${name}`);
+    return found;
+  }
+
+  function instantiate(filename) {
+    if (cache.has(filename)) return cache.get(filename);
+    const compiled = ts.transpileModule(readFileSync(filename, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    const exports = {};
+    cache.set(filename, exports);
+    const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+    new Function("require", "exports", compiled)((name) => {
+      if (Object.hasOwn(adapters, name)) return adapters[name];
+      if (name.startsWith(".") || name.startsWith("@/")) {
+        return instantiate(resolveFile(name, parent));
+      }
+      assert.fail(name);
+    }, exports);
+    return exports;
+  }
+
+  return instantiate(fileURLToPath(new URL(file, root)));
+}
+
+const orderData = load("lib/ai-saju/order-data.ts", { "server-only": {} });
+
+function query(result) {
+  const state = { filters: [], orders: [] };
+  const api = {
+    select() {
+      return api;
+    },
+    eq(column, value) {
+      state.filters.push([column, value]);
+      return api;
+    },
+    order(column, options) {
+      state.orders.push([column, options?.ascending]);
+      return api;
+    },
+    then(resolve, reject) {
+      return Promise.resolve(result).then(resolve, reject);
+    },
+  };
+  return { api, state };
+}
+
+const seen = [];
+
+const products = load("lib/ai-saju/products.ts", {
+  "server-only": {},
+  "next/cache": {
+    cacheLife() {},
+    cacheTag() {},
+  },
+  "@/lib/supabase/public": {
+    createPublicClient() {
+      const current = seen.at(-1);
+      return {
+        from(table) {
+          current.table = table;
+          return current.api;
+        },
+      };
+    },
+  },
+  "@/lib/ai-saju/order-data": orderData,
+});
+
+function useQuery(result) {
+  const built = query(result);
+  seen.push(built);
+  return built;
+}
+
+const october = new Date("2026-10-01T00:00:00+09:00");
+const september = new Date("2026-09-30T12:00:00+09:00");
+
+const love = {
+  id: "11111111-1111-4111-8111-111111111111",
+  slug: "love-marriage",
+  name: "연애·결혼 사주",
+  character_key: "seonnyeo",
+  summary: "",
+  list_price: null,
+  price: 39800,
+  toc: ["배우자 상과 끌리는 이성", "인연이 오는 시기"],
+  is_visible: true,
+  sort_order: 1,
+};
+
+const yearProduct = {
+  id: "22222222-2222-4222-8222-222222222222",
+  slug: "newyear",
+  name: "신년 종합운",
+  character_key: "mago",
+  summary: "",
+  list_price: 89000,
+  price: 39800,
+  toc: ["달마다의 흐름"],
+  is_visible: true,
+  sort_order: 2,
+};
+
+test("신년 표시 이름은 10월부터 다음 해다", () => {
+  assert.equal(
+    products.aiSajuDisplayName("newyear", "신년 종합운", september),
+    "2026 신년 종합운",
+  );
+  assert.equal(
+    products.aiSajuDisplayName("newyear", "신년 종합운", october),
+    "2027 신년 종합운",
+  );
+  assert.equal(
+    products.aiSajuDisplayName("love-marriage", "연애·결혼 사주", october),
+    "연애·결혼 사주",
+  );
+});
+
+test("소개가 비어 있으면 디자인 문구를 쓰고 연도는 계산한다", () => {
+  assert.equal(
+    products.aiSajuIntroText("mago", "", october),
+    "“2027년 니 한 해가 우째 흘러가는지, 결론부터 달마다 짚어 주꾸마.”",
+  );
+  assert.equal(
+    products.aiSajuIntroText("mago", "   ", september),
+    "“2026년 니 한 해가 우째 흘러가는지, 결론부터 달마다 짚어 주꾸마.”",
+  );
+  assert.equal(
+    products.aiSajuIntroText("seonnyeo", "", october),
+    "“인연은 물길처럼 때가 있어요. 어떤 사람과, 언제 이어지는지 차분히 살펴 드릴게요.”",
+  );
+  assert.equal(
+    products.aiSajuIntroText("mago", "직접 적은 소개", october),
+    "직접 적은 소개",
+  );
+});
+
+test("정가가 없으면 취소선 문구를 만들지 않는다", () => {
+  assert.equal(products.sajuListPriceLabel(null), null);
+  assert.equal(products.sajuListPriceLabel(89000), "정가 89,000원");
+  const card = read("components/ai-saju/home/product-card.tsx");
+  assert.match(card, /sajuListPriceLabel\(product\.listPrice\)/);
+  assert.match(card, /listPriceLabel \? \(/);
+  assert.match(card, /<s className="text-caption text-muted">/);
+});
+
+test("보이는 상품만 정렬해 읽고 없으면 빈 목록이다", async () => {
+  const listed = useQuery({ data: [love, yearProduct], error: null });
+  const rows = await products.getAiSajuProducts(october);
+  assert.equal(listed.table, "saju_products");
+  assert.deepEqual(listed.state.filters, [["is_visible", true]]);
+  assert.deepEqual(listed.state.orders, [
+    ["sort_order", true],
+    ["id", true],
+  ]);
+  assert.deepEqual(rows, [
+    {
+      id: love.id,
+      slug: "love-marriage",
+      name: "연애·결혼 사주",
+      displayName: "연애·결혼 사주",
+      characterKey: "seonnyeo",
+      summary: "",
+      listPrice: null,
+      price: 39800,
+      toc: ["배우자 상과 끌리는 이성", "인연이 오는 시기"],
+      sortOrder: 1,
+    },
+    {
+      id: yearProduct.id,
+      slug: "newyear",
+      name: "신년 종합운",
+      displayName: "2027 신년 종합운",
+      characterKey: "mago",
+      summary: "",
+      listPrice: 89000,
+      price: 39800,
+      toc: ["달마다의 흐름"],
+      sortOrder: 2,
+    },
+  ]);
+
+  const empty = useQuery({ data: [], error: null });
+  assert.deepEqual(await products.getAiSajuProducts(october), []);
+  assert.equal(empty.table, "saju_products");
+
+  useQuery({ data: null, error: { message: "hidden" } });
+  await assert.rejects(
+    () => products.getAiSajuProducts(october),
+    /AI 사주 상품을 불러오지 못했습니다/,
+  );
+
+  const source = read("lib/ai-saju/products.ts");
+  assert.match(source, /import "server-only"/);
+  assert.match(source, /"use cache"/);
+  assert.match(source, /cacheLife\("hours"\)/);
+  assert.match(source, /cacheTag\(AI_SAJU_PRODUCTS_TAG\)/);
+  assert.match(source, /createPublicClient\(\)/);
+  assert.match(source, /\.eq\("is_visible", true\)/);
+  assert.match(source, /from "\.\/product-detail"/);
+  assert.match(source, /export type AiSajuHomeProduct = AiSajuProduct/);
+  assert.match(source, /\breadRow\(/);
+  assert.equal(source.includes("saju-products"), false);
+  assert.equal(/function aiSajuDisplayName\b/.test(source), false);
+  assert.equal(source.includes("SUPABASE_SECRET_KEY"), false);
+});
+
+test("상품이 없으면 빈 상태를 보여 준다", () => {
+  const page = read("app/(site)/ai-saju/page.tsx");
+  assert.match(page, /products\.length === 0/);
+  assert.match(page, /지금 준비 중인 풀이예요/);
+  assert.match(page, /data-ai-saju-empty/);
+});
+
+test("사업자 정보는 site-config에서 오고 화면 코드에 다시 적지 않는다", () => {
+  const config = load("lib/site-config.ts");
+  const fine = read("components/ai-saju/home/fine-print.tsx");
+  const business = config.siteConfig.business;
+  assert.match(fine, /siteConfig\.business/);
+  assert.match(fine, /business\.name/);
+  assert.match(fine, /business\.representative/);
+  assert.match(fine, /business\.registrationNumber/);
+  assert.match(fine, /business\.mailOrderNumber/);
+  assert.match(fine, /business\.address/);
+  for (const [key, value] of Object.entries(business)) {
+    assert.equal(fine.includes(value), false, key);
+  }
+  assert.match(fine, /href="\/terms"/);
+  assert.match(fine, /href="\/privacy"/);
+  assert.match(fine, /href="\/refund-policy"/);
+  assert.match(fine, /AI 풀이는 참고용이며 전화상담을 대체하지 않습니다/);
+});
+
+test("스위치가 꺼지면 준비 중 입력 틀을 그대로 둔다", () => {
+  const page = read("app/(site)/ai-saju/page.tsx");
+  const form = read("components/ai-saju/input-form.tsx");
+  const gate = page.indexOf(
+    "if (!isAiSajuEnabled()) return <AiSajuInputForm />",
+  );
+  const loadCall = page.indexOf("getAiSajuProducts()");
+  assert.ok(gate !== -1 && loadCall !== -1 && gate < loadCall);
+  assert.match(form, /AI 사주는 준비 중이에요/);
+  assert.match(form, /type="button"[\s\S]*disabled[\s\S]*준비 중/);
+  assert.match(page, /내 사주, 무료로 먼저 보기/);
+  assert.match(page, /href="\/consult"/);
+  assert.match(
+    read("components/ai-saju/home/report-link.tsx"),
+    /href="\/ai-saju\/me"/,
+  );
+  assert.match(
+    read("components/ai-saju/home/todak-card.tsx"),
+    /href="\/ai-saju\/chat"/,
+  );
+  assert.match(
+    read("components/ai-saju/home/product-card.tsx"),
+    /\/ai-saju\/start\/\$\{slug\}/,
+  );
+});
