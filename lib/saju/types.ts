@@ -38,7 +38,11 @@ export type SajuChart = {
     hour: number | null;
     minute: number | null;
   } | null;
-  flags: { dstAdjusted: boolean; lateNightNextDay: boolean };
+  flags: {
+    dstAdjusted: boolean;
+    lateNightNextDay: boolean;
+    termDayUnknownTime: boolean;
+  };
   version: "saju-calc-v1";
 };
 
