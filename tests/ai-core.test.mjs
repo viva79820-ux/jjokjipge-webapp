@@ -90,6 +90,7 @@ const envKeys = [
   "AI_TIMEOUT_MS",
   "GEMINI_API_KEY",
   "GEMINI_MODEL",
+  "GEMINI_THINKING_LEVEL",
   "OPENAI_API_KEY",
   "OPENAI_MODEL",
 ];
@@ -319,6 +320,7 @@ test("가짜 fetch로 Gemini 응답과 생각 토큰을 포함한 사용량을 �
       assert.deepEqual(body.generationConfig.responseJsonSchema, schema);
       assert.equal(body.generationConfig.maxOutputTokens, 128);
       assert.equal(body.generationConfig.temperature, 0);
+      assert.equal(body.generationConfig.thinkingConfig, undefined);
       assert.equal(
         body.systemInstruction.parts[0].text,
         "SENTINEL_PROMPT_DO_NOT_LEAK",
@@ -327,6 +329,103 @@ test("가짜 fetch로 Gemini 응답과 생각 토큰을 포함한 사용량을 �
         body.contents.map((item) => item.role),
         ["user", "model"],
       );
+    },
+  );
+});
+
+function installGeminiFetch() {
+  let body = "";
+  globalThis.fetch = async (_url, init) => {
+    body = init.body;
+    return jsonResponse({
+      candidates: [
+        {
+          finishReason: "STOP",
+          content: {
+            role: "model",
+            parts: [{ text: JSON.stringify(reading) }],
+          },
+        },
+      ],
+      usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+    });
+  };
+  return () => JSON.parse(body);
+}
+
+test("Gemini 생각 수준은 기본 low이고 2.5 모델에는 보내지 않는다", async () => {
+  const base = {
+    AI_PROVIDER: "gemini",
+    GEMINI_API_KEY: "test-key",
+    GEMINI_MODEL: "gemini-3.8-flash",
+  };
+
+  await withEnv({ ...base, GEMINI_THINKING_LEVEL: undefined }, async () => {
+    const readBody = installGeminiFetch();
+    const result = await ai.generateJson(request);
+    assert.equal(result.ok, true);
+    assert.equal(
+      readBody().generationConfig.thinkingConfig.thinkingLevel,
+      "low",
+    );
+  });
+
+  await withEnv({ ...base, GEMINI_THINKING_LEVEL: "high" }, async () => {
+    const readBody = installGeminiFetch();
+    const result = await ai.generateJson(request);
+    assert.equal(result.ok, true);
+    assert.equal(
+      readBody().generationConfig.thinkingConfig.thinkingLevel,
+      "high",
+    );
+  });
+
+  await withEnv({ ...base, GEMINI_THINKING_LEVEL: " HIGH " }, async () => {
+    const readBody = installGeminiFetch();
+    const result = await ai.generateJson(request);
+    assert.equal(result.ok, true);
+    assert.equal(
+      readBody().generationConfig.thinkingConfig.thinkingLevel,
+      "high",
+    );
+  });
+
+  await withEnv({ ...base, GEMINI_THINKING_LEVEL: "xhigh" }, async () => {
+    const readBody = installGeminiFetch();
+    const result = await ai.generateJson(request);
+    assert.equal(result.ok, true);
+    assert.equal(
+      readBody().generationConfig.thinkingConfig.thinkingLevel,
+      "low",
+    );
+  });
+
+  await withEnv(
+    {
+      ...base,
+      GEMINI_MODEL: "gemini-2.5-flash",
+      GEMINI_THINKING_LEVEL: "high",
+    },
+    async () => {
+      const readBody = installGeminiFetch();
+      const result = await ai.generateJson(request);
+      assert.equal(result.ok, true);
+      assert.equal(readBody().generationConfig.thinkingConfig, undefined);
+    },
+  );
+
+  await withEnv(
+    {
+      ...base,
+      GEMINI_MODEL: "models/gemini-2.5-flash",
+      GEMINI_THINKING_LEVEL: "high",
+    },
+    async () => {
+      const readBody = installGeminiFetch();
+      const result = await ai.generateJson(request);
+      assert.equal(result.ok, true);
+      assert.equal(result.model, "models/gemini-2.5-flash");
+      assert.equal(readBody().generationConfig.thinkingConfig, undefined);
     },
   );
 });

@@ -32,8 +32,20 @@ type CallOptions = {
   signal: AbortSignal;
 };
 
+const thinkingLevels = new Set(["minimal", "low", "medium", "high"]);
+
 function modelId(model: string): string {
   return model.startsWith("models/") ? model.slice("models/".length) : model;
+}
+
+function readThinkingLevel(): string {
+  const raw = process.env.GEMINI_THINKING_LEVEL?.trim().toLowerCase() ?? "";
+  if (thinkingLevels.has(raw)) return raw;
+  return "low";
+}
+
+function sendsThinkingLevel(model: string): boolean {
+  return !modelId(model).startsWith("gemini-2.5");
 }
 
 function candidateText(
@@ -101,6 +113,9 @@ export async function requestGemini(
   }
   if (options.temperature !== undefined) {
     generationConfig.temperature = options.temperature;
+  }
+  if (sendsThinkingLevel(options.model)) {
+    generationConfig.thinkingConfig = { thinkingLevel: readThinkingLevel() };
   }
 
   const body: Record<string, unknown> = { contents, generationConfig };
