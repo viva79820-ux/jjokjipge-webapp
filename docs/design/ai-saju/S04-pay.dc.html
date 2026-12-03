@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>04 결제 (테스트 결제)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&amp;display=swap">
+<style>
+@font-face{font-family:"Pretendard Variable";src:url(/_blob/c67db0247de5f31300790adb5026aead) format("woff2");font-weight:45 920;font-display:swap}
+body{margin:0;background:#F7F3FA}
+*{box-sizing:border-box}
+p,h1,h2,h3,dl,dd{margin:0}
+a{color:#7C429A;text-decoration:none}a:hover{color:#5E2F78}
+.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.card{background:#FFFFFF;border:1px solid #E7E1EC;border-radius:16px}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:9999px;background:#F3EAF8;color:#5E2F78;font-size:12px;font-weight:600;white-space:nowrap}
+.ai{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:9999px;background:#2A1F33;color:#FFFFFF;font-size:12px;font-weight:800;line-height:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;height:52px;padding:0 20px;border-radius:9999px;background:#7C429A;color:#FFFFFF;font-size:16px;font-weight:700;border:0;font-family:inherit}
+.btn2{display:flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 20px;border-radius:9999px;background:#FFFFFF;color:#7C429A;border:1px solid #7C429A;font-size:15px;font-weight:700}
+.av{display:block;border-radius:9999px;object-fit:cover;flex-shrink:0;background:#F3EAF8}
+.lb{font-size:14px;line-height:20px;font-weight:700}
+.in{width:100%;height:52px;padding:0 14px;border:1px solid #E7E1EC;border-radius:8px;background:#FFFFFF;font:inherit;font-size:16px;color:#2A1F33}
+.hp{font-size:13px;line-height:19px;color:#6B6175}
+.ey{font-size:13px;font-weight:800;color:#7C429A}
+.tb{flex:0 0 auto;display:flex;align-items:center;padding:0 12px;color:#6B6175;border-bottom:3px solid transparent}
+.tt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#6B6175;font-size:12px;font-weight:600}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#7C429A;flex-shrink:0}
+</style>
+</helmet>
+<div style="position: relative; width: 390px; height: 1520px; overflow: hidden; background: #F7F3FA; font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif; color: #2A1F33;">
+<header style="display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px; background: #FFFFFF; border-bottom: 1px solid #E7E1EC;">
+<a href="S03-preview.dc.html" aria-label="뒤로" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F33;"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 24px; height: 24px;"><path d="m15 18-6-6 6-6"/></svg></a>
+<h1 style="font-size: 17px; font-weight: 700;">결제</h1>
+</header>
+<main style="display: flex; flex-direction: column; gap: 16px; padding: 16px 16px 140px;">
+<ol aria-label="진행 단계" style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; font-size: 12px; font-weight: 700; color: #6B6175;"><li style="display: flex; flex-direction: column; gap: 6px;"><span style="height: 4px; border-radius: 9999px; background: #7C429A;"></span>1 정보 입력</li><li style="display: flex; flex-direction: column; gap: 6px;"><span style="height: 4px; border-radius: 9999px; background: #7C429A;"></span>2 무료 미리보기</li><li style="display: flex; flex-direction: column; gap: 6px; color: #7C429A;"><span style="height: 4px; border-radius: 9999px; background: #7C429A;"></span>3 결제</li></ol>
+<section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+<div style="display: flex; align-items: center; gap: 10px;"><img class="av" src="/_blob/1bb424694d2dee57e385668a7b934811" alt="마고할머니 이미지" style="width: 44px; height: 44px;"><div><p style="font-size: 16px; font-weight: 800;">2027 신년 종합운</p><p style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #6B6175;">마고할머니 <span class="ai">AI</span> · 양력 1990.05.13 · 시간 모름</p></div></div>
+<div style="height: 1px; background: #E7E1EC;"></div>
+<div style="display: flex; justify-content: space-between; font-size: 14px; color: #6B6175;"><span>정가</span><s>89,000원</s></div>
+<div style="display: flex; justify-content: space-between; align-items: baseline;"><b style="font-size: 15px;">결제 금액</b><span style="font-size: 24px; line-height: 30px; font-weight: 800; color: #C2255C;">39,800원</span></div>
+<p style="display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #FFF6CC; font-size: 14px; line-height: 20px;"><span style="flex-shrink: 0; display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 9999px; background: #FFE780; font-size: 12px; font-weight: 800;">테스트 결제</span>실제로 청구되지 않아요.</p>
+</section>
+<section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 14px;">
+<div><h2 style="font-size: 17px; font-weight: 700;">결과지 다시 보기 정보</h2><p class="hp" style="margin-top: 4px;">결과지를 다시 볼 때 사용할 이름과 휴대폰 번호를 입력해 주세요. 결과지에서도 이 이름으로 불러 드려요.</p></div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><label class="lb" for="pn">이름</label><input id="pn" class="in" value="홍길동"></div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><label class="lb" for="ph">휴대폰 번호</label><input id="ph" class="in" value="01000000000" inputmode="numeric"><div style="display: flex; justify-content: space-between;"><p class="hp">‘-’ 없이 숫자 11자리</p><span style="font-size: 13px; font-weight: 700; color: #7C429A;">11 / 11</span></div></div>
+</section>
+<section class="card" style="padding: 16px; display: flex; flex-direction: column; gap: 10px;">
+<h2 style="font-size: 17px; font-weight: 700;">청약철회·환불 안내</h2>
+<p style="font-size: 14px; line-height: 21px;">결과지는 결제 직후 만들어지는 디지털 콘텐츠예요. <b>결과지 제공이 시작되면 전자상거래법에 따라 청약철회(결제 취소)가 제한돼요.</b></p>
+<p style="font-size: 14px; line-height: 21px;">결과지를 만들지 못하면 다시 만들어 드리거나 환불해 드려요.</p>
+<a href="#" style="font-size: 13px; font-weight: 700;">청약철회·환불 조건 전문 보기 ›</a>
+</section>
+<section class="card" style="padding: 8px 16px 14px;">
+<label style="display: flex; align-items: center; gap: 10px; min-height: 52px; font-size: 16px; font-weight: 800; border-bottom: 1px solid #E7E1EC;"><input type="checkbox" checked>모두 동의해요</label>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 48px; font-size: 14px; line-height: 20px;"><input type="checkbox" checked>(필수) 청약철회 제한 내용을 확인했어요</label>
+<label style="display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; line-height: 20px;"><input type="checkbox" checked>(필수) 개인정보 수집·이용 동의</label>
+<dl style="margin-left: 30px; padding: 12px; border-radius: 10px; background: #F7F3FA; display: grid; grid-template-columns: 44px 1fr; gap: 6px 8px; font-size: 13px; line-height: 19px;">
+<dt style="font-weight: 700;">항목</dt><dd>이름, 휴대폰 번호 (02의 생년월일·시간·성별 포함)</dd>
+<dt style="font-weight: 700;">목적</dt><dd>결과지 작성, 다시 보기, 주문 확인</dd>
+<dt style="font-weight: 700;">보관</dt><dd>결제 후 1년. 결제 기록은 법에 따라 5년</dd>
+</dl>
+<p class="hp" style="margin: 8px 0 0 30px;">동의하지 않으면 결제할 수 없어요.</p>
+</section>
+<footer class="hp" style="font-size: 12px; line-height: 18px; padding: 0 4px;">판매 쪽집게천사 · 대표 구정미 · 사업자등록번호 272-30-01498 · 통신판매업 신고 [확인 중] · 문의 0507-1498-0232</footer>
+</main>
+<div style="position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 16px 16px; background: #FFFFFF; border-top: 1px solid #E7E1EC;">
+<p style="text-align: center; font-size: 12px; font-weight: 700; color: #6B6175;"><span style="background: #FFE780; color: #2A1F33; padding: 1px 6px; border-radius: 6px;">테스트 결제</span> 포트원 테스트 모드 · 실제 청구 없음</p>
+<a href="S05-status.dc.html" class="btn" style="color: #FFFFFF;">39,800원 테스트 결제하기</a>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1520}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
