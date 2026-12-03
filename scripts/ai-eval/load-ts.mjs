@@ -1,17 +1,25 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
+function isFile(candidate) {
+  return existsSync(candidate) && statSync(candidate).isFile();
+}
+
 function resolveSpecifier(specifier, parentFile, root) {
   const base = specifier.startsWith("@/")
     ? path.join(root, specifier.slice(2))
     : path.resolve(path.dirname(parentFile), specifier);
-  const found = [base, `${base}.ts`, `${base}.tsx`].find((candidate) =>
-    existsSync(candidate),
-  );
+  const found = [
+    base,
+    `${base}.ts`,
+    `${base}.tsx`,
+    path.join(base, "index.ts"),
+    path.join(base, "index.tsx"),
+  ].find((candidate) => isFile(candidate));
   if (!found) throw new Error(`모듈을 찾지 못했습니다: ${specifier}`);
   return found;
 }
@@ -32,6 +40,7 @@ export function loadTypeScriptModule(entryFile, root) {
     new Function("require", "exports", "module", compiled)(
       (specifier) => {
         if (specifier === "server-only") return {};
+        if (specifier === "lunar-javascript") return require(specifier);
         if (specifier.startsWith("node:")) return require(specifier);
         if (specifier.startsWith(".") || specifier.startsWith("@/")) {
           return instantiate(resolveSpecifier(specifier, filename, root));

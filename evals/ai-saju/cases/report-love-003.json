@@ -1,0 +1,20 @@
+{
+  "id": "report-love-003",
+  "kind": "report",
+  "product": "love-marriage",
+  "birth": {
+    "calendar": "solar",
+    "year": 2000,
+    "month": 1,
+    "day": 1,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "targetYear": 2027,
+  "repeat": 2,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

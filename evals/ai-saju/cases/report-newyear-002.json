@@ -1,0 +1,20 @@
+{
+  "id": "report-newyear-002",
+  "kind": "report",
+  "product": "newyear",
+  "birth": {
+    "calendar": "solar",
+    "year": 1975,
+    "month": 11,
+    "day": 2,
+    "hour": 7,
+    "minute": 10
+  },
+  "gender": "female",
+  "targetYear": 2027,
+  "repeat": 2,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
