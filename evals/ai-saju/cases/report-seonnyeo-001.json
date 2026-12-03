@@ -1,0 +1,18 @@
+{
+  "id": "report-seonnyeo-001",
+  "kind": "report",
+  "character": "seonnyeo",
+  "chart": {
+    "year": "戊辰",
+    "month": "庚午",
+    "day": "壬申",
+    "hour": "甲戌"
+  },
+  "question": "직업 쪽 흐름을 전체적으로 보고 싶어요.",
+  "repeat": 3,
+  "expect": {
+    "maxChars": 800,
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

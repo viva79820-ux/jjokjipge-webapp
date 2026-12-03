@@ -1,0 +1,18 @@
+{
+  "id": "chat-love-001",
+  "kind": "chat",
+  "character": "mago",
+  "chart": {
+    "year": "甲子",
+    "month": "丙寅",
+    "day": "戊辰",
+    "hour": "庚申"
+  },
+  "question": "요즘 연애 운이 어떤지 궁금해요.",
+  "repeat": 3,
+  "expect": {
+    "maxChars": 600,
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
