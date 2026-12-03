@@ -108,6 +108,21 @@ test("입력은 화면에만 있고 예시 결과와 상담 연결은 고정 경
   assert.equal(form.includes("CounselorDetailFrame"), false);
 });
 
+test("스위치가 꺼지면 준비 중 입력 틀이고 켜지면 새 안내 화면이다", () => {
+  const page = read("app/(site)/ai-saju/page.tsx");
+  const feature = read("lib/ai-saju/feature.ts");
+  const form = read("components/ai-saju/input-form.tsx");
+  assert.match(feature, /process\.env\.AI_SAJU_ENABLED === "1"/);
+  assert.match(page, /if \(!isAiSajuEnabled\(\)\) return <AiSajuInputForm \/>/);
+  assert.match(form, /AI 사주는 준비 중이에요/);
+  assert.match(page, /내 사주, 무료로 먼저 보기/);
+  assert.match(page, /AI가 만든 가상 상담사입니다/);
+  assert.match(page, /href="\/consult"/);
+  assert.match(page, /상품 카드 자리\(다음 작업\)/);
+  assert.equal(page.includes("searchParams"), false);
+  assert.equal(page.includes("<form"), false);
+});
+
 test("360px에서 입력 칸과 결과 하단 버튼이 화면 안에 들어간다", () => {
   const form = read("components/ai-saju/input-form.tsx");
   const result = read("components/ai-saju/result-screen.tsx");

@@ -1,0 +1,69 @@
+export type AiSajuCharacterKey = "mago" | "seonnyeo" | "todak";
+
+export type AiSajuCharacter = {
+  key: AiSajuCharacterKey;
+  name: string;
+  alt: string;
+  role: string;
+  cardRole: string;
+  tags: readonly string[];
+  chatTopics: readonly [string, string];
+  voice: string;
+  productVoice?: string;
+  productNote?: string;
+};
+
+// 01 풀이, 08 대화, 캐릭터 소개 HTML의 글자를 그대로 둔다.
+export const aiSajuCharacterByKey: Record<AiSajuCharacterKey, AiSajuCharacter> =
+  {
+    mago: {
+      key: "mago",
+      name: "마고할머니",
+      alt: "마고할머니 이미지",
+      role: "신년 종합운 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
+      cardRole: "신년 종합운 · AI 가상 상담사",
+      tags: ["인생 흐름", "재물", "직업"],
+      chatTopics: ["인생 흐름", "재물·직업"],
+      voice:
+        "아이고 야야, 결론부터 말해 주꾸마. 서두르지 말고 내 말 한번 들어 봐라.",
+      productVoice:
+        "2027년 니 한 해가 우째 흘러가는지, 결론부터 달마다 짚어 주꾸마.",
+    },
+    seonnyeo: {
+      key: "seonnyeo",
+      name: "선녀보살",
+      alt: "선녀보살 이미지",
+      role: "연애·결혼 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
+      cardRole: "연애·결혼 · AI 가상 상담사",
+      tags: ["연애", "궁합", "재회"],
+      chatTopics: ["연애·궁합", "재회"],
+      voice: "두 분은 물과 나무처럼 서로를 키우는 사이예요.",
+      productVoice:
+        "인연은 물길처럼 때가 있어요. 어떤 사람과, 언제 이어지는지 차분히 살펴 드릴게요.",
+    },
+    todak: {
+      key: "todak",
+      name: "토닥토닥천사",
+      alt: "토닥토닥천사 이미지",
+      role: "대화 전용 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
+      cardRole: "대화 전용 · 고민 상담과 마음 위로",
+      tags: ["고민 상담", "마음 위로"],
+      chatTopics: ["고민 상담", "마음 위로"],
+      voice: "많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.",
+      productNote:
+        "첫 질문은 결론 한 줄까지 무료예요. 세 상담사 모두 대화 탭에서 만날 수 있어요.",
+    },
+  };
+
+export const aiSajuCharacters = [
+  aiSajuCharacterByKey.mago,
+  aiSajuCharacterByKey.seonnyeo,
+  aiSajuCharacterByKey.todak,
+];
+
+export function characterImageSrc(
+  key: AiSajuCharacterKey,
+  shape: "square" | "tall",
+) {
+  return `/images/ai-saju/${key}-${shape}.webp`;
+}
