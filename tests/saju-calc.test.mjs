@@ -561,6 +561,39 @@ test("시간을 모르면 시주가 없고 오행은 여섯 글자다", () => {
   assert.equal(text(nextDay.month), "丙寅");
 });
 
+test("시간을 모르는 절입일은 기둥을 그대로 두고 표시한다", () => {
+  const lichun = chartOf(solarInput(2024, 2, 4, null, null));
+  const lichunNoon = chartOf(solarInput(2024, 2, 4, 12, 0));
+  assert.equal(lichun.flags.termDayUnknownTime, true);
+  assert.equal(lichun.hour, null);
+  assert.equal(lichun.version, "saju-calc-v1");
+  assert.equal(text(lichun.year), text(lichunNoon.year));
+  assert.equal(text(lichun.month), text(lichunNoon.month));
+  assert.equal(text(lichun.day), text(lichunNoon.day));
+  assert.equal(lichunNoon.flags.termDayUnknownTime, false);
+
+  const awakening = chartOf(solarInput(2024, 3, 5, null, null));
+  const awakeningNoon = chartOf(solarInput(2024, 3, 5, 12, 0));
+  assert.equal(awakening.flags.termDayUnknownTime, true);
+  assert.equal(text(awakening.year), text(awakeningNoon.year));
+  assert.equal(text(awakening.month), text(awakeningNoon.month));
+  assert.equal(text(awakening.day), text(awakeningNoon.day));
+
+  assert.equal(
+    chartOf(solarInput(2024, 2, 5, null, null)).flags.termDayUnknownTime,
+    false,
+  );
+  // 2024-03-20은 춘분이다. 중기라 월주 경계가 아니다.
+  assert.equal(
+    chartOf(solarInput(2024, 3, 20, null, null)).flags.termDayUnknownTime,
+    false,
+  );
+  assert.equal(
+    chartOf(solarInput(2024, 2, 4, 16, 0)).flags.termDayUnknownTime,
+    false,
+  );
+});
+
 test("윤달 음력은 양력으로 바꾼 뒤 같은 명식이다", () => {
   const leap = chartOf({
     calendar: "lunar",

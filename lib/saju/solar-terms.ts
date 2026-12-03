@@ -91,6 +91,18 @@ function termsAround(solarYear: number) {
   return [...merged.values()];
 }
 
+// 시작은 포함하고 끝은 포함하지 않는다. 다음 날 00:00의 절입은 다음 날이다.
+export function hasMonthTermInRange(
+  startUtcMs: number,
+  endUtcMs: number,
+  solarYear: number,
+) {
+  for (const term of termsAround(solarYear)) {
+    if (term.utcMs >= startUtcMs && term.utcMs < endUtcMs) return true;
+  }
+  return false;
+}
+
 export function monthBranchAt(utcMs: number, solarYear: number) {
   let best: Term | null = null;
   for (const term of termsAround(solarYear)) {
