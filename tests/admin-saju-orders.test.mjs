@@ -401,7 +401,7 @@ test("목록 검색은 주문번호와 연락처만 받는다", () => {
   assert.equal(chart.elements, "목 1, 화 1, 토 2, 금 1, 수 1");
 });
 
-test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴 파일은 그대로다", () => {
+test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴에 /admin/saju-orders가 있다", () => {
   const layout = read("app/admin/(panel)/layout.tsx");
   const menuAt = layout.indexOf("<AdminMenuTabs");
   const mainAt = layout.indexOf("<main");
@@ -429,11 +429,10 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴 파일은 �
   assert.equal(controls.includes("재생성"), false);
   assert.match(controls, /실제 환불은 이 화면에서 하지 않습니다/);
   const menu = read("components/admin/menu-tabs.tsx");
-  assert.equal(menu.includes("saju-orders"), false);
-  assert.equal(menu.includes("/admin/saju-orders"), false);
+  assert.equal(menu.includes("/admin/saju-orders"), true);
   const hrefs = [...menu.matchAll(/\["[^"]+", "(\/admin[^"]*)"\]/g)].map(
     (match) => match[1],
   );
   assert.ok(hrefs.includes("/admin/orders"));
-  assert.equal(hrefs.includes("/admin/saju-orders"), false);
+  assert.ok(hrefs.includes("/admin/saju-orders"));
 });
