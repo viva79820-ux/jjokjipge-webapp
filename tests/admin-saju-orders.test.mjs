@@ -52,6 +52,8 @@ function harness({
   },
   readError = null,
   writeResult = { data: [{ id }], error: null },
+  generateResult = { ok: false, error: "db_error" },
+  generateError = null,
 } = {}) {
   const calls = [];
   const order = [];
@@ -121,6 +123,14 @@ function harness({
       },
     },
     "./saju-order-rules": rules,
+    "@/lib/ai-saju/report": {
+      async generateSajuReport(orderId) {
+        order.push("generate");
+        calls.push(["generate", orderId]);
+        if (generateError) throw generateError;
+        return generateResult;
+      },
+    },
   });
   return { ...action, calls, order };
 }
@@ -341,7 +351,11 @@ test("서버 액션은 관리자 확인을 데이터베이스보다 먼저 한�
   assert.ok(guard >= 0);
   assert.ok(later > guard);
   const reader = read("lib/admin/saju-orders.ts");
-  for (const name of ["getSajuOrderList", "getSajuOrderDetail"]) {
+  for (const name of [
+    "getSajuOrderList",
+    "getSajuOrderDetail",
+    "getSajuReport",
+  ]) {
     const fn = reader.slice(reader.indexOf(`export async function ${name}`));
     const next = fn.slice(1).search(/\nexport async function /);
     const chunk = next === -1 ? fn : fn.slice(0, next + 1);
@@ -415,7 +429,9 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴에 /admin/sa
   const controls = read("components/admin/saju-order-controls.tsx");
   for (const source of [list, detail, error, controls]) {
     assert.equal(
-      /export const (dynamic|revalidate|runtime|instant)/.test(source),
+      /export const (dynamic|revalidate|runtime|instant|maxDuration)/.test(
+        source,
+      ),
       false,
     );
   }
@@ -435,4 +451,173 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴에 /admin/sa
   );
   assert.ok(hrefs.includes("/admin/orders"));
   assert.ok(hrefs.includes("/admin/saju-orders"));
+});
+
+const payments = ["pending", "paid", "cancelled", "refunded"];
+const reportStatuses = ["none", "generating", "ready", "failed"];
+
+test("결과지 버튼은 결제 완료이면서 없거나 실패한 주문만 보여 준다", () => {
+  for (const payment of payments) {
+    for (const report of reportStatuses) {
+      const button = rules.sajuReportButton(payment, report);
+      if (payment === "paid" && report === "none") {
+        assert.deepEqual(button, { label: "결과지 만들기", again: false });
+      } else if (payment === "paid" && report === "failed") {
+        assert.deepEqual(button, {
+          label: "결과지 다시 만들기",
+          again: true,
+        });
+      } else assert.equal(button, null, `${payment} ${report}`);
+    }
+  }
+  assert.equal(rules.sajuReportButton("paid", "shipped"), null);
+  assert.equal(rules.sajuReportButton("unknown", "none"), null);
+});
+
+test("결과지 다시 만들기는 관리자 확인 뒤에 생성하고 결과 문구를 돌려준다", async () => {
+  const failure = "결과지를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+  const cases = [
+    [{ ok: true, status: "ready" }, true, "결과지가 준비됐어요."],
+    [{ ok: true, status: "already_ready" }, true, "결과지가 준비됐어요."],
+    [
+      { ok: false, error: "in_progress" },
+      false,
+      "지금 만드는 중이에요. 잠시 뒤 새로 고침해 주세요.",
+    ],
+    [
+      { ok: false, error: "limit_reached" },
+      false,
+      "이번 달 AI 사용 한도에 닿았어요. 한도를 확인해 주세요.",
+    ],
+    [
+      { ok: false, error: "not_paid" },
+      false,
+      "결제 완료된 주문만 만들 수 있어요.",
+    ],
+    [{ ok: false, error: "not_found" }, false, failure],
+    [{ ok: false, error: "unsupported_product" }, false, failure],
+    [{ ok: false, error: "ai_failed" }, false, failure],
+    [{ ok: false, error: "invalid_output" }, false, failure],
+    [{ ok: false, error: "db_error" }, false, failure],
+    [{ ok: true, status: "generating" }, false, failure],
+  ];
+  for (const [generateResult, success, message] of cases) {
+    const run = harness({ generateResult });
+    const result = await run.retrySajuReport(id);
+    assert.equal(result.success, success, message);
+    assert.equal(result.message, message);
+    assert.deepEqual(run.order, ["admin", "generate"]);
+    assert.deepEqual(
+      run.calls.filter((call) => call[0] === "revalidate"),
+      [
+        ["revalidate", "/admin/saju-orders"],
+        ["revalidate", `/admin/saju-orders/${id}`],
+      ],
+    );
+  }
+
+  const denied = harness({ admin: null });
+  const blocked = await denied.retrySajuReport(id);
+  assert.equal(blocked.success, false);
+  assert.equal(blocked.message, "관리자 권한이 필요합니다.");
+  assert.deepEqual(denied.order, ["admin"]);
+  assert.equal(
+    denied.calls.some((call) => call[0] === "generate"),
+    false,
+  );
+
+  const invalid = harness();
+  const rejected = await invalid.retrySajuReport("not-an-order");
+  assert.equal(rejected.success, false);
+  assert.equal(rejected.message, failure);
+  assert.deepEqual(invalid.order, ["admin"]);
+
+  const thrown = harness({ generateError: new Error("down") });
+  const failed = await thrown.retrySajuReport(id);
+  assert.equal(failed.success, false);
+  assert.equal(failed.message, failure);
+  assert.equal(
+    thrown.calls.some((call) => call[0] === "revalidate"),
+    false,
+  );
+
+  const source = read("lib/admin/saju-order-actions.ts");
+  const start = source.indexOf("export async function retrySajuReport");
+  assert.ok(start >= 0);
+  const body = source.slice(start);
+  const guard = body.search(/requireAdmin\s*\(/);
+  const later = body.search(/generateSajuReport\s*\(/);
+  assert.ok(guard >= 0 && later > guard);
+  assert.equal(/export const maxDuration/.test(source), false);
+  const controls = read("components/admin/saju-order-controls.tsx");
+  assert.match(controls, /retrySajuReport/);
+  assert.match(controls, /만드는 중…/);
+  assert.match(controls, /sajuReportButton\(/);
+  assert.equal(controls.includes("customer_phone"), false);
+  assert.equal(controls.includes("customer_name"), false);
+});
+
+test("결과지 칸은 연락처를 다시 보여 주지 않는다", () => {
+  const detail = read("app/admin/(panel)/saju-orders/[id]/page.tsx");
+  const start = detail.indexOf('title: "결과지"');
+  const end = detail.indexOf('title: "동의"', start);
+  assert.ok(start >= 0 && end > start);
+  const block = detail.slice(start, end);
+  assert.match(block, /아직 없음/);
+  assert.match(block, /formatTime\(report\.createdAt\)/);
+  assert.match(block, /report\.title/);
+  assert.match(block, /report\.summary/);
+  assert.equal(block.includes("customer_phone"), false);
+  assert.equal(block.includes("customer_name"), false);
+  assert.equal(block.includes("birth_input"), false);
+  assert.equal(block.includes("sections"), false);
+  const reader = read("lib/admin/saju-orders.ts");
+  const columns = reader.match(/const reportColumns =\s*"([^"]+)"/);
+  assert.ok(columns);
+  assert.equal(columns[1].includes("customer"), false);
+  assert.equal(columns[1].includes("phone"), false);
+  assert.equal(columns[1].includes("birth"), false);
+  assert.match(columns[1], /prompt_version/);
+  assert.match(columns[1], /content/);
+  const summary = "가".repeat(100);
+  const view = rules.readSajuReport({
+    created_at: "2026-12-03T00:00:00.000Z",
+    provider: "mock",
+    model: "mock-report",
+    input_tokens: 11,
+    output_tokens: 22,
+    cost_usd: "0.123456",
+    prompt_version: "report-v1",
+    customer_phone: "010-9999-0000",
+    customer_name: "홍길동",
+    content: {
+      title: "연애운 제목",
+      summary: `${summary}010-1234-5678`,
+      sections: [{ body: "010-5555-5555" }],
+      closing: "010-0000-0000",
+    },
+  });
+  assert.equal(view.summary, summary);
+  assert.equal(view.title, "연애운 제목");
+  assert.equal(view.cost, "0.1235달러");
+  assert.equal(view.inputTokens, 11);
+  assert.equal(view.outputTokens, 22);
+  assert.equal(view.provider, "mock");
+  assert.equal(view.model, "mock-report");
+  assert.equal(view.promptVersion, "report-v1");
+  assert.equal(JSON.stringify(view).includes("010"), false);
+  assert.equal(JSON.stringify(view).includes("홍길동"), false);
+  assert.equal(Object.hasOwn(view, "content"), false);
+  const noCost = rules.readSajuReport({
+    created_at: "2026-12-03T00:00:00.000Z",
+    provider: "openai",
+    model: "gpt-test",
+    input_tokens: 0,
+    output_tokens: 0,
+    cost_usd: null,
+    prompt_version: "report-v1",
+    content: { title: "제목", summary: "짧은 요약" },
+  });
+  assert.equal(noCost.cost, "없음");
+  assert.equal(rules.readSajuReport({ provider: "other" }), null);
 });

@@ -9,10 +9,11 @@ import { SajuOrderControls } from "@/components/admin/saju-order-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
-import { getSajuOrderDetail } from "@/lib/admin/saju-orders";
+import { getSajuOrderDetail, getSajuReport } from "@/lib/admin/saju-orders";
 import {
   readBirthInput,
   readChart,
+  readSajuReport,
   safeSajuOrderReturn,
   sajuGenderLabels,
   sajuLabel,
@@ -43,6 +44,8 @@ async function Detail({ params, searchParams }: Props) {
   const { id } = await params;
   const row = await getSajuOrderDetail(id);
   if (!row) notFound();
+  const storedReport = await getSajuReport(row.id);
+  const report = storedReport ? readSajuReport(storedReport) : null;
   const back = safeSajuOrderReturn((await searchParams).returnTo);
   const birth = readBirthInput(row.birth_input);
   const chart = readChart(row.chart);
@@ -111,9 +114,33 @@ async function Detail({ params, searchParams }: Props) {
     },
     {
       title: "결과지",
-      fields: [
-        ["결과지 상태", sajuLabel(sajuReportStatusLabels, row.report_status)],
-      ],
+      fields: report
+        ? [
+            [
+              "결과지 상태",
+              sajuLabel(sajuReportStatusLabels, row.report_status),
+            ],
+            ["생성 시각", formatTime(report.createdAt)],
+            ["제공·모델", `${report.provider} · ${report.model}`],
+            [
+              "토큰",
+              `입력 ${report.inputTokens} / 출력 ${report.outputTokens}`,
+            ],
+            ["비용", report.cost],
+            ["프롬프트 버전", report.promptVersion],
+            ["제목", report.title],
+            ["요약", report.summary],
+          ]
+        : [
+            [
+              "결과지 상태",
+              sajuLabel(sajuReportStatusLabels, row.report_status),
+            ],
+            [
+              "결과지",
+              storedReport ? "결과지를 읽지 못했습니다." : "아직 없음",
+            ],
+          ],
     },
     {
       title: "동의",
@@ -163,6 +190,7 @@ async function Detail({ params, searchParams }: Props) {
         version={row.updated_at}
         paymentStatus={row.payment_status}
         paymentMethod={row.payment_method}
+        reportStatus={row.report_status}
         orderNo={row.order_no}
       />
     </div>
