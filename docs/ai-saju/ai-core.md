@@ -34,14 +34,15 @@ const result = await generateJson({
 
 ## 환경변수
 
-| 이름             | 뜻                                                              |
-| ---------------- | --------------------------------------------------------------- |
-| `AI_PROVIDER`    | `gemini`, `openai`, `mock`. 비어 있으면 `mock`                  |
-| `GEMINI_API_KEY` | Gemini 키. 없으면 네트워크를 부르지 않고 `config_missing`       |
-| `GEMINI_MODEL`   | 모델 id. 예: `gemini-3.8-flash`. `models/`로 시작하면 떼고 쓴다 |
-| `OPENAI_API_KEY` | OpenAI 키. 없으면 `config_missing`                              |
-| `OPENAI_MODEL`   | 모델 id. 예: `gpt-6.2-sol`                                      |
-| `AI_TIMEOUT_MS`  | 밀리초. 비어 있거나 양의 정수가 아니면 `60000`                  |
+| 이름                    | 뜻                                                                                                        |
+| ----------------------- | --------------------------------------------------------------------------------------------------------- |
+| `AI_PROVIDER`           | `gemini`, `openai`, `mock`. 비어 있으면 `mock`                                                            |
+| `GEMINI_API_KEY`        | Gemini 키. 없으면 네트워크를 부르지 않고 `config_missing`                                                 |
+| `GEMINI_MODEL`          | 모델 id. 예: `gemini-3.8-flash`. `models/`로 시작하면 떼고 쓴다                                           |
+| `GEMINI_THINKING_LEVEL` | `minimal`, `low`, `medium`, `high`. 없거나 잘못되면 `low`. `gemini-2.5`로 시작하는 모델에는 보내지 않는다 |
+| `OPENAI_API_KEY`        | OpenAI 키. 없으면 `config_missing`                                                                        |
+| `OPENAI_MODEL`          | 모델 id. 예: `gpt-6.2-sol`                                                                                |
+| `AI_TIMEOUT_MS`         | 밀리초. 비어 있거나 양의 정수가 아니면 `60000`                                                            |
 
 알 수 없는 `AI_PROVIDER`도 `config_missing`이다. 원격 제공자는 키와 모델 이름이 모두 있어야 호출한다.
 
@@ -86,6 +87,8 @@ const result = await generateJson({
 - `generationConfig.responseMimeType`: `application/json`
 - `generationConfig.responseJsonSchema`: 요청의 `schema`
 - `maxOutputTokens`, `temperature`는 요청에 있을 때만
+- `generationConfig.thinkingConfig.thinkingLevel`: `GEMINI_THINKING_LEVEL`. 허용 값은 `minimal`, `low`, `medium`, `high`이고, 없거나 그 밖이면 `low`다. 앞뒤 공백과 대소문자는 무시하고, 요청에는 소문자로 넣는다. [Generating content](https://ai.google.dev/api/generate-content)의 `ThinkingLevel` 이름은 `MINIMAL`, `LOW`, `MEDIUM`, `HIGH`이고, [텍스트 생성](https://ai.google.dev/gemini-api/docs/text-generation)의 generateContent 예시는 `"thinkingLevel": "low"`다. 이 모듈은 그 REST 예시의 소문자를 보낸다 (2026-12-03 확인).
+- 모델 id가 `gemini-2.5`로 시작하면 `thinkingConfig`를 보내지 않는다. 2.5는 `thinkingBudget` 방식이고, 그 모델에 `thinkingLevel`을 넣으면 오류가 된다. `models/` 접두사는 뗀 뒤 비교한다.
 
 본문은 `candidates[0].content.parts`에서 `thought`가 아닌 `text`만 JSON으로 읽는다. 안전 정책으로 막히면 `provider_error`다.
 
@@ -112,6 +115,7 @@ const result = await generateJson({
 
 - `AI_PROVIDER=gemini`
 - `GEMINI_MODEL=gemini-3.8-flash` (무료 등급이 있다)
+- `GEMINI_THINKING_LEVEL`을 비우면 `low`를 보낸다. Gemini 3는 생각 수준을 생략하면 기본값이 높아 결과지가 60초 안에 끝나지 않기 때문이다.
 
 운영은 OpenAI를 쓴다.
 
