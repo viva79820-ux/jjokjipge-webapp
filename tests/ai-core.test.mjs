@@ -243,7 +243,7 @@ test("가짜 fetch로 OpenAI 응답과 사용량을 읽는다", async () => {
       assert.deepEqual(result.usage, {
         inputTokens: 1000,
         outputTokens: 2000,
-        costUsd: 0.00135,
+        costUsd: null,
       });
       assert.equal(seen.url, "https://api.openai.com/v1/responses");
       assert.equal(seen.url.includes("test-key"), false);
@@ -306,7 +306,7 @@ test("가짜 fetch로 Gemini 응답과 생각 토큰을 포함한 사용량을 �
       assert.deepEqual(result.usage, {
         inputTokens: 100,
         outputTokens: 50,
-        costUsd: 0.000155,
+        costUsd: null,
       });
       assert.equal(
         seen.url,
@@ -492,7 +492,11 @@ test("가격표에 없는 모델은 costUsd가 null이다", async () => {
     },
   );
   assert.equal(estimateCostUsd("gpt-custom-unknown", 8, 9), null);
-  assert.equal(estimateCostUsd("gpt-4o-mini", 1_000_000, 1_000_000), 0.75);
+  assert.equal(estimateCostUsd("gpt-4o-mini", 1_000_000, 1_000_000), null);
+});
+
+test("gpt-6.2-sol 입력 3500·출력 400토큰은 0.011달러다", () => {
+  assert.equal(estimateCostUsd("gpt-6.2-sol", 3_500, 400), 0.011);
 });
 
 test("오류 본문과 키는 메시지에 넣지 않는다", async () => {

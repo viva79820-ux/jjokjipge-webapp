@@ -38,9 +38,9 @@ const result = await generateJson({
 | ---------------- | --------------------------------------------------------------- |
 | `AI_PROVIDER`    | `gemini`, `openai`, `mock`. 비어 있으면 `mock`                  |
 | `GEMINI_API_KEY` | Gemini 키. 없으면 네트워크를 부르지 않고 `config_missing`       |
-| `GEMINI_MODEL`   | 모델 id. 예: `gemini-2.5-flash`. `models/`로 시작하면 떼고 쓴다 |
+| `GEMINI_MODEL`   | 모델 id. 예: `gemini-3.8-flash`. `models/`로 시작하면 떼고 쓴다 |
 | `OPENAI_API_KEY` | OpenAI 키. 없으면 `config_missing`                              |
-| `OPENAI_MODEL`   | 모델 id. 예: `gpt-4o-mini`                                      |
+| `OPENAI_MODEL`   | 모델 id. 예: `gpt-6.2-sol`                                      |
 | `AI_TIMEOUT_MS`  | 밀리초. 비어 있거나 양의 정수가 아니면 `60000`                  |
 
 알 수 없는 `AI_PROVIDER`도 `config_missing`이다. 원격 제공자는 키와 모델 이름이 모두 있어야 호출한다.
@@ -64,7 +64,7 @@ const result = await generateJson({
 - `text.format`: `{ type: "json_schema", name, schema, strict: true }`
 - `max_output_tokens`, `temperature`는 요청에 있을 때만
 
-`strict: true`는 문서의 구조화 출력이다. OpenAI가 받는 스키마는 객체마다 `additionalProperties: false`이고, `properties`의 칸이 `required`에 있어야 한다. 이 모듈은 스키마를 고치지 않고 그대로 넣는다. 거절되면 `provider_error`다.
+`strict: true`는 문서의 구조화 출력이다. 호출하는 쪽이 넘기는 스키마는 모든 칸이 `required`이고, 객체마다 `additionalProperties: false`여야 한다. 이 모듈은 스키마를 고치지 않고 그대로 넣는다. 조건이 아니면 거절되고 `provider_error`다.
 
 스키마 이름은 문서 예시처럼 영문, 숫자, `_`, `-`로 64자 이하가 안전하다.
 
@@ -106,6 +106,22 @@ const result = await generateJson({
 
 틀리면 `schema_mismatch`다. 메시지에는 칸 경로만 있고 받은 값은 없다. 모델 본문이 JSON으로 파싱되지 않으면 `invalid_json`이다.
 
+## 권장 설정
+
+개발은 Gemini 무료 등급을 쓴다.
+
+- `AI_PROVIDER=gemini`
+- `GEMINI_MODEL=gemini-3.8-flash` (무료 등급이 있다)
+
+운영은 OpenAI를 쓴다.
+
+- `AI_PROVIDER=openai`
+- `OPENAI_MODEL=gpt-6.2-sol`
+
+## 호출하는 쪽 주의
+
+OpenAI 구조화 출력(`strict: true`)은 스키마의 모든 칸이 `required`이고, 객체마다 `additionalProperties: false`여야 한다. 이 모듈은 스키마를 고치지 않고 그대로 보낸다. 하나라도 빠지면 제공자가 거절하고 결과는 `provider_error`다.
+
 ## 비용
 
 `lib/ai/pricing.ts`가 모델별 100만 토큰당 입력·출력 달러로 계산한다.
@@ -116,26 +132,24 @@ const result = await generateJson({
 
 확인 날짜는 2026-12-03이다.
 
-OpenAI Standard. [가격 문서](https://developers.openai.com/api/docs/pricing)
+OpenAI Standard 첫 표. [가격 문서](https://developers.openai.com/api/docs/pricing)
 
-| 모델           | 입력 |  출력 |
-| -------------- | ---: | ----: |
-| `gpt-4.1`      | 2.00 |  8.00 |
-| `gpt-4.1-mini` | 0.40 |  1.60 |
-| `gpt-4o`       | 2.50 | 10.00 |
-| `gpt-4o-mini`  | 0.15 |  0.60 |
-| `gpt-5`        | 1.25 | 10.00 |
-| `gpt-5-mini`   | 0.25 |  2.00 |
-| `gpt-5-nano`   | 0.05 |  0.40 |
+| 모델            | 입력 |  출력 |
+| --------------- | ---: | ----: |
+| `gpt-6.2-sol`   | 2.00 | 10.00 |
+| `gpt-6.2-astra` | 8.00 | 40.00 |
+| `gpt-6.1-sol`   | 2.00 | 10.00 |
 
-Gemini 유료 표준. 입력은 텍스트·이미지·영상 단가다. [가격 문서](https://ai.google.dev/gemini-api/docs/pricing)
+Gemini 유료 표준. 텍스트 단가다. [가격 문서](https://aistudio.google.com/docs/pricing)
 
 | 모델                    | 입력 | 출력 |
 | ----------------------- | ---: | ---: |
-| `gemini-2.5-flash`      | 0.30 | 2.50 |
+| `gemini-3.8-flash`      | 1.50 | 7.50 |
+| `gemini-3.5-flash-lite` | 0.30 | 2.50 |
+| `gemini-3.1-flash-lite` | 0.25 | 1.50 |
 | `gemini-2.5-flash-lite` | 0.10 | 0.40 |
 
-`gemini-2.5-pro`는 20만 토큰 이하가 입력 1.25·출력 10.00, 초과가 입력 2.50·출력 15.00이라 한 단가로 넣지 않았다. 그 모델을 쓰면 `costUsd`는 `null`이다.
+`gemini-3.8-flash`는 2026-12-31까지 입력 0.75·출력 3.75이고, 2027-01-01부터 입력 1.50·출력 7.50이다. 표는 운영 기간 기준인 높은 쪽이다. 지금 가격 페이지 첫 표에 없는 모델은 빼 두었다. 그 모델을 쓰면 `costUsd`는 `null`이다.
 
 Gemini 무료 등급은 실제 청구가 없다. 이 모듈은 등급을 보지 못하므로 위 유료 단가로 `costUsd`를 계산한다. 0으로 두지 않는다.
 
@@ -149,4 +163,4 @@ Gemini 무료 등급은 실제 청구가 없다. 이 모듈은 등급을 보지 
 
 무료 등급은 요청 수 제한이 있다. 현재 한도는 [Rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)를 본다. 한도를 넘으면 제공자 오류로 돌아온다.
 
-운영에서 OpenAI로 바꿀 때는 `AI_PROVIDER=openai`와 `OPENAI_API_KEY`, `OPENAI_MODEL`만 바꾸면 된다.
+운영에서 OpenAI로 바꿀 때는 `AI_PROVIDER=openai`, `OPENAI_API_KEY`, `OPENAI_MODEL=gpt-6.2-sol`로 둔다.
