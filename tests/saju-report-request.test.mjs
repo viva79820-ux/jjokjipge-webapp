@@ -393,6 +393,13 @@ test("결과지 v3 프롬프트는 분기 기준과 금융·건강 규칙을 담
   assert.match(PRODUCT_GUIDE.newyear, /달 이름은 "양력 2월\(입춘 뒤\)"/);
 });
 
+test("신년 결과지 프롬프트는 달력 분기 대신 1분기(2~4월)를 쓴다", () => {
+  const prompt = PRODUCT_GUIDE.newyear;
+  assert.equal(prompt.includes("1~3월"), false);
+  assert.equal(prompt.includes("10~12월"), false);
+  assert.match(prompt, /1분기\(2~4월\)/);
+});
+
 test("꾸밈 칸이 틀려도 결과지 전체는 통과하고 경고만 남긴다", () => {
   const decorated = report(NEWYEAR_TOC);
   decorated.sections[0].highlight = "나".repeat(44);
