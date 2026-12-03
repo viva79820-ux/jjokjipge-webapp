@@ -186,3 +186,79 @@ test("사전 검사와 롤백은 번호, 권한, 임시 사용자, 상품 2행�
   assert.match(rollback, /20261203130000/);
   assert.doesNotMatch(rollback, /\bcommit\s*;/i);
 });
+
+const insertCallArguments = (source) => {
+  const marker = "select pg_temp.saju_orders_insert(";
+  const calls = [];
+
+  for (let from = 0; from < source.length;) {
+    const start = source.indexOf(marker, from);
+    if (start < 0) break;
+
+    const args = [];
+    let current = "";
+    let depth = 1;
+    let quote = false;
+    let closed = false;
+
+    for (let index = start + marker.length; index < source.length; index += 1) {
+      const char = source[index];
+
+      if (quote) {
+        current += char;
+        if (char === "'" && source[index + 1] === "'") {
+          current += "'";
+          index += 1;
+        } else if (char === "'") {
+          quote = false;
+        }
+        continue;
+      }
+
+      if (char === "'") {
+        quote = true;
+        current += char;
+        continue;
+      }
+      if (char === "(") {
+        depth += 1;
+        current += char;
+        continue;
+      }
+      if (char === ")") {
+        depth -= 1;
+        if (depth === 0) {
+          args.push(current.trim());
+          closed = true;
+          break;
+        }
+        current += char;
+        continue;
+      }
+      if (char === "," && depth === 1) {
+        args.push(current.trim());
+        current = "";
+        continue;
+      }
+      current += char;
+    }
+
+    if (!closed) {
+      throw new Error("saju_orders_insert 호출의 닫는 괄호가 없습니다.");
+    }
+    calls.push(args);
+    from = start + marker.length;
+  }
+
+  return calls;
+};
+
+test("사전 검사의 주문 삽입은 대상 연도를 smallint로 넘긴다", () => {
+  const calls = insertCallArguments(read(preflightFile));
+
+  assert.equal(calls.length, 8);
+  for (const args of calls) {
+    assert.equal(args.length, 12);
+    assert.match(args[6], /^(?:null|\d+)::smallint$/);
+  }
+});

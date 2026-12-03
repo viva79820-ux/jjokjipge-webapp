@@ -804,7 +804,7 @@ select pg_temp.saju_orders_insert(
   '010-0000-0002',
   'male',
   'bank_transfer',
-  2026,
+  2026::smallint,
   '{"kind":"test"}'::jsonb,
   '{"kind":"test"}'::jsonb,
   'pending',
