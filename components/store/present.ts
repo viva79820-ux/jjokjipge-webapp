@@ -11,6 +11,36 @@ export const interiorPhotos = [
   { src: "/images/brand/signs.jpg", alt: "상담사 번호 간판" },
 ] as const;
 
+export const store5InteriorPhotos = [
+  { src: "/images/brand/store5-interior.jpg", alt: "5호점 상담 공간" },
+  { src: "/images/brand/store5-entrance.jpg", alt: "5호점 입구" },
+  { src: "/images/brand/store5-boards.jpg", alt: "5호점 가격판과 안내판" },
+] as const;
+
+const store5InteriorNote = "5호점(반월당점) 내부 사진입니다.";
+const sharedInteriorNote =
+  "공통 소개 사진입니다. 선택한 매장의 내부로 확정된 사진이 아닙니다.";
+
+// "N호점" 표기가 정확히 하나이고 그 번호가 5일 때만 5호점 자료를 쓴다.
+// 15호점·51호점이나 호점이 여러 개면 공통 사진과 1호점 가격판이다.
+export function storeVisitFor(name: string) {
+  const markers = [...name.replace(/\s+/g, "").matchAll(/(\d+)호점/g)].map(
+    (match) => match[1],
+  );
+  if (markers.length === 1 && markers[0] === "5") {
+    return {
+      priceId: "store5" as const,
+      photos: store5InteriorPhotos,
+      note: store5InteriorNote,
+    };
+  }
+  return {
+    priceId: "shared" as const,
+    photos: interiorPhotos,
+    note: sharedInteriorNote,
+  };
+}
+
 export function localStoreExterior(name: string) {
   const compact = name.replace(/\s+/g, "");
   const matched = exteriors.filter((item) =>

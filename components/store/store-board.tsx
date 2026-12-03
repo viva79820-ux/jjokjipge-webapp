@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { Store } from "@/lib/data/stores";
+import { storePriceConfigById } from "@/lib/store-price-config";
 import { InteriorGallery } from "./interior-gallery";
 import { StorePriceTable } from "./price-table";
 import {
@@ -10,6 +11,7 @@ import {
   storeQueryKey,
   storeSelectionHref,
   storeSlugFromHash,
+  storeVisitFor,
 } from "./present";
 import { StoreCard } from "./store-card";
 
@@ -130,6 +132,7 @@ export function StoreBoard({ entries }: { entries: StoreEntry[] }) {
 }
 
 function SelectedStore({ entry }: { entry: StoreEntry }) {
+  const visit = storeVisitFor(entry.store.name);
   return (
     <>
       <div data-selected-store={entry.store.id} className="flex flex-col gap-1">
@@ -150,12 +153,10 @@ function SelectedStore({ entry }: { entry: StoreEntry }) {
         <h2 id="store-interior-title" className="text-title font-bold">
           매장 내부 참고 사진
         </h2>
-        <p className="text-caption text-muted">
-          공통 소개 사진입니다. 선택한 매장의 내부로 확정된 사진이 아닙니다.
-        </p>
-        <InteriorGallery />
+        <p className="text-caption text-muted">{visit.note}</p>
+        <InteriorGallery photos={visit.photos} />
       </section>
-      <StorePriceTable />
+      <StorePriceTable config={storePriceConfigById(visit.priceId)} />
     </>
   );
 }

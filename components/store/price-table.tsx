@@ -1,4 +1,7 @@
-import { storePriceConfig } from "@/lib/store-price-config";
+import {
+  storePriceConfig,
+  type StorePriceBoard,
+} from "@/lib/store-price-config";
 import { formatStorePriceAmounts } from "./present";
 
 const groups = [
@@ -11,7 +14,11 @@ const customerPriceNotice =
 const scopeNotice =
   "매장 방문 상담 참고 가격입니다. 선택한 매장의 확정 요금이 아닙니다.";
 
-export function StorePriceTable() {
+export function StorePriceTable({
+  config = storePriceConfig,
+}: {
+  config?: StorePriceBoard;
+}) {
   return (
     <section
       id="store-prices"
@@ -22,16 +29,14 @@ export function StorePriceTable() {
         <h2 id="store-prices-title" className="text-title font-bold">
           가격표
         </h2>
-        <p className="shrink-0 text-fine text-muted">1호점 가격판 기준</p>
+        <p className="shrink-0 text-fine text-muted">{config.basisLabel}</p>
       </div>
       <p className="mt-1 text-caption font-medium text-muted">매장 가격 기준</p>
       <p className="mt-2 text-caption text-muted">{scopeNotice}</p>
       <p className="mt-2 text-caption text-muted">{customerPriceNotice}</p>
-      <p className="mt-1 text-caption text-muted">{storePriceConfig.source}</p>
+      <p className="mt-1 text-caption text-muted">{config.source}</p>
       {groups.map((group) => {
-        const items = storePriceConfig.items.filter(
-          (item) => item.group === group.id,
-        );
+        const items = config.items.filter((item) => item.group === group.id);
         if (!items.length) return null;
         return (
           <div key={group.id} className="mt-4">

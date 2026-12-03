@@ -167,7 +167,8 @@ test("참고 가격 문구는 설정값에서 만들고 금액 차이를 유지�
     true,
   );
   assert.equal(board.includes("매장 내부 참고 사진"), true);
-  assert.equal(board.includes("공통 소개 사진입니다."), true);
+  assert.equal(present.includes("공통 소개 사진입니다."), true);
+  assert.equal(board.includes("{visit.note}"), true);
   assert.equal(board.includes("window.history.pushState"), true);
   assert.equal(board.includes("useSearchParams"), true);
   assert.equal(board.includes("History.prototype.pushState"), false);
