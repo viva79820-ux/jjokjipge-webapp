@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AiSajuTabs } from "@/components/ai-saju/shell/ai-saju-tabs";
+import { AiSajuTabGate } from "@/components/ai-saju/report/ai-saju-tab-gate";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 
 export default function AiSajuLayout({
@@ -12,7 +12,7 @@ export default function AiSajuLayout({
     <>
       {children}
       <Suspense fallback={null}>
-        <AiSajuTabs />
+        <AiSajuTabGate />
       </Suspense>
     </>
   );

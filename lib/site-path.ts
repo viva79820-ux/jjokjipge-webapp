@@ -26,18 +26,34 @@ export function isClassDetailPath(pathname: string | null) {
   return parts.length === 3 && parts[0] === "" && parts[1] === "class";
 }
 
-export function hidesSharedSiteChrome(pathname: string | null) {
-  return (
-    isCounselorDetailPath(pathname) ||
-    isAiSajuResultPath(pathname) ||
-    isClassDetailPath(pathname)
-  );
-}
-
 function normalizedPathname(pathname: string | null) {
   if (!pathname) return "";
   const path = pathname.split("?")[0]?.split("#")[0] ?? "";
   return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
+}
+
+const reportOrderIdPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+// 06 결과지는 뒤로와 "결과지" 머리줄을 따로 쓴다.
+export function isAiSajuReportPath(pathname: string | null) {
+  const parts = normalizedPathname(pathname).split("/");
+  return (
+    parts.length === 4 &&
+    parts[0] === "" &&
+    parts[1] === "ai-saju" &&
+    parts[2] === "report" &&
+    reportOrderIdPattern.test(parts[3] ?? "")
+  );
+}
+
+export function hidesSharedSiteChrome(pathname: string | null) {
+  return (
+    isCounselorDetailPath(pathname) ||
+    isAiSajuResultPath(pathname) ||
+    isAiSajuReportPath(pathname) ||
+    isClassDetailPath(pathname)
+  );
 }
 
 export function isAiSajuSectionPath(pathname: string | null) {

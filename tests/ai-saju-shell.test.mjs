@@ -105,7 +105,10 @@ test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
   assert.match(tabs, /appFixedBarClass/);
   assert.match(tabs, /aria-label="AI 사주 메뉴"/);
   assert.match(layout, /if \(!isAiSajuEnabled\(\)\) return children/);
-  assert.match(layout, /<AiSajuTabs \/>/);
+  assert.match(layout, /<AiSajuTabGate \/>/);
+  const gate = read("components/ai-saju/report/ai-saju-tab-gate.tsx");
+  assert.match(gate, /<AiSajuTabs \/>/);
+  assert.match(gate, /isAiSajuReportPath/);
   assert.match(chat, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(me, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(chat, /누구에게 물어볼까요\?/);
