@@ -6,6 +6,7 @@ const tokens = {
   "{{registrationNumber}}": siteConfig.business.registrationNumber,
   "{{mailOrderNumber}}": siteConfig.business.mailOrderNumber,
   "{{address}}": siteConfig.business.address,
+  "{{returnAddress}}": siteConfig.business.returnAddress,
   "{{phone}}": siteConfig.phone,
   "{{privacyOfficer}}": siteConfig.business.privacyOfficer,
   "{{privacyEmail}}": siteConfig.business.privacyEmail,

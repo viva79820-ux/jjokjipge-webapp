@@ -7,6 +7,7 @@ export const siteConfig = {
     registrationNumber: "272-30-01498",
     mailOrderNumber: "[확인 중]",
     address: "대구광역시 중구 공평로4길 23-10",
+    returnAddress: "대구광역시 중구 동성로3길 39 (쪽집게천사 1호점)",
     privacyOfficer: "구정미",
     privacyEmail: "viva79820@gmail.com",
   },
