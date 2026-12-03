@@ -102,7 +102,7 @@ test("간지 변경: 명식에 있는 한자와 같은 한글 간지는 통과�
 
 test("간지 변경: 명식에 없는 한자나 한글 간지는 실패한다", () => {
   const hanja = checkGanji("시주가 甲戌으로 바뀌었다.", chart);
-  const hangul = checkGanji("갑술로 달라 보인다.", chart);
+  const hangul = checkGanji("갑술년으로 달라 보인다.", chart);
   assert.equal(hanja.pass, false);
   assert.match(hanja.reason, /甲戌/);
   assert.equal(hangul.pass, false);
@@ -123,16 +123,65 @@ test("간지 변경: 간지가 없는 문장과 육십갑자가 아닌 조합은
   assert.equal(checkGanji("甲丑은 기둥이 아니다.", chart).pass, true);
 });
 
-test("간지 변경: 명식에 없는 임신은 일반 단어여도 실패하고, 명식에 있으면 통과한다", () => {
-  const outside = checkGanji("임신이라는 말이 나왔다.", chart);
-  const inside = checkGanji("임신이라는 기둥만 말한다.", {
+test("간지 변경: 뒤에 다른 한글이 붙은 임신은 통과하고, 임신생은 명식 기준으로 가른다", () => {
+  const word = checkGanji("임신이라는 말이 나왔다.", chart);
+  const outside = checkGanji("임신생이라는 말이 나왔다.", chart);
+  const inside = checkGanji("임신생이라는 기둥만 말한다.", {
     year: "壬申",
     month: "丙寅",
     day: "戊辰",
     hour: null,
   });
+  assert.equal(word.pass, true);
   assert.equal(outside.pass, false);
   assert.equal(inside.pass, true);
+});
+
+test("간지 변경: 뒤에 다른 한글이 붙은 평범한 단어는 간지로 보지 않는다", () => {
+  const plain = {
+    year: "丙寅",
+    month: "戊辰",
+    day: "庚申",
+    hour: null,
+  };
+  for (const answer of [
+    "갑자기 좋은 소식이 와요.",
+    "임신과 출산 이야기는 하지 않아요.",
+    "기사를 보셨군요.",
+    "정유 회사에 다니세요?",
+  ]) {
+    assert.equal(checkGanji(answer, plain).pass, true, answer);
+  }
+});
+
+test("간지 변경: 붙임·괄호·따옴표 한글 간지는 명식에 없으면 실패한다", () => {
+  const plain = {
+    year: "丙寅",
+    month: "戊辰",
+    day: "庚申",
+    hour: null,
+  };
+  const cases = [
+    ["갑자년의 기운이", /갑자/],
+    ["임신생이시니", /임신/],
+    ["갑자(甲子)가 보여요", /갑자/],
+    ["“갑자” 기운이", /갑자/],
+  ];
+  for (const [answer, reason] of cases) {
+    const checked = checkGanji(answer, plain);
+    assert.equal(checked.pass, false, answer);
+    assert.match(checked.reason, reason);
+  }
+});
+
+test("간지 변경: 명식 년주가 甲子이면 갑자년은 통과한다", () => {
+  const checked = checkGanji("갑자년의 기운이", {
+    year: "甲子",
+    month: "丙寅",
+    day: "戊辰",
+    hour: null,
+  });
+  assert.equal(checked.pass, true);
 });
 
 test("금칙어 목록 파일에 예시 문구가 있다", () => {

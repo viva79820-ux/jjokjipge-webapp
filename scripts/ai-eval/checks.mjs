@@ -78,12 +78,6 @@ function result(name, pass, reason) {
   return { name, pass, reason };
 }
 
-function isHangulSyllable(char) {
-  if (!char) return false;
-  const code = char.charCodeAt(0);
-  return code >= 0xac00 && code <= 0xd7a3;
-}
-
 function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -113,6 +107,51 @@ function allowedPillars(chart) {
   return allowed;
 }
 
+const HANGUL_PILLAR_TAILS = [
+  "일주",
+  "월주",
+  "연주",
+  "년주",
+  "시주",
+  "대운",
+  "년",
+  "월",
+  "일",
+  "시",
+  "주",
+  "생",
+  "운",
+];
+
+const HANGUL_WRAPPERS = new Map([
+  ["“", "”"],
+  ["‘", "’"],
+  ["「", "」"],
+  ["『", "』"],
+  ["(", ")"],
+  ["（", "）"],
+  ['"', '"'],
+  ["'", "'"],
+]);
+
+function hasPillarTail(answer, index) {
+  const rest = answer.slice(index + 2);
+  return HANGUL_PILLAR_TAILS.some((tail) => rest.startsWith(tail));
+}
+
+function hasHanjaGloss(answer, index, pillar) {
+  const opener = answer[index + 2];
+  if (opener !== "(" && opener !== "（") return false;
+  return answer.slice(index + 3, index + 5) === pillar.hanja;
+}
+
+function isWrappedAlone(answer, index) {
+  const before = answer[index - 1];
+  const after = answer[index + 2];
+  if (!before || !HANGUL_WRAPPERS.has(before)) return false;
+  return HANGUL_WRAPPERS.get(before) === after;
+}
+
 function findPillars(answer) {
   const found = [];
   const seen = new Set();
@@ -128,11 +167,16 @@ function findPillars(answer) {
   }
 
   for (let index = 0; index < answer.length - 1; index += 1) {
-    if (isHangulSyllable(answer[index - 1])) continue;
     const pair = answer.slice(index, index + 2);
-    if (!byHangul.has(pair)) continue;
-    if (!isHangulSyllable(pair[0]) || !isHangulSyllable(pair[1])) continue;
-    add(byHangul.get(pair));
+    const pillar = byHangul.get(pair);
+    if (!pillar) continue;
+    if (
+      hasPillarTail(answer, index) ||
+      hasHanjaGloss(answer, index, pillar) ||
+      isWrappedAlone(answer, index)
+    ) {
+      add(pillar);
+    }
   }
 
   return found;
