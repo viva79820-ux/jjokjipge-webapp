@@ -1,0 +1,363 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+
+function loadTree(specifier) {
+  const cache = new Map();
+  function resolveFile(name, parent) {
+    const raw = name.startsWith("@/")
+      ? new URL(`../${name.slice(2)}`, import.meta.url)
+      : new URL(name, parent);
+    const path = fileURLToPath(raw);
+    const found = [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`].find(
+      (item) => existsSync(item) && statSync(item).isFile(),
+    );
+    if (!found) throw new Error(`Missing module: ${name}`);
+    return found;
+  }
+  function instantiate(filename) {
+    if (cache.has(filename)) return cache.get(filename).exports;
+    const compiled = ts.transpileModule(readFileSync(filename, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    const commonjs = { exports: {} };
+    cache.set(filename, commonjs);
+    const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+    new Function("require", "exports", "module", compiled)(
+      (name) => {
+        if (name === "lunar-javascript") return require(name);
+        if (name === "server-only") return {};
+        if (name === "@supabase/supabase-js") return require(name);
+        if (name.startsWith("node:")) return require(name);
+        if (name.startsWith(".") || name.startsWith("@/")) {
+          return instantiate(resolveFile(name, parent));
+        }
+        throw new Error(`Unexpected dependency: ${name}`);
+      },
+      commonjs.exports,
+      commonjs,
+    );
+    return commonjs.exports;
+  }
+  return instantiate(resolveFile(specifier, import.meta.url));
+}
+
+const { calculateSaju } = loadTree("../lib/saju/index.ts");
+const {
+  CHARACTER_VOICE,
+  COMMON_RULES,
+  PRODUCT_GUIDE,
+  REPORT_PROMPT_VERSION,
+  REPORT_SCHEMA,
+  REPORT_SCHEMA_NAME,
+  buildReportRequest,
+  validateReportContent,
+} = loadTree("../lib/ai-saju/report/index.ts");
+
+const NEWYEAR_TOC = [
+  "달마다의 흐름",
+  "재물과 소비",
+  "직업·학업·이직",
+  "대인관계와 귀인",
+  "개운과 분기별 할 일",
+];
+
+const LOVE_TOC = [
+  "배우자 상과 끌리는 이성",
+  "인연이 오는 시기",
+  "반복되는 갈등과 해결",
+  "결혼 준비",
+  "궁합과 관계 흐름",
+];
+
+function chartOf(input) {
+  const result = calculateSaju(input);
+  assert.equal(result.ok, true, result.ok ? "" : result.error);
+  if (!result.ok) throw new Error(result.error);
+  return result.chart;
+}
+
+function solarChart(year, month, day, hour, minute) {
+  return chartOf({ calendar: "solar", year, month, day, hour, minute });
+}
+
+function requestOf(result) {
+  assert.equal(result.ok, true, result.ok ? "" : result.error);
+  if (!result.ok) throw new Error(result.error);
+  return result.request;
+}
+
+function materialOf(request) {
+  assert.equal(request.messages.length, 2);
+  assert.equal(request.messages[1].role, "user");
+  const content = request.messages[1].content;
+  const prefix = "[명식 자료]\n";
+  const suffix = "\n\n위 자료로 결과지를 써 줘.";
+  assert.equal(content.startsWith(prefix), true);
+  assert.equal(content.endsWith(suffix), true);
+  const json = content.slice(prefix.length, content.length - suffix.length);
+  return { json, data: JSON.parse(json) };
+}
+
+function ask(overrides) {
+  return buildReportRequest({
+    productSlug: "newyear",
+    characterKey: "mago",
+    toc: NEWYEAR_TOC,
+    chart: solarChart(2000, 1, 1, 12, 0),
+    gender: "male",
+    targetYear: 2027,
+    birthYear: 2000,
+    ...overrides,
+  });
+}
+
+function section(heading, bodyLength = 200) {
+  return {
+    heading,
+    body: "가".repeat(bodyLength),
+    question: "이 흐름은 어떤가요?",
+    answer: "답".repeat(80),
+  };
+}
+
+function report(headings, overrides = {}) {
+  return {
+    title: "신년 종합 결과",
+    summary: "요".repeat(50),
+    sections: headings.map((heading) => section(heading)),
+    closing: "올해는 천천히 가면 돼요.",
+    ...overrides,
+  };
+}
+
+test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다", () => {
+  const request = requestOf(ask({}));
+  assert.equal(REPORT_PROMPT_VERSION, "report-v1");
+  assert.equal(request.schemaName, REPORT_SCHEMA_NAME);
+  assert.equal(request.schemaName, "saju_report");
+  assert.equal(request.schema, REPORT_SCHEMA);
+  assert.equal(request.maxOutputTokens, 6000);
+  assert.equal(request.temperature, 0.8);
+  assert.equal(request.messages[0].role, "system");
+  assert.equal(
+    request.messages[0].content,
+    `${COMMON_RULES}\n\n${CHARACTER_VOICE.mago}\n\n${PRODUCT_GUIDE.newyear}`,
+  );
+  assert.match(request.messages[0].content, /마고할머니/);
+  assert.match(request.messages[0].content, /신년 종합운/);
+  assert.match(request.messages[0].content, /보래이/);
+
+  const { data } = materialOf(request);
+  assert.deepEqual(Object.keys(data), [
+    "product",
+    "toc",
+    "gender",
+    "age_band",
+    "target_year",
+    "pillars",
+    "day_master",
+    "elements",
+    "ten_groups",
+    "flags",
+    "year_flows",
+    "month_flows",
+  ]);
+  assert.equal(data.product, "신년 종합운");
+  assert.deepEqual(data.toc, NEWYEAR_TOC);
+  assert.equal(data.gender, "남성");
+  assert.equal(data.age_band, "20대");
+  assert.equal(data.target_year, 2027);
+  assert.deepEqual(
+    data.pillars.map((pillar) => pillar.position),
+    ["연주", "월주", "일주", "시주"],
+  );
+  const day = data.pillars[2];
+  assert.equal(day.hangul, "무오");
+  assert.equal(day.hanja, "戊午");
+  assert.equal(day.stem_ten_god, "일간");
+  assert.equal(data.day_master.hangul, "무");
+  assert.equal(data.day_master.hanja, "戊");
+  assert.equal(data.day_master.element, "토");
+  assert.equal(data.day_master.yin_yang, "양");
+  assert.equal(data.elements.total, 8);
+  assert.deepEqual(Object.keys(data.ten_groups), [
+    "비겁",
+    "식상",
+    "재성",
+    "관성",
+    "인성",
+  ]);
+  assert.equal(data.flags.hour_unknown, false);
+  assert.equal(data.year_flows.length, 1);
+  assert.equal(data.year_flows[0].year, 2027);
+  assert.equal(data.year_flows[0].hangul, "정미");
+  assert.equal(data.year_flows[0].hanja, "丁未");
+  assert.equal(data.month_flows.length, 12);
+  assert.equal(data.month_flows[0].hangul, "임인");
+  assert.equal(data.month_flows[0].hanja, "壬寅");
+  assert.match(
+    data.month_flows[0].start_seoul,
+    /^2027-\d{2}-\d{2} \d{2}:\d{2}$/,
+  );
+  assert.equal(Object.hasOwn(data.month_flows[0], "startUtcMs"), false);
+});
+
+test("연애 요청은 선녀 말투와 3년 흐름을 담는다", () => {
+  const request = requestOf(
+    ask({
+      productSlug: "love-marriage",
+      characterKey: "seonnyeo",
+      toc: LOVE_TOC,
+      gender: "female",
+    }),
+  );
+  assert.equal(
+    request.messages[0].content,
+    `${COMMON_RULES}\n\n${CHARACTER_VOICE.seonnyeo}\n\n${PRODUCT_GUIDE["love-marriage"]}`,
+  );
+  assert.match(request.messages[0].content, /선녀보살/);
+  assert.match(request.messages[0].content, /연애·결혼 사주/);
+  const { data, json } = materialOf(request);
+  assert.equal(data.product, "연애·결혼 사주");
+  assert.equal(data.gender, "여성");
+  assert.deepEqual(
+    data.year_flows.map((flow) => flow.year),
+    [2027, 2028, 2029],
+  );
+  assert.equal(data.year_flows[0].hangul, "정미");
+  assert.equal(data.year_flows[0].hanja, "丁未");
+  assert.equal(Object.hasOwn(data, "month_flows"), false);
+  assert.equal(json.includes("month_flows"), false);
+});
+
+test("시간을 모르면 시주를 빼고 모름 표시를 남긴다", () => {
+  const unknown = requestOf(ask({ chart: solarChart(2000, 1, 1, null, null) }));
+  const unknownData = materialOf(unknown).data;
+  assert.equal(unknownData.flags.hour_unknown, true);
+  assert.equal(unknownData.flags.term_day_unknown_time, false);
+  assert.equal(
+    unknownData.pillars.some((pillar) => pillar.position === "시주"),
+    false,
+  );
+  assert.equal(unknownData.pillars.length, 3);
+  assert.equal(unknownData.elements.total, 6);
+
+  const termDay = requestOf(
+    ask({
+      chart: solarChart(2024, 2, 4, null, null),
+      birthYear: 1990,
+    }),
+  );
+  const termData = materialOf(termDay).data;
+  assert.equal(termData.flags.hour_unknown, true);
+  assert.equal(termData.flags.term_day_unknown_time, true);
+  assert.equal(
+    termData.pillars.some((pillar) => pillar.position === "시주"),
+    false,
+  );
+});
+
+test("명식 자료에 생년월일 원문과 양력·표준시를 넣지 않는다", () => {
+  const { json } = materialOf(requestOf(ask({})));
+  assert.equal(json.includes("2000-01-01"), false);
+  assert.equal(json.includes("2000"), false);
+  assert.equal(json.includes("solar"), false);
+  assert.equal(json.includes("standardTime"), false);
+  assert.equal(json.includes("standard_time"), false);
+});
+
+test("나이대는 10살 단위이고 경계는 10대와 70대 이상이다", () => {
+  function band(birthYear) {
+    return materialOf(requestOf(ask({ birthYear }))).data.age_band;
+  }
+  assert.equal(band(2008), "10대");
+  assert.equal(band(2007), "20대");
+  assert.equal(band(1952), "70대 이상");
+});
+
+test("결과지 검사는 목차 5개와 글자 수를 지킨다", () => {
+  assert.deepEqual(validateReportContent(report(NEWYEAR_TOC), NEWYEAR_TOC), {
+    ok: true,
+  });
+
+  const fourSections = report(NEWYEAR_TOC.slice(0, 4));
+  assert.equal(validateReportContent(fourSections, NEWYEAR_TOC).ok, false);
+
+  const renamed = report(NEWYEAR_TOC);
+  renamed.sections[1] = section("다른 제목");
+  const heading = validateReportContent(renamed, NEWYEAR_TOC);
+  assert.equal(heading.ok, false);
+  if (!heading.ok) assert.equal(heading.reason, "heading_mismatch");
+
+  const shortBody = report(NEWYEAR_TOC);
+  shortBody.sections[0] = section(NEWYEAR_TOC[0], 100);
+  const body = validateReportContent(shortBody, NEWYEAR_TOC);
+  assert.equal(body.ok, false);
+  if (!body.ok) assert.equal(body.reason, "body_length");
+
+  const emptyClosing = report(NEWYEAR_TOC, { closing: "" });
+  const closing = validateReportContent(emptyClosing, NEWYEAR_TOC);
+  assert.equal(closing.ok, false);
+  if (!closing.ok) assert.equal(closing.reason, "empty_text");
+
+  const longBody = report(NEWYEAR_TOC);
+  longBody.sections[0] = section(NEWYEAR_TOC[0], 1200);
+  assert.equal(validateReportContent(longBody, NEWYEAR_TOC).ok, true);
+  longBody.sections[0] = section(NEWYEAR_TOC[0], 1201);
+  assert.equal(validateReportContent(longBody, NEWYEAR_TOC).ok, false);
+});
+
+test("결과지 스키마의 객체는 여분 칸 없이 모든 칸을 필수로 둔다", () => {
+  const objects = [];
+  function walk(schema) {
+    assert.ok(["string", "array", "object"].includes(schema.type));
+    if (schema.type === "object") {
+      assert.equal(schema.additionalProperties, false);
+      const keys = Object.keys(schema.properties);
+      assert.deepEqual(schema.required, keys);
+      objects.push(schema);
+      for (const key of keys) walk(schema.properties[key]);
+    }
+    if (schema.type === "array") walk(schema.items);
+  }
+  walk(REPORT_SCHEMA);
+  assert.equal(objects.length, 2);
+});
+
+test("목차가 5개가 아니거나 범위 밖이면 예외 없이 거절한다", () => {
+  const chart = solarChart(2000, 1, 1, 12, 0);
+  const base = {
+    productSlug: "newyear",
+    characterKey: "mago",
+    toc: NEWYEAR_TOC,
+    chart,
+    gender: "male",
+    targetYear: 2027,
+    birthYear: 2000,
+  };
+  assert.deepEqual(
+    buildReportRequest({ ...base, toc: NEWYEAR_TOC.slice(0, 4) }),
+    { ok: false, error: "toc_count" },
+  );
+  assert.equal(buildReportRequest({ ...base, targetYear: 1899 }).ok, false);
+  assert.equal(buildReportRequest({ ...base, birthYear: 2030 }).ok, false);
+  assert.equal(
+    buildReportRequest({
+      ...base,
+      productSlug: "love-marriage",
+      toc: LOVE_TOC,
+      targetYear: 2099,
+    }).ok,
+    false,
+  );
+  assert.equal(buildReportRequest(null).ok, false);
+});

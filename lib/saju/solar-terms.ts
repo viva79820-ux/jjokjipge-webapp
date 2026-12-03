@@ -187,3 +187,24 @@ export function monthStartsOfSajuYear(
   }
   return starts;
 }
+
+// 출생 순간 앞뒤의 12절. 절입 순간과 같으면 이전이 그 절이고, 다음은 그 시각보다 뒤다.
+export function adjacentMonthTerms(utcMs: number, solarYear: number) {
+  let previousUtcMs: number | null = null;
+  let nextUtcMs: number | null = null;
+  for (const term of termsAround(solarYear)) {
+    if (
+      term.utcMs <= utcMs &&
+      (previousUtcMs === null || term.utcMs > previousUtcMs)
+    ) {
+      previousUtcMs = term.utcMs;
+    }
+    if (term.utcMs > utcMs && (nextUtcMs === null || term.utcMs < nextUtcMs)) {
+      nextUtcMs = term.utcMs;
+    }
+  }
+  if (previousUtcMs === null || nextUtcMs === null) {
+    throw new Error("No adjacent solar term");
+  }
+  return { previousUtcMs, nextUtcMs };
+}
