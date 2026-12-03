@@ -1,7 +1,12 @@
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { AiSajuInputForm } from "@/components/ai-saju/input-form";
+import { AiSajuFinePrint } from "@/components/ai-saju/home/fine-print";
+import { ProductCard } from "@/components/ai-saju/home/product-card";
+import { ReportLink } from "@/components/ai-saju/home/report-link";
+import { TodakCard } from "@/components/ai-saju/home/todak-card";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import { getAiSajuProducts } from "@/lib/ai-saju/products";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -10,12 +15,13 @@ export const metadata: Metadata = { title: `AI 사주 | ${siteConfig.name}` };
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
-export default function AiSajuPage() {
+export default async function AiSajuPage() {
   if (!isAiSajuEnabled()) return <AiSajuInputForm />;
+  const products = await getAiSajuProducts();
   return (
     <div
       data-ai-saju-panel="home"
-      className="flex flex-col gap-4 px-4 py-5 @3xl/app:px-6"
+      className="flex flex-col gap-4 px-4 py-5 pc:gap-4.5 pc:px-6 pc:py-7 @3xl/app:px-6"
     >
       <div className="flex flex-col gap-1.5">
         <p className="text-caption font-extrabold text-brand">AI 사주</p>
@@ -26,26 +32,39 @@ export default function AiSajuPage() {
           생년월일만 넣으면 사주 네 기둥과 오행 풀이를 무료로 보여 드려요.
         </p>
       </div>
-      <p className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep">
+      <p className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep pc:px-4">
         <Info size={18} aria-hidden="true" className="mt-px shrink-0" />
         <span>
           <strong className="font-bold">AI가 만든 가상 상담사입니다.</strong>{" "}
           사람 선생님 상담은{" "}
           <Link
             href="/consult"
-            className={`cursor-pointer font-extrabold text-brand underline ${focus}`}
+            className={`cursor-pointer font-extrabold text-brand underline hover:text-brand-deep ${focus}`}
           >
             전화상담
           </Link>
           에서 받아요.
         </span>
       </p>
-      <section
-        aria-label="상품 카드 자리(다음 작업)"
-        className="rounded-card border border-dashed border-border bg-surface px-4 py-8 text-center text-body text-muted"
-      >
-        상품 카드 자리(다음 작업)
-      </section>
+      {products.length === 0 ? (
+        <p
+          data-ai-saju-empty
+          className="rounded-card border border-border bg-surface px-4 py-8 text-center text-body text-muted"
+        >
+          지금 준비 중인 풀이예요
+        </p>
+      ) : (
+        products.map((product, index) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            priority={index === 0}
+          />
+        ))
+      )}
+      <TodakCard />
+      <ReportLink />
+      <AiSajuFinePrint />
     </div>
   );
 }

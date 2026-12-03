@@ -1,0 +1,151 @@
+import Link from "next/link";
+import { Lock } from "lucide-react";
+import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
+import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
+import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
+import {
+  aiSajuIntroText,
+  aiSajuNewyearYear,
+  formatSajuWon,
+  sajuListPriceLabel,
+  type AiSajuHomeProduct,
+} from "@/lib/ai-saju/products";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+function TocList({
+  items,
+  className,
+}: {
+  items: readonly string[];
+  className: string;
+}) {
+  return (
+    <ol className={className}>
+      {items.map((item, index) => (
+        <li key={`${index}-${item}`} className="flex items-center gap-2">
+          <Lock size={15} aria-hidden="true" className="shrink-0 text-muted" />
+          <span className="min-w-0">{item}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function StartLink({ slug, className }: { slug: string; className: string }) {
+  return (
+    <Link
+      href={`/ai-saju/start/${slug}`}
+      className={`inline-flex h-13 cursor-pointer items-center justify-center rounded-full bg-brand px-5 text-body font-bold text-on-brand ${focus} ${className}`}
+    >
+      무료 미리보기 시작
+    </Link>
+  );
+}
+
+export async function ProductCard({
+  product,
+  priority = false,
+}: {
+  product: AiSajuHomeProduct;
+  priority?: boolean;
+}) {
+  const character = aiSajuCharacterByKey[product.characterKey];
+  const year = await aiSajuNewyearYear();
+  const intro = aiSajuIntroText(product.characterKey, product.summary, year);
+  const priceLabel = formatSajuWon(product.price);
+  const listPriceLabel = sajuListPriceLabel(product.listPrice);
+  const area = character.cardRole.split(" · ")[0] ?? character.cardRole;
+
+  return (
+    <article className="flex min-w-0 flex-col gap-3.5 rounded-card border border-border bg-surface px-4 pt-4.5 pb-4 pc:px-5 pc:py-5">
+      <div className="flex items-center gap-3 pc:hidden">
+        <CharacterAvatar
+          characterKey={product.characterKey}
+          size={56}
+          priority={priority}
+        />
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex items-center gap-1.5 text-body font-extrabold">
+            {character.name}
+            <AiBadge />
+          </span>
+          <span className="text-caption text-muted">{character.cardRole}</span>
+        </span>
+      </div>
+      <div className="flex flex-col gap-1.5 pc:hidden">
+        <h3 className="text-title font-extrabold">{product.displayName}</h3>
+        {intro ? <p className="text-label text-brand-deep">{intro}</p> : null}
+      </div>
+      {product.toc.length > 0 ? (
+        <div className="flex flex-col gap-2 border-t border-border pt-3 pc:hidden">
+          <p className="text-caption font-bold text-muted">
+            결과지 목차 {product.toc.length}개 · 결제하면 열려요
+          </p>
+          <TocList
+            items={product.toc}
+            className="flex list-none flex-col gap-1.5 p-0 text-label"
+          />
+        </div>
+      ) : null}
+      <div className="flex flex-wrap items-baseline gap-2 border-t border-border pt-3 pc:hidden">
+        <span className="text-price font-extrabold text-pink">
+          {priceLabel}
+        </span>
+        {listPriceLabel ? (
+          <s className="text-caption text-muted">{listPriceLabel}</s>
+        ) : null}
+        <span className="ml-auto text-caption text-muted">
+          결제 후 1년 다시 보기
+        </span>
+      </div>
+      <div className="flex flex-col gap-2 pc:hidden">
+        <p className="text-caption text-brand-deep">
+          <b className="font-bold">무료로 보는 내용</b> · 사주 네 기둥, 오행,
+          짧은 풀이
+        </p>
+        <StartLink slug={product.slug} className="w-full" />
+      </div>
+
+      <div className="hidden items-center gap-3.5 pc:flex">
+        <CharacterAvatar
+          characterKey={product.characterKey}
+          size={64}
+          priority={priority}
+        />
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h3 className="text-title font-extrabold">{product.displayName}</h3>
+          <p className="flex flex-wrap items-center gap-1.5 text-label text-muted">
+            {character.name}
+            <AiBadge />
+            <span>· {area}</span>
+          </p>
+        </div>
+        <div className="ml-auto shrink-0 text-right">
+          <p className="text-price font-extrabold text-pink">{priceLabel}</p>
+          {listPriceLabel ? (
+            <s className="text-caption text-muted">{listPriceLabel}</s>
+          ) : null}
+        </div>
+      </div>
+      {intro ? (
+        <p className="hidden text-body text-brand-deep pc:block">{intro}</p>
+      ) : null}
+      {product.toc.length > 0 ? (
+        <TocList
+          items={product.toc}
+          className="hidden list-none flex-col gap-1.5 border-t border-border p-0 pt-3 text-body pc:flex"
+        />
+      ) : null}
+      <div className="hidden items-center gap-3 border-t border-border pt-3 pc:flex">
+        <p className="min-w-0 flex-1 text-caption text-brand-deep">
+          <b className="font-bold">무료로 보는 내용</b>
+          <br />
+          사주 네 기둥, 오행, 짧은 풀이
+        </p>
+        <StartLink slug={product.slug} className="shrink-0" />
+      </div>
+    </article>
+  );
+}
