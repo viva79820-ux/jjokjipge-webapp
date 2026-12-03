@@ -29,9 +29,7 @@ const paths = load("lib/site-path.ts");
 const page = read("app/(site)/ai-saju/report/[orderId]/page.tsx");
 const screen = read("components/ai-saju/report/report-screen.tsx");
 const access = read("components/ai-saju/report/report-access-message.tsx");
-const placeholder = read(
-  "components/ai-saju/report/report-status-placeholder.tsx",
-);
+const placeholder = read("components/ai-saju/report/report-status.tsx");
 const reportDir = new URL("components/ai-saju/report/", root);
 
 test("스위치가 꺼지면 결과지로 보내지 않고 잘못된 주문은 없다", () => {
@@ -63,7 +61,7 @@ test("열 수 없는 결과지는 안내와 링크만 보여 준다", () => {
 });
 
 test("준비되지 않은 결과지는 상태 자리만 두고 완성본은 06이다", () => {
-  assert.match(placeholder, /결과지 상태 화면은 다음 작업에서 붙어요/);
+  assert.match(placeholder, /export function ReportStatus\(/);
   assert.match(placeholder, /orderId: string/);
   assert.match(placeholder, /"none"/);
   assert.match(placeholder, /"generating"/);

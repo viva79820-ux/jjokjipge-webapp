@@ -4,7 +4,8 @@ import { notFound, redirect } from "next/navigation";
 import { ReportAccessMessage } from "@/components/ai-saju/report/report-access-message";
 import { ReportHeader } from "@/components/ai-saju/report/report-header";
 import { ReportScreen } from "@/components/ai-saju/report/report-screen";
-import { ReportStatusPlaceholder } from "@/components/ai-saju/report/report-status-placeholder";
+import { ReportStatus } from "@/components/ai-saju/report/report-status";
+import { reportProductLabel } from "@/components/ai-saju/report/report-text";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getSajuReportView } from "@/lib/ai-saju/report-view";
 import { siteConfig } from "@/lib/site-config";
@@ -56,11 +57,18 @@ async function ReportRoute({
   const report = view.report;
   if (view.reportStatus !== "ready" || report == null) {
     return (
-      <ReportStatusPlaceholder
+      <ReportStatus
+        key={view.orderId}
         orderId={view.orderId}
         reportStatus={view.reportStatus}
         productSlug={view.productSlug}
         characterKey={view.characterKey}
+        orderNo={view.orderNo}
+        productLabel={reportProductLabel(
+          view.productSlug,
+          view.productName,
+          view.targetYear,
+        )}
       />
     );
   }
