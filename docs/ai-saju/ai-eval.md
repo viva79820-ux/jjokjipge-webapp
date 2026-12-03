@@ -111,17 +111,27 @@
 
 ## 실행 방법
 
+저장소 루트에 `.env.local`이 있으면 실행이 시작될 때 그 파일을 읽는다. 이미 설정된 환경변수가 우선한다. 값은 출력하지 않는다. 실행 첫 줄에는 사용하는 제공자와 모델 이름만 나온다. 예: `제공자: mock, 모델: mock`.
+
+mock은 네트워크를 부르지 않는다. PowerShell에서는 이렇게 실행한다.
+
+```powershell
+$env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
+```
+
+Gemini는 `.env.local`에 `AI_PROVIDER=gemini`, `GEMINI_MODEL`, `GEMINI_API_KEY`를 둔다. 무료 등급이라 실제 손님 정보는 넣지 않는다.
+
 ```bash
-node scripts/ai-eval/run.mjs
-node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-love-001
+node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-love-001 --out tmp/ai-eval/sample
 ```
 
 - `--cases`의 기본값은 `evals/ai-saju/cases`다.
 - `--repeat`를 생략하면 사례마다 적힌 `repeat`를 쓴다.
 - `--only`는 사례 `id` 하나만 돌린다.
+- `--out`은 점수표를 저장할 폴더다. 생략하면 `tmp/ai-eval/<YYYYMMDD-HHmmss>/`에 저장한다.
 - 동시에 부르는 호출은 2개까지다.
 
-실행 파일은 `lib/ai/index.ts`의 `generateJson`을 불러 쓰려 한다. 그 파일이 없으면 `lib/ai가 아직 없습니다`를 출력하고 끝난다. 테스트와 프롬프트 작업 전에는 `runEval({ generate, casesDir, outDir, repeat, only })`처럼 가짜 `generate`를 직접 넣으면 된다.
+실행 파일은 `scripts/ai-eval/load-ts.mjs`로 `lib/ai/index.ts`의 `generateJson`을 불러 쓴다. Node가 `server-only`, `@/` 경로, 확장자 없는 import를 직접 읽지 못하기 때문이다. 그 파일이 없으면 `lib/ai가 아직 없습니다`를 출력하고 끝난다. 불러오기에 실패하면 `lib/ai를 불러오지 못했습니다` 다음에 원인 메시지의 첫 줄만 출력한다. 테스트와 프롬프트 작업 전에는 `runEval({ generate, casesDir, outDir, repeat, only })`처럼 가짜 `generate`를 직접 넣으면 된다.
 
 `generate`는 요청 하나를 받아 아래 둘 중 하나를 돌려준다.
 
@@ -132,7 +142,7 @@ node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-
 
 ## 결과 읽는 법
 
-매 실행은 `tmp/ai-eval/<YYYYMMDD-HHmmss>/`에 두 파일을 만든다. `tmp/`는 저장소에 커밋하지 않는다.
+매 실행은 `--out`으로 지정한 폴더에 두 파일을 만든다. `--out`을 생략하면 `tmp/ai-eval/<YYYYMMDD-HHmmss>/`다. `tmp/`는 저장소에 커밋하지 않는다.
 
 - `report.md`: 사람이 보는 점수표. 검사별 통과·실패 수, 사례별 통과·실패 수, 실패 이유, 총 입력 토큰, 총 출력 토큰, 총 비용, 평균 응답 시간.
 - `results.json`: 회차마다의 답, `tone`, 토큰, 비용, 지연 시간, 검사 이유.

@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { toAiJsonRequest } from "../../evals/ai-saju/prompt-adapter.mjs";
 import {
@@ -15,6 +15,7 @@ import {
   checkMustNotInclude,
   checkVoice,
 } from "./checks.mjs";
+import { loadTypeScriptModule } from "./load-ts.mjs";
 
 const repoRoot = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -50,6 +51,7 @@ export function parseArgs(argv, root = repoRoot) {
     casesDir: path.join(root, "evals/ai-saju/cases"),
     repeat: undefined,
     only: undefined,
+    outDir: undefined,
     help: false,
     error: "",
   };
@@ -91,6 +93,16 @@ export function parseArgs(argv, root = repoRoot) {
         return parsed;
       }
       parsed.only = value;
+      index += 1;
+      continue;
+    }
+    if (arg === "--out") {
+      const value = argv[index + 1];
+      if (!value) {
+        parsed.error = "--out 뒤에 폴더가 필요합니다";
+        return parsed;
+      }
+      parsed.outDir = path.resolve(value);
       index += 1;
       continue;
     }
@@ -602,24 +614,52 @@ export async function loadProjectGenerate(root = repoRoot) {
   const aiFile = path.join(root, "lib", "ai", "index.ts");
   if (!existsSync(aiFile)) return { status: "missing" };
   try {
-    const loaded = await import(pathToFileURL(aiFile).href);
+    const loaded = loadTypeScriptModule(aiFile, root);
     if (typeof loaded.generateJson !== "function") return { status: "invalid" };
     return { status: "ok", generate: loaded.generateJson };
-  } catch {
-    return { status: "import_failed" };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { status: "import_failed", message };
   }
+}
+
+function loadLocalEnv() {
+  const file = path.join(repoRoot, ".env.local");
+  if (!existsSync(file)) return;
+  // 이미 설정된 환경변수는 loadEnvFile이 덮어쓰지 않는다. 값은 출력하지 않는다.
+  process.loadEnvFile(file);
+}
+
+function runtimeLabel() {
+  const name = process.env.AI_PROVIDER?.trim() || "mock";
+  if (name === "gemini") {
+    return {
+      provider: "gemini",
+      model: process.env.GEMINI_MODEL?.trim() || "",
+    };
+  }
+  if (name === "openai") {
+    return {
+      provider: "openai",
+      model: process.env.OPENAI_MODEL?.trim() || "",
+    };
+  }
+  if (name === "mock") return { provider: "mock", model: "mock" };
+  return { provider: name, model: "" };
 }
 
 function printHelp() {
   console.log(
     [
-      "사용법: node scripts/ai-eval/run.mjs [--cases 경로] [--repeat 횟수] [--only 사례id]",
-      "lib/ai/index.ts의 generateJson으로 사례를 평가하고 tmp/ai-eval에 점수표를 저장한다.",
+      "사용법: node scripts/ai-eval/run.mjs [--cases 경로] [--repeat 횟수] [--only 사례id] [--out 폴더]",
+      "lib/ai/index.ts의 generateJson으로 사례를 평가하고 점수표를 저장한다.",
+      "저장 위치는 --out이고, 없으면 tmp/ai-eval/<시각>이다.",
     ].join("\n"),
   );
 }
 
 async function main() {
+  loadLocalEnv();
   const args = parseArgs(process.argv.slice(2));
   if (args.help) {
     printHelp();
@@ -630,9 +670,18 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  const runtime = runtimeLabel();
+  console.log(`제공자: ${runtime.provider}, 모델: ${runtime.model}`);
   const loaded = await loadProjectGenerate();
   if (loaded.status === "missing") {
     console.error("lib/ai가 아직 없습니다");
+    process.exitCode = 1;
+    return;
+  }
+  if (loaded.status === "import_failed") {
+    console.error("lib/ai를 불러오지 못했습니다");
+    const firstLine = String(loaded.message || "").split(/\r?\n/, 1)[0];
+    if (firstLine) console.error(firstLine);
     process.exitCode = 1;
     return;
   }
@@ -646,6 +695,7 @@ async function main() {
     casesDir: args.casesDir,
     repeat: args.repeat,
     only: args.only,
+    outDir: args.outDir,
   });
   console.log(`결과를 저장했습니다: ${summary.outDir}`);
 }

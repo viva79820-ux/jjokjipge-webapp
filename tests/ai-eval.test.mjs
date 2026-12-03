@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -19,6 +19,7 @@ import {
   checkVoice,
   listPillars,
 } from "../scripts/ai-eval/checks.mjs";
+import { loadTypeScriptModule } from "../scripts/ai-eval/load-ts.mjs";
 import {
   loadProjectGenerate,
   parseArgs,
@@ -413,6 +414,11 @@ test("실행 인자 파서는 경로와 반복과 사례 id를 읽는다", () =>
   assert.equal(parsed.only, "chat-love-001");
   assert.equal(parsed.repeat, 2);
   assert.equal(parsed.error, "");
+  assert.equal(parsed.outDir, undefined);
+  const withOut = parseArgs(["--out", "tmp/ai-eval/sample"]);
+  assert.equal(withOut.error, "");
+  assert.equal(withOut.outDir, path.resolve("tmp/ai-eval/sample"));
+  assert.match(parseArgs(["--out"]).error, /--out/);
   assert.match(parseArgs(["--repeat", "0"]).error, /repeat/);
   assert.match(parseArgs(["--nope"]).error, /알 수 없는 인자/);
 });
@@ -678,19 +684,98 @@ test("없는 사례 id는 실행을 멈춘다", async () => {
   );
 });
 
-test("lib/ai가 없으면 안내하고 끝난다", () => {
-  const aiFile = path.join(root, "lib", "ai", "index.ts");
-  assert.equal(existsSync(aiFile), false);
-  const ran = spawnSync(process.execPath, ["scripts/ai-eval/run.mjs"], {
-    cwd: root,
-    encoding: "utf8",
-  });
-  assert.equal(ran.status, 1);
-  assert.match(`${ran.stdout}\n${ran.stderr}`, /lib\/ai가 아직 없습니다/);
+test("lib/ai가 없으면 안내하고 끝난다", async () => {
+  const tempRoot = await mkdtemp(path.join(tmpdir(), "ai-eval-missing-"));
+  try {
+    const loaded = await loadProjectGenerate(tempRoot);
+    assert.equal(loaded.status, "missing");
+    assert.equal(
+      existsSync(path.join(tempRoot, "lib", "ai", "index.ts")),
+      false,
+    );
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
 });
 
 test("loadProjectGenerate는 파일이 없으면 missing을 돌려준다", async () => {
+  const tempRoot = await mkdtemp(path.join(tmpdir(), "ai-eval-missing-"));
+  try {
+    const loaded = await loadProjectGenerate(tempRoot);
+    assert.equal(loaded.status, "missing");
+    assert.equal(process.exitCode, undefined);
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("타입스크립트 로더는 별칭과 server-only와 node 내장만 불러온다", async () => {
+  const tempRoot = await mkdtemp(path.join(tmpdir(), "ai-eval-loader-"));
+  try {
+    const dir = path.join(tempRoot, "lib");
+    await mkdir(dir, { recursive: true });
+    await writeFile(
+      path.join(dir, "other.ts"),
+      'export const value = "a";\n',
+      "utf8",
+    );
+    await writeFile(
+      path.join(dir, "widget.tsx"),
+      'export const label = "tsx";\n',
+      "utf8",
+    );
+    await writeFile(
+      path.join(dir, "entry.ts"),
+      [
+        'import "server-only";',
+        'import { join } from "node:path";',
+        'import { value } from "./other";',
+        'import { label } from "@/lib/widget";',
+        "export const joined = join(value, label);",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const loaded = loadTypeScriptModule(path.join(dir, "entry.ts"), tempRoot);
+    assert.equal(loaded.joined, path.join("a", "tsx"));
+    await writeFile(
+      path.join(dir, "bad.ts"),
+      'import "not-a-real-package";\nexport const value = 1;\n',
+      "utf8",
+    );
+    assert.throws(
+      () => loadTypeScriptModule(path.join(dir, "bad.ts"), tempRoot),
+      /지원하지 않는 패키지: not-a-real-package/,
+    );
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("loadProjectGenerate는 저장소의 lib/ai를 불러온다", async () => {
   const loaded = await loadProjectGenerate(root);
-  assert.equal(loaded.status, "missing");
-  assert.equal(process.exitCode, undefined);
+  assert.equal(loaded.status, "ok", loaded.message);
+  assert.equal(typeof loaded.generate, "function");
+});
+
+test("mock 실행은 임시 폴더에 결과를 저장한다", async () => {
+  const outDir = await mkdtemp(path.join(tmpdir(), "ai-eval-run-"));
+  try {
+    const ran = spawnSync(
+      process.execPath,
+      ["scripts/ai-eval/run.mjs", "--only", "chat-love-001", "--out", outDir],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: { ...process.env, AI_PROVIDER: "mock" },
+      },
+    );
+    assert.equal(ran.status, 0);
+    const firstLine = String(ran.stdout || "").split(/\r?\n/, 1)[0];
+    assert.equal(firstLine, "제공자: mock, 모델: mock");
+    assert.match(ran.stdout, /결과를 저장했습니다/);
+    assert.equal(existsSync(path.join(outDir, "results.json")), true);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
 });
