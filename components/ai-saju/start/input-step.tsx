@@ -1,0 +1,300 @@
+"use client";
+
+import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  previewSaju,
+  type PreviewState,
+  type SajuPreview,
+} from "@/lib/ai-saju/preview-actions";
+import type { AiSajuBirthForm } from "./start-flow";
+
+const actionBarClass =
+  "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+const fieldClass =
+  "h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground placeholder:text-muted disabled:bg-background";
+
+export function showsLeapMonth(calendar: "solar" | "lunar") {
+  return calendar === "lunar";
+}
+
+function textValue(form: FormData, key: string) {
+  const value = form.get(key);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+export function birthFormFrom(
+  form: FormData,
+  current: AiSajuBirthForm,
+): AiSajuBirthForm {
+  const calendar = textValue(form, "calendar") === "lunar" ? "lunar" : "solar";
+  const genderValue = textValue(form, "gender");
+  const gender =
+    genderValue === "female" || genderValue === "male" ? genderValue : "";
+  const hour = form.get("hour");
+  const minute = form.get("minute");
+  return {
+    productSlug: textValue(form, "productSlug") || current.productSlug,
+    calendar,
+    year: textValue(form, "year"),
+    month: textValue(form, "month"),
+    day: textValue(form, "day"),
+    leapMonth: showsLeapMonth(calendar) && form.get("leapMonth") !== null,
+    timeUnknown: form.get("timeUnknown") !== null,
+    hour: typeof hour === "string" ? hour.trim() : current.hour,
+    minute: typeof minute === "string" ? minute.trim() : current.minute,
+    gender,
+    consent: form.get("consent") !== null,
+  };
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+  return (
+    <p role="alert" className="text-caption text-error">
+      {message}
+    </p>
+  );
+}
+
+export function InputStep({
+  birthForm,
+  onBirthForm,
+  onPreview,
+}: {
+  birthForm: AiSajuBirthForm;
+  onBirthForm: (value: AiSajuBirthForm) => void;
+  onPreview: (preview: SajuPreview) => void;
+}) {
+  const [state, action, pending] = useActionState(
+    async (previous: PreviewState | null, form: FormData) => {
+      onBirthForm(birthFormFrom(form, birthForm));
+      const result = await previewSaju(previous, form);
+      if (result.ok) onPreview(result.preview);
+      return result;
+    },
+    null,
+  );
+  const errors = state && !state.ok ? state.errors : {};
+  const leapMonthVisible = showsLeapMonth(birthForm.calendar);
+
+  function update(patch: Partial<AiSajuBirthForm>) {
+    const next = { ...birthForm, ...patch };
+    if (next.calendar === "solar") next.leapMonth = false;
+    onBirthForm(next);
+  }
+
+  return (
+    <>
+      <div>
+        <h2 className="text-display font-extrabold">태어난 날을 알려 주세요</h2>
+        <p className="mt-1 text-label font-normal text-muted">
+          무료 풀이에 필요한 것만 받아요. 이름과 연락처는 결제할 때 받아요.
+        </p>
+      </div>
+      <form
+        action={action}
+        autoComplete="off"
+        className="flex flex-col gap-4.5"
+      >
+        <input type="hidden" name="productSlug" value={birthForm.productSlug} />
+        <FieldError message={errors.productSlug} />
+        <div className="flex flex-col gap-5.5 rounded-card border border-border bg-surface px-4 py-5">
+          <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
+            <legend className="p-0 text-label font-bold">생년월일</legend>
+            <div
+              role="group"
+              aria-label="달력"
+              className="grid grid-cols-2 rounded-full bg-brand-soft p-1"
+            >
+              {(
+                [
+                  ["solar", "양력"],
+                  ["lunar", "음력"],
+                ] as const
+              ).map(([value, label]) => {
+                const selected = birthForm.calendar === value;
+                return (
+                  <label
+                    key={value}
+                    className={`flex h-11 cursor-pointer items-center justify-center rounded-full text-label ${focus} ${selected ? "bg-brand font-bold text-on-brand" : "bg-transparent font-semibold text-brand-deep"}`}
+                  >
+                    <input
+                      type="radio"
+                      name="calendar"
+                      value={value}
+                      checked={selected}
+                      onChange={() => update({ calendar: value })}
+                      className="sr-only"
+                    />
+                    {label}
+                  </label>
+                );
+              })}
+            </div>
+            <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2">
+              <input
+                className={fieldClass}
+                name="year"
+                inputMode="numeric"
+                aria-label="년"
+                placeholder="년"
+                value={birthForm.year}
+                onChange={(event) => update({ year: event.target.value })}
+              />
+              <input
+                className={fieldClass}
+                name="month"
+                inputMode="numeric"
+                aria-label="월"
+                placeholder="월"
+                value={birthForm.month}
+                onChange={(event) => update({ month: event.target.value })}
+              />
+              <input
+                className={fieldClass}
+                name="day"
+                inputMode="numeric"
+                aria-label="일"
+                placeholder="일"
+                value={birthForm.day}
+                onChange={(event) => update({ day: event.target.value })}
+              />
+            </div>
+            {leapMonthVisible ? (
+              <label className="flex h-11 items-center gap-2 rounded-input bg-brand-soft px-3 text-body font-bold text-brand-deep">
+                <input
+                  type="checkbox"
+                  name="leapMonth"
+                  checked={birthForm.leapMonth}
+                  onChange={(event) =>
+                    update({ leapMonth: event.target.checked })
+                  }
+                  className="size-5 accent-brand"
+                />
+                윤달
+              </label>
+            ) : (
+              <p className="text-caption text-muted">
+                음력을 고르면 ‘윤달’ 선택이 나타나요.
+              </p>
+            )}
+          </fieldset>
+          <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
+            <legend className="p-0 text-label font-bold">태어난 시간</legend>
+            <div
+              className={`grid grid-cols-2 gap-2 ${birthForm.timeUnknown ? "opacity-45" : ""}`}
+            >
+              <input
+                className={fieldClass}
+                name="hour"
+                inputMode="numeric"
+                aria-label="시"
+                placeholder="시"
+                value={birthForm.hour}
+                disabled={birthForm.timeUnknown}
+                onChange={(event) => update({ hour: event.target.value })}
+              />
+              <input
+                className={fieldClass}
+                name="minute"
+                inputMode="numeric"
+                aria-label="분"
+                placeholder="분"
+                value={birthForm.minute}
+                disabled={birthForm.timeUnknown}
+                onChange={(event) => update({ minute: event.target.value })}
+              />
+            </div>
+            <label className="flex h-11 items-center gap-2 rounded-input bg-brand-soft px-3 text-body font-bold text-brand-deep">
+              <input
+                type="checkbox"
+                name="timeUnknown"
+                checked={birthForm.timeUnknown}
+                onChange={(event) =>
+                  update({ timeUnknown: event.target.checked })
+                }
+                className="size-5 accent-brand"
+              />
+              태어난 시간을 몰라요
+            </label>
+            <p className="text-caption text-muted">
+              시간을 모르면 시주를 빼고 풀이해요.
+            </p>
+            <FieldError message={errors.birth} />
+          </fieldset>
+          <fieldset className="m-0 border-0 p-0">
+            <legend className="p-0 text-label font-bold">성별</legend>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  ["female", "여성"],
+                  ["male", "남성"],
+                ] as const
+              ).map(([value, label]) => {
+                const selected = birthForm.gender === value;
+                return (
+                  <label
+                    key={value}
+                    className={`flex h-12 cursor-pointer items-center justify-center rounded-input text-body ${focus} ${selected ? "border-2 border-brand bg-brand-soft font-extrabold text-brand-deep" : "border border-border bg-surface font-semibold text-muted"}`}
+                  >
+                    <input
+                      type="radio"
+                      name="gender"
+                      value={value}
+                      checked={selected}
+                      onChange={() => update({ gender: value })}
+                      className="sr-only"
+                    />
+                    {label}
+                  </label>
+                );
+              })}
+            </div>
+            <FieldError message={errors.gender} />
+          </fieldset>
+        </div>
+        <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-4">
+          <label className="flex min-h-11 items-center gap-2 text-body font-extrabold">
+            <input
+              type="checkbox"
+              name="consent"
+              checked={birthForm.consent}
+              onChange={(event) => update({ consent: event.target.checked })}
+              className="size-5 accent-brand"
+            />
+            (필수) 개인정보 수집·이용 동의
+          </label>
+          <dl className="grid grid-cols-[44px_1fr] gap-x-2 gap-y-1.5 text-caption">
+            <dt className="font-bold">항목</dt>
+            <dd>생년월일, 양력·음력, 태어난 시간, 성별</dd>
+            <dt className="font-bold">목적</dt>
+            <dd>사주 계산과 무료 풀이</dd>
+            <dt className="font-bold">보관</dt>
+            <dd>
+              결제 전에는 저장하지 않아요. 결제하면 결과지와 함께 1년 보관
+            </dd>
+          </dl>
+          <p className="text-caption text-muted">
+            동의하지 않을 수 있어요. 다만 동의하지 않으면 무료 풀이를 볼 수
+            없어요.
+          </p>
+          <FieldError message={errors.consent} />
+        </section>
+        <div className={actionBarClass}>
+          <Button
+            type="submit"
+            disabled={pending}
+            className="h-13 w-full disabled:opacity-60"
+          >
+            무료 풀이 보기
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}
