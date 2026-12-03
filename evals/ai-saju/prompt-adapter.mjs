@@ -57,23 +57,33 @@ export const answerSchema = {
 
 let loadedModules = null;
 
+function loadReportModule(filename) {
+  return loadTypeScriptModule(
+    path.join(repoRoot, "lib", "ai-saju", "report", filename),
+    repoRoot,
+  );
+}
+
 function modules() {
   if (loadedModules) return loadedModules;
+  const request = loadReportModule("build-request.ts");
+  const schema = loadReportModule("schema.ts");
+  const prompt = loadReportModule("prompt-text.ts");
   loadedModules = {
     saju: loadTypeScriptModule(
       path.join(repoRoot, "lib", "saju", "index.ts"),
       repoRoot,
     ),
-    report: loadTypeScriptModule(
-      path.join(repoRoot, "lib", "ai-saju", "report", "index.ts"),
-      repoRoot,
-    ),
+    buildReportRequest: request.buildReportRequest,
+    validateReportContent: schema.validateReportContent,
+    REPORT_SCHEMA: schema.REPORT_SCHEMA,
+    REPORT_PROMPT_VERSION: prompt.REPORT_PROMPT_VERSION,
   };
   return loadedModules;
 }
 
 export function reportValidator() {
-  const validate = modules().report.validateReportContent;
+  const validate = modules().validateReportContent;
   if (typeof validate !== "function") {
     throw new Error("validateReportContent를 불러오지 못했습니다");
   }
@@ -145,7 +155,7 @@ function adaptReport(evalCase) {
   }
   const birth = evalCase.birth;
   const { calculateSaju } = modules().saju;
-  const { buildReportRequest, REPORT_PROMPT_VERSION } = modules().report;
+  const { buildReportRequest, REPORT_PROMPT_VERSION } = modules();
   const calculated = calculateSaju({
     calendar: birth.calendar,
     year: birth.year,

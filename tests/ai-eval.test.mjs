@@ -554,6 +554,54 @@ test("결과지 요청은 생년월일 원문을 넣지 않고 검사용 명식�
   ]);
 });
 
+function listSourceFiles(dir) {
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...listSourceFiles(full));
+      continue;
+    }
+    if (entry.name.endsWith(".mjs") || entry.name.endsWith(".js")) {
+      found.push(full);
+    }
+  }
+  return found;
+}
+
+function sourceLoadsReportBarrel(source) {
+  const barrel = "lib/ai-saju/report/index";
+  if (source.includes(barrel)) return true;
+  const pieces = [...source.matchAll(/["']([^"']+)["']/g)].map(
+    (match) => match[1],
+  );
+  for (let start = 0; start < pieces.length; start += 1) {
+    if (
+      pieces
+        .slice(start, start + 6)
+        .join("/")
+        .includes(barrel)
+    )
+      return true;
+  }
+  return false;
+}
+
+test("평가 쪽 파일은 결과지 배럴을 불러오지 않는다", () => {
+  const files = [
+    ...listSourceFiles(path.join(root, "evals", "ai-saju")),
+    ...listSourceFiles(path.join(root, "scripts", "ai-eval")),
+  ];
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    assert.equal(
+      sourceLoadsReportBarrel(readFileSync(file, "utf8")),
+      false,
+      path.relative(root, file),
+    );
+  }
+});
+
 test("실행 인자 파서는 경로와 반복과 사례 id를 읽는다", () => {
   const parsed = parseArgs([
     "--cases",
