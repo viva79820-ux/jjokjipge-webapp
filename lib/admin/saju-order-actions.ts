@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { generateSajuReport } from "@/lib/ai-saju/report";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
@@ -8,6 +9,7 @@ import {
   isSajuOrderId,
   sajuOrderConflictMessage,
   sajuOrderTransition,
+  sajuReportRetryMessage,
   type SajuTransitionRow,
 } from "./saju-order-rules";
 
@@ -94,4 +96,32 @@ export async function changeSajuOrder(
   revalidatePath("/admin/saju-orders");
   revalidatePath(`/admin/saju-orders/${id}`);
   return { success: true, message: successMessages[action] };
+}
+
+export async function retrySajuReport(
+  orderId: string,
+): Promise<SajuOrderActionResult> {
+  if (!(await requireAdmin()))
+    return { success: false, message: "관리자 권한이 필요합니다." };
+  if (!isSajuOrderId(orderId))
+    return {
+      success: false,
+      message: sajuReportRetryMessage({ ok: false, error: "not_found" }),
+    };
+  try {
+    const result = await generateSajuReport(orderId);
+    revalidatePath("/admin/saju-orders");
+    revalidatePath(`/admin/saju-orders/${orderId}`);
+    return {
+      success:
+        result.ok &&
+        (result.status === "ready" || result.status === "already_ready"),
+      message: sajuReportRetryMessage(result),
+    };
+  } catch {
+    return {
+      success: false,
+      message: sajuReportRetryMessage({ ok: false, error: "db_error" }),
+    };
+  }
 }

@@ -47,6 +47,9 @@ const summaryColumns =
 const detailColumns =
   "id,order_no,product_id,product_name,amount,target_year,user_id,customer_name,customer_phone,gender,birth_input,chart,chart_version,payment_status,payment_method,payment_id,paid_at,report_status,expires_at,consent_at,consent_version,created_at,updated_at";
 
+const reportColumns =
+  "created_at,provider,model,input_tokens,output_tokens,cost_usd,prompt_version,content";
+
 export async function getSajuOrderList(filters: SajuOrderFilters) {
   if (!(await requireAdmin())) return null;
   const lookup = filters.q ? sajuOrderLookup(filters.q) : null;
@@ -79,5 +82,18 @@ export async function getSajuOrderDetail(id: string) {
     .returns<AdminSajuOrderDetail[]>()
     .maybeSingle();
   if (error) throw new Error("AI 사주 주문 상세를 불러오지 못했습니다.");
+  return data;
+}
+
+export async function getSajuReport(orderId: string) {
+  if (!(await requireAdmin())) return null;
+  if (!isSajuOrderId(orderId)) return null;
+  const db = await createClient();
+  const { data, error } = await db
+    .from("saju_reports")
+    .select(reportColumns)
+    .eq("order_id", orderId)
+    .maybeSingle();
+  if (error) throw new Error("AI 사주 결과지를 불러오지 못했습니다.");
   return data;
 }

@@ -355,3 +355,144 @@ export function readChart(value: unknown): SajuChartView | null {
     elements: counts.join(", "),
   };
 }
+
+export function sajuReportButton(paymentStatus: string, reportStatus: string) {
+  if (paymentStatus !== "paid") return null;
+  if (reportStatus === "none") return { label: "결과지 만들기", again: false };
+  if (reportStatus === "failed")
+    return { label: "결과지 다시 만들기", again: true };
+  return null;
+}
+
+export function sajuReportRetryMessage(result: {
+  ok: boolean;
+  status?: string;
+  error?: string;
+}) {
+  if (
+    result.ok &&
+    (result.status === "ready" || result.status === "already_ready")
+  )
+    return "결과지가 준비됐어요.";
+  if (!result.ok && result.error === "in_progress")
+    return "지금 만드는 중이에요. 잠시 뒤 새로 고침해 주세요.";
+  if (!result.ok && result.error === "limit_reached")
+    return "이번 달 AI 사용 한도에 닿았어요. 한도를 확인해 주세요.";
+  if (!result.ok && result.error === "not_paid")
+    return "결제 완료된 주문만 만들 수 있어요.";
+  return "결과지를 만들지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+}
+
+const REPORT_PROVIDERS = ["gemini", "openai", "mock"];
+
+export type SajuReportView = {
+  createdAt: string;
+  provider: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cost: string;
+  promptVersion: string;
+  title: string;
+  summary: string;
+};
+
+function codePoints(value: string) {
+  return Array.from(value);
+}
+
+function clippedText(value: unknown, max: number) {
+  if (typeof value !== "string") return "없음";
+  const trimmed = value.trim();
+  if (!trimmed) return "없음";
+  const chars = codePoints(trimmed);
+  return chars.length <= max ? trimmed : chars.slice(0, max).join("");
+}
+
+function countOf(value: unknown) {
+  if (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= 2_000_000_000
+  )
+    return value;
+  return null;
+}
+
+// 저장된 달러 금액을 소수 넷째 자리에서 반올림한다.
+function reportCost(value: unknown) {
+  if (value === null) return "없음";
+  const text =
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value < 1_000_000
+      ? value.toFixed(6)
+      : typeof value === "string"
+        ? value.trim()
+        : "";
+  if (!/^\d{1,6}(\.\d{1,6})?$/.test(text)) return null;
+  const [whole, fraction = ""] = text.split(".");
+  const digits = `${fraction}000000`.slice(0, 6).split("").map(Number);
+  let carry = digits[4] >= 5 ? 1 : 0;
+  const kept = digits.slice(0, 4);
+  for (let index = kept.length - 1; index >= 0 && carry; index -= 1) {
+    const sum = kept[index] + carry;
+    kept[index] = sum % 10;
+    carry = sum >= 10 ? 1 : 0;
+  }
+  const roundedWhole = carry
+    ? String(Number(whole) + 1)
+    : String(Number(whole));
+  return `${roundedWhole}.${kept.join("")}달러`;
+}
+
+export function readSajuReport(value: unknown): SajuReportView | null {
+  const row = record(value);
+  if (!row || !Object.hasOwn(row, "cost_usd")) return null;
+  if (
+    typeof row.created_at !== "string" ||
+    !Number.isFinite(Date.parse(row.created_at))
+  )
+    return null;
+  if (
+    typeof row.provider !== "string" ||
+    !REPORT_PROVIDERS.includes(row.provider)
+  )
+    return null;
+  if (
+    typeof row.model !== "string" ||
+    codePoints(row.model.trim()).length < 1 ||
+    codePoints(row.model.trim()).length > 100
+  )
+    return null;
+  const inputTokens = countOf(row.input_tokens);
+  const outputTokens = countOf(row.output_tokens);
+  const cost = reportCost(row.cost_usd);
+  if (
+    inputTokens === null ||
+    outputTokens === null ||
+    cost === null ||
+    typeof row.prompt_version !== "string"
+  )
+    return null;
+  const promptVersion = row.prompt_version.trim();
+  if (
+    codePoints(promptVersion).length < 1 ||
+    codePoints(promptVersion).length > 40
+  )
+    return null;
+  const content = record(row.content);
+  return {
+    createdAt: row.created_at,
+    provider: row.provider,
+    model: row.model.trim(),
+    inputTokens,
+    outputTokens,
+    cost,
+    promptVersion,
+    title: clippedText(content?.title, 40),
+    summary: clippedText(content?.summary, 100),
+  };
+}
