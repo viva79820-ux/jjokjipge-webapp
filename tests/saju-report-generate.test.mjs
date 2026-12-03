@@ -1,0 +1,693 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+
+function loadTree(specifier, adapters = {}) {
+  const cache = new Map();
+  function resolveFile(name, parent) {
+    const raw = name.startsWith("@/")
+      ? new URL(`../${name.slice(2)}`, import.meta.url)
+      : new URL(name, parent);
+    const path = fileURLToPath(raw);
+    const found = [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`].find(
+      (item) => existsSync(item) && statSync(item).isFile(),
+    );
+    if (!found) throw new Error(`Missing module: ${name}`);
+    return found;
+  }
+  function instantiate(filename) {
+    if (cache.has(filename)) return cache.get(filename).exports;
+    const compiled = ts.transpileModule(readFileSync(filename, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    const commonjs = { exports: {} };
+    cache.set(filename, commonjs);
+    const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+    new Function("require", "exports", "module", compiled)(
+      (name) => {
+        if (name in adapters) return adapters[name];
+        if (name === "server-only") return {};
+        if (name === "lunar-javascript") return require(name);
+        if (name.startsWith("node:")) return require(name);
+        if (name.startsWith(".") || name.startsWith("@/")) {
+          return instantiate(resolveFile(name, parent));
+        }
+        throw new Error(`Unexpected dependency: ${name}`);
+      },
+      commonjs.exports,
+      commonjs,
+    );
+    return commonjs.exports;
+  }
+  return instantiate(resolveFile(specifier, import.meta.url));
+}
+
+const ORDER_ID = "11111111-1111-4111-8111-111111111111";
+const PRODUCT_ID = "22222222-2222-4222-8222-222222222222";
+const MINUTE_MS = 60 * 1000;
+
+const NEWYEAR_TOC = [
+  "달마다의 흐름",
+  "재물과 소비",
+  "직업·학업·이직",
+  "대인관계와 귀인",
+  "개운과 분기별 할 일",
+];
+
+const LOVE_TOC = [
+  "배우자 상과 끌리는 이성",
+  "인연이 오는 시기",
+  "반복되는 갈등과 해결",
+  "결혼 준비",
+  "궁합과 관계 흐름",
+];
+
+const state = {
+  orders: new Map(),
+  products: new Map(),
+  reports: new Map(),
+  updates: [],
+  inserts: [],
+  clients: 0,
+  insertError: null,
+};
+
+const ai = { calls: [], results: [] };
+const usage = { entries: [], limited: false };
+
+function reset() {
+  state.orders = new Map();
+  state.products = new Map();
+  state.reports = new Map();
+  state.updates = [];
+  state.inserts = [];
+  state.clients = 0;
+  state.insertError = null;
+  ai.calls = [];
+  ai.results = [];
+  usage.entries = [];
+  usage.limited = false;
+}
+
+function splitTop(expression) {
+  const parts = [];
+  let current = "";
+  let depth = 0;
+  let quoted = false;
+  for (const char of expression) {
+    if (char === '"') quoted = !quoted;
+    if (!quoted && char === "(") depth += 1;
+    if (!quoted && char === ")") depth -= 1;
+    if (!quoted && depth === 0 && char === ",") {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  if (current !== "") parts.push(current);
+  return parts;
+}
+
+function matchClause(row, clause) {
+  if (clause.startsWith("and(") && clause.endsWith(")")) {
+    return splitTop(clause.slice(4, -1)).every((part) =>
+      matchClause(row, part),
+    );
+  }
+  const matched = /^([a-z_]+)\.(eq|lte|lt|gte|gt)\.(.*)$/.exec(clause);
+  if (!matched) throw new Error(`bad claim filter: ${clause}`);
+  const column = matched[1];
+  const op = matched[2];
+  const raw = matched[3];
+  const value =
+    raw.startsWith('"') && raw.endsWith('"') ? raw.slice(1, -1) : raw;
+  const actual = row[column];
+  if (op === "eq") return actual === value;
+  if (typeof actual !== "string") return false;
+  if (op === "lte") return actual <= value;
+  if (op === "lt") return actual < value;
+  if (op === "gte") return actual >= value;
+  if (op === "gt") return actual > value;
+  return false;
+}
+
+function rowList(table) {
+  if (table === "saju_orders") return [...state.orders.values()];
+  if (table === "saju_products") return [...state.products.values()];
+  if (table === "saju_reports") return [...state.reports.values()];
+  return null;
+}
+
+function project(row, columns) {
+  if (!columns || columns === "*") return structuredClone(row);
+  const copy = {};
+  for (const key of columns.split(",").map((item) => item.trim())) {
+    copy[key] = structuredClone(row[key]);
+  }
+  return copy;
+}
+
+function matchingRows(query) {
+  const rows = rowList(query.table);
+  if (!rows) return null;
+  return rows.filter((row) => {
+    const filtersMatch = query.filters.every(
+      (filter) => row[filter.column] === filter.value,
+    );
+    if (!filtersMatch) return false;
+    if (!query.or) return true;
+    return splitTop(query.or).some((part) => matchClause(row, part));
+  });
+}
+
+function run(query) {
+  const matched = matchingRows(query);
+  if (!matched) return { data: null, error: { code: "42P01" } };
+  if (query.op === "select") {
+    if (matched.length > 1) return { data: null, error: { code: "PGRST116" } };
+    return {
+      data: matched.length === 1 ? project(matched[0], query.columns) : null,
+      error: null,
+    };
+  }
+  if (query.op === "update") {
+    state.updates.push({
+      table: query.table,
+      payload: structuredClone(query.payload),
+      filters: query.filters.map((filter) => ({ ...filter })),
+      or: query.or,
+      matched: matched.length,
+    });
+    for (const row of matched) {
+      Object.assign(row, structuredClone(query.payload));
+      if (query.table === "saju_orders") {
+        row.updated_at = new Date().toISOString();
+      }
+    }
+    return {
+      data: matched.map((row) => ({ id: row.id ?? row.order_id })),
+      error: null,
+    };
+  }
+  if (query.op === "insert") {
+    state.inserts.push(structuredClone(query.payload));
+    if (state.insertError) return { data: null, error: state.insertError };
+    if (query.table !== "saju_reports") {
+      return { data: null, error: { code: "42P01" } };
+    }
+    const orderId = query.payload.order_id;
+    if (state.reports.has(orderId)) {
+      return { data: null, error: { code: "23505" } };
+    }
+    state.reports.set(orderId, structuredClone(query.payload));
+    return { data: null, error: null };
+  }
+  return { data: null, error: { code: "XX000" } };
+}
+
+function createAdminClient() {
+  state.clients += 1;
+  return {
+    from(table) {
+      const query = {
+        table,
+        op: "select",
+        filters: [],
+        or: null,
+        payload: null,
+        columns: "*",
+      };
+      const api = {
+        select(columns) {
+          if (query.op !== "update") query.op = "select";
+          query.columns = columns;
+          return api;
+        },
+        insert(payload) {
+          query.op = "insert";
+          query.payload = payload;
+          return api;
+        },
+        update(payload) {
+          query.op = "update";
+          query.payload = payload;
+          return api;
+        },
+        eq(column, value) {
+          query.filters.push({ op: "eq", column, value });
+          return api;
+        },
+        or(expression) {
+          query.or = expression;
+          return api;
+        },
+        maybeSingle() {
+          return Promise.resolve(run({ ...query, op: "select" }));
+        },
+        then(resolve, reject) {
+          return Promise.resolve()
+            .then(() => run(query))
+            .then(resolve, reject);
+        },
+      };
+      return api;
+    },
+  };
+}
+
+function generateJson(request) {
+  ai.calls.push(request);
+  const next = ai.results.shift();
+  if (!next) throw new Error("missing scripted response");
+  return Promise.resolve(next);
+}
+
+function recordAiUsage(entry) {
+  usage.entries.push(entry);
+  return Promise.resolve();
+}
+
+function isMonthlyLimitReached() {
+  return Promise.resolve(usage.limited);
+}
+
+const { calculateSaju } = loadTree("../lib/saju/index.ts");
+const { generateSajuReport } = loadTree("../lib/ai-saju/report/generate.ts", {
+  "@/lib/supabase/admin": { createAdminClient },
+  "@/lib/ai": { generateJson },
+  "@/lib/ai-saju/usage-log": { recordAiUsage, isMonthlyLimitReached },
+});
+
+function chartOf() {
+  const result = calculateSaju({
+    calendar: "solar",
+    year: 2000,
+    month: 1,
+    day: 1,
+    hour: 12,
+    minute: 0,
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error(result.error);
+  return result.chart;
+}
+
+const chart = chartOf();
+
+function section(heading) {
+  return {
+    heading,
+    body: "가".repeat(200),
+    question: "이 흐름은 어떤가요?",
+    answer: "답".repeat(80),
+  };
+}
+
+function contentFor(headings) {
+  return {
+    title: "신년 종합 결과",
+    summary: "요".repeat(50),
+    sections: headings.map((heading) => section(heading)),
+    closing: "올해는 천천히 가면 돼요.",
+  };
+}
+
+function okResult(content, usageOverride = {}) {
+  return {
+    ok: true,
+    data: content,
+    usage: {
+      inputTokens: 1200,
+      outputTokens: 800,
+      costUsd: 0.011,
+      ...usageOverride,
+    },
+    provider: "mock",
+    model: "mock-report",
+    latencyMs: 30,
+  };
+}
+
+function aiFailure(message) {
+  return {
+    ok: false,
+    error: "timeout",
+    message,
+    provider: "mock",
+    model: "mock-report",
+    latencyMs: 30,
+  };
+}
+
+function seed(overrides = {}) {
+  const product = {
+    id: PRODUCT_ID,
+    slug: "newyear",
+    character_key: "mago",
+    toc: NEWYEAR_TOC,
+    ...overrides.product,
+  };
+  const order = {
+    id: ORDER_ID,
+    product_id: PRODUCT_ID,
+    payment_status: "paid",
+    report_status: "none",
+    chart,
+    gender: "male",
+    target_year: 2027,
+    updated_at: new Date().toISOString(),
+    customer_name: "홍길동",
+    customer_phone: "010-9999-0000",
+    ...overrides.order,
+  };
+  state.products.set(PRODUCT_ID, product);
+  state.orders.set(ORDER_ID, order);
+}
+
+function orderRow() {
+  return state.orders.get(ORDER_ID);
+}
+
+test.beforeEach(() => {
+  reset();
+});
+
+test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다", async () => {
+  seed();
+  const content = contentFor(NEWYEAR_TOC);
+  ai.results.push(okResult(content));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "ready" });
+  assert.equal(orderRow().report_status, "ready");
+  assert.equal(ai.calls.length, 1);
+  assert.equal(ai.calls[0].schemaName, "saju_report");
+  assert.equal(ai.calls[0].maxOutputTokens, 6000);
+  assert.equal(usage.entries.length, 1);
+  assert.equal(usage.entries[0].kind, "report");
+  assert.equal(usage.entries[0].orderId, ORDER_ID);
+  assert.equal(usage.entries[0].promptVersion, "report-v1");
+  assert.equal(usage.entries[0].result.ok, true);
+  assert.deepEqual(state.inserts, [
+    {
+      order_id: ORDER_ID,
+      content,
+      provider: "mock",
+      model: "mock-report",
+      input_tokens: 1200,
+      output_tokens: 800,
+      cost_usd: 0.011,
+      prompt_version: "report-v1",
+    },
+  ]);
+  assert.deepEqual(
+    state.updates.map((update) => update.payload.report_status),
+    ["generating", "ready"],
+  );
+  assert.equal(state.updates[0].matched, 1);
+  assert.equal(
+    state.updates[0].filters.some(
+      (filter) => filter.column === "id" && filter.value === ORDER_ID,
+    ),
+    true,
+  );
+  assert.match(state.updates[0].or, /report_status\.eq\.none/);
+  assert.match(state.updates[0].or, /report_status\.eq\.failed/);
+  assert.match(state.updates[0].or, /report_status\.eq\.generating/);
+  assert.match(state.updates[0].or, /updated_at\.lte/);
+  assert.equal(JSON.stringify(ai.calls[0]).includes("홍길동"), false);
+  assert.equal(JSON.stringify(ai.calls[0]).includes("010-9999-0000"), false);
+});
+
+test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => {
+  seed({
+    product: {
+      slug: "love-marriage",
+      character_key: "seonnyeo",
+      toc: LOVE_TOC,
+    },
+    order: { target_year: 2026 },
+  });
+  ai.results.push(okResult(contentFor(LOVE_TOC)));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "ready" });
+  assert.equal(usage.entries.length, 1);
+  assert.equal(state.inserts.length, 1);
+  assert.equal(state.inserts[0].prompt_version, "report-v1");
+});
+
+test("첫 응답이 목차와 다르면 한 번 더 시도한다", async () => {
+  seed();
+  const invalid = contentFor(NEWYEAR_TOC);
+  invalid.sections[0].heading = "다른 제목";
+  const content = contentFor(NEWYEAR_TOC);
+  ai.results.push(okResult(invalid), okResult(content));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "ready" });
+  assert.equal(ai.calls.length, 2);
+  assert.equal(usage.entries.length, 2);
+  assert.equal(state.inserts.length, 1);
+  assert.deepEqual(state.inserts[0].content, content);
+  assert.equal(orderRow().report_status, "ready");
+});
+
+test("두 번 다 응답 검사가 실패하면 실패 상태로 남긴다", async () => {
+  seed();
+  const invalid = contentFor(NEWYEAR_TOC);
+  invalid.sections[0].heading = "다른 제목";
+  ai.results.push(okResult(invalid), okResult(invalid));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: false, error: "invalid_output" });
+  assert.equal(orderRow().report_status, "failed");
+  assert.equal(usage.entries.length, 2);
+  assert.equal(state.inserts.length, 0);
+  assert.equal(state.reports.size, 0);
+});
+
+test("두 번 다 AI가 실패하면 실패 상태로 남긴다", async () => {
+  seed();
+  ai.results.push(aiFailure("timeout-1"), aiFailure("timeout-2"));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: false, error: "ai_failed" });
+  assert.equal(orderRow().report_status, "failed");
+  assert.equal(usage.entries.length, 2);
+  assert.equal(usage.entries[0].result.error, "timeout");
+  assert.equal(state.inserts.length, 0);
+});
+
+test("결제 전 주문은 결과지를 만들지 않는다", async () => {
+  seed({ order: { payment_status: "pending" } });
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: false, error: "not_paid" });
+  assert.equal(orderRow().report_status, "none");
+  assert.equal(ai.calls.length, 0);
+  assert.equal(state.updates.length, 0);
+});
+
+test("결과지가 이미 있으면 상태를 맞추고 다시 만들지 않는다", async () => {
+  seed({ order: { report_status: "generating" } });
+  state.reports.set(ORDER_ID, {
+    order_id: ORDER_ID,
+    content: { title: "기존 결과" },
+  });
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "already_ready" });
+  assert.equal(orderRow().report_status, "ready");
+  assert.equal(ai.calls.length, 0);
+  assert.deepEqual(
+    state.updates.map((update) => update.payload.report_status),
+    ["ready"],
+  );
+});
+
+test("월 한도를 넘으면 AI를 호출하지 않고 실패로 남긴다", async () => {
+  seed();
+  usage.limited = true;
+  ai.results.push(okResult(contentFor(NEWYEAR_TOC)));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: false, error: "limit_reached" });
+  assert.equal(orderRow().report_status, "failed");
+  assert.equal(ai.calls.length, 0);
+  assert.equal(usage.entries.length, 0);
+  assert.deepEqual(
+    state.updates.map((update) => update.payload.report_status),
+    ["failed"],
+  );
+});
+
+test("다른 생성이 진행 중이면 AI를 호출하지 않는다", async () => {
+  seed({
+    order: {
+      report_status: "generating",
+      updated_at: new Date().toISOString(),
+    },
+  });
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: false, error: "in_progress" });
+  assert.equal(orderRow().report_status, "generating");
+  assert.equal(ai.calls.length, 0);
+  assert.equal(state.updates.length, 1);
+  assert.equal(state.updates[0].matched, 0);
+});
+
+test("5분이 지난 생성 중 상태는 다시 선점한다", async () => {
+  seed({
+    order: {
+      report_status: "generating",
+      updated_at: new Date(Date.now() - 6 * MINUTE_MS).toISOString(),
+    },
+  });
+  ai.results.push(okResult(contentFor(NEWYEAR_TOC)));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "ready" });
+  assert.equal(state.updates[0].matched, 1);
+  assert.equal(state.updates[0].payload.report_status, "generating");
+  assert.equal(ai.calls.length, 1);
+  assert.equal(orderRow().report_status, "ready");
+});
+
+test("실패한 주문은 다시 선점한다", async () => {
+  seed({ order: { report_status: "failed" } });
+  ai.results.push(okResult(contentFor(NEWYEAR_TOC)));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "ready" });
+  assert.equal(state.updates[0].matched, 1);
+  assert.equal(ai.calls.length, 1);
+});
+
+test("지원하지 않는 상품은 실패로 남기고 AI를 호출하지 않는다", async () => {
+  seed({ product: { character_key: "todak" } });
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: false, error: "unsupported_product" });
+  assert.equal(orderRow().report_status, "failed");
+  assert.equal(ai.calls.length, 0);
+  assert.deepEqual(
+    state.updates.map((update) => update.payload.report_status),
+    ["generating", "failed"],
+  );
+});
+
+test("결과지 저장이 중복이면 이미 있는 것으로 보고 준비 상태로 둔다", async () => {
+  seed();
+  const content = contentFor(NEWYEAR_TOC);
+  ai.results.push(okResult(content));
+  state.insertError = {
+    code: "23505",
+    message: "duplicate 누설본문표식 무오 홍길동",
+  };
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "ready" });
+  assert.equal(orderRow().report_status, "ready");
+  assert.equal(state.reports.size, 0);
+  assert.deepEqual(state.inserts[0].content, content);
+  assert.equal(usage.entries.length, 1);
+});
+
+test("로그에 본문과 명식과 연락처를 남기지 않는다", async () => {
+  const logs = [];
+  const methods = ["error", "log", "info", "warn", "debug"];
+  const previous = new Map();
+  for (const method of methods) {
+    previous.set(method, console[method]);
+    console[method] = (...args) => {
+      logs.push(args);
+    };
+  }
+  try {
+    seed();
+    const invalid = contentFor(NEWYEAR_TOC);
+    invalid.sections[0].heading = "다른 제목";
+    invalid.sections[0].body = "누설본문표식";
+    ai.results.push(okResult(invalid), okResult(invalid));
+    const invalidResult = await generateSajuReport(ORDER_ID);
+    assert.deepEqual(invalidResult, { ok: false, error: "invalid_output" });
+    const requestText = JSON.stringify(ai.calls[0]);
+    assert.match(requestText, /무오/);
+    assert.match(requestText, /\[명식 자료\]/);
+
+    reset();
+    seed();
+    ai.results.push(
+      aiFailure("응답누설 무오 홍길동 010-9999-0000"),
+      aiFailure("응답누설 무오 홍길동 010-9999-0000"),
+    );
+    const failedResult = await generateSajuReport(ORDER_ID);
+    assert.deepEqual(failedResult, { ok: false, error: "ai_failed" });
+  } finally {
+    for (const method of methods) console[method] = previous.get(method);
+  }
+
+  const serialized = JSON.stringify(logs);
+  assert.match(serialized, new RegExp(ORDER_ID));
+  assert.match(serialized, /heading_mismatch/);
+  assert.match(serialized, /timeout/);
+  assert.equal(serialized.includes("누설본문표식"), false);
+  assert.equal(serialized.includes("무오"), false);
+  assert.equal(serialized.includes("[명식 자료]"), false);
+  assert.equal(serialized.includes("홍길동"), false);
+  assert.equal(serialized.includes("010-9999-0000"), false);
+  assert.equal(serialized.includes("戊午"), false);
+});
+
+test("주문을 찾지 못하면 AI를 호출하지 않는다", async () => {
+  const malformed = await generateSajuReport("not-a-uuid");
+  assert.deepEqual(malformed, { ok: false, error: "not_found" });
+  assert.equal(state.clients, 0);
+
+  const missing = await generateSajuReport(ORDER_ID);
+  assert.deepEqual(missing, { ok: false, error: "not_found" });
+  assert.equal(ai.calls.length, 0);
+});
+
+test("생성 함수는 서버 전용이고 의존 함수를 그대로 부른다", () => {
+  const source = readFileSync(
+    new URL("../lib/ai-saju/report/generate.ts", import.meta.url),
+    "utf8",
+  );
+  const index = readFileSync(
+    new URL("../lib/ai-saju/report/index.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /import "server-only"/);
+  assert.match(source, /from "@\/lib\/ai"/);
+  assert.match(source, /from "@\/lib\/ai-saju\/usage-log"/);
+  assert.match(source, /from "@\/lib\/supabase\/admin"/);
+  assert.equal(source.includes("customer_name"), false);
+  assert.equal(source.includes("customer_phone"), false);
+  assert.equal(source.includes("export const maxDuration"), false);
+  assert.match(index, /export \{ generateSajuReport \} from "\.\/generate";/);
+});
