@@ -1,0 +1,105 @@
+import "server-only";
+
+import { createHash } from "node:crypto";
+
+import { createAdminClient } from "@/lib/supabase/admin";
+
+export const LOOKUP_WINDOW_MINUTES = 10;
+export const LOOKUP_MAX_FAILURES = 5;
+
+const attemptTable = "saju_lookup_attempts";
+const minuteMs = 60 * 1000;
+const dayMs = 24 * 60 * minuteMs;
+
+function lookupErrorCode(error: unknown) {
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof error.code === "string" &&
+    /^[0-9A-Z]{5}$/.test(error.code)
+  ) {
+    return error.code;
+  }
+  return "UNKNOWN";
+}
+
+function firstHeaderValue(headers: Headers, name: string) {
+  const value = headers.get(name);
+  if (!value) return "";
+  return value.split(",")[0]?.trim() ?? "";
+}
+
+export function clientKeyFromHeaders(headers: Headers): string {
+  const forwarded = firstHeaderValue(headers, "x-forwarded-for");
+  if (forwarded !== "") return forwarded;
+  const realIp = firstHeaderValue(headers, "x-real-ip");
+  if (realIp !== "") return realIp;
+  return "unknown";
+}
+
+export function hashClientKey(raw: string): string {
+  return createHash("sha256").update(raw).digest("hex");
+}
+
+function isoBefore(now: Date, milliseconds: number) {
+  return new Date(now.getTime() - milliseconds).toISOString();
+}
+
+export async function isLookupLocked(
+  hash: string,
+  now: Date = new Date(),
+): Promise<boolean> {
+  try {
+    const { count, error } = await createAdminClient()
+      .from(attemptTable)
+      .select("id", { count: "exact", head: true })
+      .eq("client_key_hash", hash)
+      .gte("created_at", isoBefore(now, LOOKUP_WINDOW_MINUTES * minuteMs));
+    if (error) {
+      console.error(lookupErrorCode(error));
+      return false;
+    }
+    return (count ?? 0) >= LOOKUP_MAX_FAILURES;
+  } catch (error) {
+    console.error(lookupErrorCode(error));
+    return false;
+  }
+}
+
+export async function recordLookupFailure(
+  hash: string,
+  now: Date = new Date(),
+): Promise<void> {
+  try {
+    const db = createAdminClient();
+    const inserted = await db.from(attemptTable).insert({
+      client_key_hash: hash,
+      created_at: now.toISOString(),
+    });
+    if (inserted.error) {
+      console.error(lookupErrorCode(inserted.error));
+      return;
+    }
+    const removed = await db
+      .from(attemptTable)
+      .delete()
+      .eq("client_key_hash", hash)
+      .lt("created_at", isoBefore(now, dayMs));
+    if (removed.error) console.error(lookupErrorCode(removed.error));
+  } catch (error) {
+    console.error(lookupErrorCode(error));
+  }
+}
+
+export async function clearLookupFailures(hash: string): Promise<void> {
+  try {
+    const { error } = await createAdminClient()
+      .from(attemptTable)
+      .delete()
+      .eq("client_key_hash", hash);
+    if (error) console.error(lookupErrorCode(error));
+  } catch (error) {
+    console.error(lookupErrorCode(error));
+  }
+}
