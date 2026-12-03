@@ -23,3 +23,4 @@ export type {
   SajuReportContent,
   SajuReportSection,
 } from "./schema";
+export { generateSajuReport } from "./generate";

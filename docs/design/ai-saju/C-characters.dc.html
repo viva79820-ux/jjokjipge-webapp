@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>캐릭터 소개</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&amp;display=swap">
+<style>
+@font-face{font-family:"Pretendard Variable";src:url(/_blob/c67db0247de5f31300790adb5026aead) format("woff2");font-weight:45 920;font-display:swap}
+body{margin:0;background:#FFFFFF}
+*{box-sizing:border-box}
+p,h1,h2,h3,dl,dd{margin:0}
+a{color:#7C429A;text-decoration:none}a:hover{color:#5E2F78}
+.ic{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.card{background:#FFFFFF;border:1px solid #E7E1EC;border-radius:16px}
+.chip{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:9999px;background:#F3EAF8;color:#5E2F78;font-size:12px;font-weight:600;white-space:nowrap}
+.ai{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:9999px;background:#2A1F33;color:#FFFFFF;font-size:12px;font-weight:800;line-height:1}
+.btn{display:flex;align-items:center;justify-content:center;gap:6px;height:52px;padding:0 20px;border-radius:9999px;background:#7C429A;color:#FFFFFF;font-size:16px;font-weight:700;border:0;font-family:inherit}
+.btn2{display:flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 20px;border-radius:9999px;background:#FFFFFF;color:#7C429A;border:1px solid #7C429A;font-size:15px;font-weight:700}
+.av{display:block;border-radius:9999px;object-fit:cover;flex-shrink:0;background:#F3EAF8}
+.lb{font-size:14px;line-height:20px;font-weight:700}
+.in{width:100%;height:52px;padding:0 14px;border:1px solid #E7E1EC;border-radius:8px;background:#FFFFFF;font:inherit;font-size:16px;color:#2A1F33}
+.hp{font-size:13px;line-height:19px;color:#6B6175}
+.ey{font-size:13px;font-weight:800;color:#7C429A}
+.tb{flex:0 0 auto;display:flex;align-items:center;padding:0 12px;color:#6B6175;border-bottom:3px solid transparent}
+.tt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#6B6175;font-size:12px;font-weight:600}
+input[type=checkbox]{width:20px;height:20px;margin:0;accent-color:#7C429A;flex-shrink:0}
+</style>
+</helmet>
+<div style="width: 1260px; height: 1060px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 45px; padding-top: 8px; background: #FFFFFF; font-family: 'Pretendard Variable', Pretendard, 'Noto Sans KR', system-ui, sans-serif; color: #2A1F33;">
+<div><p style="font-size: 15px; font-weight: 800; height: 40px; display: flex; align-items: center; gap: 8px;"><span style="display: inline-flex; width: 26px; height: 26px; border-radius: 9999px; background: #7C429A; color: #FFFFFF; align-items: center; justify-content: center; font-size: 13px;">C1</span>마고할머니</p><div style="position: relative; width: 390px; height: 1000px; overflow: hidden; background: #F7F3FA; border: 1px solid #E7E1EC; border-radius: 24px;"><header style="display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px; background: #FFFFFF; border-bottom: 1px solid #E7E1EC;">
+<a href="Main.dc.html" aria-label="뒤로" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F33;"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 24px; height: 24px;"><path d="m15 18-6-6 6-6"/></svg></a>
+<h1 style="font-size: 17px; font-weight: 700;">AI 사주</h1>
+</header>
+<main style="display: flex; flex-direction: column; gap: 14px; padding: 16px;">
+<div style="position: relative; height: 440px; border-radius: 16px; overflow: hidden; background: #2A1F33;">
+<img src="/_blob/caf339d9c947c507c31865d5839163ad" alt="마고할머니 이미지" style="display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 18%;">
+<span style="position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 9999px; background: #2A1F33; color: #FFFFFF; font-size: 13px; font-weight: 800;">AI 가상 상담사</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px;">
+<h2 style="display: flex; align-items: center; gap: 8px; font-size: 26px; line-height: 34px; font-weight: 800;">마고할머니 <span class="ai" style="height: 24px; font-size: 13px;">AI</span></h2>
+<p class="hp" style="font-size: 14px;">신년 종합운 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.</p>
+<div style="display: flex; gap: 6px; flex-wrap: wrap;"><span class="chip">인생 흐름</span><span class="chip">재물</span><span class="chip">직업</span></div>
+<p style="font-size: 16px; line-height: 25px; color: #5E2F78; padding: 12px 14px; border-radius: 12px; background: #F3EAF8;">“아이고 야야, 결론부터 말해 주꾸마. 서두르지 말고 내 말 한번 들어 봐라.”</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><a href="S02-input.dc.html" class="btn" style="color: #FFFFFF;">2027 신년 종합운 무료 미리보기</a><a href="S08-chat.dc.html" class="btn2">대화하기 · 1/31 열려요</a></div>
+</main></div></div>
+<div><p style="font-size: 15px; font-weight: 800; height: 40px; display: flex; align-items: center; gap: 8px;"><span style="display: inline-flex; width: 26px; height: 26px; border-radius: 9999px; background: #7C429A; color: #FFFFFF; align-items: center; justify-content: center; font-size: 13px;">C2</span>선녀보살</p><div style="position: relative; width: 390px; height: 1000px; overflow: hidden; background: #F7F3FA; border: 1px solid #E7E1EC; border-radius: 24px;"><header style="display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px; background: #FFFFFF; border-bottom: 1px solid #E7E1EC;">
+<a href="Main.dc.html" aria-label="뒤로" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F33;"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 24px; height: 24px;"><path d="m15 18-6-6 6-6"/></svg></a>
+<h1 style="font-size: 17px; font-weight: 700;">AI 사주</h1>
+</header>
+<main style="display: flex; flex-direction: column; gap: 14px; padding: 16px;">
+<div style="position: relative; height: 440px; border-radius: 16px; overflow: hidden; background: #2A1F33;">
+<img src="/_blob/333550165941e23c91f025a911e4214e" alt="선녀보살 이미지" style="display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 18%;">
+<span style="position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 9999px; background: #2A1F33; color: #FFFFFF; font-size: 13px; font-weight: 800;">AI 가상 상담사</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px;">
+<h2 style="display: flex; align-items: center; gap: 8px; font-size: 26px; line-height: 34px; font-weight: 800;">선녀보살 <span class="ai" style="height: 24px; font-size: 13px;">AI</span></h2>
+<p class="hp" style="font-size: 14px;">연애·결혼 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.</p>
+<div style="display: flex; gap: 6px; flex-wrap: wrap;"><span class="chip">연애</span><span class="chip">궁합</span><span class="chip">재회</span></div>
+<p style="font-size: 16px; line-height: 25px; color: #5E2F78; padding: 12px 14px; border-radius: 12px; background: #F3EAF8;">“두 분은 물과 나무처럼 서로를 키우는 사이예요.”</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><a href="S02-input.dc.html" class="btn" style="color: #FFFFFF;">연애·결혼 사주 무료 미리보기</a><a href="S08-chat.dc.html" class="btn2">대화하기 · 1/31 열려요</a></div>
+</main></div></div>
+<div><p style="font-size: 15px; font-weight: 800; height: 40px; display: flex; align-items: center; gap: 8px;"><span style="display: inline-flex; width: 26px; height: 26px; border-radius: 9999px; background: #7C429A; color: #FFFFFF; align-items: center; justify-content: center; font-size: 13px;">C3</span>토닥토닥천사</p><div style="position: relative; width: 390px; height: 1000px; overflow: hidden; background: #F7F3FA; border: 1px solid #E7E1EC; border-radius: 24px;"><header style="display: flex; align-items: center; gap: 4px; height: 56px; padding: 0 8px; background: #FFFFFF; border-bottom: 1px solid #E7E1EC;">
+<a href="Main.dc.html" aria-label="뒤로" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; color: #2A1F33;"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true" style="width: 24px; height: 24px;"><path d="m15 18-6-6 6-6"/></svg></a>
+<h1 style="font-size: 17px; font-weight: 700;">AI 사주</h1>
+</header>
+<main style="display: flex; flex-direction: column; gap: 14px; padding: 16px;">
+<div style="position: relative; height: 440px; border-radius: 16px; overflow: hidden; background: #2A1F33;">
+<img src="/_blob/610487f92ec66361e573e75928e83176" alt="토닥토닥천사 이미지" style="display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 18%;">
+<span style="position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: 9999px; background: #2A1F33; color: #FFFFFF; font-size: 13px; font-weight: 800;">AI 가상 상담사</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px;">
+<h2 style="display: flex; align-items: center; gap: 8px; font-size: 26px; line-height: 34px; font-weight: 800;">토닥토닥천사 <span class="ai" style="height: 24px; font-size: 13px;">AI</span></h2>
+<p class="hp" style="font-size: 14px;">대화 전용 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.</p>
+<div style="display: flex; gap: 6px; flex-wrap: wrap;"><span class="chip">고민 상담</span><span class="chip">마음 위로</span></div>
+<p style="font-size: 16px; line-height: 25px; color: #5E2F78; padding: 12px 14px; border-radius: 12px; background: #F3EAF8;">“많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.”</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px;"><a href="S08-chat.dc.html" class="btn2">대화하기 · 1/31 열려요</a></div>
+</main></div></div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1260,"height":1060}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
