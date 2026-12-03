@@ -238,13 +238,39 @@ function buildChart(
   };
 }
 
-export function calculateSaju(input: SajuInput): SajuResult {
+type BirthInstant =
+  | {
+      ok: true;
+      solar: DateParts;
+      time: Clock | null;
+      utcMs: number;
+      offsetMs: number;
+    }
+  | { ok: false; error: SajuError };
+
+// 연주·월주와 같은 출생 순간. 시간을 모르면 정오(없으면 같은 대체 시각)다.
+export function birthInstant(input: SajuInput): BirthInstant {
   const prepared = prepare(input);
   if (!prepared.ok) return prepared;
   const instant = resolveTermInstant(prepared.solar, prepared.time);
   if (!instant.ok) return instant;
   return {
     ok: true,
-    chart: buildChart(prepared.solar, prepared.time, instant),
+    solar: prepared.solar,
+    time: prepared.time,
+    utcMs: instant.utcMs,
+    offsetMs: instant.offsetMs,
+  };
+}
+
+export function calculateSaju(input: SajuInput): SajuResult {
+  const birth = birthInstant(input);
+  if (!birth.ok) return birth;
+  return {
+    ok: true,
+    chart: buildChart(birth.solar, birth.time, {
+      utcMs: birth.utcMs,
+      offsetMs: birth.offsetMs,
+    }),
   };
 }

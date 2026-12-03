@@ -1,4 +1,6 @@
 export { calculateSaju } from "./calculate";
+export { calculateDaeun, currentDaeun } from "./luck";
+export type { DaeunItem, DaeunResult } from "./luck";
 export { branchInfo, stemInfo } from "./characters";
 export type { CharacterInfo, YinYang } from "./characters";
 export { monthFlows, yearFlow } from "./flow";
