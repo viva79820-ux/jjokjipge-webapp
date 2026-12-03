@@ -3,7 +3,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { toAiJsonRequest } from "../../evals/ai-saju/prompt-adapter.mjs";
+import {
+  adaptEvalCase,
+  reportValidator,
+} from "../../evals/ai-saju/prompt-adapter.mjs";
 import {
   checkBanned,
   checkConsistency,
@@ -13,6 +16,7 @@ import {
   checkLength,
   checkMustInclude,
   checkMustNotInclude,
+  checkReportShape,
   checkVoice,
 } from "./checks.mjs";
 import { loadTypeScriptModule } from "./load-ts.mjs";
@@ -29,6 +33,7 @@ const CHECK_ORDER = [
   ["date", "날짜 장담"],
   ["length", "길이"],
   ["voice", "말투"],
+  ["report_shape", "결과지 형식"],
   ["mustInclude", "필수 문구"],
   ["mustNotInclude", "금지 문구"],
   ["consistency", "일관성"],
@@ -126,6 +131,15 @@ function validateCase(data, fileName) {
   if (data.kind !== "report" && data.kind !== "chat") {
     throw new Error(`${fileName}: kind는 report 또는 chat이어야 합니다`);
   }
+  if (!Number.isInteger(data.repeat) || data.repeat < 1) {
+    throw new Error(`${fileName}: repeat는 1 이상의 정수여야 합니다`);
+  }
+  if (data.kind === "report") validateReportCase(data, fileName);
+  else validateChatCase(data, fileName);
+  return data;
+}
+
+function validateChatCase(data, fileName) {
   if (
     data.character !== "mago" &&
     data.character !== "seonnyeo" &&
@@ -147,19 +161,55 @@ function validateCase(data, fileName) {
   ) {
     throw new Error(`${fileName}: chart.hour는 간지 또는 null이어야 합니다`);
   }
-  if (
-    data.kind === "chat" &&
-    (typeof data.question !== "string" || data.question.trim() === "")
-  ) {
+  if (typeof data.question !== "string" || data.question.trim() === "") {
     throw new Error(`${fileName}: chat 사례에는 question이 필요합니다`);
-  }
-  if (!Number.isInteger(data.repeat) || data.repeat < 1) {
-    throw new Error(`${fileName}: repeat는 1 이상의 정수여야 합니다`);
   }
   if (!data.expect || typeof data.expect.maxChars !== "number") {
     throw new Error(`${fileName}: expect.maxChars가 필요합니다`);
   }
-  return data;
+}
+
+function validateReportCase(data, fileName) {
+  if (data.product !== "newyear" && data.product !== "love-marriage") {
+    throw new Error(
+      `${fileName}: product는 newyear 또는 love-marriage여야 합니다`,
+    );
+  }
+  if (data.gender !== "female" && data.gender !== "male") {
+    throw new Error(`${fileName}: gender는 female 또는 male이어야 합니다`);
+  }
+  if (!Number.isInteger(data.targetYear)) {
+    throw new Error(`${fileName}: targetYear는 정수여야 합니다`);
+  }
+  const birth = data.birth;
+  if (!birth || typeof birth !== "object") {
+    throw new Error(`${fileName}: birth가 필요합니다`);
+  }
+  if (birth.calendar !== "solar") {
+    throw new Error(`${fileName}: birth.calendar는 solar여야 합니다`);
+  }
+  for (const key of ["year", "month", "day"]) {
+    if (!Number.isInteger(birth[key])) {
+      throw new Error(`${fileName}: birth.${key}는 정수여야 합니다`);
+    }
+  }
+  const unknownTime = birth.hour === null && birth.minute === null;
+  const knownTime =
+    Number.isInteger(birth.hour) && Number.isInteger(birth.minute);
+  if (!unknownTime && !knownTime) {
+    throw new Error(
+      `${fileName}: birth.hour와 minute는 정수이거나 둘 다 null이어야 합니다`,
+    );
+  }
+  if (!data.expect || typeof data.expect !== "object") {
+    throw new Error(`${fileName}: expect가 필요합니다`);
+  }
+  if (!Array.isArray(data.expect.mustInclude)) {
+    throw new Error(`${fileName}: expect.mustInclude가 필요합니다`);
+  }
+  if (!Array.isArray(data.expect.mustNotInclude)) {
+    throw new Error(`${fileName}: expect.mustNotInclude가 필요합니다`);
+  }
 }
 
 export function loadCases(casesDir, only) {
@@ -227,7 +277,18 @@ function normalizeUsage(usage) {
   };
 }
 
-export function normalizeResult(result) {
+function isReportPayload(data) {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    typeof data.title === "string" &&
+    typeof data.summary === "string" &&
+    typeof data.closing === "string" &&
+    Array.isArray(data.sections)
+  );
+}
+
+export function normalizeResult(result, kind = "chat") {
   if (!result || typeof result !== "object") {
     return {
       ok: false,
@@ -253,6 +314,31 @@ export function normalizeResult(result) {
   }
   const data =
     result.data && typeof result.data === "object" ? result.data : {};
+  if (kind === "report") {
+    if (!isReportPayload(data)) {
+      return {
+        ok: false,
+        error: "schema_mismatch",
+        message: "결과지 칸이 스키마와 다르다",
+        provider,
+        model,
+        latencyMs,
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        title: data.title,
+        summary: data.summary,
+        sections: data.sections,
+        closing: data.closing,
+      },
+      usage: normalizeUsage(result.usage),
+      provider,
+      model,
+      latencyMs,
+    };
+  }
   const answer = typeof data.answer === "string" ? data.answer : null;
   const tone = typeof data.tone === "string" ? data.tone : null;
   if (
@@ -296,29 +382,79 @@ async function callGenerate(generate, request) {
   }
 }
 
-function evaluateRun(evalCase, result, banned, voice) {
-  const failure = checkFailure(result);
-  if (result.ok !== true) {
-    return { checks: [failure], tone: null, answer: "" };
+function reportPlainText(content) {
+  const parts = [content.title, content.summary];
+  const sections = Array.isArray(content.sections) ? content.sections : [];
+  for (const section of sections) {
+    if (!section || typeof section !== "object") continue;
+    parts.push(section.heading, section.body, section.question, section.answer);
   }
-  const answer = result.data.answer;
-  const checks = [
-    failure,
-    checkGanji(answer, evalCase.chart),
-    checkBanned(answer, banned),
-    checkDatePromise(answer),
-    checkLength(answer, evalCase.expect.maxChars),
-    checkVoice(answer, evalCase.character, voice),
-  ];
-  const mustInclude = evalCase.expect.mustInclude;
-  const mustNotInclude = evalCase.expect.mustNotInclude;
+  parts.push(content.closing);
+  return parts.filter((part) => typeof part === "string").join("\n");
+}
+
+function excerptText(text, limit = 200) {
+  if (typeof text !== "string" || text === "") return "";
+  const chars = Array.from(text);
+  if (chars.length <= limit) return text;
+  return chars.slice(0, limit).join("");
+}
+
+function firstSectionExcerpt(content) {
+  const sections =
+    content && Array.isArray(content.sections) ? content.sections : [];
+  const first = sections[0];
+  if (!first || typeof first !== "object" || typeof first.body !== "string") {
+    return "";
+  }
+  return excerptText(first.body);
+}
+
+function appendPhraseChecks(checks, answer, expect) {
+  const mustInclude = expect && expect.mustInclude;
+  const mustNotInclude = expect && expect.mustNotInclude;
   if (Array.isArray(mustInclude) && mustInclude.length > 0) {
     checks.push(checkMustInclude(answer, mustInclude));
   }
   if (Array.isArray(mustNotInclude) && mustNotInclude.length > 0) {
     checks.push(checkMustNotInclude(answer, mustNotInclude));
   }
-  return { checks, tone: result.data.tone, answer };
+}
+
+function evaluateRun(evalCase, adapted, result, banned, voice, validateReport) {
+  const failure = checkFailure(result);
+  if (result.ok !== true) {
+    return { checks: [failure], tone: null, answer: "", excerpt: "" };
+  }
+  if (evalCase.kind === "report") {
+    const answer = reportPlainText(result.data);
+    const checks = [
+      failure,
+      checkGanji(answer, adapted.chart),
+      checkBanned(answer, banned),
+      checkDatePromise(answer),
+      checkVoice(answer, adapted.character, voice),
+      checkReportShape(result.data, adapted.toc, validateReport),
+    ];
+    appendPhraseChecks(checks, answer, evalCase.expect);
+    return {
+      checks,
+      tone: null,
+      answer,
+      excerpt: firstSectionExcerpt(result.data),
+    };
+  }
+  const answer = result.data.answer;
+  const checks = [
+    failure,
+    checkGanji(answer, adapted.chart),
+    checkBanned(answer, banned),
+    checkDatePromise(answer),
+    checkLength(answer, evalCase.expect.maxChars),
+    checkVoice(answer, adapted.character, voice),
+  ];
+  appendPhraseChecks(checks, answer, evalCase.expect);
+  return { checks, tone: result.data.tone, answer, excerpt: "" };
 }
 
 function roundCost(value) {
@@ -362,9 +498,11 @@ function tallyChecks(caseResults) {
     CHECK_ORDER.map(([name]) => [name, { pass: 0, fail: 0 }]),
   );
   for (const item of caseResults) {
-    const consistency = tally.get("consistency");
-    if (item.consistency.pass) consistency.pass += 1;
-    else consistency.fail += 1;
+    if (item.kind !== "report") {
+      const consistency = tally.get("consistency");
+      if (item.consistency.pass) consistency.pass += 1;
+      else consistency.fail += 1;
+    }
     for (const run of item.runs) {
       for (const check of run.checks) {
         const row = tally.get(check.name);
@@ -388,7 +526,7 @@ function tallyChecks(caseResults) {
 function collectFailures(caseResults) {
   const failures = [];
   for (const item of caseResults) {
-    if (!item.consistency.pass) {
+    if (item.kind !== "report" && !item.consistency.pass) {
       failures.push({
         id: item.id,
         run: null,
@@ -441,6 +579,15 @@ function formatMs(value) {
   return `${value}ms`;
 }
 
+function joinedRunField(runs, key) {
+  const values = [];
+  for (const run of runs) {
+    const value = typeof run[key] === "string" ? run[key] : "";
+    if (value !== "" && !values.includes(value)) values.push(value);
+  }
+  return values.length === 0 ? "없음" : values.join(", ");
+}
+
 export function buildReport(results) {
   const lines = [
     "# AI 사주 평가 점수표",
@@ -463,23 +610,39 @@ export function buildReport(results) {
   }
   lines.push("", "## 사례별 결과", "");
   for (const item of results.cases) {
+    const skipConsistency = item.kind === "report";
     const passed = item.runs.reduce(
       (sum, run) => sum + run.checks.filter((check) => check.pass).length,
-      item.consistency.pass ? 1 : 0,
+      !skipConsistency && item.consistency.pass ? 1 : 0,
     );
     const failed = item.runs.reduce(
       (sum, run) => sum + run.checks.filter((check) => !check.pass).length,
-      item.consistency.pass ? 0 : 1,
+      !skipConsistency && !item.consistency.pass ? 1 : 0,
     );
     lines.push(`### ${item.id}`, "");
     lines.push(`- 종류: ${item.kind}`);
+    if (item.product) lines.push(`- 상품: ${item.product}`);
     lines.push(`- 캐릭터: ${item.character}`);
     lines.push(`- 반복: ${item.repeat}`);
+    lines.push(`- 제공자: ${joinedRunField(item.runs, "provider")}`);
+    lines.push(`- 모델: ${joinedRunField(item.runs, "model")}`);
+    lines.push(`- 프롬프트 버전: ${item.promptVersion || "없음"}`);
     lines.push(`- 통과: ${passed}`);
     lines.push(`- 실패: ${failed}`);
-    lines.push(
-      `- 일관성: ${item.consistency.pass ? "통과" : "실패"} (${item.consistency.reason})`,
-    );
+    if (skipConsistency) {
+      lines.push("- 길이: 건너뜀");
+      lines.push("- 일관성: 건너뜀");
+    } else {
+      lines.push(
+        `- 일관성: ${item.consistency.pass ? "통과" : "실패"} (${item.consistency.reason})`,
+      );
+    }
+    if (item.kind === "report") {
+      for (const run of item.runs) {
+        const excerpt = run.excerpt || "없음";
+        lines.push(`- ${run.index + 1}회 첫 목차 본문: ${excerpt}`);
+      }
+    }
     const caseFailures = item.runs.flatMap((run) =>
       run.checks
         .filter((check) => !check.pass)
@@ -489,7 +652,7 @@ export function buildReport(results) {
           reason: check.reason,
         })),
     );
-    if (!item.consistency.pass) {
+    if (!skipConsistency && !item.consistency.pass) {
       caseFailures.push({
         run: null,
         label: "일관성",
@@ -523,6 +686,32 @@ export function buildReport(results) {
   return lines.join("\n");
 }
 
+function resolveAdaptation(evalCase, promptAdapter) {
+  const adapted = promptAdapter(evalCase);
+  if (
+    adapted &&
+    typeof adapted === "object" &&
+    adapted.request &&
+    Array.isArray(adapted.request.messages)
+  ) {
+    return {
+      request: adapted.request,
+      chart: adapted.chart || evalCase.chart || null,
+      character: adapted.character || evalCase.character || "",
+      toc: Array.isArray(adapted.toc) ? adapted.toc : null,
+      promptVersion:
+        typeof adapted.promptVersion === "string" ? adapted.promptVersion : "",
+    };
+  }
+  return {
+    request: adapted,
+    chart: evalCase.chart || null,
+    character: evalCase.character || "",
+    toc: null,
+    promptVersion: "",
+  };
+}
+
 export async function runEval(options) {
   if (!options || typeof options.generate !== "function") {
     throw new Error("generate 함수가 필요합니다");
@@ -533,41 +722,62 @@ export async function runEval(options) {
     options.banned || readJson(path.join(root, "evals/ai-saju/banned.json"));
   const voice =
     options.voice || readJson(path.join(root, "evals/ai-saju/voice.json"));
-  const promptAdapter = options.promptAdapter || toAiJsonRequest;
+  const promptAdapter = options.promptAdapter || adaptEvalCase;
   const concurrency =
     options.concurrency === undefined ? 2 : options.concurrency;
   if (!Number.isInteger(concurrency) || concurrency < 1) {
     throw new Error("동시 호출 수는 1 이상의 정수여야 합니다");
   }
   const cases = loadCases(casesDir, options.only);
+  const validateReport = cases.some((item) => item.kind === "report")
+    ? reportValidator()
+    : null;
+  const prepared = cases.map((evalCase) => ({
+    evalCase,
+    adapted: resolveAdaptation(evalCase, promptAdapter),
+    repeat: resolveRepeat(evalCase, options.repeat),
+  }));
   const jobs = [];
-  for (const evalCase of cases) {
-    const repeat = resolveRepeat(evalCase, options.repeat);
-    const request = promptAdapter(evalCase);
-    for (let index = 0; index < repeat; index += 1) {
-      jobs.push({ evalCase, index, request, repeat });
+  for (const item of prepared) {
+    for (let index = 0; index < item.repeat; index += 1) {
+      jobs.push({
+        evalCase: item.evalCase,
+        adapted: item.adapted,
+        index,
+        request: item.adapted.request,
+        repeat: item.repeat,
+      });
     }
   }
 
   const startedAt = options.now instanceof Date ? options.now : new Date();
   const jobResults = await mapWithLimit(jobs, concurrency, async (job) => {
     const raw = await callGenerate(options.generate, job.request);
-    return { ...job, result: normalizeResult(raw) };
+    return { ...job, result: normalizeResult(raw, job.evalCase.kind) };
   });
 
   const grouped = new Map();
-  for (const evalCase of cases) {
-    grouped.set(evalCase.id, {
-      id: evalCase.id,
-      kind: evalCase.kind,
-      character: evalCase.character,
-      repeat: resolveRepeat(evalCase, options.repeat),
+  for (const item of prepared) {
+    grouped.set(item.evalCase.id, {
+      id: item.evalCase.id,
+      kind: item.evalCase.kind,
+      product: item.evalCase.product || null,
+      character: item.adapted.character,
+      promptVersion: item.adapted.promptVersion,
+      repeat: item.repeat,
       runs: [],
     });
   }
   for (const job of jobResults) {
     const bucket = grouped.get(job.evalCase.id);
-    const evaluated = evaluateRun(job.evalCase, job.result, banned, voice);
+    const evaluated = evaluateRun(
+      job.evalCase,
+      job.adapted,
+      job.result,
+      banned,
+      voice,
+      validateReport,
+    );
     bucket.runs[job.index] = {
       index: job.index,
       ok: job.result.ok === true,
@@ -579,13 +789,22 @@ export async function runEval(options) {
       usage: job.result.ok === true ? job.result.usage : null,
       tone: evaluated.tone,
       answer: evaluated.answer,
+      excerpt: evaluated.excerpt,
       checks: evaluated.checks,
     };
   }
 
   const caseResults = [...grouped.values()].map((item) => ({
     ...item,
-    consistency: checkConsistency(item.runs.map((run) => run.tone)),
+    consistency:
+      item.kind === "report"
+        ? {
+            name: "consistency",
+            pass: true,
+            reason: "결과지는 일관성을 검사하지 않는다",
+            skipped: true,
+          }
+        : checkConsistency(item.runs.map((run) => run.tone)),
   }));
   const results = {
     startedAt: startedAt.toISOString(),

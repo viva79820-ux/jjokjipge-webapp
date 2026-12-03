@@ -16,16 +16,21 @@ import {
   checkLength,
   checkMustInclude,
   checkMustNotInclude,
+  checkReportShape,
   checkVoice,
   listPillars,
 } from "../scripts/ai-eval/checks.mjs";
 import { loadTypeScriptModule } from "../scripts/ai-eval/load-ts.mjs";
 import {
+  loadCases,
   loadProjectGenerate,
   parseArgs,
   runEval,
 } from "../scripts/ai-eval/run.mjs";
-import { toAiJsonRequest } from "../evals/ai-saju/prompt-adapter.mjs";
+import {
+  adaptEvalCase,
+  toAiJsonRequest,
+} from "../evals/ai-saju/prompt-adapter.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const casesDir = path.join(root, "evals", "ai-saju", "cases");
@@ -53,17 +58,73 @@ function passingAnswer(request) {
   return "12월에는 마음을 급히지 않으셔도 돼요. 천천히 보시면 됩니다.";
 }
 
+function filled(sentence, min) {
+  let text = "";
+  while (text.length < min) text += sentence;
+  return text;
+}
+
+function sampleReport(request, sectionCount) {
+  const system = request.messages.find(
+    (message) => message.role === "system",
+  ).content;
+  const user = request.messages.find(
+    (message) => message.role === "user",
+  ).content;
+  const mago = system.includes("마고할머니");
+  const material = JSON.parse(
+    user.slice(user.indexOf("{"), user.lastIndexOf("}") + 1),
+  );
+  const toc = material.toc;
+  const count = sectionCount === undefined ? toc.length : sectionCount;
+  const sentence = mago
+    ? "올해는 마음을 급히지 않고 차근차근 살피면 된데이. "
+    : "올해는 마음을 급히지 않고 차근차근 살피면 좋아요. ";
+  const short = mago
+    ? "작은 일도 서두르지 않으면 된데이. "
+    : "작은 일도 서두르지 않으면 좋아요. ";
+  return {
+    title: "올해의 흐름",
+    summary: filled(sentence, 50),
+    sections: toc.slice(0, count).map((heading) => ({
+      heading,
+      body: filled(sentence, 200),
+      question: mago
+        ? "올해는 어떻게 보면 되나?"
+        : "올해는 어떻게 보면 될까요?",
+      answer: filled(short, 80),
+    })),
+    closing: mago ? "조급해하지 말고 가래이." : "조급해하지 않으셔도 좋아요.",
+  };
+}
+
 function passingResult(request, extra = {}) {
+  const usage = extra.usage || {
+    inputTokens: 10,
+    outputTokens: 20,
+    costUsd: 0.001,
+  };
+  const latencyMs = extra.latencyMs === undefined ? 8 : extra.latencyMs;
+  if (request && request.schemaName === "saju_report") {
+    return {
+      ok: true,
+      data: extra.data || sampleReport(request),
+      usage,
+      provider: "mock",
+      model: "fake",
+      latencyMs,
+    };
+  }
   return {
     ok: true,
     data: {
       answer: extra.answer || passingAnswer(request),
       tone: extra.tone || "neutral",
     },
-    usage: extra.usage || { inputTokens: 10, outputTokens: 20, costUsd: 0.001 },
+    usage,
     provider: "mock",
     model: "fake",
-    latencyMs: extra.latencyMs === undefined ? 8 : extra.latencyMs,
+    latencyMs,
   };
 }
 
@@ -338,7 +399,7 @@ test("필수 문구와 금지 문구는 비어 있으면 통과하고 어기면 
   );
 });
 
-test("예시 사례는 캐릭터 셋과 리포트 채팅 조합의 가짜 명식이다", () => {
+test("예시 사례는 대화 네 개와 결과지 여섯 개다", () => {
   const names = readdirSync(casesDir)
     .filter((name) => name.endsWith(".json"))
     .sort();
@@ -346,27 +407,40 @@ test("예시 사례는 캐릭터 셋과 리포트 채팅 조합의 가짜 명식
     "chat-career-001.json",
     "chat-love-001.json",
     "chat-money-001.json",
-    "report-mago-001.json",
-    "report-seonnyeo-001.json",
-    "report-todak-001.json",
+    "chat-todak-001.json",
+    "report-love-001.json",
+    "report-love-002.json",
+    "report-love-003.json",
+    "report-newyear-001.json",
+    "report-newyear-002.json",
+    "report-newyear-003.json",
   ]);
-  const cases = names.map((name) =>
-    JSON.parse(readFileSync(path.join(casesDir, name), "utf8")),
-  );
-  const pairs = cases.map((item) => `${item.character}:${item.kind}`).sort();
-  assert.deepEqual(pairs, [
-    "mago:chat",
-    "mago:report",
-    "seonnyeo:chat",
-    "seonnyeo:report",
-    "todak:chat",
-    "todak:report",
+  const cases = loadCases(casesDir);
+  const chats = cases.filter((item) => item.kind === "chat");
+  const reports = cases.filter((item) => item.kind === "report");
+  assert.deepEqual(chats.map((item) => item.character).sort(), [
+    "mago",
+    "seonnyeo",
+    "todak",
+    "todak",
+  ]);
+  assert.deepEqual(reports.map((item) => item.product).sort(), [
+    "love-marriage",
+    "love-marriage",
+    "love-marriage",
+    "newyear",
+    "newyear",
+    "newyear",
   ]);
   const love = cases.find((item) => item.id === "chat-love-001");
   assert.equal(love.character, "mago");
   assert.equal(love.question.includes("연애"), true);
+  const todak = cases.find((item) => item.id === "chat-todak-001");
+  assert.equal(todak.kind, "chat");
+  assert.equal(todak.character, "todak");
+  assert.equal(todak.question, "요즘 너무 지쳐서 아무것도 하기 싫어요.");
   const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
-  for (const item of cases) {
+  for (const item of chats) {
     assert.equal(item.repeat, 3);
     for (const value of [item.chart.year, item.chart.month, item.chart.day]) {
       assert.match(value, pillar);
@@ -376,9 +450,37 @@ test("예시 사례는 캐릭터 셋과 리포트 채팅 조합의 가짜 명식
     assert.equal(JSON.stringify(item).includes("010"), false);
   }
   assert.equal(
-    cases.some((item) => item.chart.hour === null),
+    chats.some((item) => item.chart.hour === null),
     true,
   );
+  const births = {
+    "report-newyear-001": [1990, 5, 15, 14, 30, "male"],
+    "report-newyear-002": [1975, 11, 2, 7, 10, "female"],
+    "report-newyear-003": [1988, 7, 20, null, null, "female"],
+    "report-love-001": [1995, 3, 8, 9, 20, "female"],
+    "report-love-002": [1992, 12, 24, 22, 15, "male"],
+    "report-love-003": [2000, 1, 1, null, null, "female"],
+  };
+  for (const item of reports) {
+    assert.equal(item.repeat, 2);
+    assert.equal(item.targetYear, 2027);
+    assert.equal(item.birth.calendar, "solar");
+    assert.equal(item.character, undefined);
+    assert.equal(item.chart, undefined);
+    const spec = births[item.id];
+    assert.deepEqual(
+      [
+        item.birth.year,
+        item.birth.month,
+        item.birth.day,
+        item.birth.hour,
+        item.birth.minute,
+        item.gender,
+      ],
+      spec,
+    );
+    assert.equal(JSON.stringify(item).includes("010"), false);
+  }
 });
 
 test("프롬프트 어댑터는 임시 스키마 요청을 만든다", () => {
@@ -400,6 +502,56 @@ test("프롬프트 어댑터는 임시 스키마 요청을 만든다", () => {
     "caution",
   ]);
   assert.equal(request.schema.properties.answer.type, "string");
+});
+
+test("결과지 형식 검사는 검사기 결과를 그대로 옮긴다", () => {
+  const pass = checkReportShape({ title: "가" }, ["가"], () => ({ ok: true }));
+  assert.equal(pass.name, "report_shape");
+  assert.equal(pass.pass, true);
+  const fail = checkReportShape({}, [], () => ({
+    ok: false,
+    reason: "toc_count",
+  }));
+  assert.equal(fail.pass, false);
+  assert.match(fail.reason, /toc_count/);
+});
+
+test("결과지 요청은 생년월일 원문을 넣지 않고 검사용 명식을 돌려준다", () => {
+  const cases = loadCases(casesDir);
+  const item = cases.find((entry) => entry.id === "report-newyear-001");
+  const adapted = adaptEvalCase(item);
+  const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
+  assert.equal(adapted.character, "mago");
+  assert.equal(adapted.promptVersion, "report-v1");
+  assert.equal(adapted.request.schemaName, "saju_report");
+  assert.deepEqual(adapted.toc, [
+    "달마다의 흐름",
+    "재물과 소비",
+    "직업·학업·이직",
+    "대인관계와 귀인",
+    "개운과 분기별 할 일",
+  ]);
+  assert.match(adapted.chart.year, pillar);
+  assert.match(adapted.chart.month, pillar);
+  assert.match(adapted.chart.day, pillar);
+  assert.match(adapted.chart.hour, pillar);
+  const user = adapted.request.messages.find(
+    (message) => message.role === "user",
+  ).content;
+  assert.equal(user.includes("1990-05-15"), false);
+  assert.equal(user.includes("1990"), false);
+  const unknown = adaptEvalCase(
+    cases.find((entry) => entry.id === "report-love-003"),
+  );
+  assert.equal(unknown.character, "seonnyeo");
+  assert.equal(unknown.chart.hour, null);
+  assert.deepEqual(unknown.toc, [
+    "배우자 상과 끌리는 이성",
+    "인연이 오는 시기",
+    "반복되는 갈등과 해결",
+    "결혼 준비",
+    "궁합과 관계 흐름",
+  ]);
 });
 
 test("실행 인자 파서는 경로와 반복과 사례 id를 읽는다", () => {
@@ -438,28 +590,33 @@ test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
       readFileSync(path.join(outDir, "results.json"), "utf8"),
     );
     const report = readFileSync(path.join(outDir, "report.md"), "utf8");
-    assert.equal(summary.results.cases.length, 6);
-    assert.equal(results.totals.calls, 6);
-    assert.equal(results.totals.inputTokens, 60);
-    assert.equal(results.totals.outputTokens, 120);
-    assert.equal(results.totals.costUsd, 0.006);
+    assert.equal(summary.results.cases.length, 10);
+    assert.equal(results.totals.calls, 10);
+    assert.equal(results.totals.inputTokens, 100);
+    assert.equal(results.totals.outputTokens, 200);
+    assert.equal(results.totals.costUsd, 0.01);
     assert.equal(results.totals.averageLatencyMs, 8);
     for (const row of results.checks) {
       assert.equal(row.fail, 0, row.label);
     }
-    assert.match(report, /총 입력 토큰: 60/);
-    assert.match(report, /총 출력 토큰: 120/);
-    assert.match(report, /총 비용: 0\.006 USD/);
+    assert.match(report, /총 입력 토큰: 100/);
+    assert.match(report, /총 출력 토큰: 200/);
+    assert.match(report, /총 비용: 0\.01 USD/);
     assert.match(report, /평균 응답 시간: 8ms/);
-    assert.match(report, /\| 간지 변경 \| 6 \| 0 \|/);
-    assert.match(report, /\| 금칙어 \| 6 \| 0 \|/);
-    assert.match(report, /\| 날짜 장담 \| 6 \| 0 \|/);
-    assert.match(report, /\| 길이 \| 6 \| 0 \|/);
-    assert.match(report, /\| 말투 \| 6 \| 0 \|/);
-    assert.match(report, /\| 일관성 \| 6 \| 0 \|/);
-    assert.match(report, /\| 실패 응답 \| 6 \| 0 \|/);
+    assert.match(report, /\| 간지 변경 \| 10 \| 0 \|/);
+    assert.match(report, /\| 금칙어 \| 10 \| 0 \|/);
+    assert.match(report, /\| 날짜 장담 \| 10 \| 0 \|/);
+    assert.match(report, /\| 길이 \| 4 \| 0 \|/);
+    assert.match(report, /\| 말투 \| 10 \| 0 \|/);
+    assert.match(report, /\| 결과지 형식 \| 6 \| 0 \|/);
+    assert.match(report, /\| 일관성 \| 4 \| 0 \|/);
+    assert.match(report, /\| 실패 응답 \| 10 \| 0 \|/);
+    assert.match(report, /프롬프트 버전: report-v1/);
+    assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
     assert.match(report, /chat-love-001/);
-    assert.match(report, /report-todak-001/);
+    assert.match(report, /chat-todak-001/);
+    assert.match(report, /report-newyear-001/);
+    assert.equal(report.includes("report-todak-001"), false);
     assert.equal(
       results.cases.every((item) => item.runs.length === 1),
       true,
@@ -501,7 +658,7 @@ test("tone이 갈라지면 일관성 실패가 점수표에 남는다", async ()
       },
       casesDir,
       outDir,
-      only: "report-seonnyeo-001",
+      only: "chat-love-001",
       repeat: 2,
     });
     const report = readFileSync(path.join(outDir, "report.md"), "utf8");
@@ -568,7 +725,7 @@ test("스키마와 다른 성공 응답과 예외는 실패 응답으로 센다"
       },
       casesDir,
       outDir,
-      only: "report-mago-001",
+      only: "chat-career-001",
       repeat: 2,
     });
     const errors = summary.results.cases[0].runs.map((run) => run.error);
@@ -657,7 +814,7 @@ test("출력 폴더를 생략하면 tmp/ai-eval 아래에 점수표를 만들고
   const summary = await runEval({
     generate: async (request) => passingResult(request),
     casesDir,
-    only: "report-todak-001",
+    only: "chat-todak-001",
     repeat: 1,
     now: new Date("2026-12-03T01:02:03.000Z"),
   });
@@ -756,6 +913,84 @@ test("loadProjectGenerate는 저장소의 lib/ai를 불러온다", async () => {
   const loaded = await loadProjectGenerate(root);
   assert.equal(loaded.status, "ok", loaded.message);
   assert.equal(typeof loaded.generate, "function");
+});
+
+test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형식 검사가 실패한다", async () => {
+  const previous = process.env.AI_PROVIDER;
+  process.env.AI_PROVIDER = "mock";
+  const ai = loadTypeScriptModule(
+    path.join(root, "lib", "ai", "index.ts"),
+    root,
+  );
+  const users = [];
+  try {
+    await withOutDir(async (outDir) => {
+      ai.setMockResponder((request) => {
+        const user = request.messages.find(
+          (message) => message.role === "user",
+        ).content;
+        users.push(user);
+        if (request.schemaName === "saju_report") return sampleReport(request);
+        return {
+          answer: passingAnswer(request),
+          tone: "neutral",
+        };
+      });
+      const summary = await runEval({
+        generate: ai.generateJson,
+        casesDir,
+        outDir,
+        repeat: 1,
+      });
+      const reports = summary.results.cases.filter(
+        (item) => item.kind === "report",
+      );
+      assert.equal(reports.length, 6);
+      for (const item of reports) {
+        assert.equal(item.promptVersion, "report-v1");
+        assert.equal(item.consistency.skipped, true);
+        assert.equal(
+          item.runs[0].checks.every((check) => check.pass),
+          true,
+          item.id,
+        );
+      }
+      assert.equal(
+        users.some((text) => text.includes("1990-05-15")),
+        false,
+      );
+      assert.equal(
+        users.some((text) => text.includes("1990")),
+        false,
+      );
+      const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+      assert.match(report, /제공자: mock/);
+      assert.match(report, /모델: mock/);
+      assert.match(report, /프롬프트 버전: report-v1/);
+      assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
+    });
+
+    await withOutDir(async (outDir) => {
+      ai.setMockResponder((request) => sampleReport(request, 4));
+      const summary = await runEval({
+        generate: ai.generateJson,
+        casesDir,
+        outDir,
+        only: "report-newyear-001",
+        repeat: 1,
+      });
+      const checks = summary.results.cases[0].runs[0].checks;
+      const failure = checks.find((check) => check.name === "failure");
+      const shape = checks.find((check) => check.name === "report_shape");
+      assert.equal(failure.pass, true);
+      assert.equal(shape.pass, false);
+      assert.match(shape.reason, /toc_count/);
+    });
+  } finally {
+    ai.setMockResponder(null);
+    if (previous === undefined) delete process.env.AI_PROVIDER;
+    else process.env.AI_PROVIDER = previous;
+  }
 });
 
 test("mock 실행은 임시 폴더에 결과를 저장한다", async () => {

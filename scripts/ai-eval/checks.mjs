@@ -340,6 +340,23 @@ export function checkMustInclude(answer, phrases) {
   return result("mustInclude", false, `없는 문구: ${missing.join(", ")}`);
 }
 
+export function checkReportShape(content, toc, validate) {
+  if (typeof validate !== "function") {
+    return result("report_shape", false, "결과지 검사기를 불러오지 못했다");
+  }
+  const validation = validate(content, toc);
+  if (validation && validation.ok === true) {
+    return result("report_shape", true, "결과지 형식이 맞다");
+  }
+  const reason =
+    validation &&
+    typeof validation.reason === "string" &&
+    validation.reason !== ""
+      ? validation.reason
+      : "invalid_shape";
+  return result("report_shape", false, `결과지 형식: ${reason}`);
+}
+
 export function checkMustNotInclude(answer, phrases) {
   const blocked = Array.isArray(phrases) ? phrases : [];
   const hits = blocked.filter(

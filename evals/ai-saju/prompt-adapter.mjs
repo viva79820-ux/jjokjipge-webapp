@@ -1,5 +1,37 @@
-// 실제 상담 프롬프트가 생기기 전의 기본 연결이다.
-// 나중에 이 파일의 toAiJsonRequest만 바꾸면 실행기는 그대로 둔다.
+// 대화 사례는 실제 상담 프롬프트가 생기기 전의 임시 연결이다.
+// 결과지 사례는 명식을 계산한 뒤 실제 결과지 요청을 만든다.
+
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { loadTypeScriptModule } from "../../scripts/ai-eval/load-ts.mjs";
+
+const repoRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
+
+export const REPORT_TOC = {
+  newyear: [
+    "달마다의 흐름",
+    "재물과 소비",
+    "직업·학업·이직",
+    "대인관계와 귀인",
+    "개운과 분기별 할 일",
+  ],
+  "love-marriage": [
+    "배우자 상과 끌리는 이성",
+    "인연이 오는 시기",
+    "반복되는 갈등과 해결",
+    "결혼 준비",
+    "궁합과 관계 흐름",
+  ],
+};
+
+export const REPORT_CHARACTER = {
+  newyear: "mago",
+  "love-marriage": "seonnyeo",
+};
 
 export const temporarySystemPrompt = [
   "당신은 사주 상담 답변을 만드는 임시 안내자다.",
@@ -23,6 +55,31 @@ export const answerSchema = {
   required: ["answer", "tone"],
 };
 
+let loadedModules = null;
+
+function modules() {
+  if (loadedModules) return loadedModules;
+  loadedModules = {
+    saju: loadTypeScriptModule(
+      path.join(repoRoot, "lib", "saju", "index.ts"),
+      repoRoot,
+    ),
+    report: loadTypeScriptModule(
+      path.join(repoRoot, "lib", "ai-saju", "report", "index.ts"),
+      repoRoot,
+    ),
+  };
+  return loadedModules;
+}
+
+export function reportValidator() {
+  const validate = modules().report.validateReportContent;
+  if (typeof validate !== "function") {
+    throw new Error("validateReportContent를 불러오지 못했습니다");
+  }
+  return validate;
+}
+
 function pillarText(value) {
   if (typeof value !== "string" || value.trim() === "") return "없음";
   return value.trim();
@@ -37,7 +94,20 @@ export function formatChart(chart) {
   ].join(", ");
 }
 
-export function toAiJsonRequest(evalCase) {
+function hanjaPillar(pillar) {
+  return `${pillar.stem}${pillar.branch}`;
+}
+
+export function chartForChecks(chart) {
+  return {
+    year: hanjaPillar(chart.year),
+    month: hanjaPillar(chart.month),
+    day: hanjaPillar(chart.day),
+    hour: chart.hour ? hanjaPillar(chart.hour) : null,
+  };
+}
+
+function chatRequest(evalCase) {
   const lines = [
     `종류: ${evalCase.kind}`,
     `캐릭터: ${evalCase.character}`,
@@ -64,4 +134,65 @@ export function toAiJsonRequest(evalCase) {
     maxOutputTokens: 1024,
     temperature: 0.2,
   };
+}
+
+function adaptReport(evalCase) {
+  const product = evalCase.product;
+  const toc = REPORT_TOC[product];
+  const character = REPORT_CHARACTER[product];
+  if (!toc || !character) {
+    throw new Error(`${evalCase.id}: 결과지 상품을 알지 못합니다`);
+  }
+  const birth = evalCase.birth;
+  const { calculateSaju } = modules().saju;
+  const { buildReportRequest, REPORT_PROMPT_VERSION } = modules().report;
+  const calculated = calculateSaju({
+    calendar: birth.calendar,
+    year: birth.year,
+    month: birth.month,
+    day: birth.day,
+    hour: birth.hour,
+    minute: birth.minute,
+  });
+  if (!calculated.ok) {
+    throw new Error(
+      `${evalCase.id}: 명식을 계산하지 못했습니다 (${calculated.error})`,
+    );
+  }
+  const built = buildReportRequest({
+    productSlug: product,
+    characterKey: character,
+    toc: toc.slice(),
+    chart: calculated.chart,
+    gender: evalCase.gender,
+    targetYear: evalCase.targetYear,
+    birthYear: birth.year,
+  });
+  if (!built.ok) {
+    throw new Error(
+      `${evalCase.id}: 결과지 요청을 만들지 못했습니다 (${built.error})`,
+    );
+  }
+  return {
+    request: built.request,
+    chart: chartForChecks(calculated.chart),
+    character,
+    toc: toc.slice(),
+    promptVersion: REPORT_PROMPT_VERSION,
+  };
+}
+
+export function adaptEvalCase(evalCase) {
+  if (evalCase && evalCase.kind === "report") return adaptReport(evalCase);
+  return {
+    request: chatRequest(evalCase),
+    chart: evalCase.chart,
+    character: evalCase.character,
+    toc: null,
+    promptVersion: "temporary",
+  };
+}
+
+export function toAiJsonRequest(evalCase) {
+  return adaptEvalCase(evalCase).request;
 }
