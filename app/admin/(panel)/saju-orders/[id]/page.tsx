@@ -1,0 +1,170 @@
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import { AdminAccessDenied } from "@/components/admin/access-denied";
+import {
+  AdminPageSkeleton,
+  gateAdminPage,
+} from "@/components/admin/admin-skeleton";
+import { SajuOrderControls } from "@/components/admin/saju-order-controls";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatTime } from "@/lib/admin/reservation-rules";
+import { getSajuOrderDetail } from "@/lib/admin/saju-orders";
+import {
+  readBirthInput,
+  readChart,
+  safeSajuOrderReturn,
+  sajuGenderLabels,
+  sajuLabel,
+  sajuPaymentMethodLabels,
+  sajuPaymentStatusLabels,
+  sajuReportStatusLabels,
+  type SajuOrderSearch,
+} from "@/lib/admin/saju-order-rules";
+import { formatWon } from "@/lib/products/rules";
+
+type Props = {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<SajuOrderSearch>;
+};
+
+export default function Page(props: Props) {
+  return (
+    <Suspense
+      fallback={<AdminPageSkeleton title="AI 사주 주문 상세" rows={5} />}
+    >
+      <Detail {...props} />
+    </Suspense>
+  );
+}
+
+async function Detail({ params, searchParams }: Props) {
+  if (!(await gateAdminPage())) return <AdminAccessDenied />;
+  const { id } = await params;
+  const row = await getSajuOrderDetail(id);
+  if (!row) notFound();
+  const back = safeSajuOrderReturn((await searchParams).returnTo);
+  const birth = readBirthInput(row.birth_input);
+  const chart = readChart(row.chart);
+  const groups = [
+    {
+      title: "주문",
+      fields: [
+        ["주문 ID", row.id],
+        ["주문번호", row.order_no],
+        ["주문 시각", formatTime(row.created_at)],
+        ["수정 시각", formatTime(row.updated_at)],
+        ["상품 ID", row.product_id],
+        ["상품명", row.product_name],
+        [
+          "대상 연도",
+          row.target_year === null ? "없음" : String(row.target_year),
+        ],
+        ["금액", formatWon(row.amount)],
+      ],
+    },
+    {
+      title: "고객",
+      fields: [
+        ["이름", row.customer_name],
+        ["연락처", row.customer_phone],
+        ["성별", sajuLabel(sajuGenderLabels, row.gender)],
+        ["회원 구분", row.user_id ? "회원" : "비회원"],
+      ],
+    },
+    {
+      title: "생년월일 입력",
+      fields: birth
+        ? [
+            ["달력", birth.calendar],
+            ["날짜", birth.date],
+            ["윤달", birth.leapMonth],
+            ["시간", birth.time],
+          ]
+        : [["입력", "생년월일 입력을 읽지 못했습니다."]],
+    },
+    {
+      title: "명식",
+      fields: chart
+        ? [
+            ["연주", chart.year],
+            ["월주", chart.month],
+            ["일주", chart.day],
+            ["시주", chart.hour],
+            ["오행", chart.elements],
+            ["명식 버전", row.chart_version],
+          ]
+        : [
+            ["명식", "명식을 읽지 못했습니다."],
+            ["명식 버전", row.chart_version],
+          ],
+    },
+    {
+      title: "결제",
+      fields: [
+        ["결제 방식", sajuLabel(sajuPaymentMethodLabels, row.payment_method)],
+        ["결제 상태", sajuLabel(sajuPaymentStatusLabels, row.payment_status)],
+        ["결제 번호", row.payment_id ?? "없음"],
+        ["결제 시각", formatTime(row.paid_at)],
+        ["열람 기한", formatTime(row.expires_at)],
+      ],
+    },
+    {
+      title: "결과지",
+      fields: [
+        ["결과지 상태", sajuLabel(sajuReportStatusLabels, row.report_status)],
+      ],
+    },
+    {
+      title: "동의",
+      fields: [
+        ["동의 시각", formatTime(row.consent_at)],
+        ["동의 버전", row.consent_version],
+      ],
+    },
+  ];
+  return (
+    <div className="space-y-4">
+      <Button href={back} variant="secondary">
+        AI 사주 주문 목록으로
+      </Button>
+      <h1 className="text-title font-bold">AI 사주 주문 상세</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="break-all text-subtitle font-bold">{row.order_no}</p>
+        <Badge>{sajuLabel(sajuPaymentStatusLabels, row.payment_status)}</Badge>
+        <Badge>{sajuLabel(sajuReportStatusLabels, row.report_status)}</Badge>
+      </div>
+      <p className="text-sm text-muted">
+        모든 날짜와 시각은 한국 시간(Asia/Seoul) 기준입니다.
+      </p>
+      <div className="grid gap-3 @3xl/app:grid-cols-2">
+        {groups.map((group) => (
+          <section
+            key={group.title}
+            aria-label={group.title}
+            className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+          >
+            <h2 className="mb-3 text-subtitle font-bold">{group.title}</h2>
+            <dl className="space-y-3">
+              {group.fields.map(([label, value]) => (
+                <div key={label} className="min-w-0">
+                  <dt className="text-sm text-muted">{label}</dt>
+                  <dd className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                    {value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+      <SajuOrderControls
+        id={row.id}
+        version={row.updated_at}
+        paymentStatus={row.payment_status}
+        paymentMethod={row.payment_method}
+        orderNo={row.order_no}
+      />
+    </div>
+  );
+}

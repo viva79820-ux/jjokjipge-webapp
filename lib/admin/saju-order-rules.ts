@@ -1,0 +1,357 @@
+export const sajuPaymentStatusLabels = {
+  pending: "대기",
+  paid: "완료",
+  cancelled: "취소",
+  refunded: "환불",
+} as const;
+
+export const sajuPaymentMethodLabels = {
+  portone_test: "포트원 테스트",
+  bank_transfer: "무통장",
+} as const;
+
+export const sajuReportStatusLabels = {
+  none: "대기",
+  generating: "생성 중",
+  ready: "완료",
+  failed: "실패",
+} as const;
+
+export const sajuGenderLabels = {
+  female: "여성",
+  male: "남성",
+} as const;
+
+export type SajuPaymentStatus = keyof typeof sajuPaymentStatusLabels;
+export type SajuPaymentMethod = keyof typeof sajuPaymentMethodLabels;
+export type SajuReportStatus = keyof typeof sajuReportStatusLabels;
+export type SajuGender = keyof typeof sajuGenderLabels;
+
+export type SajuOrderSearch = Record<string, string | string[] | undefined>;
+export type SajuOrderFilters = {
+  status: SajuPaymentStatus | "";
+  q: string;
+  page: number;
+};
+
+export const SAJU_ORDER_PAGE_SIZE = 50;
+export const sajuOrderConflictMessage =
+  "다른 작업으로 주문이 변경됐습니다. 새로고침 후 다시 확인해 주세요.";
+
+const SAJU_ORDER_NO =
+  /^A-[0-9]{8}-([0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3,9})$/;
+
+const STEMS = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
+const BRANCHES = [
+  "子",
+  "丑",
+  "寅",
+  "卯",
+  "辰",
+  "巳",
+  "午",
+  "未",
+  "申",
+  "酉",
+  "戌",
+  "亥",
+];
+
+const ELEMENT_LABELS = [
+  ["wood", "목"],
+  ["fire", "화"],
+  ["earth", "토"],
+  ["metal", "금"],
+  ["water", "수"],
+] as const;
+
+export function isSajuOrderId(value: string) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+export function sajuLabel<T extends string>(
+  labels: Record<T, string>,
+  value: string,
+) {
+  return Object.hasOwn(labels, value) ? labels[value as T] : "알 수 없음";
+}
+
+export function sajuOrderLookup(value: string) {
+  const compact = value.trim().replaceAll(" ", "");
+  if (!compact) return null;
+  const digits = compact.replaceAll("-", "");
+  if (/^010\d{8}$/.test(digits) && /^[0-9-]+$/.test(compact)) {
+    return {
+      kind: "phone" as const,
+      phone: `${digits.slice(0, 3)}-${digits.slice(3, 7)}-${digits.slice(7)}`,
+    };
+  }
+  const orderNo = compact.toUpperCase();
+  if (SAJU_ORDER_NO.test(orderNo)) return { kind: "orderNo" as const, orderNo };
+  return null;
+}
+
+export function parseSajuOrderFilters(
+  search: SajuOrderSearch,
+): SajuOrderFilters | null {
+  if (
+    Object.keys(search).some(
+      (key) => key !== "status" && key !== "q" && key !== "page",
+    ) ||
+    Array.isArray(search.status) ||
+    Array.isArray(search.q) ||
+    Array.isArray(search.page)
+  )
+    return null;
+  const status = typeof search.status === "string" ? search.status : "";
+  const q = typeof search.q === "string" ? search.q.trim() : "";
+  const page =
+    typeof search.page === "string" && search.page ? search.page : "1";
+  if (status && !Object.hasOwn(sajuPaymentStatusLabels, status)) return null;
+  if (q.length > 30 || (q && !sajuOrderLookup(q))) return null;
+  if (!/^[1-9]\d{0,6}$/.test(page)) return null;
+  return {
+    status: status as SajuOrderFilters["status"],
+    q,
+    page: Number(page),
+  };
+}
+
+export function sajuOrderListUrl(
+  filters: SajuOrderFilters,
+  page = filters.page,
+) {
+  const params = new URLSearchParams();
+  if (filters.status) params.set("status", filters.status);
+  if (filters.q) params.set("q", filters.q);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/admin/saju-orders?${query}` : "/admin/saju-orders";
+}
+
+export function safeSajuOrderReturn(value: string | string[] | undefined) {
+  if (typeof value !== "string" || value.length > 1000)
+    return "/admin/saju-orders";
+  try {
+    const url = new URL(value, "https://internal.invalid");
+    if (
+      url.origin !== "https://internal.invalid" ||
+      url.pathname !== "/admin/saju-orders" ||
+      url.hash
+    )
+      return "/admin/saju-orders";
+    const search: SajuOrderSearch = {};
+    for (const [key] of url.searchParams) {
+      const values = url.searchParams.getAll(key);
+      search[key] = values.length === 1 ? values[0] : values;
+    }
+    const filters = parseSajuOrderFilters(search);
+    return filters ? sajuOrderListUrl(filters) : "/admin/saju-orders";
+  } catch {
+    return "/admin/saju-orders";
+  }
+}
+
+const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+// 결제 시각에 1년을 더할 때는 한국 표준시(UTC+9) 달력을 쓴다.
+// 이 구간에는 서머타임이 없다. 다음 해에 같은 날이 없으면 그달 마지막 날이다.
+export function addOneSeoulYear(paidAt: Date) {
+  const wall = new Date(paidAt.getTime() + SEOUL_OFFSET_MS);
+  const year = wall.getUTCFullYear() + 1;
+  const month = wall.getUTCMonth();
+  const day = Math.min(
+    wall.getUTCDate(),
+    new Date(Date.UTC(year, month + 1, 0)).getUTCDate(),
+  );
+  return new Date(
+    Date.UTC(
+      year,
+      month,
+      day,
+      wall.getUTCHours(),
+      wall.getUTCMinutes(),
+      wall.getUTCSeconds(),
+      wall.getUTCMilliseconds(),
+    ) - SEOUL_OFFSET_MS,
+  );
+}
+
+export type SajuTransitionRow = {
+  payment_status: SajuPaymentStatus;
+  payment_method: SajuPaymentMethod;
+};
+
+export type SajuOrderUpdate =
+  | {
+      payment_status: "paid";
+      paid_at: string;
+      expires_at: string;
+    }
+  | { payment_status: "cancelled" }
+  | { payment_status: "refunded" };
+
+export type SajuOrderTransition =
+  | {
+      ok: true;
+      patch: SajuOrderUpdate;
+      expectStatus: "pending" | "paid";
+    }
+  | { ok: false; error: string };
+
+export function sajuOrderTransition(
+  row: SajuTransitionRow,
+  action: string,
+  now: Date,
+): SajuOrderTransition {
+  if (!Number.isFinite(now.getTime()))
+    return { ok: false, error: "확인 시각이 올바르지 않습니다." };
+  if (action === "confirm") {
+    if (
+      row.payment_method !== "bank_transfer" ||
+      row.payment_status !== "pending"
+    )
+      return {
+        ok: false,
+        error: "무통장입금으로 결제 대기 중인 주문만 입금 확인할 수 있습니다.",
+      };
+    return {
+      ok: true,
+      expectStatus: "pending",
+      patch: {
+        payment_status: "paid",
+        paid_at: now.toISOString(),
+        expires_at: addOneSeoulYear(now).toISOString(),
+      },
+    };
+  }
+  if (action === "cancel") {
+    if (row.payment_status !== "pending")
+      return {
+        ok: false,
+        error: "결제 대기 중인 주문만 취소할 수 있습니다.",
+      };
+    return {
+      ok: true,
+      expectStatus: "pending",
+      patch: { payment_status: "cancelled" },
+    };
+  }
+  if (action === "refund") {
+    if (row.payment_status !== "paid")
+      return {
+        ok: false,
+        error: "결제 완료된 주문만 환불 완료로 표시할 수 있습니다.",
+      };
+    return {
+      ok: true,
+      expectStatus: "paid",
+      patch: { payment_status: "refunded" },
+    };
+  }
+  return { ok: false, error: "올바른 처리 동작을 선택해 주세요." };
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return null;
+  return value as Record<string, unknown>;
+}
+
+function whole(value: unknown, min: number, max: number) {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  );
+}
+
+function pad(value: number) {
+  return String(value).padStart(2, "0");
+}
+
+export type SajuBirthView = {
+  calendar: "양력" | "음력";
+  date: string;
+  leapMonth: "예" | "아니오";
+  time: string;
+};
+
+export function readBirthInput(value: unknown): SajuBirthView | null {
+  const input = record(value);
+  if (!input) return null;
+  const calendar =
+    input.calendar === "solar"
+      ? "양력"
+      : input.calendar === "lunar"
+        ? "음력"
+        : null;
+  if (
+    !calendar ||
+    !whole(input.year, 1890, 2101) ||
+    !whole(input.month, 1, 12) ||
+    !whole(input.day, 1, 31)
+  )
+    return null;
+  if (input.isLeapMonth !== undefined && typeof input.isLeapMonth !== "boolean")
+    return null;
+  const unknownTime = input.hour === null && input.minute === null;
+  const knownTime = whole(input.hour, 0, 23) && whole(input.minute, 0, 59);
+  if (!unknownTime && !knownTime) return null;
+  return {
+    calendar,
+    date: `${input.year}-${pad(input.month as number)}-${pad(input.day as number)}`,
+    leapMonth: input.isLeapMonth === true ? "예" : "아니오",
+    time: unknownTime
+      ? "시간 모름"
+      : `${pad(input.hour as number)}:${pad(input.minute as number)}`,
+  };
+}
+
+function pillarText(value: unknown) {
+  const pillar = record(value);
+  if (
+    !pillar ||
+    typeof pillar.stem !== "string" ||
+    typeof pillar.branch !== "string" ||
+    !STEMS.includes(pillar.stem) ||
+    !BRANCHES.includes(pillar.branch)
+  )
+    return null;
+  return `${pillar.stem}${pillar.branch}`;
+}
+
+export type SajuChartView = {
+  year: string;
+  month: string;
+  day: string;
+  hour: string;
+  elements: string;
+};
+
+export function readChart(value: unknown): SajuChartView | null {
+  const chart = record(value);
+  if (!chart) return null;
+  const year = pillarText(chart.year);
+  const month = pillarText(chart.month);
+  const day = pillarText(chart.day);
+  const hour = chart.hour === null ? "시간 모름" : pillarText(chart.hour);
+  const elements = record(chart.elements);
+  if (!year || !month || !day || !hour || !elements) return null;
+  const counts = ELEMENT_LABELS.map(([key, label]) => {
+    const count = elements[key];
+    if (!whole(count, 0, 8)) return null;
+    return `${label} ${count}`;
+  });
+  if (counts.some((count) => count === null)) return null;
+  return {
+    year,
+    month,
+    day,
+    hour,
+    elements: counts.join(", "),
+  };
+}
