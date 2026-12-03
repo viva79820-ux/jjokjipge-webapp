@@ -6,6 +6,7 @@ import { BottomTabs } from "@/components/bottom-tabs";
 import {
   hidesMemberAuthSiteHeader,
   hidesSharedSiteChrome,
+  hidesSiteBottomBar,
 } from "@/lib/site-path";
 
 export function SiteHeaderGate() {
@@ -16,7 +17,19 @@ export function SiteHeaderGate() {
   return <SiteHeader />;
 }
 
-export function BottomTabsGate({ signedIn }: { signedIn: boolean }) {
-  if (hidesSharedSiteChrome(usePathname())) return null;
+export function BottomTabsGate({
+  signedIn,
+  aiSajuEnabled,
+}: {
+  signedIn: boolean;
+  aiSajuEnabled: boolean;
+}) {
+  const pathname = usePathname();
+  if (
+    hidesSharedSiteChrome(pathname) ||
+    hidesSiteBottomBar(pathname, aiSajuEnabled)
+  ) {
+    return null;
+  }
   return <BottomTabs signedIn={signedIn} />;
 }
