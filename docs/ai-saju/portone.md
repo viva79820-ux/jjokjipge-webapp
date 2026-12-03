@@ -1,6 +1,6 @@
 # 포트원 결제 확인
 
-12/31 가오픈은 포트원 테스트 모드로 결과지 결제 흐름을 시연한다. PG사가 정해지면 같은 서버 함수로 실결제를 확인한다. 이번 코드는 서버에서 결제 단건을 조회해 확인하는 일만 한다. 결제창과 웹훅은 만들지 않았다.
+12/31 가오픈은 포트원 테스트 모드로 결과지 결제 흐름을 시연한다. PG사가 정해지면 같은 서버 함수로 실결제를 확인한다. 서버 코드는 결제 단건 조회다. 브라우저 결제창 호출은 아래 절이다. 웹훅은 만들지 않았다.
 
 ## 흐름
 
@@ -10,7 +10,7 @@
 4. 확인이 성공하면 주문을 결제 완료(`paid`)로 두고 `paid_at`과 `expires_at`을 기록한다.
 5. 그 다음 결과지를 만든다.
 
-3번의 확인이 실패하면 주문을 결제 완료로 두지 않는다. 주문 상태 변경, 결제창, 웹훅은 다음 작업이다.
+3번의 확인이 실패하면 주문을 결제 완료로 두지 않는다. 웹훅은 다음 작업이다.
 
 ## 함수
 
@@ -45,11 +45,11 @@ verifyPortonePaid(paymentId: string, expectedAmount: number): Promise<
 - 로컬: `.env.local` (저장소에 커밋하지 않는다)
 - Vercel: Production과 Preview
 
-| 이름                              | 구분                                            | 이번 코드                             |
-| --------------------------------- | ----------------------------------------------- | ------------------------------------- |
-| `PORTONE_API_SECRET`              | 서버 전용. `NEXT_PUBLIC_`을 붙이지 않는다.      | 결제 단건 조회 인증에 쓴다.           |
-| `NEXT_PUBLIC_PORTONE_STORE_ID`    | 결제창에 넘길 상점 아이디. 브라우저에 노출된다. | 이름만 둔다. 조회 요청에 넣지 않는다. |
-| `NEXT_PUBLIC_PORTONE_CHANNEL_KEY` | 결제창에 넘길 채널 키. 브라우저에 노출된다.     | 이름만 둔다. 이번 코드는 읽지 않는다. |
+| 이름                              | 구분                                            | 이번 코드                                                                   |
+| --------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------- |
+| `PORTONE_API_SECRET`              | 서버 전용. `NEXT_PUBLIC_`을 붙이지 않는다.      | 결제 단건 조회 인증에 쓴다.                                                 |
+| `NEXT_PUBLIC_PORTONE_STORE_ID`    | 결제창에 넘길 상점 아이디. 브라우저에 노출된다. | `portoneClientConfig`가 읽어 `storeId`로 넘긴다. 조회 요청에는 넣지 않는다. |
+| `NEXT_PUBLIC_PORTONE_CHANNEL_KEY` | 결제창에 넘길 채널 키. 브라우저에 노출된다.     | `portoneClientConfig`가 읽어 `channelKey`로 넘긴다.                         |
 
 ## 테스트 모드
 
@@ -72,6 +72,93 @@ verifyPortonePaid(paymentId: string, expectedAmount: number): Promise<
 | `paidAt`       | 문자열, date-time, 제목은 결제 완료 시점. `PaidPayment`에서는 필수다. `CancelledPayment`와 `PartialCancelledPayment`에는 선택 필드로 있다. `FailedPayment`, `PayPendingPayment`, `ReadyPayment`, `VirtualAccountIssuedPayment`에는 이 속성이 없다.                                           | 문자열이 있으면 그대로 두고, 없으면 `null`이다. 시각 형식은 다시 검사하지 않는다. |
 
 404 응답 설명은 `PaymentNotFoundError`(결제 건이 존재하지 않는 경우)다. 본문은 읽지 않고 `not_found`로 본다. 인증 스킴 `portOne`의 설명은 `Authorization: PortOne 발급된 API 시크릿`이다.
+
+## 브라우저 결제창
+
+확인 날짜: 2026-12-03. 화면은 만들지 않았다. `lib/payments/portone-client.ts`는 결제 화면(`"use client"`)에서 불러오는 순수 모듈이다. `server-only`가 아니고, 첫 줄에 `"use client"`도 없다.
+
+### 패키지
+
+npm 페이지(https://www.npmjs.com/package/@portone/browser-sdk)에서 확인한 최신 버전은 `0.2.1`이다. 라이선스는 `(MIT OR Apache-2.0)`이다. `npm install @portone/browser-sdk`로 이 버전을 설치했다. 런타임 의존 패키지는 없다.
+
+패키지가 내보내는 함수 이름은 `requestPayment`다. 문서의 불러오기 예는 아래다.
+
+```ts
+import * as PortOne from "@portone/browser-sdk/v2";
+```
+
+설치한 `0.2.1`의 `dist/v2/requestPayment.d.ts`에서 시그니처는 `requestPayment(request: PaymentRequest): Promise<PaymentResponse | undefined>`다. 구현은 `https://cdn.portone.io/v2/browser-sdk.js`를 불러온 뒤 그 객체의 `requestPayment`에 넘긴다. 이 주소에는 버전 쿼리가 없다.
+
+### 요청 인자
+
+요청 형식 페이지(https://developers.portone.io/sdk/ko/v2-sdk/payment-request)와 SDK `PaymentRequestBase`에서 확인한 이름이다.
+
+| 인자            | 확인한 내용                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `storeId`       | 상점 아이디. 필수.                                                                                                                                            |
+| `channelKey`    | 채널 키. 채널 키와 채널 그룹 ID 중 하나를 지정한다. 이 코드는 `channelKey`만 쓴다.                                                                            |
+| `paymentId`     | 결제 ID. 필수.                                                                                                                                                |
+| `orderName`     | 주문명. 필수.                                                                                                                                                 |
+| `totalAmount`   | 결제 금액. 정수. 원화는 1배. 이 모듈의 `amount`를 이 이름으로 넘긴다.                                                                                         |
+| `currency`      | 요청 형식과 SDK `PaymentCurrency`는 원화일 때 `KRW`다. 인증 결제 연동 예제와 일부 PG 예제는 `CURRENCY_KRW`를 쓴다. 이 코드는 타입과 요청 형식에 맞춰 `KRW`다. |
+| `payMethod`     | 카드는 `CARD`.                                                                                                                                                |
+| `customer`      | 선택. 구매자 전체 이름은 `fullName`, 휴대전화 번호는 `phoneNumber`다.                                                                                         |
+| `redirectUrl`   | 리디렉션 방식에서 결제 후 이동할 URL. 대부분의 모바일 결제가 이 방식이라 모바일에서는 사실상 필수다. `http://` 또는 `https://`로 시작해야 한다.               |
+| `forceRedirect` | `true`면 프로미스로 끝날 상황도 `redirectUrl`로 보낸다. 이 코드는 넣지 않는다.                                                                                |
+
+`redirectUrl`이 있고 `forceRedirect`가 아니면, 문서(인증 결제 연동하기)는 PC를 반환값으로, 모바일을 리디렉션으로 본다. 이 코드는 `redirectUrl`만 넘긴다.
+
+### 반환
+
+응답 형식 페이지(https://developers.portone.io/sdk/ko/v2-sdk/payment-response)의 `PaymentResponse` 필드는 `transactionType`(`PAYMENT`), `txId`, `paymentId`, `paymentToken`, `code`, `message`, `pgCode`, `pgMessage`다. `code`가 있으면 오류다. `code`가 없는 것은 결제창이 오류 없이 끝난 것이지, 결제가 완료됐다는 뜻이 아니다.
+
+결제창이 뜨기 전에 나는 오류(파라미터 형식, 네트워크)는 프로미스가 reject된다. 모바일 앱 연동 문서에 그렇게 적혀 있다. reject는 `failed`다.
+
+`Promise`가 `undefined`로 resolve되는 경우는 타입에만 있고, 문서에서 언제인지는 확인하지 못했다. `undefined`는 성공이나 취소로 보지 않고 `failed`다.
+
+### 모바일 리디렉션 쿼리
+
+인증 결제 연동하기 3-1 표에 적힌 쿼리 이름은 `paymentId`, `code`, `message`, `pgCode`, `pgMessage`다. 성공 예는 `redirectUrl` 뒤에 `paymentId`만 붙는다. 같은 표는 전체 목록을 응답 형식으로 보낸다. 응답 형식에는 `txId`와 `paymentToken`도 있다.
+
+2026-12-03에 받은 `https://cdn.portone.io/v2/browser-sdk.js`는 리디렉션할 때 `txId`, `paymentId`, `paymentToken`, `code`, `message`, `pgCode`, `pgMessage`를 쿼리에 넣는다. `transactionType`은 넣지 않는다.
+
+### 사용자가 창을 닫는 경우
+
+문서의 응답 형식은 사용자가 창을 닫았을 때의 `code` 값을 적지 않는다. 그 코드 문자열은 확인하지 못했다.
+
+같은 CDN 스크립트에서, 결제창이 강제로 닫히고(`onForceClose`) 거래 상태가 `STATUS_PREPARED`이면 실패 API에 메시지 `사용자가 결제를 취소하였습니다.`를 보낸다. 프로미스는 그 API 응답의 `code`와 `message`로 resolve된다. 응답 `code`는 스크립트에 고정되어 있지 않다. 이 모듈은 `message`가 그 문장과 정확히 같을 때만 `cancelled`다. 문장이 다르면 `failed`다. 실패 API가 다른 문장을 돌려주면 창을 닫아도 `cancelled`로 보지 못한다.
+
+### 이 모듈의 함수
+
+```ts
+portoneClientConfig(): { storeId: string; channelKey: string } | null
+
+requestSajuPayment(input: {
+  paymentId: string;
+  orderName: string;
+  amount: number;
+  customerName: string;
+  customerPhone: string;
+  redirectUrl: string;
+}): Promise<
+  | { ok: true; paymentId: string }
+  | {
+      ok: false;
+      reason: "config_missing" | "cancelled" | "failed";
+      message?: string;
+    }
+>
+
+parseSajuPaymentRedirect(
+  searchParams: URLSearchParams | Record<string, string | string[] | undefined>,
+): { paymentId: string; ok: boolean; message?: string }
+```
+
+`NEXT_PUBLIC_PORTONE_STORE_ID`와 `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`가 둘 다 비어 있지 않은 문자열일 때만 설정을 돌려준다. 하나라도 없거나 공백만 있으면 `null`이다. 화면은 `null`이면 "테스트 결제 준비 중"을 보여 준다. 브라우저에서 Next가 값을 넣으려면 `process.env.NEXT_PUBLIC_...`를 속성 이름으로 직접 읽어야 한다.
+
+`requestSajuPayment`는 설정이 없으면 SDK를 호출하지 않고 `config_missing`을 돌려준다. `customerPhone`은 `customer.phoneNumber`로만 넘기고, 로그와 반환 문구에는 넣지 않는다. `code`가 없는 반환은 `{ ok: true, paymentId }`다. 이것은 결제 완료가 아니다. 서버의 `finalizeSajuPayment`가 포트원 API로 다시 확인한다.
+
+`parseSajuPaymentRedirect`는 쿼리의 `paymentId`, `code`, `message`만 본다. `code`가 없으면 `ok: true`다. 이것도 결제 완료가 아니다. `code`가 있으면 `ok: false`이고, `message`가 있으면 그대로 둔다. 창을 닫은 경우와 다른 실패를 이 함수는 나누지 않는다.
 
 ## 웹훅
 
