@@ -61,6 +61,7 @@ const hrefs = [
   "/admin/counselors",
   "/admin/stores",
   "/admin/saju-products",
+  "/admin/saju-orders",
 ];
 
 test("관리자 메뉴는 로그아웃이 보인 뒤에만 주소 껍질을 미리 받는다", () => {

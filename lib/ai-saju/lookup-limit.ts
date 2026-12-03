@@ -67,6 +67,32 @@ export async function isLookupLocked(
   }
 }
 
+export async function remainingLookupAttempts(
+  hash: string,
+  now: Date = new Date(),
+): Promise<number> {
+  try {
+    const { count, error } = await createAdminClient()
+      .from(attemptTable)
+      .select("id", { count: "exact", head: true })
+      .eq("client_key_hash", hash)
+      .gte("created_at", isoBefore(now, LOOKUP_WINDOW_MINUTES * minuteMs));
+    if (error) {
+      console.error(lookupErrorCode(error));
+      return LOOKUP_MAX_FAILURES;
+    }
+    const used = count ?? 0;
+    if (!Number.isSafeInteger(used) || used < 0) return LOOKUP_MAX_FAILURES;
+    const remaining = LOOKUP_MAX_FAILURES - used;
+    if (remaining < 0) return 0;
+    if (remaining > LOOKUP_MAX_FAILURES) return LOOKUP_MAX_FAILURES;
+    return remaining;
+  } catch (error) {
+    console.error(lookupErrorCode(error));
+    return LOOKUP_MAX_FAILURES;
+  }
+}
+
 export async function recordLookupFailure(
   hash: string,
   now: Date = new Date(),
