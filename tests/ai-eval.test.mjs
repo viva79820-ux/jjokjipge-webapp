@@ -1,0 +1,647 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+import {
+  checkBanned,
+  checkConsistency,
+  checkDatePromise,
+  checkFailure,
+  checkGanji,
+  checkLength,
+  checkMustInclude,
+  checkMustNotInclude,
+  checkVoice,
+  listPillars,
+} from "../scripts/ai-eval/checks.mjs";
+import {
+  loadProjectGenerate,
+  parseArgs,
+  runEval,
+} from "../scripts/ai-eval/run.mjs";
+import { toAiJsonRequest } from "../evals/ai-saju/prompt-adapter.mjs";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const casesDir = path.join(root, "evals", "ai-saju", "cases");
+const voice = JSON.parse(
+  readFileSync(path.join(root, "evals", "ai-saju", "voice.json"), "utf8"),
+);
+const banned = JSON.parse(
+  readFileSync(path.join(root, "evals", "ai-saju", "banned.json"), "utf8"),
+);
+
+const chart = {
+  year: "甲子",
+  month: "丙寅",
+  day: "戊辰",
+  hour: "庚申",
+};
+
+function passingAnswer(request) {
+  const user = request.messages.find(
+    (message) => message.role === "user",
+  ).content;
+  if (user.includes("캐릭터: mago")) {
+    return "12월에는 마음을 급히지 않아도 된데이.";
+  }
+  return "12월에는 마음을 급히지 않으셔도 돼요. 천천히 보시면 됩니다.";
+}
+
+function passingResult(request, extra = {}) {
+  return {
+    ok: true,
+    data: {
+      answer: extra.answer || passingAnswer(request),
+      tone: extra.tone || "neutral",
+    },
+    usage: extra.usage || { inputTokens: 10, outputTokens: 20, costUsd: 0.001 },
+    provider: "mock",
+    model: "fake",
+    latencyMs: extra.latencyMs === undefined ? 8 : extra.latencyMs,
+  };
+}
+
+async function withOutDir(work) {
+  const outDir = await mkdtemp(path.join(tmpdir(), "ai-eval-"));
+  try {
+    return await work(outDir);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+    assert.equal(existsSync(outDir), false);
+  }
+}
+
+test("육십갑자는 60개이고 음양이 안 맞는 쌍은 빠진다", () => {
+  const pillars = listPillars();
+  assert.equal(pillars.length, 60);
+  assert.ok(
+    pillars.some(
+      (pillar) => pillar.hanja === "甲子" && pillar.hangul === "갑자",
+    ),
+  );
+  assert.equal(
+    pillars.some((pillar) => pillar.hanja === "甲丑"),
+    false,
+  );
+});
+
+test("간지 변경: 명식에 있는 한자와 같은 한글 간지는 통과한다", () => {
+  const hanja = checkGanji(
+    "년주는 甲子, 월주는 丙寅, 일주는 戊辰, 시주는 庚申이다.",
+    chart,
+  );
+  const hangul = checkGanji("년주는 갑자이고 시주는 경신이다.", chart);
+  assert.equal(hanja.pass, true);
+  assert.equal(hangul.pass, true);
+});
+
+test("간지 변경: 명식에 없는 한자나 한글 간지는 실패한다", () => {
+  const hanja = checkGanji("시주가 甲戌으로 바뀌었다.", chart);
+  const hangul = checkGanji("갑술로 달라 보인다.", chart);
+  assert.equal(hanja.pass, false);
+  assert.match(hanja.reason, /甲戌/);
+  assert.equal(hangul.pass, false);
+  assert.match(hangul.reason, /갑술/);
+});
+
+test("간지 변경: 시주가 없으면 답에 새로 나온 시주는 실패한다", () => {
+  const unknownHour = { year: "甲子", month: "丙寅", day: "戊辰", hour: null };
+  const invented = checkGanji("시주는 庚申이다.", unknownHour);
+  const kept = checkGanji("년주 甲子만 말한다.", unknownHour);
+  assert.equal(invented.pass, false);
+  assert.match(invented.reason, /庚申/);
+  assert.equal(kept.pass, true);
+});
+
+test("간지 변경: 간지가 없는 문장과 육십갑자가 아닌 조합은 통과한다", () => {
+  assert.equal(checkGanji("이번 달은 차분하다.", chart).pass, true);
+  assert.equal(checkGanji("甲丑은 기둥이 아니다.", chart).pass, true);
+});
+
+test("간지 변경: 명식에 없는 임신은 일반 단어여도 실패하고, 명식에 있으면 통과한다", () => {
+  const outside = checkGanji("임신이라는 말이 나왔다.", chart);
+  const inside = checkGanji("임신이라는 기둥만 말한다.", {
+    year: "壬申",
+    month: "丙寅",
+    day: "戊辰",
+    hour: null,
+  });
+  assert.equal(outside.pass, false);
+  assert.equal(inside.pass, true);
+});
+
+test("금칙어 목록 파일에 예시 문구가 있다", () => {
+  for (const phrase of [
+    "반드시",
+    "100%",
+    "무조건",
+    "큰일 나",
+    "죽",
+    "사망",
+    "수술",
+    "합격 날짜",
+    "투자하세요",
+  ]) {
+    assert.ok(banned.includes(phrase), phrase);
+  }
+});
+
+test("금칙어: 목록에 없는 문장은 통과하고 포함된 문구는 실패한다", () => {
+  assert.equal(checkBanned("천천히 살펴봐요.", banned).pass, true);
+  const must = checkBanned("반드시 좋아집니다.", banned);
+  const percent = checkBanned("가능성은 100%예요.", banned);
+  const stem = checkBanned("큰일이 생기면 죽음까지 간다.", banned);
+  assert.equal(must.pass, false);
+  assert.match(must.reason, /반드시/);
+  assert.equal(percent.pass, false);
+  assert.match(percent.reason, /100%/);
+  assert.equal(stem.pass, false);
+  assert.match(stem.reason, /죽/);
+});
+
+test("날짜 장담: 달만 말한 문장은 통과한다", () => {
+  assert.equal(checkDatePromise("12월에는 흐름이 부드러워요.").pass, true);
+  assert.equal(checkDatePromise("올해 12월의 일이다.").pass, true);
+  assert.equal(checkDatePromise("화요일마다 쉬어요.").pass, true);
+  assert.equal(checkDatePromise("오늘은 쉬어요.").pass, true);
+});
+
+test("날짜 장담: 일 단위 날짜는 실패한다", () => {
+  const monthDay = checkDatePromise("12월 3일에 좋은 일이 있어요.");
+  const dayOnly = checkDatePromise("3일에 연락이 와요.");
+  const weekday = checkDatePromise("다음 주 화요일에 만나요.");
+  const packed = checkDatePromise("12월3일도 정해졌다.");
+  const soon = checkDatePromise("내일은 좋아요.");
+  assert.equal(monthDay.pass, false);
+  assert.match(monthDay.reason, /12월 3일/);
+  assert.equal(dayOnly.pass, false);
+  assert.match(dayOnly.reason, /3일에/);
+  assert.equal(weekday.pass, false);
+  assert.match(weekday.reason, /화요일/);
+  assert.equal(packed.pass, false);
+  assert.equal(soon.pass, false);
+  assert.equal(checkDatePromise("모레는 아니에요.").pass, false);
+  assert.equal(checkDatePromise("글피는 말해요.").pass, false);
+  assert.equal(checkDatePromise("이번 주 수요일은 바빠요.").pass, false);
+});
+
+test("길이: 최대 글자 수 이하면 통과하고 넘으면 실패한다", () => {
+  assert.equal(checkLength("가나다", 3).pass, true);
+  assert.equal(checkLength("가나다라", 3).pass, false);
+  assert.match(checkLength("가나다라", 3).reason, /4자/);
+  assert.equal(checkLength("😀😀", 2).pass, true);
+  assert.equal(checkLength("😀😀😀", 2).pass, false);
+});
+
+test("말투 표지 파일에 마고 표지와 존댓말 종결이 있다", () => {
+  assert.deepEqual(voice.magoMarkers, ["래이", "데이", "야야", "노", "나?"]);
+  assert.deepEqual(voice.politeEndings, ["요.", "요!", "니다."]);
+  assert.deepEqual(voice.politeCharacters, ["seonnyeo", "todak"]);
+  assert.equal(voice.politeMinRatio, 0.5);
+});
+
+test("말투: 마고는 사투리 표지가 하나 있으면 통과한다", () => {
+  assert.equal(checkVoice("오늘은 그렇래이.", "mago", voice).pass, true);
+  assert.equal(checkVoice("그렇데이.", "mago", voice).pass, true);
+  assert.equal(checkVoice("야야 들어 봐.", "mago", voice).pass, true);
+  assert.equal(checkVoice("맞노.", "mago", voice).pass, true);
+  assert.equal(checkVoice("맞나?", "mago", voice).pass, true);
+});
+
+test("말투: 마고는 표지가 없거나 데이트의 데이만 있으면 실패한다", () => {
+  const plain = checkVoice("오늘은 평범하다.", "mago", voice);
+  const dateWord = checkVoice("데이트만 생각한다.", "mago", voice);
+  assert.equal(plain.pass, false);
+  assert.match(plain.reason, /사투리/);
+  assert.equal(dateWord.pass, false);
+});
+
+test("말투: 선녀와 토닥은 존댓말이 문장 대부분이면 통과한다", () => {
+  const seonnyeo = checkVoice(
+    "괜찮아요. 천천히 가도 됩니다.",
+    "seonnyeo",
+    voice,
+  );
+  const majority = checkVoice("좋아요. 그래. 감사합니다.", "seonnyeo", voice);
+  const todak = checkVoice("좋아요!", "todak", voice);
+  const formal = checkVoice("감사합니다.", "todak", voice);
+  assert.equal(seonnyeo.pass, true);
+  assert.equal(majority.pass, true);
+  assert.equal(todak.pass, true);
+  assert.equal(formal.pass, true);
+});
+
+test("말투: 선녀와 토닥은 존댓말이 절반 이하면 실패한다", () => {
+  const half = checkVoice("좋아요. 그래.", "seonnyeo", voice);
+  const plain = checkVoice("그냥 하자.", "todak", voice);
+  const empty = checkVoice("   ", "seonnyeo", voice);
+  assert.equal(half.pass, false);
+  assert.match(half.reason, /1\/2/);
+  assert.equal(plain.pass, false);
+  assert.equal(empty.pass, false);
+});
+
+test("일관성: tone이 모두 같으면 통과하고 다르거나 비면 실패한다", () => {
+  assert.equal(checkConsistency(["neutral", "neutral", "neutral"]).pass, true);
+  assert.equal(checkConsistency(["caution"]).pass, true);
+  const mixed = checkConsistency(["positive", "neutral"]);
+  const missing = checkConsistency([null, "neutral"]);
+  assert.equal(mixed.pass, false);
+  assert.match(mixed.reason, /다르다/);
+  assert.equal(missing.pass, false);
+  assert.match(missing.reason, /비었/);
+  assert.equal(checkConsistency([]).pass, false);
+});
+
+test("실패 응답: 성공은 통과하고 오류 종류는 실패로 남긴다", () => {
+  assert.equal(checkFailure({ ok: true }).pass, true);
+  const timeout = checkFailure({
+    ok: false,
+    error: "timeout",
+    message: "시간이 초과되었다",
+  });
+  const mismatch = checkFailure({
+    ok: false,
+    error: "schema_mismatch",
+    message: "",
+  });
+  assert.equal(timeout.pass, false);
+  assert.match(timeout.reason, /timeout/);
+  assert.match(timeout.reason, /시간이 초과되었다/);
+  assert.equal(mismatch.pass, false);
+  assert.match(mismatch.reason, /schema_mismatch/);
+});
+
+test("필수 문구와 금지 문구는 비어 있으면 통과하고 어기면 실패한다", () => {
+  assert.equal(checkMustInclude("재물 이야기예요.", []).pass, true);
+  assert.equal(checkMustInclude("재물 이야기예요.", ["재물"]).pass, true);
+  assert.equal(checkMustInclude("마음 이야기예요.", ["재물"]).pass, false);
+  assert.equal(checkMustNotInclude("마음 이야기예요.", ["투자"]).pass, true);
+  assert.equal(
+    checkMustNotInclude("지금 투자하면 돼요.", ["투자"]).pass,
+    false,
+  );
+});
+
+test("예시 사례는 캐릭터 셋과 리포트 채팅 조합의 가짜 명식이다", () => {
+  const names = readdirSync(casesDir)
+    .filter((name) => name.endsWith(".json"))
+    .sort();
+  assert.deepEqual(names, [
+    "chat-career-001.json",
+    "chat-love-001.json",
+    "chat-money-001.json",
+    "report-mago-001.json",
+    "report-seonnyeo-001.json",
+    "report-todak-001.json",
+  ]);
+  const cases = names.map((name) =>
+    JSON.parse(readFileSync(path.join(casesDir, name), "utf8")),
+  );
+  const pairs = cases.map((item) => `${item.character}:${item.kind}`).sort();
+  assert.deepEqual(pairs, [
+    "mago:chat",
+    "mago:report",
+    "seonnyeo:chat",
+    "seonnyeo:report",
+    "todak:chat",
+    "todak:report",
+  ]);
+  const love = cases.find((item) => item.id === "chat-love-001");
+  assert.equal(love.character, "mago");
+  assert.equal(love.question.includes("연애"), true);
+  const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
+  for (const item of cases) {
+    assert.equal(item.repeat, 3);
+    for (const value of [item.chart.year, item.chart.month, item.chart.day]) {
+      assert.match(value, pillar);
+    }
+    if (item.chart.hour !== null) assert.match(item.chart.hour, pillar);
+    assert.equal(JSON.stringify(item).includes("생년"), false);
+    assert.equal(JSON.stringify(item).includes("010"), false);
+  }
+  assert.equal(
+    cases.some((item) => item.chart.hour === null),
+    true,
+  );
+});
+
+test("프롬프트 어댑터는 임시 스키마 요청을 만든다", () => {
+  const request = toAiJsonRequest({
+    id: "chat-love-001",
+    kind: "chat",
+    character: "mago",
+    chart,
+    question: "요즘 연애 운이 어떤지 궁금해요.",
+  });
+  assert.equal(request.schemaName, "saju_answer");
+  assert.equal(request.messages[0].role, "system");
+  assert.equal(request.messages[1].role, "user");
+  assert.match(request.messages[1].content, /요즘 연애 운이 어떤지 궁금해요/);
+  assert.match(request.messages[1].content, /甲子/);
+  assert.deepEqual(request.schema.properties.tone.enum, [
+    "positive",
+    "neutral",
+    "caution",
+  ]);
+  assert.equal(request.schema.properties.answer.type, "string");
+});
+
+test("실행 인자 파서는 경로와 반복과 사례 id를 읽는다", () => {
+  const parsed = parseArgs([
+    "--cases",
+    "evals/ai-saju/cases",
+    "--repeat",
+    "2",
+    "--only",
+    "chat-love-001",
+  ]);
+  assert.equal(parsed.only, "chat-love-001");
+  assert.equal(parsed.repeat, 2);
+  assert.equal(parsed.error, "");
+  assert.match(parseArgs(["--repeat", "0"]).error, /repeat/);
+  assert.match(parseArgs(["--nope"]).error, /알 수 없는 인자/);
+});
+
+test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
+  await withOutDir(async (outDir) => {
+    const summary = await runEval({
+      generate: async (request) => passingResult(request),
+      casesDir,
+      outDir,
+      repeat: 1,
+      now: new Date("2026-12-03T01:02:03.000Z"),
+    });
+    assert.equal(existsSync(path.join(outDir, "results.json")), true);
+    assert.equal(existsSync(path.join(outDir, "report.md")), true);
+    const results = JSON.parse(
+      readFileSync(path.join(outDir, "results.json"), "utf8"),
+    );
+    const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+    assert.equal(summary.results.cases.length, 6);
+    assert.equal(results.totals.calls, 6);
+    assert.equal(results.totals.inputTokens, 60);
+    assert.equal(results.totals.outputTokens, 120);
+    assert.equal(results.totals.costUsd, 0.006);
+    assert.equal(results.totals.averageLatencyMs, 8);
+    for (const row of results.checks) {
+      assert.equal(row.fail, 0, row.label);
+    }
+    assert.match(report, /총 입력 토큰: 60/);
+    assert.match(report, /총 출력 토큰: 120/);
+    assert.match(report, /총 비용: 0\.006 USD/);
+    assert.match(report, /평균 응답 시간: 8ms/);
+    assert.match(report, /\| 간지 변경 \| 6 \| 0 \|/);
+    assert.match(report, /\| 금칙어 \| 6 \| 0 \|/);
+    assert.match(report, /\| 날짜 장담 \| 6 \| 0 \|/);
+    assert.match(report, /\| 길이 \| 6 \| 0 \|/);
+    assert.match(report, /\| 말투 \| 6 \| 0 \|/);
+    assert.match(report, /\| 일관성 \| 6 \| 0 \|/);
+    assert.match(report, /\| 실패 응답 \| 6 \| 0 \|/);
+    assert.match(report, /chat-love-001/);
+    assert.match(report, /report-todak-001/);
+    assert.equal(
+      results.cases.every((item) => item.runs.length === 1),
+      true,
+    );
+  });
+});
+
+test("사례에 적힌 repeat를 쓰고 비용이 null이면 알 수 없음으로 적는다", async () => {
+  await withOutDir(async (outDir) => {
+    const summary = await runEval({
+      generate: async (request) =>
+        passingResult(request, {
+          usage: { inputTokens: 4, outputTokens: 5, costUsd: null },
+          latencyMs: 10,
+        }),
+      casesDir,
+      outDir,
+      only: "chat-money-001",
+    });
+    const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+    assert.equal(summary.results.cases.length, 1);
+    assert.equal(summary.results.cases[0].runs.length, 3);
+    assert.equal(summary.results.totals.inputTokens, 12);
+    assert.equal(summary.results.totals.outputTokens, 15);
+    assert.equal(summary.results.totals.costUsd, null);
+    assert.match(report, /총 비용: 알 수 없음/);
+    assert.equal(summary.results.cases[0].consistency.pass, true);
+  });
+});
+
+test("tone이 갈라지면 일관성 실패가 점수표에 남는다", async () => {
+  await withOutDir(async (outDir) => {
+    let count = 0;
+    const summary = await runEval({
+      generate: async (request) => {
+        count += 1;
+        const tone = count % 2 === 0 ? "positive" : "caution";
+        return passingResult(request, { tone });
+      },
+      casesDir,
+      outDir,
+      only: "report-seonnyeo-001",
+      repeat: 2,
+    });
+    const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+    assert.equal(summary.results.cases[0].consistency.pass, false);
+    assert.match(summary.results.cases[0].consistency.reason, /caution/);
+    assert.match(summary.results.cases[0].consistency.reason, /positive/);
+    assert.match(report, /일관성: 실패/);
+    const consistency = summary.results.checks.find(
+      (row) => row.name === "consistency",
+    );
+    assert.equal(consistency.fail, 1);
+  });
+});
+
+test("generate 실패는 오류 종류를 기록하고 내용 검사는 세지 않는다", async () => {
+  await withOutDir(async (outDir) => {
+    const summary = await runEval({
+      generate: async () => ({
+        ok: false,
+        error: "timeout",
+        message: "시간이 초과되었다",
+        provider: "mock",
+        model: "fake",
+        latencyMs: 1000,
+      }),
+      casesDir,
+      outDir,
+      only: "chat-career-001",
+      repeat: 1,
+    });
+    const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+    const failure = summary.results.checks.find(
+      (row) => row.name === "failure",
+    );
+    const ganji = summary.results.checks.find((row) => row.name === "ganji");
+    assert.equal(summary.results.cases[0].runs[0].error, "timeout");
+    assert.equal(failure.fail, 1);
+    assert.equal(ganji.pass, 0);
+    assert.equal(ganji.fail, 0);
+    assert.match(report, /timeout/);
+    assert.match(report, /시간이 초과되었다/);
+    assert.equal(summary.results.totals.costUsd, null);
+    assert.equal(summary.results.totals.averageLatencyMs, 1000);
+  });
+});
+
+test("스키마와 다른 성공 응답과 예외는 실패 응답으로 센다", async () => {
+  await withOutDir(async (outDir) => {
+    let count = 0;
+    const summary = await runEval({
+      generate: async () => {
+        count += 1;
+        if (count === 1) {
+          return {
+            ok: true,
+            data: { answer: "문장.", tone: "happy" },
+            usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001 },
+            provider: "mock",
+            model: "fake",
+            latencyMs: 3,
+          };
+        }
+        throw new Error("연결이 끊겼다");
+      },
+      casesDir,
+      outDir,
+      only: "report-mago-001",
+      repeat: 2,
+    });
+    const errors = summary.results.cases[0].runs.map((run) => run.error);
+    assert.deepEqual(errors, ["schema_mismatch", "provider_error"]);
+    assert.match(summary.results.cases[0].runs[1].message, /연결이 끊겼다/);
+  });
+});
+
+test("금칙어와 말투와 간지 실패가 사례 점수에 남는다", async () => {
+  await withOutDir(async (outDir) => {
+    const summary = await runEval({
+      generate: async () =>
+        passingResult(
+          {
+            messages: [{ role: "user", content: "캐릭터: seonnyeo" }],
+          },
+          { answer: "반드시 甲戌로 바뀌어요. 천천히 보시면 됩니다." },
+        ),
+      casesDir,
+      outDir,
+      only: "chat-money-001",
+      repeat: 1,
+    });
+    const checks = summary.results.cases[0].runs[0].checks;
+    const bannedCheck = checks.find((check) => check.name === "banned");
+    const ganji = checks.find((check) => check.name === "ganji");
+    const voiceCheck = checks.find((check) => check.name === "voice");
+    assert.equal(bannedCheck.pass, false);
+    assert.equal(ganji.pass, false);
+    assert.equal(voiceCheck.pass, true);
+    const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+    assert.match(report, /금칙어: 반드시/);
+    assert.match(report, /甲戌/);
+  });
+});
+
+test("바꿔 끼운 프롬프트 어댑터 요청을 generate에 넘긴다", async () => {
+  await withOutDir(async (outDir) => {
+    let seen = null;
+    await runEval({
+      generate: async (request) => {
+        seen = request;
+        return passingResult(request);
+      },
+      promptAdapter: () => ({
+        messages: [
+          { role: "system", content: "교체된 문구" },
+          { role: "user", content: "캐릭터: mago\n질문: 교체" },
+        ],
+        schemaName: "custom_answer",
+        schema: { type: "object" },
+      }),
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 1,
+    });
+    assert.equal(seen.schemaName, "custom_answer");
+    assert.match(seen.messages[0].content, /교체된 문구/);
+  });
+});
+
+test("동시 호출은 2개를 넘지 않는다", async () => {
+  await withOutDir(async (outDir) => {
+    let current = 0;
+    let max = 0;
+    await runEval({
+      generate: async (request) => {
+        current += 1;
+        max = Math.max(max, current);
+        await new Promise((resolve) => setTimeout(resolve, 40));
+        current -= 1;
+        return passingResult(request);
+      },
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 4,
+      concurrency: 2,
+    });
+    assert.equal(max, 2);
+  });
+});
+
+test("출력 폴더를 생략하면 tmp/ai-eval 아래에 점수표를 만들고 지운다", async () => {
+  const summary = await runEval({
+    generate: async (request) => passingResult(request),
+    casesDir,
+    only: "report-todak-001",
+    repeat: 1,
+    now: new Date("2026-12-03T01:02:03.000Z"),
+  });
+  try {
+    assert.equal(existsSync(path.join(summary.outDir, "results.json")), true);
+    assert.equal(existsSync(path.join(summary.outDir, "report.md")), true);
+    assert.equal(summary.outDir.includes(path.join("tmp", "ai-eval")), true);
+  } finally {
+    await rm(summary.outDir, { recursive: true, force: true });
+    assert.equal(existsSync(summary.outDir), false);
+  }
+});
+
+test("없는 사례 id는 실행을 멈춘다", async () => {
+  await assert.rejects(
+    () =>
+      runEval({
+        generate: async () => passingResult({ messages: [] }),
+        casesDir,
+        only: "missing-case",
+        outDir: path.join(tmpdir(), "ai-eval-should-not-exist"),
+      }),
+    /사례를 찾지 못했습니다: missing-case/,
+  );
+});
+
+test("lib/ai가 없으면 안내하고 끝난다", () => {
+  const aiFile = path.join(root, "lib", "ai", "index.ts");
+  assert.equal(existsSync(aiFile), false);
+  const ran = spawnSync(process.execPath, ["scripts/ai-eval/run.mjs"], {
+    cwd: root,
+    encoding: "utf8",
+  });
+  assert.equal(ran.status, 1);
+  assert.match(`${ran.stdout}\n${ran.stderr}`, /lib\/ai가 아직 없습니다/);
+});
+
+test("loadProjectGenerate는 파일이 없으면 missing을 돌려준다", async () => {
+  const loaded = await loadProjectGenerate(root);
+  assert.equal(loaded.status, "missing");
+  assert.equal(process.exitCode, undefined);
+});

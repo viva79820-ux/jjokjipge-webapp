@@ -1,0 +1,18 @@
+{
+  "id": "chat-money-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "chart": {
+    "year": "乙丑",
+    "month": "丁卯",
+    "day": "己巳",
+    "hour": null
+  },
+  "question": "재물 운은 어떤 편인지 듣고 싶어요.",
+  "repeat": 3,
+  "expect": {
+    "maxChars": 600,
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
