@@ -304,19 +304,34 @@ function chartOf() {
 const chart = chartOf();
 
 function section(heading) {
+  const highlight = "핵심";
   return {
     heading,
-    body: "가".repeat(200),
+    body: highlight + "가".repeat(200 - highlight.length),
+    highlight,
     question: "이 흐름은 어떤가요?",
     answer: "답".repeat(80),
   };
 }
 
 function contentFor(headings) {
+  const newyear = headings[0] === "달마다의 흐름";
+  const summaryHighlight = "요점";
   return {
     title: "신년 종합 결과",
-    summary: "요".repeat(50),
+    headline: "올해는 천천히 간다",
+    summary: summaryHighlight + "요".repeat(48),
+    summary_highlight: summaryHighlight,
     sections: headings.map((heading) => section(heading)),
+    months: newyear
+      ? Array.from({ length: 12 }, () => ({
+          keyword: "준비",
+          tone: "steady",
+        }))
+      : [],
+    quarters: newyear
+      ? Array.from({ length: 4 }, () => ({ task: "한 가지 정하기" }))
+      : [],
     closing: "올해는 천천히 가면 돼요.",
   };
 }
@@ -396,7 +411,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
   assert.equal(usage.entries.length, 1);
   assert.equal(usage.entries[0].kind, "report");
   assert.equal(usage.entries[0].orderId, ORDER_ID);
-  assert.equal(usage.entries[0].promptVersion, "report-v1");
+  assert.equal(usage.entries[0].promptVersion, "report-v2");
   assert.equal(usage.entries[0].result.ok, true);
   assert.deepEqual(state.inserts, [
     {
@@ -407,7 +422,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
       input_tokens: 1200,
       output_tokens: 800,
       cost_usd: 0.011,
-      prompt_version: "report-v1",
+      prompt_version: "report-v2",
     },
   ]);
   assert.deepEqual(
@@ -445,7 +460,7 @@ test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => 
   assert.deepEqual(result, { ok: true, status: "ready" });
   assert.equal(usage.entries.length, 1);
   assert.equal(state.inserts.length, 1);
-  assert.equal(state.inserts[0].prompt_version, "report-v1");
+  assert.equal(state.inserts[0].prompt_version, "report-v2");
 });
 
 test("첫 응답이 목차와 다르면 한 번 더 시도한다", async () => {

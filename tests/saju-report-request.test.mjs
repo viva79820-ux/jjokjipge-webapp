@@ -121,19 +121,39 @@ function ask(overrides) {
 }
 
 function section(heading, bodyLength = 200) {
+  const highlight = "핵심";
   return {
     heading,
-    body: "가".repeat(bodyLength),
+    body: highlight + "가".repeat(bodyLength - highlight.length),
+    highlight,
     question: "이 흐름은 어떤가요?",
     answer: "답".repeat(80),
   };
 }
 
-function report(headings, overrides = {}) {
+function monthRows(count = 12) {
+  return Array.from({ length: count }, () => ({
+    keyword: "준비",
+    tone: "steady",
+  }));
+}
+
+function quarterRows(count = 4) {
+  return Array.from({ length: count }, () => ({
+    task: "한 가지 정하기",
+  }));
+}
+
+function report(headings, overrides = {}, productSlug = "newyear") {
+  const summaryHighlight = "요점";
   return {
     title: "신년 종합 결과",
-    summary: "요".repeat(50),
+    headline: "올해는 천천히 간다",
+    summary: summaryHighlight + "요".repeat(48),
+    summary_highlight: summaryHighlight,
     sections: headings.map((heading) => section(heading)),
+    months: productSlug === "newyear" ? monthRows() : [],
+    quarters: productSlug === "newyear" ? quarterRows() : [],
     closing: "올해는 천천히 가면 돼요.",
     ...overrides,
   };
@@ -141,7 +161,7 @@ function report(headings, overrides = {}) {
 
 test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다", () => {
   const request = requestOf(ask({}));
-  assert.equal(REPORT_PROMPT_VERSION, "report-v1");
+  assert.equal(REPORT_PROMPT_VERSION, "report-v2");
   assert.equal(request.schemaName, REPORT_SCHEMA_NAME);
   assert.equal(request.schemaName, "saju_report");
   assert.equal(request.schema, REPORT_SCHEMA);
@@ -202,6 +222,32 @@ test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다
   assert.equal(data.year_flows[0].hangul, "정미");
   assert.equal(data.year_flows[0].hanja, "丁未");
   assert.equal(data.month_flows.length, 12);
+  assert.deepEqual(
+    data.month_flows.map((month) => month.label),
+    [
+      "2월",
+      "3월",
+      "4월",
+      "5월",
+      "6월",
+      "7월",
+      "8월",
+      "9월",
+      "10월",
+      "11월",
+      "12월",
+      "이듬해 1월",
+    ],
+  );
+  for (const month of data.month_flows) {
+    const [date] = month.start_seoul.split(" ");
+    const [yearText, monthText] = date.split("-");
+    const year = Number(yearText);
+    const monthNumber = Number(monthText);
+    const expected =
+      year === 2028 && monthNumber === 1 ? "이듬해 1월" : `${monthNumber}월`;
+    assert.equal(month.label, expected);
+  }
   assert.equal(data.month_flows[0].hangul, "임인");
   assert.equal(data.month_flows[0].hanja, "壬寅");
   assert.match(
@@ -285,35 +331,104 @@ test("나이대는 10살 단위이고 경계는 10대와 70대 이상이다", ()
 });
 
 test("결과지 검사는 목차 5개와 글자 수를 지킨다", () => {
-  assert.deepEqual(validateReportContent(report(NEWYEAR_TOC), NEWYEAR_TOC), {
-    ok: true,
-  });
+  assert.deepEqual(
+    validateReportContent(report(NEWYEAR_TOC), NEWYEAR_TOC, "newyear"),
+    { ok: true },
+  );
 
   const fourSections = report(NEWYEAR_TOC.slice(0, 4));
-  assert.equal(validateReportContent(fourSections, NEWYEAR_TOC).ok, false);
+  assert.equal(
+    validateReportContent(fourSections, NEWYEAR_TOC, "newyear").ok,
+    false,
+  );
 
   const renamed = report(NEWYEAR_TOC);
   renamed.sections[1] = section("다른 제목");
-  const heading = validateReportContent(renamed, NEWYEAR_TOC);
+  const heading = validateReportContent(renamed, NEWYEAR_TOC, "newyear");
   assert.equal(heading.ok, false);
   if (!heading.ok) assert.equal(heading.reason, "heading_mismatch");
 
   const shortBody = report(NEWYEAR_TOC);
   shortBody.sections[0] = section(NEWYEAR_TOC[0], 100);
-  const body = validateReportContent(shortBody, NEWYEAR_TOC);
+  const body = validateReportContent(shortBody, NEWYEAR_TOC, "newyear");
   assert.equal(body.ok, false);
   if (!body.ok) assert.equal(body.reason, "body_length");
 
   const emptyClosing = report(NEWYEAR_TOC, { closing: "" });
-  const closing = validateReportContent(emptyClosing, NEWYEAR_TOC);
+  const closing = validateReportContent(emptyClosing, NEWYEAR_TOC, "newyear");
   assert.equal(closing.ok, false);
   if (!closing.ok) assert.equal(closing.reason, "empty_text");
 
   const longBody = report(NEWYEAR_TOC);
   longBody.sections[0] = section(NEWYEAR_TOC[0], 1200);
-  assert.equal(validateReportContent(longBody, NEWYEAR_TOC).ok, true);
+  assert.equal(
+    validateReportContent(longBody, NEWYEAR_TOC, "newyear").ok,
+    true,
+  );
   longBody.sections[0] = section(NEWYEAR_TOC[0], 1201);
-  assert.equal(validateReportContent(longBody, NEWYEAR_TOC).ok, false);
+  assert.equal(
+    validateReportContent(longBody, NEWYEAR_TOC, "newyear").ok,
+    false,
+  );
+});
+
+test("결과지 v2는 한 줄 풀이, 강조 문구, 달과 분기를 상품별로 가른다", () => {
+  assert.match(COMMON_RULES, /11\. headline은 그 해를 한 줄로 말하는/);
+  assert.match(PRODUCT_GUIDE.newyear, /달 이름은 "양력 2월\(입춘 뒤\)"/);
+
+  const elevenMonths = report(NEWYEAR_TOC);
+  elevenMonths.months = monthRows(11);
+  const monthCount = validateReportContent(
+    elevenMonths,
+    NEWYEAR_TOC,
+    "newyear",
+  );
+  assert.equal(monthCount.ok, false);
+  if (!monthCount.ok) assert.equal(monthCount.reason, "months_count");
+
+  const badTone = report(NEWYEAR_TOC);
+  badTone.months[0] = { keyword: "준비", tone: "great" };
+  const tone = validateReportContent(badTone, NEWYEAR_TOC, "newyear");
+  assert.equal(tone.ok, false);
+  if (!tone.ok) assert.equal(tone.reason, "month_tone");
+
+  const threeQuarters = report(NEWYEAR_TOC);
+  threeQuarters.quarters = quarterRows(3);
+  const quarters = validateReportContent(threeQuarters, NEWYEAR_TOC, "newyear");
+  assert.equal(quarters.ok, false);
+  if (!quarters.ok) assert.equal(quarters.reason, "quarters_count");
+
+  const missingHighlight = report(NEWYEAR_TOC);
+  missingHighlight.sections[0].highlight = "없는문구";
+  const highlight = validateReportContent(
+    missingHighlight,
+    NEWYEAR_TOC,
+    "newyear",
+  );
+  assert.equal(highlight.ok, false);
+  if (!highlight.ok) assert.equal(highlight.reason, "highlight_not_in_body");
+
+  const missingSummary = report(NEWYEAR_TOC, {
+    summary_highlight: "다른점",
+  });
+  const summaryHighlight = validateReportContent(
+    missingSummary,
+    NEWYEAR_TOC,
+    "newyear",
+  );
+  assert.equal(summaryHighlight.ok, false);
+  if (!summaryHighlight.ok) {
+    assert.equal(summaryHighlight.reason, "summary_highlight_not_in_summary");
+  }
+
+  const love = report(LOVE_TOC, {}, "love-marriage");
+  assert.deepEqual(validateReportContent(love, LOVE_TOC, "love-marriage"), {
+    ok: true,
+  });
+  love.months = monthRows(1);
+  const loveMonths = validateReportContent(love, LOVE_TOC, "love-marriage");
+  assert.equal(loveMonths.ok, false);
+  if (!loveMonths.ok) assert.equal(loveMonths.reason, "months_count");
 });
 
 test("결과지 스키마의 객체는 여분 칸 없이 모든 칸을 필수로 둔다", () => {
@@ -330,7 +445,22 @@ test("결과지 스키마의 객체는 여분 칸 없이 모든 칸을 필수로
     if (schema.type === "array") walk(schema.items);
   }
   walk(REPORT_SCHEMA);
-  assert.equal(objects.length, 2);
+  assert.equal(objects.length, 4);
+  assert.deepEqual(REPORT_SCHEMA.required, [
+    "title",
+    "headline",
+    "summary",
+    "summary_highlight",
+    "sections",
+    "months",
+    "quarters",
+    "closing",
+  ]);
+  assert.deepEqual(REPORT_SCHEMA.properties.months.items.properties.tone.enum, [
+    "good",
+    "steady",
+    "care",
+  ]);
 });
 
 test("목차가 5개가 아니거나 범위 밖이면 예외 없이 거절한다", () => {

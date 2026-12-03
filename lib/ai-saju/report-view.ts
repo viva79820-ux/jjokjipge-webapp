@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { branchInfo, stemInfo } from "@/lib/saju/characters";
 import { hasSajuAccess } from "./access";
-import type { SajuReportContent, SajuReportSection } from "./report/schema";
+import type { SajuReportMonth, SajuReportSection } from "./report/schema";
 
 const orderColumns =
   "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, payment_status, paid_at, expires_at, report_status, product_id, user_id";
@@ -41,6 +41,26 @@ export type SajuReportPillar = {
   hanja: string | null;
 };
 
+export type SajuReportViewContent = {
+  title: string;
+  headline?: string;
+  summary: string;
+  summaryHighlight?: string;
+  sections: SajuReportSection[];
+  closing: string;
+};
+
+export type SajuReportMonthCell = {
+  label: string;
+  keyword: string;
+  tone: SajuReportMonth["tone"];
+};
+
+export type SajuReportQuarterCell = {
+  label: string;
+  task: string;
+};
+
 export type SajuReportView = {
   orderId: string;
   orderNo: string;
@@ -54,7 +74,9 @@ export type SajuReportView = {
   reportStatus: SajuReportStatus;
   birthLabel: string;
   pillars: SajuReportPillar[];
-  report: SajuReportContent | null;
+  report: SajuReportViewContent | null;
+  monthCells: SajuReportMonthCell[] | null;
+  quarterCells: SajuReportQuarterCell[] | null;
 };
 
 export type SajuReportViewResult =
@@ -218,6 +240,40 @@ function readToc(value: unknown) {
   return value as string[];
 }
 
+const monthLabels = [
+  "2월",
+  "3월",
+  "4월",
+  "5월",
+  "6월",
+  "7월",
+  "8월",
+  "9월",
+  "10월",
+  "11월",
+  "12월",
+  "이듬해 1월",
+] as const;
+
+const quarterLabels = ["1분기", "2분기", "3분기", "4분기"] as const;
+
+type ReadReport = {
+  report: SajuReportViewContent;
+  months: unknown;
+  quarters: unknown;
+};
+
+function readOptionalText(value: unknown) {
+  if (typeof value !== "string" || value === "") return null;
+  return value;
+}
+
+function readContainedText(text: string, value: unknown) {
+  const phrase = readOptionalText(value);
+  if (!phrase || !text.includes(phrase)) return null;
+  return phrase;
+}
+
 function readSection(value: unknown): SajuReportSection | null {
   if (!isRecord(value)) return null;
   const heading = value.heading;
@@ -236,10 +292,65 @@ function readSection(value: unknown): SajuReportSection | null {
   ) {
     return null;
   }
-  return { heading, body, question, answer };
+  const section: SajuReportSection = { heading, body, question, answer };
+  const highlight = readContainedText(body, value.highlight);
+  if (highlight) section.highlight = highlight;
+  return section;
 }
 
-function readReport(value: unknown): SajuReportContent | null {
+function readMonthCells(
+  productSlug: string,
+  months: unknown,
+): SajuReportMonthCell[] | null {
+  if (
+    productSlug !== "newyear" ||
+    !Array.isArray(months) ||
+    months.length !== monthLabels.length
+  ) {
+    return null;
+  }
+  const cells: SajuReportMonthCell[] = [];
+  for (let index = 0; index < months.length; index += 1) {
+    const month = months[index];
+    if (!isRecord(month)) return null;
+    const keyword = month.keyword;
+    const tone = month.tone;
+    if (typeof keyword !== "string") return null;
+    const length = Array.from(keyword).length;
+    if (length < 1 || length > 4) return null;
+    if (tone !== "good" && tone !== "steady" && tone !== "care") return null;
+    const label = monthLabels[index];
+    if (!label) return null;
+    cells.push({ label, keyword, tone });
+  }
+  return cells;
+}
+
+function readQuarterCells(
+  productSlug: string,
+  quarters: unknown,
+): SajuReportQuarterCell[] | null {
+  if (
+    productSlug !== "newyear" ||
+    !Array.isArray(quarters) ||
+    quarters.length !== quarterLabels.length
+  ) {
+    return null;
+  }
+  const cells: SajuReportQuarterCell[] = [];
+  for (let index = 0; index < quarters.length; index += 1) {
+    const quarter = quarters[index];
+    if (!isRecord(quarter)) return null;
+    const task = quarter.task;
+    if (typeof task !== "string" || task === "") return null;
+    const label = quarterLabels[index];
+    if (!label) return null;
+    cells.push({ label, task });
+  }
+  return cells;
+}
+
+function readReport(value: unknown): ReadReport | null {
   if (!isRecord(value) || !isRecord(value.content)) return null;
   const content = value.content;
   const title = content.title;
@@ -262,7 +373,24 @@ function readReport(value: unknown): SajuReportContent | null {
     if (!read) return null;
     sections.push(read);
   }
-  return { title, summary, sections, closing };
+  const report: SajuReportViewContent = {
+    title,
+    summary,
+    sections,
+    closing,
+  };
+  const headline = readOptionalText(content.headline);
+  if (headline) report.headline = headline;
+  const summaryHighlight = readContainedText(
+    summary,
+    content.summary_highlight,
+  );
+  if (summaryHighlight) report.summaryHighlight = summaryHighlight;
+  return {
+    report,
+    months: content.months,
+    quarters: content.quarters,
+  };
 }
 
 function readOwnerId(value: unknown) {
@@ -401,9 +529,9 @@ export async function getSajuReportView(
       return fail(id, "invalid");
     }
 
-    const report =
+    const stored =
       reportResult.data == null ? null : readReport(reportResult.data);
-    if (reportResult.data != null && !report) return fail(id, "invalid");
+    if (reportResult.data != null && !stored) return fail(id, "invalid");
 
     return {
       ok: true,
@@ -420,7 +548,9 @@ export async function getSajuReportView(
         reportStatus,
         birthLabel: birthLabel(birth, gender),
         pillars,
-        report,
+        report: stored ? stored.report : null,
+        monthCells: stored ? readMonthCells(slug, stored.months) : null,
+        quarterCells: stored ? readQuarterCells(slug, stored.quarters) : null,
       },
     };
   } catch {

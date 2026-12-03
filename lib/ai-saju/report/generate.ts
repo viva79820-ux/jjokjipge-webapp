@@ -350,6 +350,7 @@ async function generateFromRequest(
   orderId: string,
   request: AiJsonRequest,
   toc: string[],
+  productSlug: ReportProductSlug,
   stage: { current: Stage },
 ): Promise<SajuReportGenerateResult> {
   let reason: "ai_failed" | "invalid_output" = "ai_failed";
@@ -361,7 +362,7 @@ async function generateFromRequest(
       reason = "ai_failed";
       continue;
     }
-    const checked = validateReportContent(result.data, toc);
+    const checked = validateReportContent(result.data, toc, productSlug);
     if (!checked.ok) {
       logIssue(orderId, checked.reason);
       reason = "invalid_output";
@@ -450,7 +451,14 @@ async function runGeneration(
     return failure("invalid_output");
   }
 
-  return generateFromRequest(db, orderId, built.request, toc, stage);
+  return generateFromRequest(
+    db,
+    orderId,
+    built.request,
+    toc,
+    product.slug,
+    stage,
+  );
 }
 
 export async function generateSajuReport(

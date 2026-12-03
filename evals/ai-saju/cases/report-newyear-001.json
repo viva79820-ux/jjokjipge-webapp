@@ -1,0 +1,20 @@
+{
+  "id": "report-newyear-001",
+  "kind": "report",
+  "product": "newyear",
+  "birth": {
+    "calendar": "solar",
+    "year": 1990,
+    "month": 5,
+    "day": 15,
+    "hour": 14,
+    "minute": 30
+  },
+  "gender": "male",
+  "targetYear": 2027,
+  "repeat": 2,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

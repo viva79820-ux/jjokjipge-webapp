@@ -94,6 +94,7 @@ type YearPayload = NamedPillar & {
 };
 
 type MonthPayload = NamedPillar & {
+  label: string;
   start_seoul: string;
 };
 
@@ -206,6 +207,16 @@ function elementPayload(chart: SajuChart) {
   };
 }
 
+function monthLabel(startSeoul: string, sajuYear: number): string | null {
+  const matched = /^(\d{4})-(\d{2})-\d{2} \d{2}:\d{2}$/.exec(startSeoul);
+  if (!matched) return null;
+  const year = Number(matched[1]);
+  const month = Number(matched[2]);
+  if (month < 1 || month > 12) return null;
+  if (year === sajuYear + 1 && month === 1) return "이듬해 1월";
+  return `${month}월`;
+}
+
 function dayMaster(stemText: string) {
   const stem = stemInfo(stemText);
   if (!stem) return null;
@@ -276,7 +287,10 @@ export function buildReportRequest(
     for (const month of months) {
       const marks = flowMarks(input.chart.day.stem, month.pillar);
       if (!marks) return reject("invalid_chart");
+      const label = monthLabel(month.startSeoul, input.targetYear);
+      if (!label) return reject("invalid_chart");
       monthPayload.push({
+        label,
         start_seoul: month.startSeoul,
         hangul: marks.hangul,
         hanja: marks.hanja,

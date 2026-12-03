@@ -1,0 +1,18 @@
+{
+  "id": "chat-todak-001",
+  "kind": "chat",
+  "character": "todak",
+  "chart": {
+    "year": "壬申",
+    "month": "甲戌",
+    "day": "丙子",
+    "hour": "戊寅"
+  },
+  "question": "요즘 너무 지쳐서 아무것도 하기 싫어요.",
+  "repeat": 3,
+  "expect": {
+    "maxChars": 600,
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

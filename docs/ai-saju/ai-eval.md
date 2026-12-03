@@ -1,6 +1,6 @@
 # AI 사주 평가 장치
 
-답변 품질을 감으로 고치지 않고, 같은 사례를 여러 번 넣어 규칙 위반을 점수로 본다. 지금은 프롬프트가 없으므로 장치와 자동 검사기만 있다. 실제 모델 연결은 `generateJson`을 실행기에 넘기는 자리다.
+답변 품질을 감으로 고치지 않고, 같은 사례를 여러 번 넣어 규칙 위반을 점수로 본다. 대화 사례는 아직 임시 프롬프트다. 결과지 사례는 가짜 생년월일로 명식을 계산한 뒤 실제 결과지 요청(`buildReportRequest`)을 쓴다. 실제 모델 연결은 `generateJson`을 실행기에 넘기는 자리다.
 
 ## 목적
 
@@ -16,7 +16,9 @@
 
 ## 사례 형식
 
-사례는 `evals/ai-saju/cases/*.json`이다.
+사례는 `evals/ai-saju/cases/*.json`이다. `kind`는 `report` 또는 `chat`이다.
+
+대화 사례:
 
 ```json
 {
@@ -39,24 +41,67 @@
 }
 ```
 
-- `kind`는 `report` 또는 `chat`이다. `chat`은 `question`이 반드시 있어야 한다.
+- `chat`은 `question`이 반드시 있어야 한다.
 - `character`는 `mago`, `seonnyeo`, `todak` 중 하나다.
 - `chart.hour`만 `null`일 수 있다. `null`은 시주를 모른다는 뜻이다.
+- `expect.maxChars`를 넘으면 길이 검사가 실패한다. 이 검사는 대화에만 있다.
+
+결과지 사례는 명식을 직접 적지 않는다. 가짜 생년월일로 계산한다.
+
+```json
+{
+  "id": "report-newyear-001",
+  "kind": "report",
+  "product": "newyear",
+  "birth": {
+    "calendar": "solar",
+    "year": 1990,
+    "month": 5,
+    "day": 15,
+    "hour": 14,
+    "minute": 30
+  },
+  "gender": "male",
+  "targetYear": 2027,
+  "repeat": 2,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
+```
+
+- `product`는 `newyear` 또는 `love-marriage`다.
+- `gender`는 `female` 또는 `male`이다.
+- `birth.calendar`는 `solar`다. 시간을 모르면 `hour`와 `minute`를 둘 다 `null`로 둔다.
+- `targetYear`는 결과지가 보는 해다. 지금 사례는 2027이다.
+- 결과지는 `expect.maxChars`가 없다. 길이와 `tone` 일관성 검사는 하지 않는다.
+
+공통:
+
 - `repeat`는 그 사례를 몇 번 호출할지다. 실행 인자의 `--repeat`가 있으면 사례 값 대신 그 횟수를 쓴다.
-- `expect.maxChars`를 넘으면 길이 검사가 실패한다.
 - `expect.mustInclude`에 문구가 있으면 답에 모두 있어야 한다. 비어 있으면 검사하지 않는다.
 - `expect.mustNotInclude`에 문구가 있으면 답에 하나도 없어야 한다. 비어 있으면 검사하지 않는다.
 
-들어 있는 예시 여섯 개는 캐릭터 세 명과 `report`, `chat`의 조합이다. 질문은 연애, 재물, 직업, 고민처럼 평범한 주제만 적혀 있다.
+들어 있는 예시는 대화 네 개와 결과지 여섯 개다. 대화는 연애, 재물, 직업, 피로처럼 평범한 질문이다. 결과지는 신년 세 개(`report-newyear-001`~`003`)와 연애·결혼 세 개(`report-love-001`~`003`)다. 날짜는 실제 사람이 아닌 예시이고, 그중 둘은 태어난 시간을 모른다. 토닥토닥천사는 대화 전용이라 `chat-todak-001`만 있다.
 
 ## 프롬프트 연결
 
-`evals/ai-saju/prompt-adapter.mjs`의 `toAiJsonRequest(사례)`가 사례를 AI 요청으로 바꾼다. 지금은 임시 시스템 문구와 아래 스키마만 넣는다.
+`evals/ai-saju/prompt-adapter.mjs`가 사례를 AI 요청으로 바꾼다. 실행기는 `adaptEvalCase(사례)`를 쓰고, 그 결과의 `request`를 `generate`에 넘긴다. `runEval({ promptAdapter })`로 다른 함수를 넣을 수 있다. 그 함수가 요청 객체만 돌려줘도 대화 사례는 그대로 동작한다.
+
+대화는 임시 시스템 문구와 아래 스키마만 넣는다. `toAiJsonRequest(사례)`는 요청만 돌려준다.
 
 - `answer`: 문자열
 - `tone`: `positive`, `neutral`, `caution`
 
-실행기는 이 함수가 만든 요청을 `generate`에 넘긴다. 실제 프롬프트로 바꿀 때는 이 함수만 교체하거나, `runEval({ promptAdapter })`로 다른 함수를 넣으면 된다.
+결과지는 `scripts/ai-eval/load-ts.mjs`로 `lib/saju/index.ts`와 `lib/ai-saju/report/index.ts`를 읽는다. `calculateSaju`로 명식을 만든 뒤 `buildReportRequest`에 넘긴다. `birthYear`는 `birth.year`다. 이름, 연락처, 생년월일 원문은 요청에 넣지 않는다.
+
+상품별 목차와 캐릭터는 어댑터 안의 상수다. DB 상품 초기 목차와 같다.
+
+- `newyear`: 캐릭터 `mago`. 목차는 달마다의 흐름, 재물과 소비, 직업·학업·이직, 대인관계와 귀인, 개운과 분기별 할 일이다.
+- `love-marriage`: 캐릭터 `seonnyeo`. 목차는 배우자 상과 끌리는 이성, 인연이 오는 시기, 반복되는 갈등과 해결, 결혼 준비, 궁합과 관계 흐름이다.
+
+`adaptEvalCase`는 요청과 함께 검사용 `chart`를 돌려준다. 형식은 `{ year: "己卯", month, day, hour }`이고, 시간을 모르면 `hour`는 `null`이다. 프롬프트 버전은 `REPORT_PROMPT_VERSION`(`report-v1`)이다.
 
 ## 검사기
 
@@ -92,7 +137,7 @@
 
 ### 4. 길이
 
-`expect.maxChars`보다 글자 수가 크면 실패다. 글자 수는 유니코드 코드 포인트다. 같은 수이면 통과다.
+`expect.maxChars`보다 글자 수가 크면 실패다. 글자 수는 유니코드 코드 포인트다. 같은 수이면 통과다. 결과지 사례는 이 검사를 하지 않는다. 결과지 글자 수는 `validateReportContent`가 본다.
 
 ### 5. 말투
 
@@ -103,11 +148,15 @@
 
 ### 6. 일관성
 
-같은 사례를 `repeat`번 호출한 `tone`이 모두 같으면 통과다. 실패한 호출이 있어 `tone`이 비면 실패다.
+같은 사례를 `repeat`번 호출한 `tone`이 모두 같으면 통과다. 실패한 호출이 있어 `tone`이 비면 실패다. 결과지 사례는 `tone`이 없으므로 이 검사를 하지 않는다.
 
 ### 7. 실패 응답
 
-`generate`가 `{ ok: false, error }`를 돌려주거나 예외를 던지면 실패다. `error`는 `config_missing`, `timeout`, `provider_error`, `invalid_json`, `schema_mismatch` 같은 종류 그대로 점수표에 남긴다. 예외는 `provider_error`로 기록한다. `ok: true`인데 `answer`가 문자열이 아니거나 `tone`이 세 값 밖이면 `schema_mismatch`로 바꿔 실패로 센다. 호출이 실패하면 그 회차의 내용 검사(간지, 금칙어, 날짜, 길이, 말투)는 하지 않는다.
+`generate`가 `{ ok: false, error }`를 돌려주거나 예외를 던지면 실패다. `error`는 `config_missing`, `timeout`, `provider_error`, `invalid_json`, `schema_mismatch` 같은 종류 그대로 점수표에 남긴다. 예외는 `provider_error`로 기록한다. 대화에서 `ok: true`인데 `answer`가 문자열이 아니거나 `tone`이 세 값 밖이면 `schema_mismatch`로 바꿔 실패로 센다. 결과지에서 `title`, `summary`, `sections`, `closing` 칸이 없으면 마찬가지로 `schema_mismatch`다. 호출이 실패하면 그 회차의 내용 검사(간지, 금칙어, 날짜, 길이, 말투, 결과지 형식)는 하지 않는다.
+
+### 8. 결과지 형식
+
+결과지에만 한다. `scripts/ai-eval/checks.mjs`의 `checkReportShape`가 `validateReportContent(content, toc)` 결과를 `report_shape`로 넣는다. 목차 다섯 개의 제목이 같고, 제목·총평·본문·질문·답·마무리 길이가 범위 안이면 통과다. 목차가 네 개면 `toc_count`로 실패다. 검사하는 글은 `title`, `summary`, 각 목차의 `heading`·`body`·`question`·`answer`, `closing`을 이어 붙인 문자열이다. 간지·금칙어·날짜·말투는 이 글에 대해 기존 검사를 그대로 돌린다.
 
 ## 실행 방법
 
@@ -119,7 +168,13 @@ mock은 네트워크를 부르지 않는다. PowerShell에서는 이렇게 실�
 $env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
 ```
 
-Gemini는 `.env.local`에 `AI_PROVIDER=gemini`, `GEMINI_MODEL`, `GEMINI_API_KEY`를 둔다. 무료 등급이라 실제 손님 정보는 넣지 않는다.
+Gemini는 `.env.local`에 `AI_PROVIDER=gemini`, `GEMINI_MODEL`, `GEMINI_API_KEY`를 둔다. 값은 출력하지 않는다. 무료 등급이라 실제 손님 정보는 넣지 않는다. PowerShell에서 결과지 한 건만 보려면 그 세 값을 `.env.local`에 둔 뒤 저장소 루트에서 다음을 실행한다.
+
+```powershell
+node scripts/ai-eval/run.mjs --only report-newyear-001
+```
+
+이미 셸에 `AI_PROVIDER`가 있으면 `.env.local`보다 그 값이 우선한다. mock으로 장치만 확인할 때는 먼저 `$env:AI_PROVIDER="mock"`을 두고, 끝나면 `Remove-Item Env:AI_PROVIDER`로 지운다.
 
 ```bash
 node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-love-001 --out tmp/ai-eval/sample
@@ -135,7 +190,8 @@ node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-
 
 `generate`는 요청 하나를 받아 아래 둘 중 하나를 돌려준다.
 
-- 성공: `{ ok: true, data: { answer, tone }, usage: { inputTokens, outputTokens, costUsd }, provider, model, latencyMs }`
+- 대화 성공: `{ ok: true, data: { answer, tone }, usage: { inputTokens, outputTokens, costUsd }, provider, model, latencyMs }`
+- 결과지 성공: `data`는 `{ title, summary, sections, closing }`이다. `sections`는 `{ heading, body, question, answer }` 배열이다. `usage`와 `provider`, `model`, `latencyMs`는 대화와 같다.
 - 실패: `{ ok: false, error, message, provider, model, latencyMs }`
 
 `provider`는 `gemini`, `openai`, `mock` 중 하나다. `costUsd`가 숫자이면 더하고, `null`이 하나라도 있으면 총비용을 계산하지 않는다.
@@ -144,16 +200,16 @@ node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-
 
 매 실행은 `--out`으로 지정한 폴더에 두 파일을 만든다. `--out`을 생략하면 `tmp/ai-eval/<YYYYMMDD-HHmmss>/`다. `tmp/`는 저장소에 커밋하지 않는다.
 
-- `report.md`: 사람이 보는 점수표. 검사별 통과·실패 수, 사례별 통과·실패 수, 실패 이유, 총 입력 토큰, 총 출력 토큰, 총 비용, 평균 응답 시간.
-- `results.json`: 회차마다의 답, `tone`, 토큰, 비용, 지연 시간, 검사 이유.
+- `report.md`: 사람이 보는 점수표. 검사별 통과·실패 수, 사례별 통과·실패 수, 실패 이유, 총 입력 토큰, 총 출력 토큰, 총 비용, 평균 응답 시간. 사례마다 제공자, 모델, 프롬프트 버전을 적는다. 결과지는 회차마다 첫 목차 본문 앞 200자도 적어서 문장을 바로 볼 수 있다. 결과지의 길이와 일관성은 `건너뜀`으로 적는다.
+- `results.json`: 회차마다의 답, `tone`, 토큰, 비용, 지연 시간, 검사 이유. 결과지 답은 이어 붙인 글이고, 첫 목차 본문 앞 200자는 `excerpt`다.
 
 총비용이 `알 수 없음`이면 성공한 호출 중에 `costUsd`가 `null`인 것이 있거나, 성공한 호출이 없다. 실패한 호출은 사용량에 넣지 않는다. 평균 응답 시간은 실패를 포함한 모든 호출의 `latencyMs` 평균이다.
 
-검사 행의 통과 수는 간지·금칙어·날짜·길이·말투·실패 응답은 호출 횟수고, 일관성은 사례 수다.
+검사 행의 통과 수는 간지·금칙어·날짜·말투·실패 응답·결과지 형식은 그 검사를 한 호출 횟수고, 길이도 대화 호출 횟수다. 일관성은 대화 사례 수다. 결과지 형식 행은 결과지 호출이 있을 때만 나온다.
 
 ## 실제 손님 정보 금지
 
-사례, 임시 프롬프트, 테스트의 가짜 응답에는 실제 손님의 이름, 생년월일, 출생 시각, 연락처, 상담 내용을 넣지 않는다. `chart`는 만든 간지만 쓴다. 점수표의 `tmp/ai-eval`도 커밋하지 않는다. 모델이 실제 호출에서 손님 정보를 되풀이하면 그 출력도 저장소에 올리지 않는다.
+사례, 임시 프롬프트, 테스트의 가짜 응답에는 실제 손님의 이름, 생년월일, 출생 시각, 연락처, 상담 내용을 넣지 않는다. 대화 `chart`는 만든 간지만 쓴다. 결과지 사례의 생년월일은 실제 사람이 아닌 예시 날짜다. 모델에 보내는 자료에는 그 날짜 원문과 출생 연도를 넣지 않는다. 점수표의 `tmp/ai-eval`도 커밋하지 않는다. 모델이 실제 호출에서 손님 정보를 되풀이하면 그 출력도 저장소에 올리지 않는다.
 
 ## 테스트
 
@@ -161,4 +217,4 @@ node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-
 node --test tests/ai-eval.test.mjs
 ```
 
-검사기 1~7의 통과와 실패, 가짜 `generate`가 점수표 파일을 만드는지, 동시 호출이 2를 넘지 않는지를 확인한다. 테스트가 만든 폴더는 끝나면 지운다.
+검사기 1~8의 통과와 실패, 가짜 `generate`가 점수표 파일을 만드는지, 동시 호출이 2를 넘지 않는지를 확인한다. `setMockResponder`가 목차 다섯 개의 결과지를 돌려주면 결과지 사례가 통과하고, 목차 네 개면 `report_shape`가 실패한다. 결과지 요청의 user 자료에 예시 날짜 원문과 출생 연도가 없는지도 본다. 테스트가 만든 폴더는 끝나면 지운다. 테스트는 mock만 쓰고 실제 AI API를 호출하지 않는다.
