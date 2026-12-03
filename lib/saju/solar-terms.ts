@@ -1,0 +1,133 @@
+import { LunarYear, Solar } from "lunar-javascript";
+
+import type { Pillar } from "./types";
+
+// 패키지가 돌려주는 절기 시각은 베이징 시계(UTC+8)다.
+const BEIJING_MS = 8 * 60 * 60 * 1000;
+
+// lunar-javascript JIE_QI_IN_USE 순서. 빈 칸은 중기라 월주 경계가 아니다.
+const JIE_BRANCH = [
+  "子",
+  "",
+  "丑",
+  "",
+  "寅",
+  "",
+  "卯",
+  "",
+  "辰",
+  "",
+  "巳",
+  "",
+  "午",
+  "",
+  "未",
+  "",
+  "申",
+  "",
+  "酉",
+  "",
+  "戌",
+  "",
+  "亥",
+  "",
+  "子",
+  "",
+  "丑",
+  "",
+  "寅",
+  "",
+  "卯",
+] as const;
+
+type Term = {
+  utcMs: number;
+  branch: string;
+  beijingYear: number;
+  beijingMonth: number;
+};
+
+const yearCache = new Map<number, Term[]>();
+
+function termsOfYear(year: number): Term[] {
+  const cached = yearCache.get(year);
+  if (cached) return cached;
+  const julianDays = LunarYear.fromYear(year).getJieQiJulianDays();
+  if (julianDays.length < JIE_BRANCH.length) {
+    throw new Error("Unexpected solar-term table");
+  }
+  const terms: Term[] = [];
+  for (let index = 0; index < JIE_BRANCH.length; index += 1) {
+    const branch = JIE_BRANCH[index];
+    if (!branch) continue;
+    const solar = Solar.fromJulianDay(julianDays[index]);
+    const utcMs =
+      Date.UTC(
+        solar.getYear(),
+        solar.getMonth() - 1,
+        solar.getDay(),
+        solar.getHour(),
+        solar.getMinute(),
+        solar.getSecond(),
+      ) - BEIJING_MS;
+    terms.push({
+      utcMs,
+      branch,
+      beijingYear: solar.getYear(),
+      beijingMonth: solar.getMonth(),
+    });
+  }
+  yearCache.set(year, terms);
+  return terms;
+}
+
+function termsAround(solarYear: number) {
+  const merged = new Map<number, Term>();
+  for (const year of [solarYear - 1, solarYear, solarYear + 1]) {
+    for (const term of termsOfYear(year)) {
+      merged.set(term.utcMs, term);
+    }
+  }
+  return [...merged.values()];
+}
+
+export function monthBranchAt(utcMs: number, solarYear: number) {
+  let best: Term | null = null;
+  for (const term of termsAround(solarYear)) {
+    if (term.utcMs <= utcMs && (best === null || term.utcMs > best.utcMs)) {
+      best = term;
+    }
+  }
+  if (!best) {
+    throw new Error("No solar term before the birth instant");
+  }
+  return best.branch;
+}
+
+export function sajuYearAt(utcMs: number, solarYear: number) {
+  let spring: Term | null = null;
+  for (const term of termsAround(solarYear)) {
+    if (
+      term.branch === "寅" &&
+      term.beijingMonth === 2 &&
+      term.beijingYear === solarYear
+    ) {
+      spring = term;
+      break;
+    }
+  }
+  if (!spring) {
+    throw new Error("No Start of Spring for the solar year");
+  }
+  if (utcMs >= spring.utcMs) return solarYear;
+  return solarYear - 1;
+}
+
+export function dayPillar(year: number, month: number, day: number): Pillar {
+  const text = Solar.fromYmd(year, month, day).getLunar().getDayInGanZhi();
+  const chars = Array.from(text);
+  if (chars.length !== 2) {
+    throw new Error("Unexpected day pillar");
+  }
+  return { stem: chars[0], branch: chars[1] };
+}
