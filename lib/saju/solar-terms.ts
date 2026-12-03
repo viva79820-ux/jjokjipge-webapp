@@ -143,3 +143,47 @@ export function dayPillar(year: number, month: number, day: number): Pillar {
   }
   return { stem: chars[0], branch: chars[1] };
 }
+
+const SAJU_MONTH_BRANCHES = [
+  "寅",
+  "卯",
+  "辰",
+  "巳",
+  "午",
+  "未",
+  "申",
+  "酉",
+  "戌",
+  "亥",
+  "子",
+  "丑",
+] as const;
+
+// 사주 해의 인월 입춘부터 다음 해 축월 소한까지, 12절 시작 순간.
+export function monthStartsOfSajuYear(
+  sajuYear: number,
+): { branch: string; utcMs: number }[] {
+  const terms = termsAround(sajuYear);
+  const spring = terms.find(
+    (term) =>
+      term.branch === "寅" &&
+      term.beijingMonth === 2 &&
+      term.beijingYear === sajuYear,
+  );
+  if (!spring) {
+    throw new Error("No Start of Spring for the saju year");
+  }
+  const starts = terms
+    .filter((term) => term.utcMs >= spring.utcMs)
+    .sort((left, right) => left.utcMs - right.utcMs)
+    .slice(0, SAJU_MONTH_BRANCHES.length)
+    .map((term) => ({ branch: term.branch, utcMs: term.utcMs }));
+  const branches = starts.map((term) => term.branch).join("");
+  if (
+    starts.length !== SAJU_MONTH_BRANCHES.length ||
+    branches !== SAJU_MONTH_BRANCHES.join("")
+  ) {
+    throw new Error("Unexpected saju month starts");
+  }
+  return starts;
+}
