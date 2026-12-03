@@ -288,7 +288,76 @@ function unknownTimeView(report = null) {
       { position: "연주", hanja: "乙亥" },
     ],
     report,
+    monthCells: null,
+    quarterCells: null,
   };
+}
+
+const monthLabels = [
+  "2월",
+  "3월",
+  "4월",
+  "5월",
+  "6월",
+  "7월",
+  "8월",
+  "9월",
+  "10월",
+  "11월",
+  "12월",
+  "이듬해 1월",
+];
+
+const quarterLabels = ["1분기", "2분기", "3분기", "4분기"];
+
+function monthList(count, keyword = "시작", tone = "good") {
+  return Array.from({ length: count }, () => ({ keyword, tone }));
+}
+
+function quarterList() {
+  return [
+    { task: "배울 것 하나 정하기" },
+    { task: "시작한 일 기록해 두기" },
+    { task: "쉬는 날 미리 달력에 잡기" },
+    { task: "한 해 정리하기" },
+  ];
+}
+
+function v2Section(overrides = {}) {
+  return {
+    heading: "달마다의 흐름",
+    body: "3월은 시작하기 좋은 달이다.",
+    highlight: "시작하기 좋은 달",
+    question: "어느 달이 좋아요?",
+    answer: "3월에 시작해 보세요.",
+    ...overrides,
+  };
+}
+
+function v2Content(overrides = {}) {
+  return {
+    title: "홍길동님의 2027년",
+    headline: "올해는 받는 해다",
+    summary: "그래서 올해는 사람과 배움에서 힘을 얻는 해다.",
+    summary_highlight: "사람과 배움에서 힘을 얻는 해",
+    sections: [v2Section()],
+    months: Array.from({ length: 12 }, (_, index) => ({
+      keyword: ["봄", "준비완료", "시작", "쉼"][index % 4],
+      tone: ["good", "steady", "care"][index % 3],
+    })),
+    quarters: quarterList(),
+    closing: "참고용입니다",
+    ...overrides,
+  };
+}
+
+async function openedReport(content, slug = "love-marriage") {
+  resetMemory();
+  allowCookie();
+  memory.order = orderRow();
+  memory.product = { ...productRow(), slug };
+  memory.report = { order_id: orderId, content };
+  return viewApi.getSajuReportView(orderId);
 }
 
 test("결과지 보기는 서버 전용이고 연락처 칸을 읽지 않는다", () => {
@@ -505,5 +574,140 @@ test("조회 오류는 invalid와 코드만 남긴다", async () => {
     assert.deepEqual(thrown.result, { ok: false, error: "invalid" });
     assert.deepEqual(thrown.logged, [["saju-report-view", orderId, "invalid"]]);
     assert.equal(JSON.stringify(thrown.logged).includes(phone), false);
+  });
+});
+
+test("v2 저장본은 한 줄 풀이와 핵심 문구, 달·분기 이름을 읽는다", async () => {
+  await withSecret(async () => {
+    const content = v2Content();
+    const result = await openedReport(content, "newyear");
+    assert.equal(result.ok, true);
+    assert.equal(result.view.productSlug, "newyear");
+    assert.equal(result.view.report.headline, "올해는 받는 해다");
+    assert.equal(
+      result.view.report.summaryHighlight,
+      "사람과 배움에서 힘을 얻는 해",
+    );
+    assert.equal(result.view.report.sections[0].highlight, "시작하기 좋은 달");
+    assert.equal("summary_highlight" in result.view.report, false);
+    assert.equal("months" in result.view.report, false);
+    assert.equal("quarters" in result.view.report, false);
+    assert.deepEqual(
+      result.view.monthCells.map((cell) => cell.label),
+      monthLabels,
+    );
+    assert.equal(result.view.monthCells[0].label, "2월");
+    assert.equal(result.view.monthCells[0].keyword, "봄");
+    assert.equal(result.view.monthCells[0].tone, "good");
+    assert.equal(result.view.monthCells[1].keyword, "준비완료");
+    assert.equal(result.view.monthCells[1].tone, "steady");
+    assert.equal(result.view.monthCells[2].tone, "care");
+    assert.equal(result.view.monthCells[11].label, "이듬해 1월");
+    assert.deepEqual(
+      result.view.quarterCells.map((cell) => ({
+        label: cell.label,
+        task: cell.task,
+      })),
+      quarterLabels.map((label, index) => ({
+        label,
+        task: content.quarters[index].task,
+      })),
+    );
+    assert.equal(result.view.quarterCells[0].label, "1분기");
+    assert.equal(result.view.quarterCells[3].label, "4분기");
+  });
+});
+
+test("핵심 문구가 본문에 없으면 그 칸만 빼고 결과지는 연다", async () => {
+  await withSecret(async () => {
+    const result = await openedReport(
+      v2Content({
+        headline: 1,
+        summary: "총평 본문입니다.",
+        summary_highlight: "없는 문구",
+        sections: [
+          v2Section({
+            body: "본문만 있는 달이다.",
+            highlight: "시작하기 좋은 달",
+          }),
+        ],
+      }),
+      "newyear",
+    );
+    assert.equal(result.ok, true);
+    assert.equal("headline" in result.view.report, false);
+    assert.equal("summaryHighlight" in result.view.report, false);
+    assert.deepEqual(result.view.report.sections[0], {
+      heading: "달마다의 흐름",
+      body: "본문만 있는 달이다.",
+      question: "어느 달이 좋아요?",
+      answer: "3월에 시작해 보세요.",
+    });
+    assert.equal(result.view.monthCells.length, 12);
+  });
+});
+
+test("예전 저장본은 새 칸 없이 그대로 열리고 달·분기는 비운다", async () => {
+  await withSecret(async () => {
+    const content = {
+      title: "올해의 흐름",
+      summary: "요약입니다",
+      sections: [
+        {
+          heading: "연애",
+          body: "본문",
+          question: "질문",
+          answer: "답변",
+        },
+      ],
+      closing: "참고용입니다",
+    };
+    const legacy = await openedReport(content);
+    assert.equal(legacy.ok, true);
+    assert.deepEqual(legacy.view.report, content);
+    assert.equal(legacy.view.monthCells, null);
+    assert.equal(legacy.view.quarterCells, null);
+
+    const newyear = await openedReport(content, "newyear");
+    assert.equal(newyear.ok, true);
+    assert.deepEqual(newyear.view.report, content);
+    assert.equal(newyear.view.monthCells, null);
+    assert.equal(newyear.view.quarterCells, null);
+  });
+});
+
+test("달 칸이 12개가 아니거나 값이 맞지 않으면 monthCells는 null이다", async () => {
+  await withSecret(async () => {
+    const short = await openedReport(
+      v2Content({ months: monthList(11) }),
+      "newyear",
+    );
+    assert.equal(short.ok, true);
+    assert.equal(short.view.monthCells, null);
+    assert.equal(short.view.quarterCells.length, 4);
+
+    const badTone = v2Content();
+    badTone.months[3] = { keyword: "시작", tone: "bad" };
+    const tone = await openedReport(badTone, "newyear");
+    assert.equal(tone.ok, true);
+    assert.equal(tone.view.monthCells, null);
+
+    const longKeyword = v2Content();
+    longKeyword.months[11] = { keyword: "다섯글자야", tone: "care" };
+    const keyword = await openedReport(longKeyword, "newyear");
+    assert.equal(keyword.ok, true);
+    assert.equal(keyword.view.monthCells, null);
+  });
+});
+
+test("연애·결혼 상품은 달·분기 자료가 있어도 칸을 만들지 않는다", async () => {
+  await withSecret(async () => {
+    const result = await openedReport(v2Content(), "love-marriage");
+    assert.equal(result.ok, true);
+    assert.equal(result.view.monthCells, null);
+    assert.equal(result.view.quarterCells, null);
+    assert.equal("months" in result.view.report, false);
+    assert.equal("quarters" in result.view.report, false);
+    assert.equal(result.view.report.headline, "올해는 받는 해다");
   });
 });
