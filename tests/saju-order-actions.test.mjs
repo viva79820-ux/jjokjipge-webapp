@@ -1,0 +1,664 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+
+const requestKey = "30000000-0000-4000-8000-000000000001";
+const userId = "10000000-0000-4000-8000-000000000002";
+const browserUserId = "10000000-0000-4000-8000-000000000099";
+const productId = "20000000-0000-4000-8000-000000000001";
+const orderId = "40000000-0000-4000-8000-000000000001";
+const orderNo = "A-20261203-0001";
+const phone = "010-1234-5678";
+const productName = "연애·결혼 사주";
+const productMessage = "상품을 다시 골라 주세요.";
+const amountMessage = "결제 금액이 주문과 달라요. 고객센터로 문의해 주세요.";
+const slowMessage = "결제 확인이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.";
+
+function load(specifier, adapters = {}) {
+  const cache = new Map();
+  function resolveFile(name, parent) {
+    const raw = name.startsWith("@/")
+      ? new URL(`../${name.slice(2)}`, import.meta.url)
+      : new URL(name, parent);
+    const path = fileURLToPath(raw);
+    if (existsSync(path) && statSync(path).isDirectory()) {
+      const index = ["index.ts", "index.tsx", "index.js"]
+        .map((item) => join(path, item))
+        .find((item) => existsSync(item));
+      if (index) return index;
+    }
+    const found = [path, `${path}.ts`, `${path}.tsx`].find((item) =>
+      existsSync(item),
+    );
+    if (!found) throw new Error(`Missing module: ${name}`);
+    return found;
+  }
+  function instantiate(filename) {
+    if (cache.has(filename)) return cache.get(filename).exports;
+    const compiled = ts.transpileModule(readFileSync(filename, "utf8"), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText;
+    const commonjs = { exports: {} };
+    cache.set(filename, commonjs);
+    const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+    new Function("require", "exports", "module", compiled)(
+      (name) => {
+        if (name in adapters) return adapters[name];
+        if (name === "lunar-javascript") return require(name);
+        if (name.startsWith("node:")) return require(name);
+        if (name.startsWith(".") || name.startsWith("@/")) {
+          return instantiate(resolveFile(name, parent));
+        }
+        throw new Error(`Unexpected dependency: ${name}`);
+      },
+      commonjs.exports,
+      commonjs,
+    );
+    return commonjs.exports;
+  }
+  return instantiate(resolveFile(specifier, import.meta.url));
+}
+
+const { sajuPaymentId } = load("../lib/payments/portone.ts", {
+  "server-only": {},
+});
+const { expiresAtFrom, PAYMENT_METHOD_DEFAULT, targetYearFor } = load(
+  "../lib/ai-saju/order-data.ts",
+  { "server-only": {} },
+);
+const { SAJU_CONSENT_VERSION, parseSajuOrderForm } = load(
+  "../lib/ai-saju/order-rules.ts",
+);
+
+let db = null;
+let session = {
+  data: { user: null },
+  error: { name: "AuthSessionMissingError" },
+};
+let verifyImpl = async () => {
+  throw new Error("verify should not run");
+};
+
+function createAdminClient() {
+  if (!db) throw new Error("db was not set");
+  return db;
+}
+
+async function createClient() {
+  const current = session;
+  return {
+    auth: {
+      async getUser() {
+        return current;
+      },
+    },
+  };
+}
+
+const { createSajuOrder, confirmSajuPayment } = load(
+  "../lib/ai-saju/order-actions.ts",
+  {
+    "server-only": {},
+    "@/lib/supabase/admin": { createAdminClient },
+    "@/lib/supabase/server": { createClient },
+    "@/lib/payments/portone": {
+      sajuPaymentId,
+      verifyPortonePaid: (...args) => verifyImpl(...args),
+    },
+  },
+);
+
+function fields(overrides = {}) {
+  return {
+    productSlug: "love-marriage",
+    name: " 홍길동 ",
+    phone: "01012345678",
+    gender: "female",
+    calendar: "solar",
+    year: "1992",
+    month: "8",
+    day: "15",
+    leapMonth: "on",
+    timeUnknown: "false",
+    hour: "14",
+    minute: "30",
+    consent: "on",
+    ...overrides,
+  };
+}
+
+function toForm(values, extra = {}) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries({ ...values, ...extra })) {
+    form.set(key, String(value));
+  }
+  return form;
+}
+
+function orderForm(overrides = {}, extra = {}) {
+  return toForm(fields(overrides), { requestKey, ...extra });
+}
+
+function filterValue(call, column) {
+  return call.filters.find((filter) => filter[0] === column)?.[1];
+}
+
+function fakeDb(handler) {
+  const calls = [];
+  function chain(call) {
+    let finished = null;
+    const builder = {
+      eq(column, value) {
+        call.filters.push([column, value]);
+        return builder;
+      },
+      select(columns) {
+        call.columns = columns;
+        return builder;
+      },
+      maybeSingle() {
+        return settle("maybeSingle");
+      },
+      single() {
+        return settle("single");
+      },
+      then(onFulfilled, onRejected) {
+        return settle("await").then(onFulfilled, onRejected);
+      },
+    };
+    function settle(mode) {
+      if (!finished) {
+        const snapshot = {
+          table: call.table,
+          op: call.op,
+          columns: call.columns,
+          filters: call.filters.map((filter) => [...filter]),
+          payload: call.payload === null ? null : structuredClone(call.payload),
+          mode,
+        };
+        calls.push(snapshot);
+        finished = Promise.resolve(handler(snapshot));
+      }
+      return finished;
+    }
+    return builder;
+  }
+  const fake = {
+    calls,
+    from(table) {
+      return {
+        select(columns) {
+          return chain({
+            table,
+            op: "select",
+            columns,
+            filters: [],
+            payload: null,
+          });
+        },
+        insert(payload) {
+          return chain({
+            table,
+            op: "insert",
+            columns: null,
+            filters: [],
+            payload,
+          });
+        },
+        update(payload) {
+          return chain({
+            table,
+            op: "update",
+            columns: null,
+            filters: [],
+            payload,
+          });
+        },
+      };
+    },
+  };
+  db = fake;
+  return fake;
+}
+
+function visibleProduct(call, products) {
+  const slug = filterValue(call, "slug");
+  const visible = filterValue(call, "is_visible");
+  const product = products.find((item) => {
+    if (item.slug !== slug) return false;
+    if (visible === true) return item.is_visible === true;
+    if (visible === false) return item.is_visible === false;
+    return true;
+  });
+  if (!product) return { data: null, error: null };
+  return {
+    data: {
+      id: product.id,
+      slug: product.slug,
+      name: product.name,
+      price: product.price,
+    },
+    error: null,
+  };
+}
+
+function productRow(overrides = {}) {
+  return {
+    id: productId,
+    slug: "love-marriage",
+    name: productName,
+    price: 39800,
+    is_visible: true,
+    ...overrides,
+  };
+}
+
+function savedRow(overrides = {}) {
+  return {
+    id: orderId,
+    order_no: orderNo,
+    amount: 39800,
+    product_name: productName,
+    request_key: requestKey,
+    ...overrides,
+  };
+}
+
+function useSession(id) {
+  session = id
+    ? { data: { user: { id } }, error: null }
+    : { data: { user: null }, error: { name: "AuthSessionMissingError" } };
+}
+
+async function withConsole(run) {
+  const logs = [];
+  const methods = ["debug", "error", "info", "log", "warn"];
+  const saved = new Map();
+  for (const method of methods) {
+    saved.set(method, console[method]);
+    console[method] = (...args) => {
+      logs.push([method, ...args]);
+    };
+  }
+  try {
+    await run();
+  } finally {
+    for (const [method, original] of saved) console[method] = original;
+  }
+  return logs;
+}
+
+test("9월 30일 23시 59분에는 신년과 연애 상품 모두 올해다", () => {
+  const now = new Date("2026-09-30T23:59:00+09:00");
+  assert.equal(targetYearFor("newyear", now), 2026);
+  assert.equal(targetYearFor("love-marriage", now), 2026);
+  assert.match(
+    readFileSync(
+      new URL("../lib/ai-saju/order-data.ts", import.meta.url),
+      "utf8",
+    ),
+    /^import "server-only";/,
+  );
+});
+
+test("10월 1일 0시부터 신년 상품은 다음 해다", () => {
+  const now = new Date("2026-10-01T00:00:00+09:00");
+  assert.equal(targetYearFor("newyear", now), 2027);
+  assert.equal(targetYearFor("love-marriage", now), 2026);
+});
+
+test("12월 31일 신년 상품은 다음 해다", () => {
+  const now = new Date("2026-12-31T12:00:00+09:00");
+  assert.equal(targetYearFor("newyear", now), 2027);
+  assert.equal(targetYearFor("love-marriage", now), 2026);
+});
+
+test("만료 시각은 1년 뒤이고 윤년 2월 29일은 2월 28일이 된다", () => {
+  assert.equal(
+    expiresAtFrom("2028-02-29T00:00:00.000Z"),
+    "2029-02-28T00:00:00.000Z",
+  );
+  assert.equal(
+    expiresAtFrom("2028-02-29T15:04:05.006Z"),
+    "2029-02-28T15:04:05.006Z",
+  );
+  assert.equal(
+    expiresAtFrom("2026-12-03T01:02:03.000Z"),
+    "2027-12-03T01:02:03.000Z",
+  );
+});
+
+test("요청 키가 없거나 잘못되면 주문을 만들지 않는다", async () => {
+  const calls = fakeDb(() => {
+    throw new Error("db should not run");
+  });
+  const missing = await createSajuOrder(null, toForm(fields()));
+  const invalid = await createSajuOrder(
+    null,
+    toForm(fields(), { requestKey: "not-a-uuid" }),
+  );
+  assert.equal(missing.ok, false);
+  assert.equal(invalid.ok, false);
+  assert.equal("errors" in missing, false);
+  assert.equal("errors" in invalid, false);
+  assert.equal(calls.calls.length, 0);
+});
+
+test("입력 검사 실패는 errors를 그대로 돌려준다", async () => {
+  const values = fields({ phone: "010", consent: "" });
+  const parsed = parseSajuOrderForm(values);
+  const calls = fakeDb(() => {
+    throw new Error("db should not run");
+  });
+  const result = await createSajuOrder(null, toForm(values, { requestKey }));
+  assert.equal(parsed.ok, false);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.errors, parsed.errors);
+  assert.equal(result.errors.phone, "휴대폰 번호 11자리를 입력해 주세요.");
+  assert.equal(result.errors.consent, "개인정보 수집·이용에 동의해 주세요.");
+  assert.equal(calls.calls.length, 0);
+});
+
+test("숨긴 상품과 없는 상품은 다시 고르라고 한다", async () => {
+  const hidden = fakeDb((call) => {
+    if (call.table === "saju_products") {
+      return visibleProduct(call, [productRow({ is_visible: false })]);
+    }
+    throw new Error("insert should not run");
+  });
+  const hiddenResult = await createSajuOrder(null, orderForm());
+  assert.deepEqual(hiddenResult, { ok: false, message: productMessage });
+  assert.equal(
+    hidden.calls.some((call) => call.op === "insert"),
+    false,
+  );
+
+  const missing = fakeDb((call) => {
+    if (call.table === "saju_products") return visibleProduct(call, []);
+    throw new Error("insert should not run");
+  });
+  const missingResult = await createSajuOrder(null, orderForm());
+  assert.deepEqual(missingResult, { ok: false, message: productMessage });
+  assert.equal(
+    missing.calls.some((call) => call.op === "insert"),
+    false,
+  );
+});
+
+test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한다", async () => {
+  useSession(userId);
+  const parsed = parseSajuOrderForm(fields());
+  assert.equal(parsed.ok, true);
+  const fake = fakeDb((call) => {
+    if (call.table === "saju_products") {
+      return visibleProduct(call, [productRow()]);
+    }
+    if (call.op === "insert")
+      return { data: savedRow(call.payload), error: null };
+    throw new Error(`unexpected ${call.op}`);
+  });
+  const result = await createSajuOrder(
+    null,
+    orderForm({}, { amount: "1", user_id: browserUserId }),
+  );
+  const insert = fake.calls.find((call) => call.op === "insert");
+  const { consent_at: consentAt, ...payload } = insert.payload;
+  assert.equal(typeof consentAt, "string");
+  assert.ok(Math.abs(Date.parse(consentAt) - Date.now()) < 10_000);
+  assert.deepEqual(payload, {
+    request_key: requestKey,
+    product_id: productId,
+    product_name: productName,
+    amount: 39800,
+    target_year: targetYearFor("love-marriage"),
+    user_id: userId,
+    customer_name: parsed.value.customerName,
+    customer_phone: phone,
+    gender: "female",
+    birth_input: parsed.value.birthInput,
+    chart: parsed.value.chart,
+    chart_version: parsed.value.chart.version,
+    payment_method: "portone_test",
+    consent_version: SAJU_CONSENT_VERSION,
+  });
+  assert.equal(PAYMENT_METHOD_DEFAULT, "portone_test");
+  assert.equal(payload.user_id === browserUserId, false);
+  assert.deepEqual(
+    fake.calls.find((call) => call.table === "saju_products").filters,
+    [
+      ["slug", "love-marriage"],
+      ["is_visible", true],
+    ],
+  );
+  assert.deepEqual(result, {
+    ok: true,
+    orderId,
+    orderNo,
+    paymentId: sajuPaymentId(orderId),
+    amount: 39800,
+    orderName: productName,
+  });
+});
+
+test("같은 요청 키가 이미 있으면 기존 주문을 돌려준다", async () => {
+  useSession(userId);
+  const existing = savedRow({
+    id: orderId,
+    amount: 39800,
+    product_name: productName,
+  });
+  const fake = fakeDb((call) => {
+    if (call.table === "saju_products") {
+      return visibleProduct(call, [productRow()]);
+    }
+    if (call.op === "insert") {
+      return {
+        data: null,
+        error: { code: "23505", message: `duplicate ${phone}` },
+      };
+    }
+    if (call.op === "select") return { data: existing, error: null };
+    throw new Error(`unexpected ${call.op}`);
+  });
+  const result = await createSajuOrder(null, orderForm({}, { amount: "1" }));
+  assert.equal(fake.calls.filter((call) => call.op === "insert").length, 1);
+  assert.deepEqual(
+    fake.calls.find(
+      (call) => call.op === "select" && call.table === "saju_orders",
+    ).filters,
+    [["request_key", requestKey]],
+  );
+  assert.deepEqual(result, {
+    ok: true,
+    orderId,
+    orderNo,
+    paymentId: sajuPaymentId(orderId),
+    amount: 39800,
+    orderName: productName,
+  });
+});
+
+test("로그에 이름, 전화번호, 생년월일을 남기지 않는다", async () => {
+  useSession(userId);
+  const logs = await withConsole(async () => {
+    fakeDb((call) => {
+      if (call.table === "saju_products") {
+        return visibleProduct(call, [productRow()]);
+      }
+      if (call.op === "insert") return { data: savedRow(), error: null };
+      throw new Error(`unexpected ${call.op}`);
+    });
+    await createSajuOrder(null, orderForm());
+
+    fakeDb((call) => {
+      if (call.table === "saju_products") {
+        return visibleProduct(call, [productRow()]);
+      }
+      if (call.op === "insert") {
+        return {
+          data: null,
+          error: {
+            code: "23505",
+            message: `duplicate key ${phone}`,
+            details: "01012345678 홍길동 1992-08-15",
+          },
+        };
+      }
+      if (call.op === "select") return { data: savedRow(), error: null };
+      throw new Error(`unexpected ${call.op}`);
+    });
+    await createSajuOrder(null, orderForm());
+  });
+  const text = JSON.stringify(logs);
+  assert.equal(text.includes(phone), false);
+  assert.equal(text.includes("01012345678"), false);
+  assert.equal(text.includes("홍길동"), false);
+  assert.equal(text.includes("1992-08-15"), false);
+  assert.equal(
+    logs.some(
+      (entry) =>
+        entry[0] === "error" &&
+        entry[1] === "saju-order-insert" &&
+        entry[2] === "23505",
+    ),
+    true,
+  );
+});
+
+function paymentOrder(overrides = {}) {
+  return {
+    id: orderId,
+    amount: 39800,
+    payment_status: "pending",
+    payment_method: "portone_test",
+    ...overrides,
+  };
+}
+
+function paymentDb(order, onUpdate) {
+  return fakeDb((call) => {
+    if (call.op === "select") {
+      const id = filterValue(call, "id");
+      return { data: id === order.id ? order : null, error: null };
+    }
+    if (call.op === "update") return onUpdate(call);
+    throw new Error(`unexpected ${call.op}`);
+  });
+}
+
+test("이미 결제된 주문은 다시 확인하지 않는다", async () => {
+  let verified = 0;
+  verifyImpl = async () => {
+    verified += 1;
+    throw new Error("verify should not run");
+  };
+  const fake = paymentDb(paymentOrder({ payment_status: "paid" }), () => {
+    throw new Error("update should not run");
+  });
+  const result = await confirmSajuPayment(orderId);
+  assert.deepEqual(result, { ok: true, alreadyPaid: true });
+  assert.equal(verified, 0);
+  assert.equal(
+    fake.calls.some((call) => call.op === "update"),
+    false,
+  );
+  assert.equal(
+    fake.calls.find((call) => call.op === "select").columns,
+    "id, amount, payment_status, payment_method",
+  );
+});
+
+test("대기 중인 포트원 결제가 맞으면 조건부 업데이트를 한다", async () => {
+  const paidAt = "2026-12-03T04:00:00.000Z";
+  let seen = null;
+  verifyImpl = async (paymentId, amount) => {
+    seen = { paymentId, amount };
+    return { ok: true, paidAt };
+  };
+  const fake = paymentDb(paymentOrder(), () => ({
+    data: [{ id: orderId }],
+    error: null,
+  }));
+  const result = await confirmSajuPayment(orderId);
+  const update = fake.calls.find((call) => call.op === "update");
+  assert.deepEqual(seen, {
+    paymentId: sajuPaymentId(orderId),
+    amount: 39800,
+  });
+  assert.deepEqual(update.filters, [
+    ["id", orderId],
+    ["payment_status", "pending"],
+  ]);
+  assert.deepEqual(update.payload, {
+    payment_status: "paid",
+    paid_at: paidAt,
+    expires_at: expiresAtFrom(paidAt),
+    payment_id: sajuPaymentId(orderId),
+  });
+  assert.deepEqual(result, { ok: true, alreadyPaid: false });
+});
+
+test("결제 금액이 다르면 손님에게 금액 안내를 한다", async () => {
+  verifyImpl = async () => ({ ok: false, reason: "amount_mismatch" });
+  const fake = paymentDb(paymentOrder(), () => {
+    throw new Error("update should not run");
+  });
+  const result = await confirmSajuPayment(orderId);
+  assert.deepEqual(result, { ok: false, message: amountMessage });
+  assert.equal(
+    fake.calls.some((call) => call.op === "update"),
+    false,
+  );
+});
+
+test("무통장 주문은 포트원 확인을 거절한다", async () => {
+  let verified = 0;
+  verifyImpl = async () => {
+    verified += 1;
+    return { ok: true, paidAt: "2026-12-03T04:00:00.000Z" };
+  };
+  const fake = paymentDb(
+    paymentOrder({ payment_method: "bank_transfer" }),
+    () => {
+      throw new Error("update should not run");
+    },
+  );
+  const result = await confirmSajuPayment(orderId);
+  assert.equal(result.ok, false);
+  assert.equal(verified, 0);
+  assert.equal(
+    fake.calls.some((call) => call.op === "update"),
+    false,
+  );
+});
+
+test("결제 설정을 찾지 못하면 잠시 뒤 다시 시도하라고 한다", async () => {
+  verifyImpl = async () => ({ ok: false, reason: "config_missing" });
+  const fake = paymentDb(paymentOrder(), () => {
+    throw new Error("update should not run");
+  });
+  const result = await confirmSajuPayment(orderId);
+  assert.deepEqual(result, { ok: false, message: slowMessage });
+  assert.equal(
+    fake.calls.some((call) => call.op === "update"),
+    false,
+  );
+});
+
+test("주문 액션은 서버 전용이고 결과지 생성 표시를 남기지 않는다", () => {
+  const source = readFileSync(
+    new URL("../lib/ai-saju/order-actions.ts", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /^"use server";/);
+  assert.equal(source.includes("TODO"), false);
+});
