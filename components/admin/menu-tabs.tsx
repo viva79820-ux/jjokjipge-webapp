@@ -21,6 +21,7 @@ const menus = [
   ["상담사상품", "/admin/counselors"],
   ["매장", "/admin/stores"],
   ["AI 사주 상품", "/admin/saju-products"],
+  ["AI 사주 주문", "/admin/saju-orders"],
 ] as const;
 
 // Same distance Embla uses before it treats a touch as a drag and cancels the click.

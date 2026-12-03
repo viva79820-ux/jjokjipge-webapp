@@ -1,0 +1,352 @@
+"use client";
+
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type FormEvent,
+} from "react";
+import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
+import {
+  changeSajuOrder,
+  retrySajuReport,
+} from "@/lib/admin/saju-order-actions";
+import {
+  sajuReportButton,
+  type SajuPaymentMethod,
+  type SajuPaymentStatus,
+  type SajuReportStatus,
+} from "@/lib/admin/saju-order-rules";
+
+const labels = {
+  confirm: "입금 확인",
+  cancel: "취소",
+  refund: "환불 완료 표시",
+};
+type Choice = keyof typeof labels;
+
+export function SajuOrderControls({
+  id,
+  version,
+  paymentStatus,
+  paymentMethod,
+  reportStatus,
+  orderNo,
+}: {
+  id: string;
+  version: string;
+  paymentStatus: SajuPaymentStatus;
+  paymentMethod: SajuPaymentMethod;
+  reportStatus: SajuReportStatus;
+  orderNo: string;
+}) {
+  const [selection, setSelection] = useState<{
+    choice: Choice;
+    version: string;
+  } | null>(null);
+  const [reportChoice, setReportChoice] = useState<{
+    label: string;
+    again: boolean;
+  } | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [reportNotice, setReportNotice] = useState("");
+  const [pending, startTransition] = useTransition();
+  const [reportPending, startReport] = useTransition();
+  const submitting = useRef(false);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const reportNoticeRef = useRef<HTMLParagraphElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const formId = useId();
+  const reportFormId = useId();
+  const canConfirm =
+    paymentStatus === "pending" && paymentMethod === "bank_transfer";
+  const canCancel = paymentStatus === "pending";
+  const canRefund = paymentStatus === "paid";
+  const reportButton = sajuReportButton(paymentStatus, reportStatus);
+  const busy = pending || reportPending;
+
+  useEffect(() => {
+    if (!notice) return;
+    noticeRef.current?.focus();
+    noticeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [notice]);
+
+  useEffect(() => {
+    if (!reportNotice) return;
+    reportNoticeRef.current?.focus();
+    reportNoticeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [reportNotice]);
+
+  useEffect(() => {
+    if (!error) return;
+    errorRef.current?.focus();
+    errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error]);
+
+  function open(choice: Choice) {
+    if (busy || submitting.current) return;
+    setReportChoice(null);
+    setSelection({ choice, version });
+    setError("");
+    setNotice("");
+    setReportNotice("");
+  }
+
+  function close() {
+    if (!pending && !submitting.current) setSelection(null);
+  }
+
+  function openReport() {
+    if (!reportButton || busy || submitting.current) return;
+    setSelection(null);
+    setReportChoice(reportButton);
+    setError("");
+    setNotice("");
+    setReportNotice("");
+  }
+
+  function closeReport() {
+    if (!reportPending && !submitting.current) setReportChoice(null);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selection || busy || submitting.current) return;
+    const form = new FormData(event.currentTarget);
+    submitting.current = true;
+    setError("");
+    startTransition(async () => {
+      try {
+        const result = await changeSajuOrder(
+          { success: false, message: "" },
+          form,
+        );
+        if (result.success) {
+          setSelection(null);
+          setNotice(result.message);
+        } else setError(result.message);
+      } catch {
+        setError(
+          "처리 결과를 확인하지 못했습니다. 주문 상태를 다시 확인해 주세요.",
+        );
+      } finally {
+        submitting.current = false;
+      }
+    });
+  }
+
+  function submitReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reportChoice || busy || submitting.current) return;
+    submitting.current = true;
+    setError("");
+    startReport(async () => {
+      try {
+        const result = await retrySajuReport(id);
+        if (result.success) {
+          setReportChoice(null);
+          setReportNotice(result.message);
+        } else setError(result.message);
+      } catch {
+        setError(
+          "처리 결과를 확인하지 못했습니다. 결과지 상태를 다시 확인해 주세요.",
+        );
+      } finally {
+        submitting.current = false;
+      }
+    });
+  }
+
+  return (
+    <>
+      <section className="space-y-3 rounded-card border border-border bg-surface p-4">
+        <h2 className="text-title font-bold">결제 상태 변경</h2>
+        {notice && (
+          <p
+            ref={noticeRef}
+            tabIndex={-1}
+            role="status"
+            className="font-semibold text-brand"
+          >
+            {notice}
+          </p>
+        )}
+        {canConfirm || canCancel || canRefund ? (
+          <div className="flex flex-wrap gap-2">
+            {canConfirm && (
+              <Button disabled={busy} onClick={() => open("confirm")}>
+                {labels.confirm}
+              </Button>
+            )}
+            {canCancel && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => open("cancel")}
+              >
+                {labels.cancel}
+              </Button>
+            )}
+            {canRefund && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => open("refund")}
+              >
+                {labels.refund}
+              </Button>
+            )}
+          </div>
+        ) : (
+          <p className="text-muted">이 주문은 결제 상태를 바꿀 수 없습니다.</p>
+        )}
+        {canRefund && (
+          <p className="text-sm text-muted">
+            환불 완료 표시는 상태만 바꿉니다. 실제 환불은 이 화면에서 하지
+            않습니다.
+          </p>
+        )}
+        {selection && (
+          <Modal
+            title={labels[selection.choice]}
+            busy={pending}
+            onClose={close}
+            footer={
+              <>
+                <Button type="submit" form={formId} disabled={pending}>
+                  {pending ? "처리 중…" : "확인 후 처리"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={close}
+                >
+                  돌아가기
+                </Button>
+              </>
+            }
+          >
+            <form
+              id={formId}
+              noValidate
+              onSubmit={submit}
+              className="space-y-3"
+            >
+              <input type="hidden" name="id" value={id} />
+              <input type="hidden" name="version" value={selection.version} />
+              <input type="hidden" name="action" value={selection.choice} />
+              <p className="break-words font-semibold">
+                {orderNo} 주문을 ‘{labels[selection.choice]}’ 처리하시겠습니까?
+              </p>
+              {selection.choice === "confirm" && (
+                <p className="text-sm text-muted">
+                  실제 입금 내역을 확인한 뒤 처리해 주세요. 확인하면 결제 완료가
+                  되고, 열람 기한은 확인 시각부터 1년입니다.
+                </p>
+              )}
+              {selection.choice === "cancel" && (
+                <p className="text-sm text-muted">
+                  결제 대기 중인 주문만 취소됩니다.
+                </p>
+              )}
+              {selection.choice === "refund" && (
+                <p className="text-sm text-muted">
+                  실제 환불은 이 화면에서 하지 않습니다. 환불을 따로 마친 뒤
+                  완료만 표시합니다.
+                </p>
+              )}
+              {error && (
+                <p
+                  ref={errorRef}
+                  tabIndex={-1}
+                  role="alert"
+                  className="text-error"
+                >
+                  {error}
+                </p>
+              )}
+            </form>
+          </Modal>
+        )}
+      </section>
+      {(reportButton || reportChoice || reportNotice) && (
+        <section className="space-y-3 rounded-card border border-border bg-surface p-4">
+          <h2 className="text-title font-bold">결과지</h2>
+          {reportNotice && (
+            <p
+              ref={reportNoticeRef}
+              tabIndex={-1}
+              role="status"
+              className="font-semibold text-brand"
+            >
+              {reportNotice}
+            </p>
+          )}
+          {reportButton && (
+            <Button type="button" disabled={busy} onClick={openReport}>
+              {reportPending ? "만드는 중…" : reportButton.label}
+            </Button>
+          )}
+          {reportChoice && (
+            <Modal
+              title={reportChoice.label}
+              busy={reportPending}
+              onClose={closeReport}
+              footer={
+                <>
+                  <Button
+                    type="submit"
+                    form={reportFormId}
+                    disabled={reportPending}
+                  >
+                    {reportPending ? "만드는 중…" : "확인 후 처리"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={reportPending}
+                    onClick={closeReport}
+                  >
+                    돌아가기
+                  </Button>
+                </>
+              }
+            >
+              <form
+                id={reportFormId}
+                noValidate
+                onSubmit={submitReport}
+                className="space-y-3"
+              >
+                <p className="break-words font-semibold">
+                  {orderNo} 주문의 결과지를{" "}
+                  {reportChoice.again
+                    ? "다시 만드시겠습니까?"
+                    : "만드시겠습니까?"}
+                </p>
+                <p className="text-sm text-muted">
+                  만드는 데 수십 초 걸릴 수 있습니다. 끝날 때까지 기다려 주세요.
+                </p>
+                {error && (
+                  <p
+                    ref={errorRef}
+                    tabIndex={-1}
+                    role="alert"
+                    className="text-error"
+                  >
+                    {error}
+                  </p>
+                )}
+              </form>
+            </Modal>
+          )}
+        </section>
+      )}
+    </>
+  );
+}

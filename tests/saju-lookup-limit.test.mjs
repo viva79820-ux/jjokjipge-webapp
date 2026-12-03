@@ -381,6 +381,44 @@ test("조회 성공 뒤에는 그 해시의 실패만 지운다", async () => {
   ]);
 });
 
+test("남은 횟수는 최근 10분 실패를 빼고 조회 오류면 5다", async () => {
+  resetMemory();
+  const hash = limit.hashClientKey("1.2.3.4");
+  assert.equal(await limit.remainingLookupAttempts(hash, now), 5);
+  for (let count = 1; count <= 5; count += 1) {
+    memory.rows.push(attempt(hash, 1));
+    assert.equal(await limit.remainingLookupAttempts(hash, now), 5 - count);
+  }
+  memory.rows.push(attempt(hash, 1));
+  assert.equal(await limit.remainingLookupAttempts(hash, now), 0);
+
+  memory.rows = [attempt(hash, 11), attempt(hash, 11)];
+  assert.equal(await limit.remainingLookupAttempts(hash, now), 5);
+  memory.rows = [attempt(hash, 10)];
+  assert.equal(await limit.remainingLookupAttempts(hash, now), 4);
+
+  memory.rows = times(5, () => attempt(hash, 1));
+  memory.selectError = {
+    code: "42501",
+    message: "permission denied for table saju_lookup_attempts",
+  };
+  const failed = await captureErrors(() =>
+    limit.remainingLookupAttempts(hash, now),
+  );
+  assert.equal(failed.result, limit.LOOKUP_MAX_FAILURES);
+  assert.deepEqual(failed.logged, [["42501"]]);
+  assert.equal(JSON.stringify(failed.logged).includes("permission"), false);
+
+  resetMemory();
+  memory.selectThrow = new Error("lookup failed 1.2.3.4");
+  const thrown = await captureErrors(() =>
+    limit.remainingLookupAttempts(hash, now),
+  );
+  assert.equal(thrown.result, 5);
+  assert.deepEqual(thrown.logged, [["UNKNOWN"]]);
+  assert.equal(JSON.stringify(thrown.logged).includes("1.2.3.4"), false);
+});
+
 test("조회 오류면 잠그지 않는다", async () => {
   resetMemory();
   const hash = limit.hashClientKey("1.2.3.4");
