@@ -178,7 +178,7 @@ begin
       || '-'
       || pg_catalog.lpad(
         next_no::text,
-        pg_catalog.greatest(4, pg_catalog.length(next_no::text)),
+        greatest(4, pg_catalog.length(next_no::text)),
         '0'
       );
   end if;

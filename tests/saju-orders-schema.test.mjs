@@ -31,6 +31,34 @@ test("사전 검사는 주문 마이그레이션 전체를 그대로 포함한�
   assert.doesNotMatch(preflight, /\bcommit\s*;/i);
 });
 
+test("마이그레이션은 greatest, least, coalesce, nullif에 스키마 이름을 붙이지 않는다", () => {
+  const migration = read(migrationFile);
+
+  assert.doesNotMatch(
+    migration,
+    /pg_catalog\.(greatest|least|coalesce|nullif)\b/,
+  );
+});
+
+test("사전 검사의 정확한 마이그레이션 본문은 줄 끝 공백만 빼고 같다", () => {
+  const stripLineEndSpace = (source) =>
+    source
+      .trimEnd()
+      .split("\n")
+      .map((line) => line.replace(/[ \t]+$/, ""))
+      .join("\n");
+  const migration = stripLineEndSpace(read(migrationFile));
+  const exact = stripLineEndSpace(
+    between(
+      read(preflightFile),
+      "-- BEGIN EXACT MIGRATION\n",
+      "\n-- END EXACT MIGRATION",
+    ),
+  );
+
+  assert.equal(exact, migration);
+});
+
 test("주문·결과지는 RLS, 정책, 익명 권한 없음, 관리자 상태 열만 연다", () => {
   const migration = read(migrationFile);
 
