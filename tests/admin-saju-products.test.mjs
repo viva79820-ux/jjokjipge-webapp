@@ -163,7 +163,6 @@ test("상품 수정 서버 액션은 관리자 확인을 먼저 한다", () => {
   assert.equal(source.includes("supabase/admin"), false);
   assert.equal(source.includes(".insert("), false);
   assert.equal(source.includes(".delete("), false);
-  assert.equal(source.includes("slug"), false);
   assert.equal(source.includes("character_key"), false);
   const update = source.slice(
     source.indexOf(".update("),
@@ -181,6 +180,41 @@ test("상품 수정 서버 액션은 관리자 확인을 먼저 한다", () => {
     assert.match(update, new RegExp(`\\b${key}\\b`));
   assert.match(source, /revalidatePath\("\/admin\/saju-products"\)/);
   assert.match(source, /revalidatePath\(`\/admin\/saju-products\/\$\{id\}`\)/);
+  assert.equal(update.includes("slug"), false);
+  assert.equal(update.includes("character_key"), false);
+});
+
+test("상품 저장이 성공하면 공개 상품 캐시를 비운다", () => {
+  const source = read("lib/admin/saju-product-actions.ts");
+  const body = functionBody(source, "updateSajuProduct");
+  const update = body.slice(body.indexOf(".update("), body.indexOf(".eq("));
+  assert.equal(update.includes("slug"), false);
+  assert.match(body, /\.select\(\s*"id,\s*slug"\s*\)/);
+  assert.match(body, /savedSlug\(data\[0\]\)/);
+  assert.match(source, /from "@\/lib\/ai-saju\/product-detail"/);
+  assert.equal(source.includes('get("slug")'), false);
+  assert.equal(source.includes('getAll("slug")'), false);
+  const listPath = body.indexOf('revalidatePath("/admin/saju-products")');
+  const detailPath = body.indexOf(
+    "revalidatePath(`/admin/saju-products/${id}`)",
+  );
+  const listTag = body.indexOf("updateTag(AI_SAJU_PRODUCTS_TAG)");
+  const itemTag = body.indexOf("updateTag(aiSajuProductCacheTag(slug))");
+  const success = body.indexOf("상품을 저장했습니다.");
+  assert.ok(listPath >= 0 && detailPath > listPath);
+  assert.ok(listTag > detailPath);
+  assert.ok(itemTag > listTag);
+  assert.ok(success > itemTag);
+  for (const message of [
+    "관리자 권한이 필요합니다.",
+    "요청 내용을 다시 확인해 주세요.",
+    "입력값을 확인해 주세요.",
+    "상품을 저장하지 못했습니다. 다시 시도해 주세요.",
+    "상품을 찾을 수 없습니다.",
+    "처리 중 연결 오류가 발생했습니다. 새로고침 후 다시 시도해 주세요.",
+  ]) {
+    assert.ok(body.indexOf(message) !== -1 && body.indexOf(message) < listTag);
+  }
 });
 
 test("없는 상품 테이블은 이 화면의 오류 경계만 탄다", () => {

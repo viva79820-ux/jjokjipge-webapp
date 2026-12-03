@@ -47,7 +47,7 @@ function isCharacter(value: unknown): value is AiSajuCharacterKey {
   return value === "mago" || value === "seonnyeo" || value === "todak";
 }
 
-function readRow(row: unknown, slug: string): ProductRow {
+export function readRow(row: unknown, slug: string): ProductRow {
   if (!row || typeof row !== "object") throw new Error(loadError);
   const value = row as Record<string, unknown>;
   const id = value.id;

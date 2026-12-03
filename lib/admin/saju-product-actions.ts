@@ -1,6 +1,10 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
+import {
+  AI_SAJU_PRODUCTS_TAG,
+  aiSajuProductCacheTag,
+} from "@/lib/ai-saju/product-detail";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
 import {
@@ -17,9 +21,18 @@ export type SajuProductActionState = {
   saved?: SajuProductInput;
 };
 
+const slugPattern = /^[a-z0-9-]{1,50}$/;
+
 function productId(form: FormData) {
   const values = form.getAll("id");
   return values.length === 1 && typeof values[0] === "string" ? values[0] : "";
+}
+
+function savedSlug(row: unknown) {
+  if (!row || typeof row !== "object") return null;
+  const slug = (row as { slug?: unknown }).slug;
+  if (typeof slug !== "string" || !slugPattern.test(slug)) return null;
+  return slug;
 }
 
 export async function updateSajuProduct(
@@ -42,6 +55,7 @@ export async function updateSajuProduct(
     };
 
   const saved = parsed.value;
+  let slug: string | null = null;
   try {
     const db = await createClient();
     const { data, error } = await db
@@ -56,7 +70,7 @@ export async function updateSajuProduct(
         sort_order: saved.sort_order,
       })
       .eq("id", id)
-      .select("id");
+      .select("id, slug");
     if (error) {
       if (error.code === "42501")
         return { success: false, message: "관리자 권한이 필요합니다." };
@@ -67,6 +81,12 @@ export async function updateSajuProduct(
     }
     if (!data?.length)
       return { success: false, message: "상품을 찾을 수 없습니다." };
+    slug = savedSlug(data[0]);
+    if (!slug)
+      return {
+        success: false,
+        message: "상품을 저장하지 못했습니다. 다시 시도해 주세요.",
+      };
   } catch {
     return {
       success: false,
@@ -77,5 +97,7 @@ export async function updateSajuProduct(
 
   revalidatePath("/admin/saju-products");
   revalidatePath(`/admin/saju-products/${id}`);
+  updateTag(AI_SAJU_PRODUCTS_TAG);
+  updateTag(aiSajuProductCacheTag(slug));
   return { success: true, message: "상품을 저장했습니다.", saved };
 }

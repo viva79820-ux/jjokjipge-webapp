@@ -1,28 +1,50 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 const root = new URL("..", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
 const ts = createRequire(import.meta.url)("typescript");
 
 function load(file, adapters = {}) {
-  const exports = {};
-  new Function(
-    "require",
-    "exports",
-    ts.transpileModule(read(file), {
+  const cache = new Map();
+
+  function resolveFile(name, parent) {
+    const raw = name.startsWith("@/")
+      ? new URL(`../${name.slice(2)}`, import.meta.url)
+      : new URL(name, parent);
+    const path = fileURLToPath(raw);
+    const found = [path, `${path}.ts`, `${path}.tsx`].find((item) =>
+      existsSync(item),
+    );
+    if (!found) throw new Error(`Missing module: ${name}`);
+    return found;
+  }
+
+  function instantiate(filename) {
+    if (cache.has(filename)) return cache.get(filename);
+    const compiled = ts.transpileModule(readFileSync(filename, "utf8"), {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2022,
       },
-    }).outputText,
-  )((name) => {
-    assert.ok(Object.hasOwn(adapters, name), name);
-    return adapters[name];
-  }, exports);
-  return exports;
+    }).outputText;
+    const exports = {};
+    cache.set(filename, exports);
+    const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+    new Function("require", "exports", compiled)((name) => {
+      if (Object.hasOwn(adapters, name)) return adapters[name];
+      if (name.startsWith(".") || name.startsWith("@/")) {
+        return instantiate(resolveFile(name, parent));
+      }
+      assert.fail(name);
+    }, exports);
+    return exports;
+  }
+
+  return instantiate(fileURLToPath(new URL(file, root)));
 }
 
 const orderData = load("lib/ai-saju/order-data.ts", { "server-only": {} });
@@ -201,6 +223,11 @@ test("보이는 상품만 정렬해 읽고 없으면 빈 목록이다", async ()
   assert.match(source, /cacheTag\(AI_SAJU_PRODUCTS_TAG\)/);
   assert.match(source, /createPublicClient\(\)/);
   assert.match(source, /\.eq\("is_visible", true\)/);
+  assert.match(source, /from "\.\/product-detail"/);
+  assert.match(source, /export type AiSajuHomeProduct = AiSajuProduct/);
+  assert.match(source, /\breadRow\(/);
+  assert.equal(source.includes("saju-products"), false);
+  assert.equal(/function aiSajuDisplayName\b/.test(source), false);
   assert.equal(source.includes("SUPABASE_SECRET_KEY"), false);
 });
 
