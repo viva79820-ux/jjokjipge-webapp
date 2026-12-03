@@ -340,11 +340,11 @@ export function checkMustInclude(answer, phrases) {
   return result("mustInclude", false, `없는 문구: ${missing.join(", ")}`);
 }
 
-export function checkReportShape(content, toc, validate) {
+export function checkReportShape(content, toc, validate, productSlug) {
   if (typeof validate !== "function") {
     return result("report_shape", false, "결과지 검사기를 불러오지 못했다");
   }
-  const validation = validate(content, toc);
+  const validation = validate(content, toc, productSlug);
   if (validation && validation.ok === true) {
     return result("report_shape", true, "결과지 형식이 맞다");
   }

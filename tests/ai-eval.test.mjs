@@ -83,17 +83,53 @@ function sampleReport(request, sectionCount) {
   const short = mago
     ? "작은 일도 서두르지 않으면 된데이. "
     : "작은 일도 서두르지 않으면 좋아요. ";
+  const highlight = "마음을 급히지 않고";
+  const newyear = material.product === "신년 종합운";
+  const keywords = [
+    "준비",
+    "시작",
+    "확장",
+    "점검",
+    "쉼",
+    "돌봄",
+    "정리",
+    "거둠",
+    "살핌",
+    "다짐",
+    "보탬",
+    "매듭",
+  ];
+  const tones = ["good", "steady", "care"];
   return {
     title: "올해의 흐름",
+    headline: mago
+      ? "올해는 서두르지 않아도 된데이."
+      : "올해는 서두르지 않으셔도 좋아요.",
     summary: filled(sentence, 50),
+    summary_highlight: highlight,
     sections: toc.slice(0, count).map((heading) => ({
       heading,
       body: filled(sentence, 200),
+      highlight,
       question: mago
         ? "올해는 어떻게 보면 되나?"
         : "올해는 어떻게 보면 될까요?",
       answer: filled(short, 80),
     })),
+    months: newyear
+      ? keywords.map((keyword, index) => ({
+          keyword,
+          tone: tones[index % tones.length],
+        }))
+      : [],
+    quarters: newyear
+      ? [
+          { task: "배울 것 정하기" },
+          { task: "기록해 두기" },
+          { task: "쉬는 날 잡기" },
+          { task: "한 해 정리하기" },
+        ]
+      : [],
     closing: mago ? "조급해하지 말고 가래이." : "조급해하지 않으셔도 좋아요.",
   };
 }
@@ -522,7 +558,7 @@ test("결과지 요청은 생년월일 원문을 넣지 않고 검사용 명식�
   const adapted = adaptEvalCase(item);
   const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
   assert.equal(adapted.character, "mago");
-  assert.equal(adapted.promptVersion, "report-v1");
+  assert.equal(adapted.promptVersion, "report-v2");
   assert.equal(adapted.request.schemaName, "saju_report");
   assert.deepEqual(adapted.toc, [
     "달마다의 흐름",
@@ -659,7 +695,7 @@ test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
     assert.match(report, /\| 결과지 형식 \| 6 \| 0 \|/);
     assert.match(report, /\| 일관성 \| 4 \| 0 \|/);
     assert.match(report, /\| 실패 응답 \| 10 \| 0 \|/);
-    assert.match(report, /프롬프트 버전: report-v1/);
+    assert.match(report, /프롬프트 버전: report-v2/);
     assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
     assert.match(report, /chat-love-001/);
     assert.match(report, /chat-todak-001/);
@@ -995,7 +1031,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       );
       assert.equal(reports.length, 6);
       for (const item of reports) {
-        assert.equal(item.promptVersion, "report-v1");
+        assert.equal(item.promptVersion, "report-v2");
         assert.equal(item.consistency.skipped, true);
         assert.equal(
           item.runs[0].checks.every((check) => check.pass),
@@ -1014,7 +1050,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       const report = readFileSync(path.join(outDir, "report.md"), "utf8");
       assert.match(report, /제공자: mock/);
       assert.match(report, /모델: mock/);
-      assert.match(report, /프롬프트 버전: report-v1/);
+      assert.match(report, /프롬프트 버전: report-v2/);
       assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
     });
 

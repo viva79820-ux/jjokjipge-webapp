@@ -329,8 +329,12 @@ export function normalizeResult(result, kind = "chat") {
       ok: true,
       data: {
         title: data.title,
+        headline: data.headline,
         summary: data.summary,
+        summary_highlight: data.summary_highlight,
         sections: data.sections,
+        months: data.months,
+        quarters: data.quarters,
         closing: data.closing,
       },
       usage: normalizeUsage(result.usage),
@@ -434,7 +438,12 @@ function evaluateRun(evalCase, adapted, result, banned, voice, validateReport) {
       checkBanned(answer, banned),
       checkDatePromise(answer),
       checkVoice(answer, adapted.character, voice),
-      checkReportShape(result.data, adapted.toc, validateReport),
+      checkReportShape(
+        result.data,
+        adapted.toc,
+        validateReport,
+        evalCase.product,
+      ),
     ];
     appendPhraseChecks(checks, answer, evalCase.expect);
     return {
@@ -867,6 +876,81 @@ function runtimeLabel() {
   return { provider: name, model: "" };
 }
 
+function filledText(sentence, min) {
+  let text = "";
+  while (text.length < min) text += sentence;
+  return text;
+}
+
+function mockReportData(request) {
+  const messages = Array.isArray(request.messages) ? request.messages : [];
+  const system = messages.find((message) => message.role === "system");
+  const user = messages.find((message) => message.role === "user");
+  const systemText =
+    system && typeof system.content === "string" ? system.content : "";
+  const userText = user && typeof user.content === "string" ? user.content : "";
+  const mago = systemText.includes("마고할머니");
+  const start = userText.indexOf("{");
+  const end = userText.lastIndexOf("}");
+  const material = JSON.parse(userText.slice(start, end + 1));
+  const toc = Array.isArray(material.toc) ? material.toc : [];
+  const newyear = material.product === "신년 종합운";
+  const sentence = mago
+    ? "올해는 마음을 급히지 않고 차근차근 살피면 된데이. "
+    : "올해는 마음을 급히지 않고 차근차근 살피면 좋아요. ";
+  const short = mago
+    ? "작은 일도 서두르지 않으면 된데이. "
+    : "작은 일도 서두르지 않으면 좋아요. ";
+  const highlight = "마음을 급히지 않고";
+  const keywords = [
+    "준비",
+    "시작",
+    "확장",
+    "점검",
+    "쉼",
+    "돌봄",
+    "정리",
+    "거둠",
+    "살핌",
+    "다짐",
+    "보탬",
+    "매듭",
+  ];
+  const tones = ["good", "steady", "care"];
+  return {
+    title: "올해의 흐름",
+    headline: mago
+      ? "올해는 서두르지 않아도 된데이."
+      : "올해는 서두르지 않으셔도 좋아요.",
+    summary: filledText(sentence, 50),
+    summary_highlight: highlight,
+    sections: toc.map((heading) => ({
+      heading,
+      body: filledText(sentence, 200),
+      highlight,
+      question: mago
+        ? "올해는 어떻게 보면 되나?"
+        : "올해는 어떻게 보면 될까요?",
+      answer: filledText(short, 80),
+    })),
+    months: newyear
+      ? keywords.map((keyword, index) => ({
+          keyword,
+          tone: tones[index % tones.length],
+        }))
+      : [],
+    quarters: newyear
+      ? [
+          { task: "배울 것 정하기" },
+          { task: "기록해 두기" },
+          { task: "쉬는 날 잡기" },
+          { task: "한 해 정리하기" },
+        ]
+      : [],
+    closing: mago ? "조급해하지 말고 가래이." : "조급해하지 않으셔도 좋아요.",
+  };
+}
+
 function printHelp() {
   console.log(
     [
@@ -909,8 +993,21 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  const generate = async (request) => {
+    const result = await loaded.generate(request);
+    if (
+      runtime.provider === "mock" &&
+      request &&
+      request.schemaName === "saju_report" &&
+      result &&
+      result.ok === true
+    ) {
+      return { ...result, data: mockReportData(request) };
+    }
+    return result;
+  };
   const summary = await runEval({
-    generate: loaded.generate,
+    generate,
     casesDir: args.casesDir,
     repeat: args.repeat,
     only: args.only,
