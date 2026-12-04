@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
@@ -12,6 +12,9 @@ const memberId = "10000000-0000-4000-8000-000000000002";
 const questionText = "고유질문본문";
 const clientIp = "203.0.113.10";
 const proxyIp = "198.51.100.8";
+const clientKeySecret = "saju-client-key-test-secret-32ch";
+const otherClientKeySecret = "other-client-key-test-secret-32c";
+process.env.SAJU_ACCESS_SECRET = clientKeySecret;
 const dayMs = 24 * 60 * 60 * 1000;
 const birth = {
   calendar: "solar",
@@ -427,6 +430,11 @@ function chatHash(raw = clientIp) {
   return limit.hashChatFreeClientKey(raw);
 }
 
+function hmacClientKey(secret, raw) {
+  const key = createHmac("sha256", secret).update("client-key").digest();
+  return createHmac("sha256", key).update(raw).digest("hex");
+}
+
 function seedAttempt(hash, createdAt) {
   state.attempts.push({
     id: randomUUID(),
@@ -485,18 +493,69 @@ test("대화용 해시는 결과지 조회 해시와 다르다", () => {
     source.slice(chatStart),
     /hashClientKey\(`chat-free:\$\{raw\}`\)/,
   );
-  const lookupHash = limit.hashClientKey(clientIp);
-  const chat = chatHash();
-  assert.match(lookupHash, /^[0-9a-f]{64}$/);
-  assert.match(chat, /^[0-9a-f]{64}$/);
-  assert.equal(chat, limit.hashClientKey(`chat-free:${clientIp}`));
-  assert.equal(
-    chat,
-    createHash("sha256").update(`chat-free:${clientIp}`).digest("hex"),
-  );
-  assert.notEqual(chat, lookupHash);
-  assert.notEqual(chat, chatHash(proxyIp));
-  assert.equal(free.FREE_QUESTION_DAILY_LIMIT, 5);
+  const previous = process.env.SAJU_ACCESS_SECRET;
+  process.env.SAJU_ACCESS_SECRET = clientKeySecret;
+  try {
+    const lookupHash = limit.hashClientKey(clientIp);
+    const chat = chatHash();
+    assert.equal(chat, hmacClientKey(clientKeySecret, `chat-free:${clientIp}`));
+    assert.match(lookupHash, /^[0-9a-f]{64}$/);
+    assert.match(chat, /^[0-9a-f]{64}$/);
+    assert.equal(chat, chatHash());
+    assert.equal(chat, limit.hashClientKey(`chat-free:${clientIp}`));
+    assert.notEqual(
+      chat,
+      createHash("sha256").update(`chat-free:${clientIp}`).digest("hex"),
+    );
+    assert.notEqual(
+      chat,
+      createHmac("sha256", clientKeySecret)
+        .update(`chat-free:${clientIp}`)
+        .digest("hex"),
+    );
+    assert.notEqual(chat, lookupHash);
+    assert.notEqual(
+      lookupHash,
+      createHash("sha256").update(clientIp).digest("hex"),
+    );
+    process.env.SAJU_ACCESS_SECRET = otherClientKeySecret;
+    assert.notEqual(chat, chatHash());
+    assert.equal(free.FREE_QUESTION_DAILY_LIMIT, 5);
+    assertNoSecret(`${lookupHash}${chat}`);
+  } finally {
+    process.env.SAJU_ACCESS_SECRET = previous;
+  }
+});
+
+test("비밀값이 없으면 대화 무료 제한을 건너뛰고 코드만 남긴다", async () => {
+  reset();
+  const previous = process.env.SAJU_ACCESS_SECRET;
+  try {
+    process.env.SAJU_ACCESS_SECRET = clientKeySecret;
+    const hash = chatHash();
+    const now = new Date("2026-12-04T15:00:00.000Z");
+    for (let index = 0; index < 5; index += 1) {
+      seedAttempt(hash, now.toISOString());
+    }
+    delete process.env.SAJU_ACCESS_SECRET;
+    logs.length = 0;
+    const missing = await free.allowChatFreeQuestion(now);
+    assert.deepEqual(missing, { ok: true, clientKeyHash: null });
+    assert.deepEqual(logs, [["error", "client_key_secret_missing"]]);
+    assert.equal(state.attempts.length, 5);
+    assertNoSecret();
+
+    logs.length = 0;
+    process.env.SAJU_ACCESS_SECRET = " \t ";
+    const blank = await free.allowChatFreeQuestion(now);
+    assert.deepEqual(blank, { ok: true, clientKeyHash: null });
+    assert.deepEqual(logs, [["error", "client_key_secret_missing"]]);
+    assert.equal(state.attempts.length, 5);
+    assertNoSecret();
+  } finally {
+    process.env.SAJU_ACCESS_SECRET = previous;
+    restore();
+  }
 });
 
 test("무료 질문은 다섯 번째까지 허용하고 여섯 번째는 free_limit이다", async () => {

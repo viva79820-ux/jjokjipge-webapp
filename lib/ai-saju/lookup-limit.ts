@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -38,11 +38,22 @@ export function clientKeyFromHeaders(headers: Headers): string {
   return "unknown";
 }
 
-export function hashClientKey(raw: string): string {
-  return createHash("sha256").update(raw).digest("hex");
+function clientKeySecret() {
+  const value = process.env.SAJU_ACCESS_SECRET;
+  if (typeof value === "string" && value.trim() !== "") return value;
+  console.error("client_key_secret_missing");
+  return null;
 }
 
-export function hashChatFreeClientKey(raw: string): string {
+// 예전 SHA-256 행이 saju_lookup_attempts에 남아도 10분 창이라 곧 사라진다.
+export function hashClientKey(raw: string): string | null {
+  const secret = clientKeySecret();
+  if (!secret) return null;
+  const key = createHmac("sha256", secret).update("client-key").digest();
+  return createHmac("sha256", key).update(raw).digest("hex");
+}
+
+export function hashChatFreeClientKey(raw: string): string | null {
   return hashClientKey(`chat-free:${raw}`);
 }
 
@@ -51,9 +62,10 @@ function isoBefore(now: Date, milliseconds: number) {
 }
 
 export async function isLookupLocked(
-  hash: string,
+  hash: string | null,
   now: Date = new Date(),
 ): Promise<boolean> {
+  if (hash == null) return false;
   try {
     const { count, error } = await createAdminClient()
       .from(attemptTable)
@@ -72,9 +84,10 @@ export async function isLookupLocked(
 }
 
 export async function remainingLookupAttempts(
-  hash: string,
+  hash: string | null,
   now: Date = new Date(),
 ): Promise<number> {
+  if (hash == null) return LOOKUP_MAX_FAILURES;
   try {
     const { count, error } = await createAdminClient()
       .from(attemptTable)
@@ -98,9 +111,10 @@ export async function remainingLookupAttempts(
 }
 
 export async function recordLookupFailure(
-  hash: string,
+  hash: string | null,
   now: Date = new Date(),
 ): Promise<void> {
+  if (hash == null) return;
   try {
     const db = createAdminClient();
     const inserted = await db.from(attemptTable).insert({
@@ -122,7 +136,8 @@ export async function recordLookupFailure(
   }
 }
 
-export async function clearLookupFailures(hash: string): Promise<void> {
+export async function clearLookupFailures(hash: string | null): Promise<void> {
+  if (hash == null) return;
   try {
     const { error } = await createAdminClient()
       .from(attemptTable)
