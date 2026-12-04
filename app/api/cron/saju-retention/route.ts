@@ -2,14 +2,22 @@ import { NextResponse } from "next/server";
 import { authorizationMatches } from "@/lib/reservations/cron-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-const countKeys = [
+const reportCountKeys = [
   "lookup_attempts_deleted",
   "unpaid_orders_deleted",
   "personal_purged",
   "old_orders_deleted",
 ] as const;
 
-type PurgeCounts = Record<(typeof countKeys)[number], number>;
+const chatCountKeys = [
+  "chat_threads_deleted",
+  "unpaid_passes_deleted",
+  "old_passes_deleted",
+] as const;
+
+type ReportCounts = Record<(typeof reportCountKeys)[number], number>;
+type ChatCounts = Record<(typeof chatCountKeys)[number], number>;
+type AdminClient = ReturnType<typeof createAdminClient>;
 
 function quiet(status: number) {
   return new NextResponse(null, {
@@ -32,13 +40,32 @@ function logFailure(error: unknown) {
   console.error("saju_retention_purge_failed", safeCode(error));
 }
 
-function readCounts(value: unknown): PurgeCounts | null {
+function logChatFailure(reportCounts: ReportCounts) {
+  console.info("saju_retention_purge", reportCounts);
+  console.error("saju_retention_purge_failed", "chat_purge_failed");
+}
+
+function chatFailed(reportCounts: ReportCounts) {
+  logChatFailure(reportCounts);
+  return NextResponse.json(
+    { code: "chat_purge_failed" },
+    {
+      status: 500,
+      headers: { "Cache-Control": "no-store" },
+    },
+  );
+}
+
+function readCounts<Key extends string>(
+  value: unknown,
+  keys: readonly Key[],
+): Record<Key, number> | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return null;
   }
   const record = value as Record<string, unknown>;
-  const counts = {} as PurgeCounts;
-  for (const key of countKeys) {
+  const counts = {} as Record<Key, number>;
+  for (const key of keys) {
     const item = record[key];
     if (typeof item !== "number" || !Number.isSafeInteger(item) || item < 0) {
       return null;
@@ -46,6 +73,16 @@ function readCounts(value: unknown): PurgeCounts | null {
     counts[key] = item;
   }
   return counts;
+}
+
+async function readChatCounts(admin: AdminClient): Promise<ChatCounts | null> {
+  try {
+    const { data, error } = await admin.rpc("purge_saju_chat_retention");
+    if (error) return null;
+    return readCounts(data, chatCountKeys);
+  } catch {
+    return null;
+  }
 }
 
 export async function GET(request: Request) {
@@ -58,18 +95,20 @@ export async function GET(request: Request) {
     return quiet(401);
   }
   try {
-    const { data, error } = await createAdminClient().rpc(
-      "purge_saju_retention",
-    );
+    const admin = createAdminClient();
+    const { data, error } = await admin.rpc("purge_saju_retention");
     if (error) {
       logFailure(error);
       return quiet(500);
     }
-    const counts = readCounts(data);
-    if (!counts) {
+    const reportCounts = readCounts(data, reportCountKeys);
+    if (!reportCounts) {
       logFailure(null);
       return quiet(500);
     }
+    const chatCounts = await readChatCounts(admin);
+    if (!chatCounts) return chatFailed(reportCounts);
+    const counts = { ...reportCounts, ...chatCounts };
     console.info("saju_retention_purge", counts);
     return NextResponse.json(counts, {
       headers: { "Cache-Control": "no-store" },
