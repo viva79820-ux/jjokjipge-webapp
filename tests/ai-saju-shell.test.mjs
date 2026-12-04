@@ -28,9 +28,12 @@ function load(file) {
 const { isAiSajuEnabled } = load("lib/ai-saju/feature.ts");
 const { hidesSharedSiteChrome, hidesSiteBottomBar, isAiSajuSectionPath } =
   load("lib/site-path.ts");
-const { aiSajuCharacterByKey, aiSajuCharacters, characterImageSrc } = load(
-  "components/ai-saju/shell/characters.ts",
-);
+const {
+  aiSajuCharacterByKey,
+  aiSajuCharacters,
+  characterAvatarScale,
+  characterImageSrc,
+} = load("components/ai-saju/shell/characters.ts");
 
 test("AI 사주 스위치는 환경변수가 1일 때만 켜진다", () => {
   const previous = process.env.AI_SAJU_ENABLED;
@@ -200,7 +203,10 @@ test("캐릭터 글자와 아바타 경로는 디자인 원문과 같다", () =>
   assert.match(avatar, /mago: "50% 30%"/);
   assert.match(avatar, /seonnyeo: "50% 28%"/);
   assert.match(avatar, /todak: "50% 30%"/);
-  assert.match(avatar, /scale\(1\.15\)/);
+  assert.match(avatar, /characterAvatarScale\(characterKey\)/);
+  assert.equal(characterAvatarScale("seonnyeo"), "scale(1.15)");
+  assert.equal(characterAvatarScale("mago"), undefined);
+  assert.equal(characterAvatarScale("todak"), undefined);
   assert.match(avatar, /priority\?: boolean/);
   const badge = read("components/ai-saju/shell/ai-badge.tsx");
   assert.match(badge, />\s*AI\s*</);

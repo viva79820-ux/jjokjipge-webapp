@@ -1,0 +1,161 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+
+const root = new URL("..", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const ts = createRequire(import.meta.url)("typescript");
+
+function load(file) {
+  const exports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(read(file), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )((name) => {
+    throw new Error(`unexpected import: ${name}`);
+  }, exports);
+  return exports;
+}
+
+const { aiSajuCharacterByKey, characterAvatarScale, isAiSajuCharacterKey } =
+  load("components/ai-saju/shell/characters.ts");
+const { characterPreviewButton } = load(
+  "components/ai-saju/characters/preview-button.ts",
+);
+
+const page = read("app/(site)/ai-saju/characters/[key]/page.tsx");
+const intro = read("components/ai-saju/characters/character-intro.tsx");
+const avatar = read("components/ai-saju/shell/character-avatar.tsx");
+const card = read("components/ai-saju/home/product-card.tsx");
+const todak = read("components/ai-saju/home/todak-card.tsx");
+
+test("세 캐릭터 키만 소개 화면으로 받고 그 밖은 찾지 않는다", () => {
+  for (const key of ["mago", "seonnyeo", "todak"]) {
+    assert.equal(isAiSajuCharacterKey(key), true, key);
+  }
+  assert.equal(isAiSajuCharacterKey("xyz"), false);
+  assert.equal(isAiSajuCharacterKey(""), false);
+  assert.match(page, /if \(!isAiSajuCharacterKey\(key\)\) notFound\(\)/);
+  assert.match(page, /params: Promise<\{ key: string \}>/);
+  assert.match(page, /<Suspense/);
+  assert.equal(
+    /\bexport const (dynamic|revalidate|runtime)\b/.test(page),
+    false,
+  );
+});
+
+test("스위치가 꺼지면 풀이 첫 화면으로 보낸다", () => {
+  const gate = page.indexOf('if (!isAiSajuEnabled()) redirect("/ai-saju")');
+  const loadCall = page.indexOf("getAiSajuProduct(slug)");
+  assert.ok(gate !== -1 && loadCall !== -1 && gate < loadCall);
+});
+
+test("상품이 없으면 미리보기 버튼을 만들지 않는다", () => {
+  assert.equal(characterPreviewButton(null), null);
+  assert.deepEqual(
+    characterPreviewButton({
+      slug: "newyear",
+      displayName: "2027 신년 종합운",
+    }),
+    {
+      href: "/ai-saju/start/newyear",
+      label: "2027 신년 종합운 무료 미리보기",
+    },
+  );
+  assert.deepEqual(
+    characterPreviewButton({
+      slug: "love-marriage",
+      displayName: "연애·결혼 사주",
+    }),
+    {
+      href: "/ai-saju/start/love-marriage",
+      label: "연애·결혼 사주 무료 미리보기",
+    },
+  );
+  assert.match(intro, /characterPreviewButton\(product\)/);
+  assert.match(intro, /\{preview \? \(/);
+  assert.match(page, /mago: "newyear"/);
+  assert.match(page, /seonnyeo: "love-marriage"/);
+  assert.match(page, /todak: null/);
+  assert.equal(page.includes("2027"), false);
+  assert.equal(intro.includes("2027"), false);
+});
+
+test("대화하기는 막힌 버튼이다", () => {
+  assert.match(
+    intro,
+    /<button[\s\S]*type="button"[\s\S]*disabled[\s\S]*대화하기 · 1\/31 열려요[\s\S]*<\/button>/,
+  );
+  assert.equal(intro.includes('href="/ai-saju/chat"'), false);
+});
+
+test("원형 사진 확대는 선녀에게만 있다", () => {
+  assert.equal(characterAvatarScale("seonnyeo"), "scale(1.15)");
+  assert.equal(characterAvatarScale("mago"), undefined);
+  assert.equal(characterAvatarScale("todak"), undefined);
+  assert.match(avatar, /transform: characterAvatarScale\(characterKey\)/);
+  assert.equal(avatar.includes('transform: "scale(1.15)"'), false);
+  assert.match(avatar, /mago: "50% 30%"/);
+  assert.match(avatar, /seonnyeo: "50% 28%"/);
+  assert.match(avatar, /todak: "50% 30%"/);
+});
+
+test("홈 카드 사진은 캐릭터 소개로 연결된다", () => {
+  assert.match(
+    card,
+    /href=\{`\/ai-saju\/characters\/\$\{product\.characterKey\}`\}/,
+  );
+  assert.match(todak, /href=\{`\/ai-saju\/characters\/\$\{character\.key\}`\}/);
+  assert.match(card, /min-h-11/);
+  assert.match(todak, /min-h-11/);
+  assert.match(card, /focus-visible:outline-brand/);
+  assert.match(todak, /focus-visible:outline-brand/);
+});
+
+test("소개 글자는 담당 줄, 분야 태그, 대표 말을 쓴다", () => {
+  const mago = aiSajuCharacterByKey.mago;
+  const seonnyeo = aiSajuCharacterByKey.seonnyeo;
+  const todakCharacter = aiSajuCharacterByKey.todak;
+  assert.equal(mago.dutyLine, "신년 종합운 결과지 · 대화");
+  assert.deepEqual(mago.fieldTags, ["인생 흐름", "재물", "직업"]);
+  assert.equal(
+    mago.signature,
+    "“아이고 야야, 결론부터 말해 주꾸마. 서두르지 말고 내 말 한번 들어 봐라.”",
+  );
+  assert.equal(seonnyeo.dutyLine, "연애·결혼 결과지 · 대화");
+  assert.deepEqual(seonnyeo.fieldTags, ["연애", "궁합", "재회"]);
+  assert.equal(
+    seonnyeo.signature,
+    "“두 분은 물과 나무처럼 서로를 키우는 사이예요.”",
+  );
+  assert.equal(todakCharacter.dutyLine, "대화 전용");
+  assert.deepEqual(todakCharacter.fieldTags, ["고민 상담", "마음 위로"]);
+  assert.equal(
+    todakCharacter.signature,
+    "“많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.”",
+  );
+  assert.equal(mago.role.includes(mago.dutyLine), true);
+  assert.match(intro, /character\.dutyLine/);
+  assert.match(intro, /character\.fieldTags/);
+  assert.match(intro, /character\.signature/);
+  assert.match(intro, /AI 사주 · AI 가상 상담사/);
+  assert.match(intro, /캐릭터 이미지/);
+  assert.match(intro, /characterImageSrc\(characterKey, "tall"\)/);
+  assert.match(intro, /linear-gradient/);
+});
+
+test("소개 글 영역은 단어 중간에서 줄바꿈하지 않는다", () => {
+  const start = intro.indexOf("relative z-10");
+  const end = intro.indexOf("character.dutyLine");
+  assert.ok(start !== -1 && end > start);
+  const region = intro.slice(start, end);
+  assert.match(region, /\bbreak-keep\b/);
+  assert.match(region, /\bwrap-anywhere\b/);
+});

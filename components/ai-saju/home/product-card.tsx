@@ -60,7 +60,10 @@ export async function ProductCard({
 
   return (
     <article className="flex min-w-0 flex-col gap-3.5 rounded-card border border-border bg-surface px-4 pt-4.5 pb-4 pc:px-5 pc:py-5">
-      <div className="flex items-center gap-3 pc:hidden">
+      <Link
+        href={`/ai-saju/characters/${product.characterKey}`}
+        className={`flex min-h-11 items-center gap-3 rounded-lg pc:hidden ${focus}`}
+      >
         <CharacterAvatar
           characterKey={product.characterKey}
           size={56}
@@ -73,7 +76,7 @@ export async function ProductCard({
           </span>
           <span className="text-caption text-muted">{character.cardRole}</span>
         </span>
-      </div>
+      </Link>
       <div className="flex flex-col gap-1.5 pc:hidden">
         <h3 className="text-title font-extrabold">{product.displayName}</h3>
         {intro ? <p className="text-label text-brand-deep">{intro}</p> : null}
@@ -109,16 +112,27 @@ export async function ProductCard({
       </div>
 
       <div className="hidden items-center gap-3.5 pc:flex">
-        <CharacterAvatar
-          characterKey={product.characterKey}
-          size={64}
-          priority={priority}
-        />
+        <Link
+          href={`/ai-saju/characters/${product.characterKey}`}
+          aria-label={`${character.name} 소개`}
+          className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer rounded-full ${focus}`}
+        >
+          <CharacterAvatar
+            characterKey={product.characterKey}
+            size={64}
+            priority={priority}
+          />
+        </Link>
         <div className="flex min-w-0 flex-col gap-0.5">
           <h3 className="text-title font-extrabold">{product.displayName}</h3>
           <p className="flex flex-wrap items-center gap-1.5 text-label text-muted">
-            {character.name}
-            <AiBadge />
+            <Link
+              href={`/ai-saju/characters/${product.characterKey}`}
+              className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg text-foreground ${focus}`}
+            >
+              {character.name}
+              <AiBadge />
+            </Link>
             <span>· {area}</span>
           </p>
         </div>
