@@ -830,7 +830,7 @@ select pg_temp.saju_chat_assert(
     select prosecdef
       and proconfig::text ilike '%search_path=%'
       and pg_get_function_result(oid) = 'jsonb'
-      and pg_get_function_arguments(oid) ilike '%pg_catalog.now()%'
+      and pg_get_function_arguments(oid) ilike '%DEFAULT now()%'
       and prosrc ilike '%interval ''1 year''%'
       and prosrc ilike '%interval ''30 days''%'
       and prosrc ilike '%interval ''5 years''%'
@@ -854,7 +854,7 @@ select pg_temp.saju_chat_assert(
         ilike 'table(pass_id uuid, remaining integer)'
       and pg_get_function_arguments(oid) ilike '%p_user_id uuid%'
       and pg_get_function_arguments(oid) ilike '%p_now timestamp with time zone%'
-      and pg_get_function_arguments(oid) ilike '%pg_catalog.now()%'
+      and pg_get_function_arguments(oid) ilike '%DEFAULT now()%'
       and prosrc ilike '%for update skip locked%'
       and prosrc ilike '%payment_status = ''paid''%'
       and prosrc ilike '%expires_at > p_now%'
@@ -1886,8 +1886,11 @@ select pg_temp.saju_chat_assert(
       (select id from saju_chat_ids where kind = 'member'),
       (select at from saju_chat_clock)
     ) as picked
-  )
-  and (
+  ),
+  '남은 질문이 없으면 그다음으로 만료가 빠른 상담권을 고른다'
+);
+select pg_temp.saju_chat_assert(
+  (
     select questions_used = 10
     from public.saju_chat_passes
     where id = (select id from saju_chat_ids where kind = 'pass_soon')
@@ -1902,7 +1905,7 @@ select pg_temp.saju_chat_assert(
     from public.saju_chat_passes
     where id = (select id from saju_chat_ids where kind = 'pass_later')
   ),
-  '남은 질문이 없으면 그다음으로 만료가 빠른 상담권을 고른다'
+  '두 번째 차감 뒤 사용 수'
 );
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
