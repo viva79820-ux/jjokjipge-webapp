@@ -1,0 +1,411 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { ChevronLeft, Lock, Send } from "lucide-react";
+import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
+import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
+import {
+  aiSajuCharacterByKey,
+  type AiSajuCharacterKey,
+} from "@/components/ai-saju/shell/characters";
+import type {
+  ChatMessageView,
+  ChatRoomState,
+} from "@/components/ai-saju/chat/types";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+const passButtonClass =
+  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-border px-5 text-body font-extrabold text-muted disabled:cursor-not-allowed disabled:bg-border disabled:text-muted disabled:opacity-100";
+
+const refundCopy =
+  "질문 10개 · 결제 후 7일 · 질문을 하나도 안 쓰면 7일 안에 전액 환불";
+
+function filled(value: string | undefined) {
+  return typeof value === "string" && value.trim().length > 0
+    ? value.trim()
+    : null;
+}
+
+function answerDetails(message: ChatMessageView) {
+  if (message.role !== "assistant" || message.locked) return [];
+  return [message.reason, message.timing, message.advice]
+    .map(filled)
+    .filter((part): part is string => part !== null);
+}
+
+function showsLowPass(state: ChatRoomState, passRemaining: number | undefined) {
+  return (
+    state === "pass_active" &&
+    typeof passRemaining === "number" &&
+    passRemaining <= 2
+  );
+}
+
+function PassButton({ onPurchase }: { onPurchase?: () => void }) {
+  return (
+    <button
+      type="button"
+      disabled
+      onClick={onPurchase}
+      className={passButtonClass}
+    >
+      상담권 9,900원
+      <span className="inline-flex h-6 items-center rounded-full bg-surface px-2 text-fine font-semibold text-muted">
+        곧 열려요
+      </span>
+    </button>
+  );
+}
+
+function FollowUpLock({ onPurchase }: { onPurchase?: () => void }) {
+  return (
+    <section className="ml-10 flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5">
+      <h2 className="text-body font-extrabold">이어서 답변 받기</h2>
+      <p className="text-label leading-[21px]">
+        왜 그런지, 언제 움직이면 좋은지는 상담권으로 이어서 들을 수 있어요.
+      </p>
+      <PassButton onPurchase={onPurchase} />
+      <p className="text-caption text-muted">{refundCopy}</p>
+    </section>
+  );
+}
+
+function PassEmpty({ onPurchase }: { onPurchase?: () => void }) {
+  return (
+    <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5">
+      <h2 className="text-body font-extrabold">상담권이 끝났어요</h2>
+      <p className="text-label leading-[21px]">
+        다시 사면 질문 10개를 결제 후 7일 동안 쓸 수 있어요.
+      </p>
+      <PassButton onPurchase={onPurchase} />
+      <Link
+        href="/consult"
+        className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
+      >
+        선생님께 직접 상담
+      </Link>
+      <p className="text-caption text-muted">{refundCopy}</p>
+    </section>
+  );
+}
+
+export function ChatRoom({
+  character,
+  messages,
+  state,
+  suggestedQuestions,
+  passRemaining,
+  inputDisabled = false,
+  onSubmit,
+  onSuggestedQuestion,
+  onPurchase,
+}: {
+  character: AiSajuCharacterKey;
+  messages: ChatMessageView[];
+  state: ChatRoomState;
+  suggestedQuestions: string[];
+  passRemaining?: number;
+  inputDisabled?: boolean;
+  onSubmit?: (text: string) => void;
+  onSuggestedQuestion?: (question: string) => void;
+  onPurchase?: () => void;
+}) {
+  const profile = aiSajuCharacterByKey[character];
+  const [draft, setDraft] = useState("");
+  const asking =
+    state === "ready" || state === "pass_active" ? !inputDisabled : false;
+  const showGreeting = state === "ready" && messages.length === 0;
+  const showSuggestions = showGreeting && suggestedQuestions.length > 0;
+  const lockedAnswer = messages.some((message) => message.locked);
+  const lowPass = showsLowPass(state, passRemaining);
+
+  function send(text: string) {
+    if (!asking || !onSubmit) return;
+    const value = text.trim();
+    if (!value) return;
+    onSubmit(value);
+  }
+
+  return (
+    <div
+      data-ai-saju-chat="room"
+      data-chat-state={state}
+      className="flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep"
+    >
+      <header className="sticky top-[var(--spacing-site-header)] z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-2">
+        <Link
+          href="/ai-saju/chat"
+          aria-label="뒤로"
+          className={`flex size-11 cursor-pointer items-center justify-center text-foreground ${focus}`}
+        >
+          <ChevronLeft size={24} aria-hidden="true" />
+        </Link>
+        <CharacterAvatar characterKey={character} size={40} priority />
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5 text-subtitle font-extrabold">
+            {profile.name}
+            <AiBadge />
+          </p>
+          <p className="text-caption text-muted">AI가 만든 가상 상담사</p>
+        </div>
+      </header>
+      <div className="flex flex-1 flex-col gap-3 px-4 py-4 @3xl/app:px-6">
+        {state === "ready" ? (
+          <p className="self-center rounded-full border border-halo bg-halo px-3 py-1.5 text-center text-fine font-bold text-foreground">
+            첫 답 한 줄 무료 · 이어지는 답은 상담권이 필요해요
+          </p>
+        ) : null}
+        {state === "need_birth" ? (
+          <section
+            aria-label="사주 정보 입력"
+            className="flex flex-col gap-2 rounded-card border border-border bg-surface px-4 py-4"
+          >
+            <h2 className="text-body font-extrabold">
+              사주 정보를 먼저 입력해 주세요
+            </h2>
+            <div className="h-13 rounded-input border border-dashed border-border bg-background" />
+          </section>
+        ) : null}
+        {state === "pass_active" && typeof passRemaining === "number" ? (
+          <p className="text-caption font-bold text-brand-deep">
+            남은 질문 {passRemaining}개
+          </p>
+        ) : null}
+        {lowPass ? (
+          <p
+            role="status"
+            className="rounded-card border border-halo bg-halo px-4 py-3 text-caption font-bold"
+          >
+            남은 질문이 {passRemaining}개예요
+          </p>
+        ) : null}
+        {showGreeting ? (
+          <div className="flex items-start gap-2">
+            <CharacterAvatar characterKey={character} size={32} />
+            <p className="max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body">
+              {profile.voice}
+            </p>
+          </div>
+        ) : null}
+        {showSuggestions ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-caption font-extrabold text-brand-deep">
+              추천 질문 · 누르면 입력창에 들어가요
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {suggestedQuestions.map((question) => (
+                <button
+                  key={question}
+                  type="button"
+                  disabled={!asking}
+                  onClick={() => {
+                    setDraft(question);
+                    onSuggestedQuestion?.(question);
+                  }}
+                  className={`inline-flex min-h-11 cursor-pointer items-center rounded-full border border-brand bg-surface px-3.5 text-label font-bold text-brand-deep disabled:cursor-not-allowed disabled:border-brand disabled:bg-surface disabled:text-brand-deep disabled:opacity-100 ${focus}`}
+                >
+                  {question}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+        <Messages
+          character={character}
+          messages={messages}
+          onPurchase={onPurchase}
+        />
+        {state === "free_used" && !lockedAnswer ? (
+          <FollowUpLock onPurchase={onPurchase} />
+        ) : null}
+        {state === "pass_empty" ? <PassEmpty onPurchase={onPurchase} /> : null}
+        <p className="mt-auto pt-2 text-center text-label text-muted">
+          AI가 만든 참고용 답변이며 전화상담을 대체하지 않습니다.
+        </p>
+      </div>
+      <Composer
+        state={state}
+        draft={draft}
+        asking={asking}
+        inputDisabled={inputDisabled}
+        onDraft={setDraft}
+        onSend={send}
+      />
+    </div>
+  );
+}
+
+function Messages({
+  character,
+  messages,
+  onPurchase,
+}: {
+  character: AiSajuCharacterKey;
+  messages: ChatMessageView[];
+  onPurchase?: () => void;
+}) {
+  return (
+    <>
+      {messages.map((message) => (
+        <MessageBubble
+          key={message.id}
+          character={character}
+          message={message}
+          onPurchase={onPurchase}
+        />
+      ))}
+    </>
+  );
+}
+
+function MessageBubble({
+  character,
+  message,
+  onPurchase,
+}: {
+  character: AiSajuCharacterKey;
+  message: ChatMessageView;
+  onPurchase?: () => void;
+}) {
+  if (message.role === "user") {
+    const text = filled(message.text);
+    if (!text) return null;
+    return (
+      <p className="max-w-[76%] self-end rounded-[18px_18px_4px_18px] bg-brand px-3.5 py-2.5 text-body text-on-brand">
+        {text}
+      </p>
+    );
+  }
+  if (message.locked) {
+    const conclusion = filled(message.conclusion);
+    return (
+      <div className="flex flex-col gap-3">
+        {conclusion ? (
+          <div className="flex items-start gap-2">
+            <CharacterAvatar characterKey={character} size={32} />
+            <div className="flex min-w-0 max-w-[84%] flex-col gap-1">
+              <span className="text-fine font-extrabold text-brand">
+                무료 답변 · 한 줄
+              </span>
+              <p className="rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body font-extrabold">
+                {conclusion}
+              </p>
+            </div>
+          </div>
+        ) : null}
+        <FollowUpLock onPurchase={onPurchase} />
+      </div>
+    );
+  }
+  const conclusion = filled(message.conclusion);
+  const details = answerDetails(message);
+  const plain = filled(message.text);
+  const suggestions = (message.suggestedQuestions ?? []).filter(
+    (item) => item.trim().length > 0,
+  );
+  if (
+    !conclusion &&
+    details.length === 0 &&
+    !plain &&
+    suggestions.length === 0
+  ) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start gap-2">
+        <CharacterAvatar characterKey={character} size={32} />
+        <div className="min-w-0 max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body">
+          {conclusion ? <p className="font-extrabold">{conclusion}</p> : null}
+          {details.map((part, index) => (
+            <p key={`${index}-${part}`} className="mt-2">
+              {part}
+            </p>
+          ))}
+          {plain ? (
+            <p
+              className={conclusion || details.length > 0 ? "mt-2" : undefined}
+            >
+              {plain}
+            </p>
+          ) : null}
+        </div>
+      </div>
+      {suggestions.length > 0 ? (
+        <ul className="ml-10 flex flex-wrap gap-2">
+          {suggestions.map((question) => (
+            <li
+              key={question}
+              className="inline-flex min-h-6 items-center rounded-full bg-brand-soft px-2.5 text-fine font-semibold text-brand-deep"
+            >
+              {question}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+function Composer({
+  state,
+  draft,
+  asking,
+  inputDisabled,
+  onDraft,
+  onSend,
+}: {
+  state: ChatRoomState;
+  draft: string;
+  asking: boolean;
+  inputDisabled: boolean;
+  onDraft: (value: string) => void;
+  onSend: (text: string) => void;
+}) {
+  const locked = state === "free_used" || state === "pass_empty";
+  const placeholder =
+    state === "need_birth"
+      ? "사주 정보를 먼저 입력해 주세요"
+      : inputDisabled
+        ? "1/31 열려요"
+        : "질문을 입력해 주세요";
+
+  return (
+    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-auto border-t border-border bg-surface px-4 pt-3 pb-4">
+      {locked ? (
+        <p className="flex h-12 items-center gap-2 rounded-full border border-border bg-background px-4 text-label text-muted">
+          <Lock size={16} aria-hidden="true" className="shrink-0" />
+          이어지는 질문은 상담권으로 보낼 수 있어요
+        </p>
+      ) : (
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSend(draft);
+          }}
+        >
+          <input
+            aria-label="질문 입력"
+            value={draft}
+            disabled={!asking}
+            placeholder={placeholder}
+            onChange={(event) => onDraft(event.target.value)}
+            className={`h-12 min-w-0 flex-1 rounded-full border bg-surface px-4 text-body text-foreground placeholder:text-muted disabled:bg-background disabled:text-muted disabled:opacity-100 ${asking && draft.trim().length > 0 ? "border-brand" : "border-border"}`}
+          />
+          <button
+            type="submit"
+            aria-label="보내기"
+            disabled={!asking || draft.trim().length === 0}
+            className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand text-on-brand disabled:cursor-not-allowed disabled:bg-border disabled:text-muted ${focus}`}
+          >
+            <Send size={20} aria-hidden="true" />
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}

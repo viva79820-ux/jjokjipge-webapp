@@ -74,13 +74,12 @@ export function CharacterIntro({
               {preview.label}
             </Link>
           ) : null}
-          <button
-            type="button"
-            disabled
-            className="inline-flex h-12 w-full items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand"
+          <Link
+            href={`/ai-saju/chat/${characterKey}`}
+            className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
           >
             대화하기 · 1/31 열려요
-          </button>
+          </Link>
         </div>
       </div>
     </article>
