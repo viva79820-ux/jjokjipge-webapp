@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -22,9 +22,13 @@ function load(specifier) {
       ? new URL(`../${name.slice(2)}`, import.meta.url)
       : new URL(name, parent);
     const path = fileURLToPath(raw);
-    const found = [path, `${path}.ts`, `${path}.tsx`].find((item) =>
-      existsSync(item),
-    );
+    const found = [
+      path,
+      `${path}.ts`,
+      `${path}.tsx`,
+      `${path}/index.ts`,
+      `${path}/index.tsx`,
+    ].find((item) => existsSync(item) && statSync(item).isFile());
     if (!found) throw new Error(`Missing module: ${name}`);
     return found;
   }
@@ -65,6 +69,7 @@ function load(specifier) {
           const Icon = () => null;
           return { ChevronLeft: Icon, Lock: Icon, Send: Icon };
         }
+        if (name === "lunar-javascript") return require(name);
         if (name.startsWith(".") || name.startsWith("@/")) {
           return instantiate(resolveFile(name, parent));
         }
@@ -102,7 +107,8 @@ test("잘못된 상담사 키는 찾지 않고 스위치가 꺼지면 풀이로 
   assert.match(page, /inputDisabled/);
   assert.equal(page.includes('role: "user"'), false);
   assert.equal(page.includes('role: "assistant"'), false);
-  assert.equal(page.includes("lib/ai-saju/chat"), false);
+  assert.match(page, /from "@\/lib\/ai-saju\/chat\/suggested"/);
+  assert.equal(page.includes("lib/ai-saju/chat/prompt"), false);
   assert.equal(room.includes("lib/ai-saju/chat"), false);
 });
 
@@ -198,5 +204,69 @@ test("사주 정보가 없으면 입력 자리를 두고 질문은 열지 않는
   });
   assert.match(html, /사주 정보를 먼저 입력해 주세요/);
   assert.match(html, /aria-label="사주 정보 입력"/);
+  assert.match(html, /aria-label="년"/);
+  assert.match(html, /aria-label="월"/);
+  assert.match(html, /aria-label="일"/);
+  assert.match(html, /태어난 시간을 몰라요/);
+  assert.match(html, /양력/);
+  assert.match(html, /음력/);
+  assert.match(html, /여성/);
+  assert.match(html, /남성/);
+  assert.match(html, /href="\/privacy"/);
+  assert.match(html, /이 대화방에서만 쓰고/);
+  assert.match(html, /1년 뒤에 삭제돼요/);
+  assert.match(html, /<button\b[^>]*\bdisabled\b[^>]*>1\/31 열려요<\/button>/);
+  assert.equal(html.includes('name="name"'), false);
+  assert.equal(html.includes('name="phone"'), false);
+  assert.equal(html.includes("이름"), false);
+  assert.equal(html.includes("휴대폰"), false);
   assert.equal(html.includes("올해 이직해도 될까요?"), false);
+});
+
+test("추천 질문은 캐릭터마다 suggested.ts와 같다", () => {
+  const { suggestedQuestions } = load("../lib/ai-saju/chat/suggested.ts");
+  const expected = {
+    mago: [
+      "올해 이직해도 될까요?",
+      "올해 재물운은 어때요?",
+      "가을에 움직여도 될까요?",
+      "제 귀인은 누구예요?",
+    ],
+    seonnyeo: [
+      "올해 인연이 올까요?",
+      "그 사람과 잘 맞을까요?",
+      "재회해도 될까요?",
+      "결혼은 어떻게 볼까요?",
+    ],
+    todak: [
+      "요즘 왜 이렇게 힘들까요?",
+      "마음을 어떻게 달래죠?",
+      "혼자 있어도 괜찮을까요?",
+      "어디부터 말하면 돼요?",
+    ],
+  };
+  assert.match(page, /suggestedQuestions=\{suggestedQuestions\(key\)\}/);
+  assert.equal(page.includes("올해 이직해도 될까요?"), false);
+  for (const key of ["mago", "seonnyeo", "todak"]) {
+    assert.deepEqual([...suggestedQuestions(key)], expected[key]);
+    const html = renderRoom({
+      character: key,
+      state: "ready",
+      inputDisabled: true,
+      suggestedQuestions: suggestedQuestions(key),
+      messages: [],
+    });
+    for (const question of expected[key]) {
+      assert.equal(html.includes(question), true, `${key} ${question}`);
+    }
+  }
+  const seonnyeo = renderRoom({
+    character: "seonnyeo",
+    state: "ready",
+    inputDisabled: true,
+    suggestedQuestions: suggestedQuestions("seonnyeo"),
+    messages: [],
+  });
+  assert.equal(seonnyeo.includes("올해 이직해도 될까요?"), false);
+  assert.equal(seonnyeo.includes("요즘 왜 이렇게 힘들까요?"), false);
 });

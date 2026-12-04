@@ -9,6 +9,7 @@ import {
   aiSajuCharacterByKey,
   type AiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
+import { ChatBirthForm } from "@/components/ai-saju/chat/chat-birth-form";
 import type {
   ChatMessageView,
   ChatRoomState,
@@ -106,7 +107,7 @@ export function ChatRoom({
   character: AiSajuCharacterKey;
   messages: ChatMessageView[];
   state: ChatRoomState;
-  suggestedQuestions: string[];
+  suggestedQuestions: readonly string[];
   passRemaining?: number;
   inputDisabled?: boolean;
   onSubmit?: (text: string) => void;
@@ -159,14 +160,8 @@ export function ChatRoom({
           </p>
         ) : null}
         {state === "need_birth" ? (
-          <section
-            aria-label="사주 정보 입력"
-            className="flex flex-col gap-2 rounded-card border border-border bg-surface px-4 py-4"
-          >
-            <h2 className="text-body font-extrabold">
-              사주 정보를 먼저 입력해 주세요
-            </h2>
-            <div className="h-13 rounded-input border border-dashed border-border bg-background" />
+          <section aria-label="사주 정보 입력">
+            <ChatBirthForm />
           </section>
         ) : null}
         {state === "pass_active" && typeof passRemaining === "number" ? (

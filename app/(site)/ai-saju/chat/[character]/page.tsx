@@ -6,17 +6,10 @@ import {
   aiSajuCharacterByKey,
   isAiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
+import { suggestedQuestions } from "@/lib/ai-saju/chat/suggested";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
-
-// 시안 B의 추천 질문. 상담사별 문장은 아직 없는 화면이라 네 줄을 그대로 넘긴다.
-const suggestedQuestions = [
-  "올해 이직해도 될까요?",
-  "올해 재물운은 어때요?",
-  "가을에 움직여도 될까요?",
-  "제 귀인은 누구예요?",
-];
 
 export async function generateMetadata({
   params,
@@ -46,7 +39,7 @@ async function ChatRoute({
       character={key}
       messages={[]}
       state="ready"
-      suggestedQuestions={suggestedQuestions}
+      suggestedQuestions={suggestedQuestions(key)}
       inputDisabled
     />
   );
