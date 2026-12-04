@@ -5,11 +5,7 @@ export {
   parseChatAnswer,
   toChatMessageView,
 } from "./answer";
-export type {
-  ChatAnswerParseResult,
-  SajuChatAnswer,
-  SajuChatMessageView,
-} from "./answer";
+export type { ChatAnswerParseResult, SajuChatAnswer } from "./answer";
 export { buildChatRequest } from "./build-request";
 export type {
   ChatRequestError,

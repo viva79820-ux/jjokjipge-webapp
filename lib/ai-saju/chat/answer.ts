@@ -1,5 +1,7 @@
 // 대화 답 JSON의 칸을 검사하고, 화면으로 보낼 때 잠금 칸을 뺀다. AI를 호출하지 않는다.
 
+import type { ChatMessageView } from "@/components/ai-saju/chat/types";
+
 export const CHAT_PROMPT_VERSION = "chat-v1";
 
 export const CHAT_SCHEMA_NAME = "saju_chat_answer";
@@ -39,21 +41,6 @@ export type SajuChatAnswer = {
 export type ChatAnswerParseResult =
   | { ok: true; answer: SajuChatAnswer; warnings: string[] }
   | { ok: false; reason: "empty_conclusion" | "invalid_shape" };
-
-export type SajuChatMessageView =
-  | {
-      conclusion: string;
-      suggested_questions: string[];
-      locked: true;
-    }
-  | {
-      conclusion: string;
-      reason: string;
-      timing: string;
-      advice: string;
-      suggested_questions: string[];
-      locked: false;
-    };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -132,22 +119,21 @@ export function parseChatAnswer(data: unknown): ChatAnswerParseResult {
 // 저장은 답 전체를 두고, 화면에는 상담권이 있을 때만 이유·시기·조언을 보낸다.
 export function toChatMessageView(
   answer: SajuChatAnswer,
-  options: { unlocked: boolean },
-): SajuChatMessageView {
-  const suggested = answer.suggested_questions.slice();
-  if (!options.unlocked) {
-    return {
-      conclusion: answer.conclusion,
-      suggested_questions: suggested,
-      locked: true,
-    };
-  }
-  return {
+  options: { unlocked: boolean; id?: string; createdAt?: string },
+): ChatMessageView {
+  const view: ChatMessageView = {
+    id: options.id ?? "",
+    role: "assistant",
     conclusion: answer.conclusion,
+    suggestedQuestions: answer.suggested_questions.slice(),
+    locked: !options.unlocked,
+    createdAt: options.createdAt ?? "",
+  };
+  if (!options.unlocked) return view;
+  return {
+    ...view,
     reason: answer.reason,
     timing: answer.timing,
     advice: answer.advice,
-    suggested_questions: suggested,
-    locked: false,
   };
 }

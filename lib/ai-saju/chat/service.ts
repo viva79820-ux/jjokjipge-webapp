@@ -1,0 +1,941 @@
+// 대화 탭의 방 조회와 질문 처리. 화면은 이 모듈의 결과만 받고, 생년월일 원문은 돌려주지 않는다.
+// 로그에는 오류 코드만 남긴다. 질문 본문, 이름, 생년월일은 넣지 않는다.
+
+import "server-only";
+
+import { createHash, randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
+import { generateJson } from "@/lib/ai";
+import type { AiJsonRequest, AiJsonResult } from "@/lib/ai/types";
+import { recordAiUsage } from "@/lib/ai-saju/usage-log";
+import { calculateSaju } from "@/lib/saju";
+import type { SajuChart, SajuInput } from "@/lib/saju";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
+import type {
+  ChatMessageView,
+  ChatRoomState,
+} from "@/components/ai-saju/chat/types";
+
+import {
+  CHAT_PROMPT_VERSION,
+  parseChatAnswer,
+  toChatMessageView,
+  type SajuChatAnswer,
+} from "./answer";
+import { buildChatRequest, type SajuChatHistoryTurn } from "./build-request";
+import {
+  isSajuChatCharacterKey,
+  isSajuChatGender,
+  type SajuChatCharacterKey,
+  type SajuChatGender,
+} from "./prompt";
+
+export type ChatRoomData = {
+  characterKey: SajuChatCharacterKey;
+  threadId: string | null;
+  state: ChatRoomState;
+  messages: ChatMessageView[];
+  passRemaining: number | null;
+  isMember: boolean;
+};
+
+export type StartChatResult =
+  { ok: true; room: ChatRoomData } | { ok: false; error: "invalid" };
+
+export type SendChatResult =
+  | { ok: true; room: ChatRoomData }
+  | {
+      ok: false;
+      error:
+        | "need_birth"
+        | "free_used"
+        | "need_login"
+        | "pass_empty"
+        | "ai_failed"
+        | "invalid";
+    };
+
+const guestCookie = "saju_chat_guest";
+const guestMaxAge = 60 * 60 * 24 * 365;
+const guestTokenPattern = /^[A-Za-z0-9_-]{43}$/;
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const hashPattern = /^[0-9a-f]{64}$/;
+
+type DbError = { code?: string } | null;
+
+type DbResult = {
+  data: unknown;
+  error: DbError;
+};
+
+type Query = {
+  select(columns: string): Query;
+  eq(column: string, value: unknown): Query;
+  is(column: string, value: null): Query;
+  order(column: string, options: { ascending: boolean }): Query;
+  limit(count: number): Query;
+  maybeSingle(): Promise<DbResult>;
+  single(): Promise<DbResult>;
+  then<TResult1 = DbResult, TResult2 = never>(
+    onfulfilled?:
+      ((value: DbResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): Promise<TResult1 | TResult2>;
+};
+
+type ChatDb = {
+  from(table: string): {
+    select(columns: string): Query;
+    insert(values: unknown): Query;
+    update(values: Record<string, unknown>): Query;
+  };
+  rpc(fn: string, args: Record<string, unknown>): Promise<DbResult>;
+};
+
+type SessionUser = string | null | "unavailable";
+
+type ThreadRow = {
+  id: string;
+  userId: string | null;
+  characterKey: SajuChatCharacterKey;
+  gender: SajuChatGender;
+  chart: SajuChart;
+  freeQuestionUsed: boolean;
+};
+
+type MessageRow = {
+  id: string;
+  role: "user" | "assistant";
+  content: Record<string, unknown>;
+  locked: boolean;
+  createdAt: string;
+};
+
+type PassRow = {
+  paymentStatus: string;
+  questionsTotal: number;
+  questionsUsed: number;
+  expiresAt: string | null;
+};
+
+type RoomFacts = {
+  state: ChatRoomState;
+  passRemaining: number | null;
+  reveal: boolean;
+};
+
+function logCode(code: string) {
+  const safe = /^[A-Za-z0-9_]{1,40}$/.test(code) ? code : "unknown";
+  console.error("saju-chat", safe);
+}
+
+function errorCode(error: unknown) {
+  if (!error || typeof error !== "object" || !("code" in error)) {
+    return "unknown";
+  }
+  const code = error.code;
+  if (typeof code !== "string" || !/^[A-Za-z0-9_]{1,40}$/.test(code)) {
+    return "unknown";
+  }
+  return code;
+}
+
+function failDb(error: unknown): never {
+  logCode(errorCode(error));
+  throw new Error("saju-chat");
+}
+
+function logCaught(error: unknown) {
+  if (error instanceof Error && error.message === "saju-chat") return;
+  logCode(errorCode(error));
+}
+
+function adminDb(): ChatDb {
+  return createAdminClient() as unknown as ChatDb;
+}
+
+function readUuid(value: unknown) {
+  if (typeof value !== "string") return null;
+  const id = value.trim().toLowerCase();
+  return uuidPattern.test(id) ? id : null;
+}
+
+function readCharacter(value: unknown): SajuChatCharacterKey | null {
+  if (typeof value !== "string" || !isSajuChatCharacterKey(value)) return null;
+  return value;
+}
+
+function readGender(value: unknown): SajuChatGender | null {
+  if (typeof value !== "string" || !isSajuChatGender(value)) return null;
+  return value;
+}
+
+function readQuestion(value: unknown) {
+  if (typeof value !== "string") return null;
+  const question = value.trim();
+  if (question.length < 1 || Array.from(question).length > 300) return null;
+  return question;
+}
+
+function hashGuestKey(token: string) {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function prepareBirth(
+  value: unknown,
+): { birth: SajuInput; chart: SajuChart } | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return null;
+  }
+  let result: ReturnType<typeof calculateSaju>;
+  try {
+    result = calculateSaju(value as SajuInput);
+  } catch {
+    return null;
+  }
+  if (!result.ok) return null;
+  const raw = value as SajuInput;
+  if (raw.calendar !== "solar" && raw.calendar !== "lunar") return null;
+  if (
+    !Number.isInteger(raw.year) ||
+    !Number.isInteger(raw.month) ||
+    !Number.isInteger(raw.day)
+  ) {
+    return null;
+  }
+  const hour = raw.hour;
+  const minute = raw.minute;
+  if (hour !== null && !Number.isInteger(hour)) return null;
+  if (minute !== null && !Number.isInteger(minute)) return null;
+  return {
+    birth: {
+      calendar: raw.calendar,
+      year: raw.year,
+      month: raw.month,
+      day: raw.day,
+      isLeapMonth: raw.isLeapMonth === true,
+      hour,
+      minute,
+    },
+    chart: result.chart,
+  };
+}
+
+function emptyRoom(
+  characterKey: SajuChatCharacterKey,
+  isMember: boolean,
+): ChatRoomData {
+  return {
+    characterKey,
+    threadId: null,
+    state: "need_birth",
+    messages: [],
+    passRemaining: null,
+    isMember,
+  };
+}
+
+function readThread(value: unknown): ThreadRow | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const id = readUuid(row.id);
+  const characterKey = readCharacter(row.character_key);
+  const gender = readGender(row.gender);
+  if (!id || !characterKey || !gender) return null;
+  if (typeof row.free_question_used !== "boolean") return null;
+  if (!row.chart || typeof row.chart !== "object" || Array.isArray(row.chart)) {
+    return null;
+  }
+  const userId = row.user_id == null ? null : readUuid(row.user_id);
+  if (row.user_id != null && !userId) return null;
+  return {
+    id,
+    userId,
+    characterKey,
+    gender,
+    chart: row.chart as SajuChart,
+    freeQuestionUsed: row.free_question_used,
+  };
+}
+
+function readMessage(value: unknown): MessageRow | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const id = readUuid(row.id);
+  if (!id || (row.role !== "user" && row.role !== "assistant")) return null;
+  if (typeof row.locked !== "boolean") return null;
+  if (typeof row.created_at !== "string" || row.created_at.length < 1) {
+    return null;
+  }
+  if (
+    !row.content ||
+    typeof row.content !== "object" ||
+    Array.isArray(row.content)
+  ) {
+    return null;
+  }
+  return {
+    id,
+    role: row.role,
+    content: row.content as Record<string, unknown>,
+    locked: row.locked,
+    createdAt: row.created_at,
+  };
+}
+
+function readPass(value: unknown): PassRow | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (typeof row.payment_status !== "string") return null;
+  if (
+    !Number.isInteger(row.questions_total) ||
+    !Number.isInteger(row.questions_used)
+  ) {
+    return null;
+  }
+  const expiresAt =
+    row.expires_at == null
+      ? null
+      : typeof row.expires_at === "string"
+        ? row.expires_at
+        : null;
+  if (row.expires_at != null && expiresAt === null) return null;
+  return {
+    paymentStatus: row.payment_status,
+    questionsTotal: row.questions_total as number,
+    questionsUsed: row.questions_used as number,
+    expiresAt,
+  };
+}
+
+function readUserText(content: Record<string, unknown>) {
+  if (typeof content.text !== "string") return null;
+  const text = content.text.trim();
+  return text.length > 0 ? text : null;
+}
+
+function readStoredAnswer(
+  content: Record<string, unknown>,
+): SajuChatAnswer | null {
+  const questions = content.suggested_questions;
+  if (
+    typeof content.conclusion !== "string" ||
+    content.conclusion.trim() === "" ||
+    typeof content.reason !== "string" ||
+    typeof content.timing !== "string" ||
+    typeof content.advice !== "string" ||
+    !Array.isArray(questions)
+  ) {
+    return null;
+  }
+  const suggested: string[] = [];
+  for (const item of questions) {
+    if (typeof item !== "string") return null;
+    suggested.push(item);
+  }
+  return {
+    conclusion: content.conclusion,
+    reason: content.reason,
+    timing: content.timing,
+    advice: content.advice,
+    suggested_questions: suggested,
+  };
+}
+
+function questionsLeft(pass: PassRow, now: number) {
+  if (pass.paymentStatus !== "paid" || pass.expiresAt == null) return 0;
+  const expires = Date.parse(pass.expiresAt);
+  if (!Number.isFinite(expires) || expires <= now) return 0;
+  const left = pass.questionsTotal - pass.questionsUsed;
+  return left > 0 ? left : 0;
+}
+
+function describeRoom(
+  thread: ThreadRow | null,
+  isMember: boolean,
+  passes: PassRow[],
+  now: number,
+): RoomFacts {
+  if (!thread) {
+    return { state: "need_birth", passRemaining: null, reveal: false };
+  }
+  const usable = isMember
+    ? passes.reduce((sum, pass) => sum + questionsLeft(pass, now), 0)
+    : 0;
+  const reveal = usable > 0;
+  if (!thread.freeQuestionUsed) {
+    return { state: "ready", passRemaining: null, reveal };
+  }
+  if (usable > 0) {
+    return { state: "pass_active", passRemaining: usable, reveal: true };
+  }
+  const bought =
+    isMember && passes.some((pass) => pass.paymentStatus === "paid");
+  if (bought) {
+    return { state: "pass_empty", passRemaining: null, reveal: false };
+  }
+  return { state: "free_used", passRemaining: null, reveal: false };
+}
+
+async function sessionUserId(): Promise<SessionUser> {
+  try {
+    const supabase = (await createClient()) as unknown as {
+      auth: {
+        getUser(): Promise<{
+          data: { user: { id?: string } | null };
+          error: { name?: string } | null;
+        }>;
+      };
+    };
+    const { data, error } = await supabase.auth.getUser();
+    if (error?.name === "AuthSessionMissingError") return null;
+    if (error) {
+      logCode("auth");
+      return "unavailable";
+    }
+    if (!data.user?.id) return null;
+    const id = readUuid(data.user.id);
+    if (!id) {
+      logCode("auth");
+      return "unavailable";
+    }
+    return id;
+  } catch {
+    logCode("auth");
+    return "unavailable";
+  }
+}
+
+async function readGuestToken() {
+  try {
+    const jar = await cookies();
+    const value = jar.get(guestCookie)?.value;
+    if (typeof value !== "string" || !guestTokenPattern.test(value))
+      return null;
+    return value;
+  } catch {
+    logCode("cookie");
+    return null;
+  }
+}
+
+async function currentGuestHash() {
+  const token = await readGuestToken();
+  if (!token) return null;
+  const hash = hashGuestKey(token);
+  return hashPattern.test(hash) ? hash : null;
+}
+
+async function ensureGuestHash() {
+  const existing = await currentGuestHash();
+  if (existing) return existing;
+  try {
+    const token = randomBytes(32).toString("base64url");
+    if (!guestTokenPattern.test(token)) {
+      logCode("cookie");
+      return null;
+    }
+    const jar = await cookies();
+    jar.set(guestCookie, token, {
+      httpOnly: true,
+      secure: true,
+      sameSite: "lax",
+      path: "/ai-saju",
+      maxAge: guestMaxAge,
+    });
+    return hashGuestKey(token);
+  } catch {
+    logCode("cookie");
+    return null;
+  }
+}
+
+async function latestThread(
+  db: ChatDb,
+  filters: Array<{ column: string; value: unknown }>,
+  guestOnly: boolean,
+) {
+  let query = db
+    .from("saju_chat_threads")
+    .select("*")
+    .order("last_used_at", { ascending: false })
+    .limit(1);
+  for (const filter of filters) {
+    query = query.eq(filter.column, filter.value);
+  }
+  if (guestOnly) query = query.is("user_id", null);
+  const { data, error } = await query.maybeSingle();
+  if (error) failDb(error);
+  if (data == null) return null;
+  const thread = readThread(data);
+  if (!thread) {
+    logCode("row");
+    return null;
+  }
+  return thread;
+}
+
+async function claimGuestThread(db: ChatDb, threadId: string, userId: string) {
+  const { data, error } = await db
+    .from("saju_chat_threads")
+    .update({ user_id: userId })
+    .eq("id", threadId)
+    .is("user_id", null)
+    .select("id");
+  if (error) failDb(error);
+  return Array.isArray(data) && data.length > 0;
+}
+
+async function findThread(
+  db: ChatDb,
+  characterKey: SajuChatCharacterKey,
+  userId: string | null,
+  guestHash: string | null,
+) {
+  if (userId) {
+    const member = await latestThread(
+      db,
+      [
+        { column: "user_id", value: userId },
+        { column: "character_key", value: characterKey },
+      ],
+      false,
+    );
+    if (member) return member;
+    if (!guestHash) return null;
+    const guest = await latestThread(
+      db,
+      [
+        { column: "guest_key_hash", value: guestHash },
+        { column: "character_key", value: characterKey },
+      ],
+      true,
+    );
+    if (!guest) return null;
+    const claimed = await claimGuestThread(db, guest.id, userId);
+    if (!claimed) {
+      return latestThread(
+        db,
+        [
+          { column: "user_id", value: userId },
+          { column: "character_key", value: characterKey },
+        ],
+        false,
+      );
+    }
+    const again = await latestThread(
+      db,
+      [
+        { column: "user_id", value: userId },
+        { column: "character_key", value: characterKey },
+      ],
+      false,
+    );
+    return again ?? { ...guest, userId };
+  }
+  if (!guestHash) return null;
+  return latestThread(
+    db,
+    [
+      { column: "guest_key_hash", value: guestHash },
+      { column: "character_key", value: characterKey },
+    ],
+    true,
+  );
+}
+
+async function loadPasses(db: ChatDb, userId: string) {
+  const { data, error } = await db
+    .from("saju_chat_passes")
+    .select("*")
+    .eq("user_id", userId);
+  if (error) failDb(error);
+  if (!Array.isArray(data)) return [];
+  const passes: PassRow[] = [];
+  for (const item of data) {
+    const pass = readPass(item);
+    if (pass) passes.push(pass);
+  }
+  return passes;
+}
+
+function messageView(row: MessageRow, reveal: boolean): ChatMessageView | null {
+  if (row.role === "user") {
+    const text = readUserText(row.content);
+    if (!text) return null;
+    return {
+      id: row.id,
+      role: "user",
+      text,
+      locked: false,
+      createdAt: row.createdAt,
+    };
+  }
+  const answer = readStoredAnswer(row.content);
+  if (!answer) return null;
+  return toChatMessageView(answer, {
+    unlocked: row.locked ? reveal : true,
+    id: row.id,
+    createdAt: row.createdAt,
+  });
+}
+
+async function loadMessageViews(db: ChatDb, threadId: string, reveal: boolean) {
+  const { data, error } = await db
+    .from("saju_chat_messages")
+    .select("*")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: true });
+  if (error) failDb(error);
+  if (!Array.isArray(data)) return [];
+  const views: ChatMessageView[] = [];
+  for (const item of data) {
+    const row = readMessage(item);
+    if (!row) continue;
+    const view = messageView(row, reveal);
+    if (view) views.push(view);
+  }
+  return views;
+}
+
+async function buildRoom(
+  db: ChatDb,
+  characterKey: SajuChatCharacterKey,
+  userId: string | null,
+  thread: ThreadRow | null,
+) {
+  const passes = userId ? await loadPasses(db, userId) : [];
+  const facts = describeRoom(thread, userId !== null, passes, Date.now());
+  const messages = thread
+    ? await loadMessageViews(db, thread.id, facts.reveal)
+    : [];
+  return {
+    characterKey: thread?.characterKey ?? characterKey,
+    threadId: thread?.id ?? null,
+    state: facts.state,
+    messages,
+    passRemaining: facts.passRemaining,
+    isMember: userId !== null,
+  } satisfies ChatRoomData;
+}
+
+async function roomFor(characterKey: SajuChatCharacterKey) {
+  const user = await sessionUserId();
+  const memberId = typeof user === "string" ? user : null;
+  const guestHash = await currentGuestHash();
+  const db = adminDb();
+  const thread = await findThread(db, characterKey, memberId, guestHash);
+  return buildRoom(db, characterKey, memberId, thread);
+}
+
+export async function loadChatRoom(
+  characterKey: SajuChatCharacterKey,
+): Promise<ChatRoomData> {
+  const key = readCharacter(characterKey);
+  if (!key) return emptyRoom("mago", false);
+  try {
+    return await roomFor(key);
+  } catch (error) {
+    logCaught(error);
+    return emptyRoom(key, false);
+  }
+}
+
+async function insertThread(
+  db: ChatDb,
+  input: {
+    userId: string | null;
+    guestHash: string | null;
+    characterKey: SajuChatCharacterKey;
+    gender: SajuChatGender;
+    birth: SajuInput;
+    chart: SajuChart;
+  },
+) {
+  const version = input.chart.version;
+  if (
+    typeof version !== "string" ||
+    version.length < 1 ||
+    version.length > 40
+  ) {
+    logCode("chart");
+    return false;
+  }
+  const { error } = await db
+    .from("saju_chat_threads")
+    .insert({
+      user_id: input.userId,
+      guest_key_hash: input.guestHash,
+      character_key: input.characterKey,
+      gender: input.gender,
+      birth_input: input.birth,
+      chart: input.chart,
+      chart_version: version,
+      free_question_used: false,
+    })
+    .select("id")
+    .single();
+  if (error) {
+    logCode(errorCode(error));
+    return false;
+  }
+  return true;
+}
+
+export async function openChatThread(
+  characterKey: unknown,
+  gender: unknown,
+  birth: unknown,
+): Promise<StartChatResult> {
+  const key = readCharacter(characterKey);
+  const parsedGender = readGender(gender);
+  const prepared = prepareBirth(birth);
+  if (!key || !parsedGender || !prepared) {
+    return { ok: false, error: "invalid" };
+  }
+  const user = await sessionUserId();
+  if (user === "unavailable") return { ok: false, error: "invalid" };
+  const guestHash = await ensureGuestHash();
+  if (!user && !guestHash) return { ok: false, error: "invalid" };
+  try {
+    const db = adminDb();
+    const existing = await findThread(db, key, user, guestHash);
+    if (!existing) {
+      const inserted = await insertThread(db, {
+        userId: user,
+        guestHash,
+        characterKey: key,
+        gender: parsedGender,
+        birth: prepared.birth,
+        chart: prepared.chart,
+      });
+      if (!inserted) return { ok: false, error: "invalid" };
+    }
+    return { ok: true, room: await roomFor(key) };
+  } catch (error) {
+    logCaught(error);
+    return { ok: false, error: "invalid" };
+  }
+}
+
+async function claimFree(db: ChatDb, threadId: string) {
+  const { data, error } = await db
+    .from("saju_chat_threads")
+    .update({ free_question_used: true })
+    .eq("id", threadId)
+    .eq("free_question_used", false)
+    .select("id");
+  if (error) failDb(error);
+  return Array.isArray(data) && data.length > 0;
+}
+
+async function clearFree(db: ChatDb, threadId: string) {
+  const { error } = await db
+    .from("saju_chat_threads")
+    .update({ free_question_used: false })
+    .eq("id", threadId)
+    .select("id");
+  if (error) logCode(errorCode(error));
+}
+
+function consumedPassId(data: unknown) {
+  if (!Array.isArray(data) || data.length < 1) return null;
+  const row = data[0];
+  if (!row || typeof row !== "object") return null;
+  return readUuid((row as { pass_id?: unknown }).pass_id);
+}
+
+async function consumePass(db: ChatDb, userId: string) {
+  const { data, error } = await db.rpc("consume_saju_chat_pass", {
+    p_user_id: userId,
+    p_now: new Date().toISOString(),
+  });
+  if (error) failDb(error);
+  return consumedPassId(data);
+}
+
+async function releasePass(db: ChatDb, passId: string) {
+  const { error } = await db.rpc("release_saju_chat_pass", {
+    p_pass_id: passId,
+  });
+  if (error) logCode(errorCode(error));
+}
+
+async function everPaid(db: ChatDb, userId: string) {
+  const passes = await loadPasses(db, userId);
+  return passes.some((pass) => pass.paymentStatus === "paid");
+}
+
+function historyTurn(value: unknown): SajuChatHistoryTurn | null {
+  const row = readMessage(value);
+  if (!row) return null;
+  if (row.role === "user") {
+    const text = readUserText(row.content);
+    return text ? { role: "user", text } : null;
+  }
+  const answer = readStoredAnswer(row.content);
+  return answer ? { role: "assistant", ...answer } : null;
+}
+
+async function loadHistory(db: ChatDb, threadId: string) {
+  const { data, error } = await db
+    .from("saju_chat_messages")
+    .select("*")
+    .eq("thread_id", threadId)
+    .order("created_at", { ascending: true });
+  if (error) failDb(error);
+  if (!Array.isArray(data)) return [];
+  const turns: SajuChatHistoryTurn[] = [];
+  for (const item of data) {
+    const turn = historyTurn(item);
+    if (turn) turns.push(turn);
+  }
+  return turns;
+}
+
+async function callModel(
+  request: AiJsonRequest,
+): Promise<AiJsonResult<unknown>> {
+  try {
+    return await generateJson(request);
+  } catch {
+    return {
+      ok: false,
+      error: "provider_error",
+      message: "",
+      provider: "mock",
+      model: "unknown",
+      latencyMs: 0,
+    };
+  }
+}
+
+async function rememberUsage(result: AiJsonResult<unknown>) {
+  try {
+    await recordAiUsage({
+      kind: "chat",
+      orderId: null,
+      result,
+      promptVersion: CHAT_PROMPT_VERSION,
+    });
+  } catch {
+    logCode("usage");
+  }
+}
+
+async function composeAnswer(
+  db: ChatDb,
+  thread: ThreadRow,
+  question: string,
+  saving: { locked: boolean; passId: string | null },
+) {
+  const history = await loadHistory(db, thread.id);
+  const built = buildChatRequest({
+    characterKey: thread.characterKey,
+    chart: thread.chart,
+    gender: thread.gender,
+    history,
+    question,
+  });
+  if (!built.ok) return false;
+  const result = await callModel(built.request);
+  await rememberUsage(result);
+  if (!result.ok) return false;
+  const parsed = parseChatAnswer(result.data);
+  if (!parsed.ok) return false;
+  const now = new Date();
+  const { error } = await db
+    .from("saju_chat_messages")
+    .insert([
+      {
+        thread_id: thread.id,
+        role: "user",
+        content: { text: question },
+        locked: false,
+        pass_id: null,
+        prompt_version: null,
+        created_at: now.toISOString(),
+      },
+      {
+        thread_id: thread.id,
+        role: "assistant",
+        content: parsed.answer,
+        locked: saving.locked,
+        pass_id: saving.passId,
+        prompt_version: CHAT_PROMPT_VERSION,
+        created_at: new Date(now.getTime() + 1).toISOString(),
+      },
+    ])
+    .select("id");
+  if (error) {
+    logCode(errorCode(error));
+    return false;
+  }
+  const touched = await db
+    .from("saju_chat_threads")
+    .update({ last_used_at: new Date(now.getTime() + 1).toISOString() })
+    .eq("id", thread.id)
+    .select("id");
+  if (touched.error) logCode(errorCode(touched.error));
+  return true;
+}
+
+export async function askChatQuestion(
+  characterKey: unknown,
+  question: unknown,
+): Promise<SendChatResult> {
+  const key = readCharacter(characterKey);
+  const text = readQuestion(question);
+  if (!key || !text) return { ok: false, error: "invalid" };
+  const user = await sessionUserId();
+  if (user === "unavailable") return { ok: false, error: "invalid" };
+  const guestHash = await currentGuestHash();
+  const db = adminDb();
+  let threadId: string | null = null;
+  let claimed = false;
+  let passId: string | null = null;
+  let committed = false;
+  try {
+    const thread = await findThread(db, key, user, guestHash);
+    if (!thread) return { ok: false, error: "need_birth" };
+    threadId = thread.id;
+    claimed = await claimFree(db, thread.id);
+    if (claimed) {
+      const saved = await composeAnswer(db, thread, text, {
+        locked: true,
+        passId: null,
+      });
+      if (!saved) {
+        await clearFree(db, thread.id);
+        return { ok: false, error: "ai_failed" };
+      }
+      committed = true;
+      return { ok: true, room: await roomFor(key) };
+    }
+    if (!user) return { ok: false, error: "need_login" };
+    passId = await consumePass(db, user);
+    if (!passId) {
+      const bought = await everPaid(db, user);
+      return { ok: false, error: bought ? "pass_empty" : "free_used" };
+    }
+    const saved = await composeAnswer(db, thread, text, {
+      locked: false,
+      passId,
+    });
+    if (!saved) {
+      await releasePass(db, passId);
+      return { ok: false, error: "ai_failed" };
+    }
+    committed = true;
+    return { ok: true, room: await roomFor(key) };
+  } catch (error) {
+    logCaught(error);
+    if (!committed) {
+      if (claimed && threadId) await clearFree(db, threadId);
+      if (passId) await releasePass(db, passId);
+    }
+    return { ok: false, error: "ai_failed" };
+  }
+}
