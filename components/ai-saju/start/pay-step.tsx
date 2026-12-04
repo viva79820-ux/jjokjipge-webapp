@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import {
+  formatMobileInput,
+  nextMobileDigits,
+} from "@/components/ai-saju/phone-input";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
@@ -332,19 +336,44 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
             id="saju-pay-phone"
             name="phone"
             inputMode="numeric"
-            value={phone}
+            autoComplete="tel"
+            maxLength={13}
+            value={formatMobileInput(phone)}
             disabled={pending}
             aria-invalid={Boolean(errors.phone ?? typedPhoneError)}
             aria-describedby="saju-pay-phone-hint"
             onChange={(event) => {
-              setPhone(phoneDigits(event.target.value));
+              const input = event.currentTarget;
+              const native = event.nativeEvent;
+              const inputType =
+                native instanceof InputEvent ? native.inputType : "";
+              setPhone(
+                nextMobileDigits(
+                  phone,
+                  input.value,
+                  input.selectionStart ?? input.value.length,
+                  inputType,
+                ),
+              );
+              clearError("phone");
+            }}
+            onPaste={(event) => {
+              event.preventDefault();
+              const input = event.currentTarget;
+              const start = input.selectionStart ?? 0;
+              const end = input.selectionEnd ?? start;
+              const merged =
+                input.value.slice(0, start) +
+                event.clipboardData.getData("text") +
+                input.value.slice(end);
+              setPhone(formatMobileInput(merged).replace(/\D/g, ""));
               clearError("phone");
             }}
             className={`${fieldClass} ${focus}`}
           />
           <div className="flex items-start justify-between gap-3">
             <p id="saju-pay-phone-hint" className="text-caption text-muted">
-              ‘-’ 없이 숫자 11자리
+              숫자만 입력하면 ‘-’가 자동으로 들어가요
             </p>
             <span className="shrink-0 text-caption font-bold text-brand">
               {phone.length} / 11
