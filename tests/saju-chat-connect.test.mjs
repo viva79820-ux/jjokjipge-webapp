@@ -470,6 +470,50 @@ test("질문 오류 코드는 문구와 버튼을 보여주고 실패하면 질�
   }
 });
 
+test("무료 질문 하루 제한은 안내와 버튼을 보여주고 질문을 입력창에 남긴다", async () => {
+  const copy =
+    "오늘 쓸 수 있는 무료 질문을 모두 썼어요. 내일 다시 물어보시거나, 상담권으로 이어서 물어볼 수 있어요.";
+  const loginHref = "/login?next=/ai-saju/chat/mago";
+  const collapsed = (text) => text.replace(/\s+/g, " ");
+
+  const guest = await mount(room({ isMember: false }));
+  harness.sendResult = { ok: false, error: "free_limit" };
+  await guest.click(guest.buttonText(question));
+  const guestText = guest.text();
+  assert.ok(collapsed(guestText).includes(copy), guestText);
+  const link = find(
+    guest.container,
+    (node) => node.tagName === "A" && node.getAttribute?.("href") === loginHref,
+  );
+  assert.ok(link);
+  assert.match(textOf(link), /로그인/);
+  assert.equal(
+    new URL(loginHref, "https://angelsaju.com").searchParams.get("next"),
+    "/ai-saju/chat/mago",
+  );
+  assert.equal(guest.labeled("질문 입력").value, question);
+  assert.equal(guestText.includes("곧 열려요"), false);
+  assert.equal(guestText.includes("생각하는 중"), false);
+  await guest.unmount();
+
+  const member = await mount(room({ isMember: true }));
+  harness.sendResult = { ok: false, error: "free_limit" };
+  await member.click(member.buttonText(question));
+  const memberText = member.text();
+  assert.ok(collapsed(memberText).includes(copy), memberText);
+  const pass = member.buttonText("곧 열려요");
+  assert.equal(pass.disabled, true);
+  assert.equal(member.labeled("질문 입력").value, question);
+  const memberLink = find(
+    member.container,
+    (node) => node.tagName === "A" && node.getAttribute?.("href") === loginHref,
+  );
+  assert.equal(memberLink, null);
+  assert.equal(memberText.includes("로그인"), false);
+  assert.equal(memberText.includes("생각하는 중"), false);
+  await member.unmount();
+});
+
 test("보내는 동안 질문과 생각을 보여주고 입력과 버튼을 막는다", async () => {
   let release;
   const view = await mount(room());

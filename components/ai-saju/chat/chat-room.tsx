@@ -19,6 +19,7 @@ import type { SajuInput } from "@/lib/saju/types";
 export type ChatAlert =
   | "need_login"
   | "free_used"
+  | "free_limit"
   | "pass_empty"
   | "ai_failed"
   | "invalid"
@@ -142,6 +143,24 @@ function ChatAlertCard({
           상담권으로 이어서 물어볼 수 있어요.
         </p>
         <PassButton onPurchase={onPurchase} />
+      </section>
+    );
+  }
+  if (alert === "free_limit") {
+    return (
+      <section
+        role="alert"
+        className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5"
+      >
+        <p className="text-label leading-[21px]">
+          오늘 쓸 수 있는 무료 질문을 모두 썼어요. 내일 다시 물어보시거나,
+          상담권으로 이어서 물어볼 수 있어요.
+        </p>
+        {isMember ? (
+          <PassButton onPurchase={onPurchase} />
+        ) : (
+          <LoginLink href={loginHref} />
+        )}
       </section>
     );
   }

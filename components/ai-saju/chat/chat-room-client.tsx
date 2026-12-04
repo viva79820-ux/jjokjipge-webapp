@@ -41,6 +41,7 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
         }
         if (result.error === "free_limit") {
           setDraft(value);
+          setAlert("free_limit");
           return;
         }
         if (result.error === "ai_failed") setDraft(value);
