@@ -1,17 +1,19 @@
 {
   "id": "chat-money-001",
   "kind": "chat",
-  "character": "seonnyeo",
-  "chart": {
-    "year": "乙丑",
-    "month": "丁卯",
-    "day": "己巳",
-    "hour": null
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1991,
+    "month": 8,
+    "day": 3,
+    "hour": null,
+    "minute": null
   },
-  "question": "재물 운은 어떤 편인지 듣고 싶어요.",
+  "gender": "female",
+  "question": "재물운은 어떤 편인가요?",
   "repeat": 3,
   "expect": {
-    "maxChars": 600,
     "mustInclude": [],
     "mustNotInclude": []
   }

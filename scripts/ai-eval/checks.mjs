@@ -408,6 +408,28 @@ export function checkMustInclude(answer, phrases) {
   return result("mustInclude", false, `없는 문구: ${missing.join(", ")}`);
 }
 
+export function checkChatShape(data, parse) {
+  if (typeof parse !== "function") {
+    return result("chat_shape", false, "대화 검사기를 불러오지 못했다");
+  }
+  const parsed = parse(data);
+  if (!parsed || parsed.ok !== true) {
+    const reason =
+      parsed && typeof parsed.reason === "string" && parsed.reason !== ""
+        ? parsed.reason
+        : "invalid_shape";
+    return result("chat_shape", false, `대화 형식: ${reason}`);
+  }
+  const warnings = Array.isArray(parsed.warnings) ? parsed.warnings : [];
+  if (warnings.includes("conclusion_length")) {
+    return result("chat_shape", false, "대화 형식: conclusion_length");
+  }
+  if (warnings.includes("suggested_questions_count")) {
+    return result("chat_shape", false, "대화 형식: suggested_questions_count");
+  }
+  return result("chat_shape", true, "대화 형식이 맞다");
+}
+
 export function checkReportShape(content, toc, validate, productSlug) {
   if (typeof validate !== "function") {
     return result("report_shape", false, "결과지 검사기를 불러오지 못했다");
@@ -463,15 +485,19 @@ function reportAdviceText(content) {
   return parts.join("\n");
 }
 
-export function checkReportForbidden(content) {
-  const text = reportAdviceText(content);
+export function checkForbiddenText(text) {
+  const source = typeof text === "string" ? text : "";
   const hits = REPORT_FORBIDDEN_PHRASES.filter((phrase) =>
-    text.includes(phrase),
+    source.includes(phrase),
   );
   if (hits.length === 0) {
     return result("report_forbidden", true, "금칙 표현이 없다");
   }
   return result("report_forbidden", false, `금칙 표현: ${hits.join(", ")}`);
+}
+
+export function checkReportForbidden(content) {
+  return checkForbiddenText(reportAdviceText(content));
 }
 
 export function checkMustNotInclude(answer, phrases) {

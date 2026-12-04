@@ -1,0 +1,29 @@
+"use server";
+
+import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import type { SajuInput } from "@/lib/saju";
+
+import type { SajuChatCharacterKey, SajuChatGender } from "./prompt";
+import {
+  askChatQuestion,
+  openChatThread,
+  type SendChatResult,
+  type StartChatResult,
+} from "./service";
+
+export async function startChatThreadAction(
+  characterKey: SajuChatCharacterKey,
+  gender: SajuChatGender,
+  birth: SajuInput,
+): Promise<StartChatResult | { ok: false; error: "disabled" }> {
+  if (!isAiSajuEnabled()) return { ok: false, error: "disabled" };
+  return openChatThread(characterKey, gender, birth);
+}
+
+export async function sendChatQuestionAction(
+  characterKey: SajuChatCharacterKey,
+  question: string,
+): Promise<SendChatResult | { ok: false; error: "disabled" }> {
+  if (!isAiSajuEnabled()) return { ok: false, error: "disabled" };
+  return askChatQuestion(characterKey, question);
+}

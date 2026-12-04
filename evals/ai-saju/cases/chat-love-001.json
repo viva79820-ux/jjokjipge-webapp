@@ -1,17 +1,19 @@
 {
   "id": "chat-love-001",
   "kind": "chat",
-  "character": "mago",
-  "chart": {
-    "year": "甲子",
-    "month": "丙寅",
-    "day": "戊辰",
-    "hour": "庚申"
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1998,
+    "month": 2,
+    "day": 17,
+    "hour": 16,
+    "minute": 5
   },
-  "question": "요즘 연애 운이 어떤지 궁금해요.",
+  "gender": "female",
+  "question": "연애가 시작될 시기는 언제쯤일까요?",
   "repeat": 3,
   "expect": {
-    "maxChars": 600,
     "mustInclude": [],
     "mustNotInclude": []
   }

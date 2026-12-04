@@ -211,7 +211,7 @@ test("잠긴 화면에는 이유와 시기와 조언을 넣지 않는다", () =>
   const locked = toChatMessageView(answer, { unlocked: false });
   assert.equal(locked.locked, true);
   assert.equal(locked.conclusion, answer.conclusion);
-  assert.deepEqual(locked.suggested_questions, answer.suggested_questions);
+  assert.deepEqual(locked.suggestedQuestions, answer.suggested_questions);
   assert.equal(Object.hasOwn(locked, "reason"), false);
   assert.equal(Object.hasOwn(locked, "timing"), false);
   assert.equal(Object.hasOwn(locked, "advice"), false);
