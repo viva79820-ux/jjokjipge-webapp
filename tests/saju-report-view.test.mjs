@@ -15,7 +15,7 @@ const otherUserId = "10000000-0000-4000-8000-000000000099";
 const productId = "20000000-0000-4000-8000-000000000001";
 const phone = "010-1234-5678";
 const orderColumns =
-  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, payment_status, paid_at, expires_at, report_status, product_id, user_id";
+  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, personal_purged_at, payment_status, paid_at, expires_at, report_status, product_id, user_id";
 
 function load(specifier, adapters = {}) {
   const cache = new Map();

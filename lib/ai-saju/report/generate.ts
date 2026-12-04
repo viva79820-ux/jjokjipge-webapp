@@ -27,7 +27,8 @@ export type SajuReportGenerateError =
   | "unsupported_product"
   | "ai_failed"
   | "invalid_output"
-  | "db_error";
+  | "db_error"
+  | "purged";
 
 export type SajuReportGenerateResult =
   | { ok: true; status: "ready" | "already_ready" }
@@ -39,7 +40,7 @@ const ORDER_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ORDER_COLUMNS =
-  "id, product_id, payment_status, report_status, chart, gender, target_year, updated_at";
+  "id, product_id, payment_status, report_status, chart, gender, birth_input, personal_purged_at, target_year, updated_at";
 const PRODUCT_COLUMNS = "id, slug, character_key, toc";
 const REPORT_COLUMNS = "order_id";
 
@@ -50,7 +51,7 @@ type OrderRow = {
   paymentStatus: string;
   reportStatus: string;
   chart: unknown;
-  gender: string;
+  gender: string | null;
   targetYear: unknown;
 };
 
@@ -114,18 +115,23 @@ function failure(error: SajuReportGenerateError): SajuReportGenerateResult {
   return { ok: false, error };
 }
 
+function isPurgedRecord(data: Record<string, unknown>) {
+  if (data.personal_purged_at != null) return true;
+  return data.birth_input == null && data.chart == null;
+}
+
 function readOrder(data: unknown): OrderRow | null {
   if (!isRecord(data)) return null;
   if (typeof data.product_id !== "string") return null;
   if (typeof data.payment_status !== "string") return null;
   if (typeof data.report_status !== "string") return null;
-  if (typeof data.gender !== "string") return null;
+  if (data.gender != null && typeof data.gender !== "string") return null;
   return {
     productId: data.product_id,
     paymentStatus: data.payment_status,
     reportStatus: data.report_status,
-    chart: data.chart,
-    gender: data.gender,
+    chart: data.chart ?? null,
+    gender: typeof data.gender === "string" ? data.gender : null,
     targetYear: data.target_year,
   };
 }
@@ -145,7 +151,8 @@ async function loadOrder(
   db: AdminDb,
   orderId: string,
 ): Promise<
-  { ok: true; order: OrderRow } | { ok: false; error: "not_found" | "db_error" }
+  | { ok: true; order: OrderRow }
+  | { ok: false; error: "not_found" | "db_error" | "purged" }
 > {
   try {
     const { data, error } = await db
@@ -157,8 +164,14 @@ async function loadOrder(
       logIssue(orderId, errorCode(error));
       return { ok: false, error: "db_error" };
     }
+    if (data == null) return { ok: false, error: "not_found" };
+    if (isRecord(data) && isPurgedRecord(data)) {
+      logIssue(orderId, "purged");
+      return { ok: false, error: "purged" };
+    }
     const order = readOrder(data);
-    if (!order) return { ok: false, error: "not_found" };
+    if (!order || order.gender == null)
+      return { ok: false, error: "not_found" };
     return { ok: true, order };
   } catch (error) {
     logIssue(orderId, errorCode(error));
@@ -390,6 +403,7 @@ async function runGeneration(
   const loaded = await loadOrder(db, orderId);
   if (!loaded.ok) return failure(loaded.error);
   const order = loaded.order;
+  if (typeof order.gender !== "string") return failure("not_found");
 
   const productLoaded = await loadProduct(db, orderId, order.productId);
   if (!productLoaded.ok) return failure(productLoaded.error);
@@ -446,6 +460,7 @@ async function runGeneration(
   });
   if (!built.ok) {
     logIssue(orderId, built.error);
+    if (built.error === "purged") return failure("purged");
     const marked = await setReportStatus(db, orderId, "failed");
     if (!marked) return failure("db_error");
     return failure("invalid_output");

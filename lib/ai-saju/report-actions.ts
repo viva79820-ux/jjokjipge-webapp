@@ -13,6 +13,7 @@ const noAccessMessage =
   "결과지를 볼 수 있는 권한이 없어요. 내 정보에서 다시 찾아 주세요.";
 const limitMessage =
   "지금은 결과지를 만들 수 없어요. 0507-1498-0232로 문의해 주세요.";
+const purgedMessage = "개인정보 보관 기간이 끝나 결과지를 다시 만들 수 없어요.";
 const statusMessage =
   "결과지 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const missingOrderMessage = "주문을 찾지 못했어요.";
@@ -209,6 +210,10 @@ export async function retrySajuReport(
     if (!generated.ok && generated.error === "limit_reached") {
       logIssue(id, "limit_reached");
       return { ok: false, message: limitMessage };
+    }
+    if (!generated.ok && generated.error === "purged") {
+      logIssue(id, "purged");
+      return { ok: false, message: purgedMessage };
     }
     return flowFromGenerate(id, generated);
   } catch {
