@@ -147,18 +147,34 @@ test("스위치가 꺼진 준비 중 화면은 검색에 올리지 않는다", (
   assert.equal(enabled.includes("robots"), false);
 });
 
-test("사이트맵은 스위치가 꺼져 있을 때만 /ai-saju를 뺀다", () => {
+test("사이트맵은 스위치가 켜지면 /ai-saju만 담고 꺼지면 뺀다", () => {
   const sitemap = load("../lib/sitemap/entries.ts");
   const sample = [
     { url: "https://angelsaju.com/" },
     { url: "https://angelsaju.com/ai-saju" },
     { url: "https://angelsaju.com/ai-saju/" },
+    { url: "https://angelsaju.com/ai-saju/start/newyear" },
+    { url: "https://angelsaju.com/ai-saju/chat" },
+    { url: "https://angelsaju.com/ai-saju/me" },
+    { url: "https://angelsaju.com/ai-saju/report/sample" },
+    { url: "https://angelsaju.com/ai-saju/characters/mago" },
     { url: "https://angelsaju.com/ai-saju/result" },
     { url: "https://angelsaju.com/ai-saju-extra" },
     { url: "https://angelsaju.com/consult" },
   ];
-  const enabled = sitemap.withoutDisabledAiSajuUrls(sample, true);
-  assert.equal(enabled, sample);
+  const enabled = sitemap
+    .withoutDisabledAiSajuUrls(sample, true)
+    .map((item) => item.url);
+  assert.equal(
+    enabled.filter((url) => new URL(url).pathname === "/ai-saju").length,
+    1,
+  );
+  assert.equal(enabled.includes("https://angelsaju.com/ai-saju"), true);
+  assert.equal(
+    enabled.some((url) => new URL(url).pathname.startsWith("/ai-saju/")),
+    false,
+  );
+  assert.equal(enabled.includes("https://angelsaju.com/ai-saju-extra"), true);
   assert.deepEqual(
     sitemap.withoutDisabledAiSajuUrls(sample, false).map((item) => item.url),
     [
@@ -167,10 +183,29 @@ test("사이트맵은 스위치가 꺼져 있을 때만 /ai-saju를 뺀다", () 
       "https://angelsaju.com/consult",
     ],
   );
-  const current = sitemap.buildSitemap().map((item) => item.url);
+  const built = sitemap.buildSitemap();
+  const off = sitemap
+    .withoutDisabledAiSajuUrls(built, false)
+    .map((item) => item.url);
   assert.equal(
-    current.some((url) => new URL(url).pathname.startsWith("/ai-saju")),
+    off.some((url) => {
+      const pathname = new URL(url).pathname;
+      return pathname === "/ai-saju" || pathname.startsWith("/ai-saju/");
+    }),
     false,
+  );
+  const on = sitemap
+    .withoutDisabledAiSajuUrls(built, true)
+    .map((item) => item.url);
+  assert.equal(on.includes("https://angelsaju.com/ai-saju"), true);
+  assert.equal(
+    on.some((url) => new URL(url).pathname.startsWith("/ai-saju/")),
+    false,
+  );
+  const entriesSource = read("lib/sitemap/entries.ts");
+  assert.match(
+    entriesSource,
+    /대화 탭\(\/ai-saju\/chat\)은 2027-01-31 공식 오픈이라 사이트맵에 넣지 않는다\./,
   );
   const route = read("app/sitemap.ts");
   assert.match(route, /withoutDisabledAiSajuUrls\(/);

@@ -112,8 +112,10 @@ export function withoutDisabledAiSajuUrls(
   entries: MetadataRoute.Sitemap,
   enabled: boolean,
 ): MetadataRoute.Sitemap {
-  if (enabled) return entries;
-  return entries.filter((entry) => !isAiSajuSitemapUrl(entry.url));
+  const kept = entries.filter((entry) => !isAiSajuSitemapUrl(entry.url));
+  if (!enabled) return kept;
+  // 대화 탭(/ai-saju/chat)은 2027-01-31 공식 오픈이라 사이트맵에 넣지 않는다.
+  return [...kept, { url: new URL("/ai-saju", productionOrigin).href }];
 }
 
 function isAiSajuSitemapUrl(url: string) {

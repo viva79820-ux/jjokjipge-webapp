@@ -94,7 +94,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 3. 그 Production 배포를 빌드 캐시 없이 다시 배포한다. `NEXT_PUBLIC_` 값은 빌드에 들어가므로 캐시가 있으면 결제창 설정이 빠질 수 있다 (`docs/ai-saju/operations.md` 3절).
 4. `https://angelsaju.com/ai-saju`를 연다. 제목이 "내 사주, 무료로 먼저 보기"이면 새 홈이다. "AI 사주는 준비 중이에요"이면 스위치가 아직 꺼진 배포다 (`app/(site)/ai-saju/page.tsx`, `components/ai-saju/coming-soon.tsx`).
 5. 새 홈인데 "지금 준비 중인 풀이예요"이면 상품이 숨김이다. 그 운영 배포의 관리자 `/admin/saju-products`에서 `newyear`(신년 종합운)와 `love-marriage`(연애·결혼 사주)를 열고 노출을 저장한다. 초기 데이터는 둘 다 숨김이다. 손님 목록 캐시는 배포마다 따로라, 방금 배포한 운영 관리자에서 저장해야 그 화면이 비워진다. 운영 DB의 현재 노출 값은 이 문서에서 조회하지 않았으므로 `[확인 필요]`다 (`supabase/migrations/20261203130000_saju_products.sql`, `app/admin/(panel)/saju-products/editor.tsx`, `docs/ai-saju/operations.md` 4절).
-6. `https://angelsaju.com/sitemap.xml`을 연다. 현재 코드는 스위치가 켜져도 `/ai-saju`를 사이트맵에 넣지 않는다. `staticSitemapPaths`에 없고, `withoutDisabledAiSajuUrls`는 꺼져 있을 때만 주소를 빼며 켜져 있을 때 추가하지 않는다. `buildSitemap()` 결과에 `/ai-saju`가 없다는 테스트가 있다. 그래서 사이트맵에 `/ai-saju`가 없는 것은 이 코드 기준의 정상이다. 들어가 있으면 그때의 XML 주소만 적고, 어느 코드가 넣었는지는 `[확인 필요]`다 (`lib/sitemap/entries.ts`, `app/sitemap.ts`, `tests/ai-saju-coming-soon.test.mjs`).
+6. `https://angelsaju.com/sitemap.xml`을 연다. 켜면 sitemap.xml에 `/ai-saju`가 들어간다(하위 주소는 넣지 않음). `/ai-saju`가 있는지 본다 (`lib/sitemap/entries.ts`, `app/sitemap.ts`).
 
 ## 3. 6단계 검수
 
