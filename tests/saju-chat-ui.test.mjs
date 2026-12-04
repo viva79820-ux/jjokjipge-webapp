@@ -102,12 +102,14 @@ test("잘못된 상담사 키는 찾지 않고 스위치가 꺼지면 풀이로 
     /\bexport const (dynamic|revalidate|runtime)\b/.test(page),
     false,
   );
-  assert.match(page, /messages=\{\[\]\}/);
-  assert.match(page, /state="ready"/);
-  assert.match(page, /inputDisabled/);
+  assert.match(page, /await connection\(\)/);
+  assert.match(page, /loadChatRoom\(key\)/);
+  assert.match(page, /<ChatRoomClient/);
+  assert.equal(page.includes("inputDisabled"), false);
+  assert.equal(page.includes("messages={[]}"), false);
+  assert.equal(page.includes('state="ready"'), false);
   assert.equal(page.includes('role: "user"'), false);
   assert.equal(page.includes('role: "assistant"'), false);
-  assert.match(page, /from "@\/lib\/ai-saju\/chat\/suggested"/);
   assert.equal(page.includes("lib/ai-saju/chat/prompt"), false);
   assert.equal(room.includes("lib/ai-saju/chat"), false);
 });
@@ -224,6 +226,7 @@ test("사주 정보가 없으면 입력 자리를 두고 질문은 열지 않는
 });
 
 test("추천 질문은 캐릭터마다 suggested.ts와 같다", () => {
+  const client = read("components/ai-saju/chat/chat-room-client.tsx");
   const { suggestedQuestions } = load("../lib/ai-saju/chat/suggested.ts");
   const expected = {
     mago: [
@@ -245,7 +248,7 @@ test("추천 질문은 캐릭터마다 suggested.ts와 같다", () => {
       "어디부터 말하면 돼요?",
     ],
   };
-  assert.match(page, /suggestedQuestions=\{suggestedQuestions\(key\)\}/);
+  assert.match(client, /suggestedQuestions\(room\.characterKey\)/);
   assert.equal(page.includes("올해 이직해도 될까요?"), false);
   for (const key of ["mago", "seonnyeo", "todak"]) {
     assert.deepEqual([...suggestedQuestions(key)], expected[key]);

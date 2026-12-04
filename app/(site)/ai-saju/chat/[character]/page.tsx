@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { ChatRoom } from "@/components/ai-saju/chat/chat-room";
+import { ChatRoomClient } from "@/components/ai-saju/chat/chat-room-client";
 import {
   aiSajuCharacterByKey,
   isAiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
-import { suggestedQuestions } from "@/lib/ai-saju/chat/suggested";
+import { loadChatRoom } from "@/lib/ai-saju/chat/service";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
@@ -34,15 +34,8 @@ async function ChatRoute({
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const key = (await params).character;
   if (!isAiSajuCharacterKey(key)) notFound();
-  return (
-    <ChatRoom
-      character={key}
-      messages={[]}
-      state="ready"
-      suggestedQuestions={suggestedQuestions(key)}
-      inputDisabled
-    />
-  );
+  const room = await loadChatRoom(key);
+  return <ChatRoomClient initial={room} />;
 }
 
 export default function Page(props: {
