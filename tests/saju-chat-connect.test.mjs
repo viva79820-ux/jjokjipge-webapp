@@ -233,6 +233,50 @@ test("잠긴 말풍선은 이유를 숨기고 회원 여부에 따라 버튼을 
   assert.equal(member.includes(hiddenReason), false);
 });
 
+test("무료 질문을 쓴 뒤 맨 아래 안내는 회원 여부에 따라 갈린다", () => {
+  const loginHref = "/login?next=/ai-saju/chat/mago";
+  const guest = markup(
+    room({
+      state: "free_used",
+      isMember: false,
+      messages: lockedMessages(),
+    }),
+  );
+  const guestBottom = composerOf(guest);
+  assert.match(
+    guestBottom,
+    /이어지는 답과 질문은 회원 로그인 뒤 상담권으로 볼 수 있어요\./,
+  );
+  assert.match(guestBottom, /href="\/login\?next=\/ai-saju\/chat\/mago"/);
+  assert.match(guestBottom, />로그인</);
+  assert.equal(
+    new URL(loginHref, "https://angelsaju.com").searchParams.get("next"),
+    "/ai-saju/chat/mago",
+  );
+  assert.equal(guestBottom.includes("곧 열려요"), false);
+
+  const member = markup(
+    room({
+      state: "free_used",
+      isMember: true,
+      messages: lockedMessages(),
+    }),
+  );
+  const memberBottom = composerOf(member);
+  assert.match(memberBottom, /상담권으로 이어서 물어볼 수 있어요\./);
+  assert.match(memberBottom, /곧 열려요/);
+  assert.match(memberBottom, /disabled/);
+  assert.equal(memberBottom.includes(loginHref), false);
+  assert.equal(memberBottom.includes(">로그인<"), false);
+});
+
+function composerOf(html) {
+  const marker = "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))]";
+  const at = html.indexOf(marker);
+  assert.ok(at >= 0);
+  return html.slice(at);
+}
+
 test("사주 폼은 제출을 받으면 대화 버튼을 켜고 글자 수를 보여 준다", () => {
   const birth = markup(room({ state: "need_birth" }));
   assert.match(birth, /이 사주로 대화하기/);
