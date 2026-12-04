@@ -49,6 +49,10 @@ async function Detail({ params, searchParams }: Props) {
   const back = safeSajuOrderReturn((await searchParams).returnTo);
   const birth = readBirthInput(row.birth_input);
   const chart = readChart(row.chart);
+  const purged =
+    row.personal_purged_at != null ||
+    (row.birth_input == null && row.chart == null);
+  const purgedNotice = `개인정보 파기됨 · ${formatTime(row.personal_purged_at)}`;
   const groups = [
     {
       title: "주문",
@@ -71,36 +75,43 @@ async function Detail({ params, searchParams }: Props) {
       fields: [
         ["이름", row.customer_name],
         ["연락처", row.customer_phone],
-        ["성별", sajuLabel(sajuGenderLabels, row.gender)],
+        [
+          "성별",
+          row.gender ? sajuLabel(sajuGenderLabels, row.gender) : "알 수 없음",
+        ],
         ["회원 구분", row.user_id ? "회원" : "비회원"],
       ],
     },
     {
       title: "생년월일 입력",
-      fields: birth
-        ? [
-            ["달력", birth.calendar],
-            ["날짜", birth.date],
-            ["윤달", birth.leapMonth],
-            ["시간", birth.time],
-          ]
-        : [["입력", "생년월일 입력을 읽지 못했습니다."]],
+      fields: purged
+        ? [["상태", purgedNotice]]
+        : birth
+          ? [
+              ["달력", birth.calendar],
+              ["날짜", birth.date],
+              ["윤달", birth.leapMonth],
+              ["시간", birth.time],
+            ]
+          : [["입력", "생년월일 입력을 읽지 못했습니다."]],
     },
     {
       title: "명식",
-      fields: chart
-        ? [
-            ["연주", chart.year],
-            ["월주", chart.month],
-            ["일주", chart.day],
-            ["시주", chart.hour],
-            ["오행", chart.elements],
-            ["명식 버전", row.chart_version],
-          ]
-        : [
-            ["명식", "명식을 읽지 못했습니다."],
-            ["명식 버전", row.chart_version],
-          ],
+      fields: purged
+        ? [["상태", purgedNotice]]
+        : chart
+          ? [
+              ["연주", chart.year],
+              ["월주", chart.month],
+              ["일주", chart.day],
+              ["시주", chart.hour],
+              ["오행", chart.elements],
+              ["명식 버전", row.chart_version ?? "없음"],
+            ]
+          : [
+              ["명식", "명식을 읽지 못했습니다."],
+              ["명식 버전", row.chart_version ?? "없음"],
+            ],
     },
     {
       title: "결제",
