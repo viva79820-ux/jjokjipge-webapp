@@ -138,10 +138,11 @@ test("관리자 메뉴에서 AI 사주 상품 다음에 AI 사주 주문이 있�
   const entries = [...source.matchAll(/\["([^"]+)", "([^"]+)"\]/g)].map(
     (match) => [match[1], match[2]],
   );
-  assert.deepEqual(entries.at(-1), ["AI 사용량", "/admin/ai-usage"]);
-  assert.deepEqual(entries.at(-2), ["AI 사주 주문", "/admin/saju-orders"]);
-  assert.deepEqual(entries.at(-3), ["AI 사주 상품", "/admin/saju-products"]);
-  assert.deepEqual(entries.at(-4), ["매장", "/admin/stores"]);
+  assert.deepEqual(entries.at(-1), ["AI 대화", "/admin/saju-chat"]);
+  assert.deepEqual(entries.at(-2), ["AI 사용량", "/admin/ai-usage"]);
+  assert.deepEqual(entries.at(-3), ["AI 사주 주문", "/admin/saju-orders"]);
+  assert.deepEqual(entries.at(-4), ["AI 사주 상품", "/admin/saju-products"]);
+  assert.deepEqual(entries.at(-5), ["매장", "/admin/stores"]);
   assert.deepEqual(entries[0], ["대시보드", "/admin"]);
   assert.equal(entries.filter(([label]) => label === "AI 사주 상품").length, 1);
 });
