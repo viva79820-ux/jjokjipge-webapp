@@ -290,7 +290,10 @@ test("매일 한국 새벽 4시 실행이 기존 크론 뒤에 추가된다", ()
     { path: "/api/lectures/storage-check", schedule: "0 18 * * *" },
     { path: "/api/cron/saju-retention", schedule: "0 19 * * *" },
   ]);
-  const route = read("app/api/cron/saju-retention/route.ts");
+  const route = read("app/api/cron/saju-retention/route.ts").replace(
+    /\r\n/g,
+    "\n",
+  );
   assert.equal(
     /export const (dynamic|revalidate|runtime|maxDuration)/.test(route),
     false,
@@ -588,20 +591,23 @@ test("다시 만들기와 관리자 상세는 파기 문구를 보여 준다", a
     message: retentionMessage,
   });
 
-  const page = read("app/admin/(panel)/saju-orders/[id]/page.tsx");
+  const page = read("app/admin/(panel)/saju-orders/[id]/page.tsx").replace(
+    /\r\n/g,
+    "\n",
+  );
   assert.equal(page.includes("개인정보 파기됨"), true);
   assert.equal(page.includes("formatTime(row.personal_purged_at)"), true);
   assert.equal(page.includes("row.personal_purged_at != null"), true);
   assert.equal(page.includes("row.birth_input == null"), true);
   assert.equal(page.includes("row.chart == null"), true);
-  const orders = read("lib/admin/saju-orders.ts");
+  const orders = read("lib/admin/saju-orders.ts").replace(/\r\n/g, "\n");
   const summary = orders.match(/const summaryColumns =\s*"([^"]+)"/);
   assert.ok(summary);
   assert.equal(summary[1].includes("personal_purged_at"), true);
   const detail = orders.match(/const detailColumns =\s*"([^"]+)"/);
   assert.ok(detail);
   assert.equal(detail[1].includes("personal_purged_at"), true);
-  const lookup = read("lib/ai-saju/lookup-actions.ts");
+  const lookup = read("lib/ai-saju/lookup-actions.ts").replace(/\r\n/g, "\n");
   assert.equal(lookup.includes("birth_input"), false);
   assert.equal(lookup.includes("personal_purged_at"), false);
 });

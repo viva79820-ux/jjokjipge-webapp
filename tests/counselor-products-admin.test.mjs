@@ -804,14 +804,14 @@ test("lists by sort order and keeps reservation snapshots", async () => {
   const source = readFileSync(
     new URL("lib/counselor-products/actions.ts", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(source.includes("createAdminClient"), false);
   assert.equal(source.includes("SUPABASE_SECRET_KEY"), false);
   assert.equal(source.includes(".delete("), false);
   const policy = readFileSync(
     new URL("supabase/migrations/20261102035714_reservations_schema.sql", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(
     policy,
     /consult_products_select_active_or_admin[\s\S]*is_active and exists[\s\S]*c\.is_active and c\.approval_status = 'approved'/,
@@ -819,7 +819,7 @@ test("lists by sort order and keeps reservation snapshots", async () => {
   const customer = readFileSync(
     new URL("lib/data/counselors.ts", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(customer, /\.eq\("is_active", true\)/);
   assert.match(customer, /\.eq\("approval_status", "approved"\)/);
 });

@@ -56,7 +56,7 @@ const { readCounselorName, reservationConfirmedContent } = loadSource(
 );
 
 function loadModule(file, adapters) {
-  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  const source = readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -97,7 +97,7 @@ test("the Resend key is read only in the send module", () => {
   const hits = [];
   for (const folder of ["app", "components", "lib"]) {
     for (const file of sourceFiles(join(root, folder))) {
-      if (readFileSync(file, "utf8").includes("RESEND_API_KEY"))
+      if (readFileSync(file, "utf8").replace(/\r\n/g, "\n").includes("RESEND_API_KEY"))
         hits.push(relative(root, file).replaceAll("\\", "/"));
     }
   }

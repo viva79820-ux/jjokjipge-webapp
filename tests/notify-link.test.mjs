@@ -128,7 +128,7 @@ test("NOTIFY_LINK_SECRET is read only by the token module", () => {
   const hits = [];
   for (const folder of ["app", "components", "lib"]) {
     for (const file of sourceFiles(join(root, folder))) {
-      if (readFileSync(file, "utf8").includes("NOTIFY_LINK_SECRET"))
+      if (readFileSync(file, "utf8").replace(/\r\n/g, "\n").includes("NOTIFY_LINK_SECRET"))
         hits.push(relative(root, file).replaceAll("\\", "/"));
     }
   }
@@ -137,7 +137,7 @@ test("NOTIFY_LINK_SECRET is read only by the token module", () => {
     readFileSync(
       new URL("../lib/notify-link/token.ts", import.meta.url),
       "utf8",
-    ),
+    ).replace(/\r\n/g, "\n"),
     /timingSafeEqual/,
   );
 });

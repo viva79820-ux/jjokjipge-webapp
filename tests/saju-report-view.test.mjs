@@ -364,7 +364,7 @@ test("결과지 보기는 서버 전용이고 연락처 칸을 읽지 않는다"
   const source = readFileSync(
     new URL("../lib/ai-saju/report-view.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(source.startsWith('import "server-only";\n'), true);
   assert.equal(source.includes("customer_phone"), false);
   assert.match(source, /hasSajuAccess/);

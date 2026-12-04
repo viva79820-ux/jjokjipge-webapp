@@ -10,7 +10,7 @@ const ts = require("typescript");
 const source = readFileSync(
   new URL("../lib/ai-saju/lookup-limit.ts", import.meta.url),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 
 function loadTree(specifier, adapters = {}) {
   const cache = new Map();

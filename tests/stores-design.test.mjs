@@ -17,7 +17,7 @@ import {
   storeSlugFromHash,
 } from "../components/store/present.ts";
 
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 test("외관 사진은 호점이 분명할 때만 고르고 순서에는 기대지 않는다", () => {
   assert.equal(

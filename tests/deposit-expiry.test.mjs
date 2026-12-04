@@ -605,7 +605,7 @@ test("처리 실패는 예약 내용 없이 500이고 화면은 같은 문구를
     "../components/booking-lookup/reservation-result.tsx",
   ];
   for (const file of files) {
-    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    const source = readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
     assert.match(source, /cancellationStatusLabel/);
   }
   const result = readFileSync(
@@ -614,7 +614,7 @@ test("처리 실패는 예약 내용 없이 500이고 화면은 같은 문구를
       import.meta.url,
     ),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(result, /cancelReason=\{result\.cancelReason\}/);
   const vercel = JSON.parse(
     readFileSync(new URL("../vercel.json", import.meta.url), "utf8"),
@@ -630,11 +630,11 @@ test("처리 실패는 예약 내용 없이 500이고 화면은 같은 문구를
   const guardSource = readFileSync(
     new URL("../lib/reservations/abuse-guard.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const availabilitySource = readFileSync(
     new URL("../lib/reservations/availability.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(
     guardSource,
     /export \{ pendingWindowStart \} from "\.\/deposit-expiry"/,

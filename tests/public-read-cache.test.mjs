@@ -46,7 +46,7 @@ function load(specifier, adapters, jsx = false) {
   return instantiate(resolveFile(specifier, import.meta.url));
 }
 
-const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
+const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const rules = load("../lib/contents/rules.ts", {});
 const feeds = load("../lib/contents/feeds.ts", {});
 const current = {

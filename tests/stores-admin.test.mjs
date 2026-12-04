@@ -983,7 +983,7 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const customer = readFileSync(
     new URL("../lib/data/stores.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(customer.includes('.eq("is_active", true)'), true);
   assert.equal(customer.includes('.order("id"'), true);
   assert.equal(customer.includes("id: store.slug"), true);
@@ -992,7 +992,7 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const counselors = readFileSync(
     new URL("../lib/data/counselors.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(counselors.includes('eq("is_active", true)'), true);
   assert.equal(counselors.includes('eq("approval_status", "approved")'), true);
   assert.equal(counselors.includes("stores(name,slug)"), true);
@@ -1000,7 +1000,7 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const page = readFileSync(
     new URL("../app/(site)/stores/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(page.includes("counselor.storeSlug === store.id"), true);
   assert.equal(page.includes("counselor.storeName === store.name"), false);
   assert.equal(page.includes("공개된 매장이 없습니다."), true);
@@ -1008,7 +1008,7 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const editor = readFileSync(
     new URL("../components/admin/stores/editor.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(editor.includes("[initial]"), false);
   assert.equal(editor.includes("baseline.current = row"), true);
   assert.equal(editor.includes("initial ? initial.is_active : false"), true);
@@ -1017,7 +1017,7 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const actions = readFileSync(
     new URL("../lib/stores/actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(actions.includes("SUPABASE_SECRET_KEY"), false);
   assert.equal(actions.includes("supabase/admin"), false);
   assert.equal(actions.includes(".upsert("), false);
@@ -1030,14 +1030,14 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const cleanup = readFileSync(
     new URL("../lib/stores/cleanup.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(cleanup.includes(".remove("), true);
   assert.equal(cleanup.includes("storage.objects"), false);
   assert.equal(cleanup.includes('.eq("is_active"'), false);
   const data = readFileSync(
     new URL("../lib/stores/data.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(data.includes("requireAdmin"), true);
   assert.equal(data.includes('.order("sort_order"'), true);
   assert.equal(data.includes('.order("id"'), true);
@@ -1046,7 +1046,7 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const deletion = readFileSync(
     new URL("../lib/stores/delete-actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(deletion.includes("SUPABASE_SECRET_KEY"), false);
   assert.equal(deletion.includes("storage.objects"), false);
   assert.equal(deletion.includes(".delete()"), true);
@@ -1061,7 +1061,7 @@ test("customer and admin store sources stay inside the existing schema", () => {
   const adminPages = readFileSync(
     new URL("../components/admin/stores/pages.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(adminPages.includes("등록된 매장이 없습니다."), true);
   assert.equal(adminPages.includes("해당하는 매장이 없습니다."), true);
   assert.equal(adminPages.includes("매장 목록을 불러오지 못했습니다."), true);

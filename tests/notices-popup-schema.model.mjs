@@ -7,7 +7,7 @@ const { PGlite } = await import(
   process.env.NOTICES_PGLITE_MODULE ||
     "../node_modules/.cache/notices-pg-runtime/node_modules/@electric-sql/pglite/dist/index.js"
 );
-const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
+const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const reservations = read(
   "../supabase/migrations/20261102035714_reservations_schema.sql",
 );

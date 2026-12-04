@@ -5,7 +5,7 @@ import test from "node:test";
 const root = new URL("../", import.meta.url);
 
 function read(path) {
-  return readFileSync(new URL(path, root), "utf8");
+  return readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 }
 
 test("class detail shell stays outside the class query", () => {

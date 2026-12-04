@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = new URL("..", import.meta.url);
 const rootDir = fileURLToPath(root);
-const read = (path) => readFileSync(new URL(path, root), "utf8");
+const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 
 function filesUnder(dir) {
   const found = [];
@@ -25,7 +25,7 @@ test("화면·메타데이터·관리자 제목의 서비스 이름은 쪽집게
   const hits = [];
   for (const dir of roots) {
     for (const file of filesUnder(dir)) {
-      if (readFileSync(file, "utf8").includes("운명나라")) hits.push(file);
+      if (readFileSync(file, "utf8").replace(/\r\n/g, "\n").includes("운명나라")) hits.push(file);
     }
   }
   assert.deepEqual(hits, []);
