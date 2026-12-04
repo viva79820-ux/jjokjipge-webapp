@@ -13,6 +13,7 @@ const chatCountKeys = [
   "chat_threads_deleted",
   "unpaid_passes_deleted",
   "old_passes_deleted",
+  "free_attempts_deleted",
 ] as const;
 
 type ReportCounts = Record<(typeof reportCountKeys)[number], number>;
