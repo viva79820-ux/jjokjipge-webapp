@@ -2,7 +2,7 @@
 
 이 글은 계약 인도물 중 외부 구성요소·라이선스 목록의 초안이다. 패키지 표는 `package.json`의 `dependencies`와 `devDependencies` 전체다. 버전은 `package-lock.json`의 `packages["node_modules/<이름>"].version`이다. 라이선스는 그 패키지 설치본 `package.json`의 `license` 칸이다. 확인 일자는 2026-12-04이고, 기준 잠금 파일은 `main` `3db5df70e672fc408fde62e2e3e13c30466ae24d`에 포함된 잠금 파일이다.
 
-"AI 사주" 열은 이 기능의 화면·`lib/ai`·`lib/ai-saju`·`lib/saju`·`lib/payments`·관리자 사주 화면이 그 패키지를 불러 쓰거나, 그 화면의 글꼴·빌드에 쓰면 `사용`이다. 계정 주인은 코드에 없으므로 `[확인 필요]`다. 키와 비밀값은 적지 않는다.
+"AI 사주" 열은 이 기능의 화면·`lib/ai`·`lib/ai-saju`·`lib/saju`·`lib/payments`·관리자 사주 화면이 그 패키지를 불러 쓰거나, 그 화면의 글꼴·빌드에 쓰면 `사용`이다. OpenAI와 포트원의 계정 주체는 2026-12-04 콘솔 기준이다. 다른 서비스의 계정 주인은 코드에 없으므로 `[확인 필요]`다. 키와 비밀값은 적지 않는다.
 
 ## 1. npm 패키지
 
@@ -48,17 +48,17 @@
 
 ## 3. 외부 서비스
 
-코드가 부르는 서비스만 적는다. 계정 주인은 코드와 이 초안에서 확인하지 않았다.
+코드가 부르는 서비스만 적는다. OpenAI와 포트원만 2026-12-04에 계정 주체를 적었다. 다른 서비스의 계정 주인은 확인하지 않았다.
 
-| 서비스            | 쓰는 곳                                                                                                                                                                                                                     | 계정 주인     |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| Supabase          | 인증, Postgres, 상품·주문·결과지·사용량. `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`                                                                                                        | `[확인 필요]` |
-| Vercel            | 호스팅. `main`이 운영 배포. 함수 지역 `vercel.json`의 `icn1`. 운영 주소는 https://angelsaju.com                                                                                                                             | `[확인 필요]` |
-| 포트원            | 결과지 테스트 결제. 브라우저는 `@portone/browser-sdk`, 서버 단건 조회는 `https://api.portone.io` (`lib/payments/portone.ts`). 웹훅은 `POST /api/portone/webhook` (`lib/payments/portone-webhook.ts`, `@portone/server-sdk`) | `[확인 필요]` |
-| Google Gemini API | 개발용 JSON 호출. `https://generativelanguage.googleapis.com` (`lib/ai/gemini.ts`). 운영 결과지에는 쓰지 않음. 2026-12-03 확인은 [배포·운영](operations.md) 5장                                                             | `[확인 필요]` |
-| OpenAI API        | 운영용 JSON 호출. `https://api.openai.com/v1/responses` (`lib/ai/openai.ts`)                                                                                                                                                | `[확인 필요]` |
-| Resend            | 예약 확정·문의 답변 메일. `https://api.resend.com/emails` (`lib/email/send-resend.ts`). AI 사주 결과지 메일은 이 코드에 없다                                                                                                | `[확인 필요]` |
-| Railway Storage   | 강의 영상 비공개 버킷. `lib/lectures/video/railway.ts`. AI 사주 이미지는 여기 있지 않음                                                                                                                                     | `[확인 필요]` |
+| 서비스            | 쓰는 곳                                                                                                                                                                                                                     | 계정 주인                                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Supabase          | 인증, Postgres, 상품·주문·결과지·사용량. `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`                                                                                                        | `[확인 필요]`                                                                                                               |
+| Vercel            | 호스팅. `main`이 운영 배포. 함수 지역 `vercel.json`의 `icn1`. 운영 주소는 https://angelsaju.com                                                                                                                             | `[확인 필요]`                                                                                                               |
+| 포트원            | 결과지 테스트 결제. 브라우저는 `@portone/browser-sdk`, 서버 단건 조회는 `https://api.portone.io` (`lib/payments/portone.ts`). 웹훅은 `POST /api/portone/webhook` (`lib/payments/portone-webhook.ts`, `@portone/server-sdk`) | 2026-12-04 현재 회사(엠지미디어) 계정. 인도 때 고객(쪽집게천사) 계정으로 이전. 테스트 채널은 [포트원 결제 확인](portone.md) |
+| Google Gemini API | 개발용 JSON 호출. `https://generativelanguage.googleapis.com` (`lib/ai/gemini.ts`). 운영 결과지에는 쓰지 않음. 2026-12-03 확인은 [배포·운영](operations.md) 5장                                                             | `[확인 필요]`                                                                                                               |
+| OpenAI API        | JSON 호출. `https://api.openai.com/v1/responses` (`lib/ai/openai.ts`). 2026-12-04 운영·미리보기는 `mock`이고, 공개할 때 OpenAI를 쓴다. [배포·운영](operations.md) 5장                                                       | 2026-12-04 현재 회사(엠지미디어) 계정, 프로젝트 `angelsaju`. 인도 때 고객(쪽집게천사) 계정에서 키를 새로 만들어 교체        |
+| Resend            | 예약 확정·문의 답변 메일. `https://api.resend.com/emails` (`lib/email/send-resend.ts`). AI 사주 결과지 메일은 이 코드에 없다                                                                                                | `[확인 필요]`                                                                                                               |
+| Railway Storage   | 강의 영상 비공개 버킷. `lib/lectures/video/railway.ts`. AI 사주 이미지는 여기 있지 않음                                                                                                                                     | `[확인 필요]`                                                                                                               |
 
 ## 4. 글꼴·이미지
 

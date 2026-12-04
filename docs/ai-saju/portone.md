@@ -57,6 +57,21 @@ verifyPortonePaid(paymentId: string, expectedAmount: number): Promise<
 
 테스트 결제는 포트원 관리자콘솔에서 테스트 채널을 만들어 그 채널로 연다. 테스트 채널 결제에서는 실제 돈이 나가지 않는다. PG사가 정해지면 결제창의 채널을 실결제 채널로 바꾸고, 서버 확인은 같은 `verifyPortonePaid`를 쓴다.
 
+2026-12-04에 콘솔(admin.portone.io)에서 아래 순서로 넣었다. 값은 이 문서에 적지 않는다. 변수는 Vercel Production과 Preview에 넣었다. `NEXT_PUBLIC_` 두 개는 Config이고, 시크릿 두 개는 Secret이다. `NEXT_PUBLIC_` 값은 빌드에 들어가므로 바꾸면 빌드 캐시 없이 다시 배포한다.
+
+1. 테스트 채널을 만든다. 채널 이름은 `angelsaju-test`다.
+2. 결제대행사는 토스페이먼츠다.
+3. 결제 모듈은 V2다. PG Provider는 `tosspayments`다.
+4. 상점 아이디는 공용 테스트 상점 아이디(토스페이먼츠 결제창 일반결제)다. 이 값을 `NEXT_PUBLIC_PORTONE_STORE_ID`에 넣는다.
+5. 그 채널의 채널 키를 `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`에 넣는다.
+6. V2 API Secret을 만든다. 이름은 `angelsaju-server`다. 이 값을 `PORTONE_API_SECRET`에 넣는다. 웹훅 시크릿과 다른 값이다.
+7. 결제알림(Webhook) 관리 → V2 테스트에서 웹훅을 등록한다.
+   - 주소는 `https://angelsaju.com/api/portone/webhook`이다.
+   - Content Type은 `application/json`이다.
+   - 웹훅 시크릿을 발급해 `PORTONE_WEBHOOK_SECRET`에 넣는다.
+   - 이 코드가 처리하는 이벤트는 `Transaction.Paid`다.
+8. 실결제로 바꿀 때는 결제대행사와 계약한 뒤 실연동 채널을 만들고, 채널 키와 실연동 웹훅 시크릿으로 바꾼다.
+
 ## 확인한 응답 필드
 
 확인 날짜: 2026-12-03.
@@ -172,7 +187,7 @@ parseSajuPaymentRedirect(
 
 `POST /api/portone/webhook`
 
-운영에 반영된 뒤 콘솔에 등록할 주소는 `https://angelsaju.com/api/portone/webhook`이다. 미리보기에서 시험할 때는 그 미리보기 주소 뒤에 같은 경로를 붙인다.
+운영에 반영된 뒤 콘솔에 등록할 주소는 `https://angelsaju.com/api/portone/webhook`이다. 2026-12-04에 이 운영 주소를 V2 테스트에 등록했다. 메뉴 이름은 테스트 모드 절과 같다. 미리보기에서 시험할 때는 그 미리보기 주소 뒤에 같은 경로를 붙인다.
 
 ### 콘솔에서 등록할 것
 
