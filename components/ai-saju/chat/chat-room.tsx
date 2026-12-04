@@ -19,6 +19,7 @@ import type { SajuInput } from "@/lib/saju/types";
 export type ChatAlert =
   | "need_login"
   | "free_used"
+  | "free_limit"
   | "pass_empty"
   | "ai_failed"
   | "invalid"
@@ -145,6 +146,24 @@ function ChatAlertCard({
       </section>
     );
   }
+  if (alert === "free_limit") {
+    return (
+      <section
+        role="alert"
+        className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5"
+      >
+        <p className="text-label leading-[21px]">
+          오늘 쓸 수 있는 무료 질문을 모두 썼어요. 내일 다시 물어보시거나,
+          상담권으로 이어서 물어볼 수 있어요.
+        </p>
+        {isMember ? (
+          <PassButton onPurchase={onPurchase} />
+        ) : (
+          <LoginLink href={loginHref} />
+        )}
+      </section>
+    );
+  }
   if (alert === "pass_empty") {
     return (
       <section
@@ -172,6 +191,35 @@ function ChatAlertCard({
     <p role="alert" className="text-label text-error">
       {message}
     </p>
+  );
+}
+
+function FreeUsedNotice({
+  isMember,
+  loginHref,
+  onPurchase,
+}: {
+  isMember: boolean;
+  loginHref: string;
+  onPurchase?: () => void;
+}) {
+  if (!isMember) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        <p className="text-label leading-[21px]">
+          이어지는 답과 질문은 회원 로그인 뒤 상담권으로 볼 수 있어요.
+        </p>
+        <LoginLink href={loginHref} />
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="text-label leading-[21px]">
+        상담권으로 이어서 물어볼 수 있어요.
+      </p>
+      <PassButton onPurchase={onPurchase} />
+    </div>
   );
 }
 
@@ -388,6 +436,9 @@ export function ChatRoom({
         draft={draft}
         asking={asking}
         inputDisabled={inputDisabled}
+        isMember={isMember}
+        loginHref={loginHref}
+        onPurchase={onPurchase}
         onDraft={updateDraft}
         onSend={send}
       />
@@ -551,6 +602,9 @@ function Composer({
   draft,
   asking,
   inputDisabled,
+  isMember,
+  loginHref,
+  onPurchase,
   onDraft,
   onSend,
 }: {
@@ -558,10 +612,12 @@ function Composer({
   draft: string;
   asking: boolean;
   inputDisabled: boolean;
+  isMember: boolean;
+  loginHref: string;
+  onPurchase?: () => void;
   onDraft: (value: string) => void;
   onSend: (text: string) => void;
 }) {
-  const locked = state === "free_used" || state === "pass_empty";
   const placeholder =
     state === "need_birth"
       ? "사주 정보를 먼저 입력해 주세요"
@@ -571,7 +627,13 @@ function Composer({
 
   return (
     <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-auto border-t border-border bg-surface px-4 pt-3 pb-4">
-      {locked ? (
+      {state === "free_used" ? (
+        <FreeUsedNotice
+          isMember={isMember}
+          loginHref={loginHref}
+          onPurchase={onPurchase}
+        />
+      ) : state === "pass_empty" ? (
         <p className="flex h-12 items-center gap-2 rounded-full border border-border bg-background px-4 text-label text-muted">
           <Lock size={16} aria-hidden="true" className="shrink-0" />
           이어지는 질문은 상담권으로 보낼 수 있어요

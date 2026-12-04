@@ -23,7 +23,7 @@ export async function startChatThreadAction(
 export async function sendChatQuestionAction(
   characterKey: SajuChatCharacterKey,
   question: string,
-): Promise<SendChatResult | { ok: false; error: "disabled" }> {
+): Promise<SendChatResult | { ok: false; error: "disabled" | "free_limit" }> {
   if (!isAiSajuEnabled()) return { ok: false, error: "disabled" };
   return askChatQuestion(characterKey, question);
 }

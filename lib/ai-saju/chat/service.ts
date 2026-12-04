@@ -1,5 +1,6 @@
 // 대화 탭의 방 조회와 질문 처리. 화면은 이 모듈의 결과만 받고, 생년월일 원문은 돌려주지 않는다.
 // 로그에는 오류 코드만 남긴다. 질문 본문, 이름, 생년월일은 넣지 않는다.
+// 무료 질문은 같은 접속에서 24시간에 5개까지이고, 상담권 질문은 세지 않는다.
 
 import "server-only";
 
@@ -24,6 +25,7 @@ import {
   type SajuChatAnswer,
 } from "./answer";
 import { buildChatRequest, type SajuChatHistoryTurn } from "./build-request";
+import { allowChatFreeQuestion, recordChatFreeAttempt } from "./free-limit";
 import {
   isSajuChatCharacterKey,
   isSajuChatGender,
@@ -53,7 +55,8 @@ export type SendChatResult =
         | "need_login"
         | "pass_empty"
         | "ai_failed"
-        | "invalid";
+        | "invalid"
+        | "free_limit";
     };
 
 const guestCookie = "saju_chat_guest";
@@ -897,10 +900,21 @@ export async function askChatQuestion(
   let claimed = false;
   let passId: string | null = null;
   let committed = false;
+  let freeAttemptHash: string | null = null;
   try {
     const thread = await findThread(db, key, user, guestHash);
     if (!thread) return { ok: false, error: "need_birth" };
     threadId = thread.id;
+    if (!thread.freeQuestionUsed) {
+      const gate = await allowChatFreeQuestion();
+      if (!gate.ok) {
+        if (gate.error === "free_limit") {
+          return { ok: false, error: "free_limit" };
+        }
+        return { ok: false, error: "ai_failed" };
+      }
+      freeAttemptHash = gate.clientKeyHash;
+    }
     claimed = await claimFree(db, thread.id);
     if (claimed) {
       const saved = await composeAnswer(db, thread, text, {
@@ -911,6 +925,7 @@ export async function askChatQuestion(
         await clearFree(db, thread.id);
         return { ok: false, error: "ai_failed" };
       }
+      if (freeAttemptHash) await recordChatFreeAttempt(freeAttemptHash);
       committed = true;
       return { ok: true, room: await roomFor(key) };
     }

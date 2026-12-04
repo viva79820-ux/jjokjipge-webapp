@@ -1,0 +1,697 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+
+const memberId = "10000000-0000-4000-8000-000000000002";
+const questionText = "고유질문본문";
+const clientIp = "203.0.113.10";
+const proxyIp = "198.51.100.8";
+const dayMs = 24 * 60 * 60 * 1000;
+const birth = {
+  calendar: "solar",
+  year: 1992,
+  month: 8,
+  day: 15,
+  isLeapMonth: false,
+  hour: 14,
+  minute: 30,
+};
+
+function readSource(name) {
+  return readFileSync(new URL(`../${name}`, import.meta.url), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
+}
+
+function load(specifier, adapters) {
+  const cache = new Map();
+  function resolveFile(name, parent) {
+    const raw = name.startsWith("@/")
+      ? new URL(`../${name.slice(2)}`, import.meta.url)
+      : new URL(name, parent);
+    const path = fileURLToPath(raw);
+    const found = [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`].find(
+      (item) => {
+        try {
+          return require("node:fs").statSync(item).isFile();
+        } catch {
+          return false;
+        }
+      },
+    );
+    if (!found) throw new Error(`Missing module: ${name}`);
+    return found;
+  }
+  function instantiate(filename) {
+    if (cache.has(filename)) return cache.get(filename).exports;
+    const compiled = ts.transpileModule(
+      readFileSync(filename, "utf8").replace(/\r\n/g, "\n"),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2022,
+        },
+      },
+    ).outputText;
+    const commonjs = { exports: {} };
+    cache.set(filename, commonjs);
+    const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+    new Function("require", "exports", "module", compiled)(
+      (name) => {
+        if (name in adapters) return adapters[name];
+        if (name === "server-only") return {};
+        if (name === "lunar-javascript") return require(name);
+        if (name.startsWith("node:")) return require(name);
+        if (name.startsWith(".") || name.startsWith("@/")) {
+          return instantiate(resolveFile(name, parent));
+        }
+        throw new Error(`Unexpected dependency: ${name}`);
+      },
+      commonjs.exports,
+      commonjs,
+    );
+    return commonjs.exports;
+  }
+  return instantiate(resolveFile(specifier, import.meta.url));
+}
+
+const state = {
+  threads: [],
+  messages: [],
+  passes: [],
+  usage: [],
+  attempts: [],
+  generates: 0,
+  attemptSelectError: null,
+};
+const session = {
+  data: { user: null },
+  error: { name: "AuthSessionMissingError" },
+};
+const jar = { value: null };
+const headerState = {
+  value: new Headers(),
+  explode: null,
+};
+const logs = [];
+const consoleMethods = ["error", "info", "log", "warn", "debug"];
+const originalConsole = new Map(
+  consoleMethods.map((method) => [method, console[method]]),
+);
+let savedEnabled;
+
+function successResult() {
+  return {
+    ok: true,
+    data: {
+      conclusion: "올해는 서두르지 않는 편이 좋아요",
+      reason: "숨은이유고유문장",
+      timing: "올해 가을",
+      advice: "한 가지부터 정리해 보세요",
+      suggested_questions: ["가을은 어때요?"],
+    },
+    usage: { inputTokens: 11, outputTokens: 22, costUsd: 0.001 },
+    provider: "mock",
+    model: "mock",
+    latencyMs: 4,
+  };
+}
+
+let generateImpl = async () => successResult();
+
+function reset() {
+  state.threads = [];
+  state.messages = [];
+  state.passes = [];
+  state.usage = [];
+  state.attempts = [];
+  state.generates = 0;
+  state.attemptSelectError = null;
+  session.data = { user: null };
+  session.error = { name: "AuthSessionMissingError" };
+  jar.value = null;
+  headerState.value = new Headers({
+    "x-forwarded-for": `${clientIp}, ${proxyIp}`,
+  });
+  headerState.explode = null;
+  logs.length = 0;
+  generateImpl = async () => successResult();
+  for (const method of consoleMethods) {
+    console[method] = (...args) => {
+      logs.push([method, ...args]);
+    };
+  }
+  savedEnabled = process.env.AI_SAJU_ENABLED;
+  process.env.AI_SAJU_ENABLED = "1";
+}
+
+function restore() {
+  for (const method of consoleMethods) {
+    console[method] = originalConsole.get(method);
+  }
+  if (savedEnabled === undefined) delete process.env.AI_SAJU_ENABLED;
+  else process.env.AI_SAJU_ENABLED = savedEnabled;
+}
+
+function match(row, filters) {
+  return filters.every((filter) => {
+    const value = row[filter.column];
+    if (filter.op === "is") return value == null;
+    if (filter.op === "eq") return value === filter.value;
+    if (typeof value !== "string" || typeof filter.value !== "string") {
+      return false;
+    }
+    if (filter.op === "gt") return value > filter.value;
+    if (filter.op === "gte") return value >= filter.value;
+    return false;
+  });
+}
+
+function tableOf(name) {
+  if (name === "saju_chat_threads") return state.threads;
+  if (name === "saju_chat_messages") return state.messages;
+  if (name === "saju_chat_passes") return state.passes;
+  if (name === "ai_usage_log") return state.usage;
+  if (name === "saju_chat_free_attempts") return state.attempts;
+  throw new Error(`unknown table ${name}`);
+}
+
+function execute(call) {
+  if (
+    call.table === "saju_chat_free_attempts" &&
+    call.op === "select" &&
+    state.attemptSelectError
+  ) {
+    return { data: null, count: null, error: state.attemptSelectError };
+  }
+  const table = tableOf(call.table);
+  if (call.op === "insert") {
+    const list = Array.isArray(call.payload) ? call.payload : [call.payload];
+    const now = new Date().toISOString();
+    const saved = list.map((row) => ({
+      user_id: null,
+      guest_key_hash: null,
+      free_question_used: false,
+      locked: false,
+      pass_id: null,
+      prompt_version: null,
+      created_at: now,
+      last_used_at: now,
+      ...row,
+      id: typeof row.id === "string" ? row.id : randomUUID(),
+    }));
+    table.push(...saved);
+    if (call.mode === "single") {
+      if (saved.length !== 1) {
+        return { data: null, error: { code: "PGRST116" } };
+      }
+      return { data: saved[0], error: null };
+    }
+    return { data: saved, error: null };
+  }
+  let rows = table.filter((row) => match(row, call.filters));
+  if (call.op === "update") {
+    for (const row of rows) Object.assign(row, call.payload);
+  }
+  if (call.order) {
+    const { column, ascending } = call.order;
+    rows = rows.slice().sort((left, right) => {
+      const compared = String(left[column] ?? "").localeCompare(
+        String(right[column] ?? ""),
+      );
+      return ascending ? compared : -compared;
+    });
+  }
+  if (typeof call.limit === "number") rows = rows.slice(0, call.limit);
+  if (call.counted) {
+    return {
+      data: call.head ? null : rows,
+      count: rows.length,
+      error: null,
+    };
+  }
+  if (call.mode === "maybeSingle") {
+    if (rows.length > 1) return { data: null, error: { code: "PGRST116" } };
+    return { data: rows[0] ?? null, error: null };
+  }
+  if (call.mode === "single") {
+    if (rows.length !== 1) return { data: null, error: { code: "PGRST116" } };
+    return { data: rows[0], error: null };
+  }
+  return { data: rows, error: null };
+}
+
+function builder(call) {
+  let finished = null;
+  const api = {
+    select(columns, options) {
+      call.columns = columns;
+      call.head = options?.head === true;
+      call.counted = options?.count === "exact";
+      return api;
+    },
+    eq(column, value) {
+      call.filters.push({ op: "eq", column, value });
+      return api;
+    },
+    is(column, value) {
+      call.filters.push({ op: "is", column, value });
+      return api;
+    },
+    gt(column, value) {
+      call.filters.push({ op: "gt", column, value });
+      return api;
+    },
+    gte(column, value) {
+      call.filters.push({ op: "gte", column, value });
+      return api;
+    },
+    order(column, options) {
+      call.order = { column, ascending: Boolean(options?.ascending) };
+      return api;
+    },
+    limit(count) {
+      call.limit = count;
+      return api;
+    },
+    maybeSingle() {
+      return settle("maybeSingle");
+    },
+    single() {
+      return settle("single");
+    },
+    then(onFulfilled, onRejected) {
+      return settle("await").then(onFulfilled, onRejected);
+    },
+  };
+  function settle(mode) {
+    if (!finished) {
+      const snapshot = {
+        ...call,
+        filters: call.filters.map((filter) => ({ ...filter })),
+        mode,
+      };
+      finished = Promise.resolve(execute(snapshot));
+    }
+    return finished;
+  }
+  return api;
+}
+
+function createAdminClient() {
+  return {
+    from(table) {
+      const call = {
+        table,
+        op: "select",
+        filters: [],
+        payload: null,
+        columns: "*",
+        order: null,
+        limit: null,
+        counted: false,
+        head: false,
+      };
+      return {
+        select(columns, options) {
+          call.op = "select";
+          call.columns = columns;
+          call.head = options?.head === true;
+          call.counted = options?.count === "exact";
+          return builder(call);
+        },
+        insert(payload) {
+          call.op = "insert";
+          call.payload = structuredClone(payload);
+          return builder(call);
+        },
+        update(payload) {
+          call.op = "update";
+          call.payload = structuredClone(payload);
+          return builder(call);
+        },
+      };
+    },
+    async rpc(fn, args) {
+      if (fn === "consume_saju_chat_pass") return consumePass(args);
+      if (fn === "release_saju_chat_pass") return releasePass(args);
+      return { data: null, error: { code: "42883" } };
+    },
+  };
+}
+
+function consumePass(args) {
+  const now = Date.parse(args.p_now);
+  const candidates = state.passes.filter((pass) => {
+    if (pass.user_id !== args.p_user_id) return false;
+    if (pass.payment_status !== "paid") return false;
+    const expires = Date.parse(pass.expires_at);
+    if (!Number.isFinite(expires) || expires <= now) return false;
+    return pass.questions_total - pass.questions_used > 0;
+  });
+  if (candidates.length < 1) return { data: [], error: null };
+  candidates.sort(
+    (left, right) => Date.parse(left.expires_at) - Date.parse(right.expires_at),
+  );
+  const pass = candidates[0];
+  pass.questions_used += 1;
+  return { data: [{ pass_id: pass.id, remaining: 1 }], error: null };
+}
+
+function releasePass(args) {
+  const pass = state.passes.find((item) => item.id === args.p_pass_id);
+  if (!pass) return { data: null, error: null };
+  if (pass.questions_used > 0) pass.questions_used -= 1;
+  return { data: pass.questions_used, error: null };
+}
+
+async function createClient() {
+  return {
+    auth: {
+      async getUser() {
+        return session;
+      },
+    },
+  };
+}
+
+async function cookies() {
+  return {
+    get(name) {
+      if (name !== "saju_chat_guest" || jar.value == null) return undefined;
+      return { name, value: jar.value };
+    },
+    set(name, value) {
+      if (name === "saju_chat_guest") jar.value = value;
+    },
+  };
+}
+
+async function headers() {
+  if (headerState.explode) throw headerState.explode;
+  return headerState.value;
+}
+
+async function generateJson() {
+  state.generates += 1;
+  return generateImpl();
+}
+
+const adapters = {
+  "next/headers": { cookies, headers },
+  "@/lib/supabase/admin": { createAdminClient },
+  "@/lib/supabase/server": { createClient },
+  "@/lib/ai": { generateJson },
+};
+
+const limit = load("../lib/ai-saju/lookup-limit.ts", adapters);
+const free = load("../lib/ai-saju/chat/free-limit.ts", adapters);
+const { startChatThreadAction, sendChatQuestionAction } = load(
+  "../lib/ai-saju/chat/actions.ts",
+  adapters,
+);
+
+function signIn() {
+  session.data = { user: { id: memberId } };
+  session.error = null;
+}
+
+function chatHash(raw = clientIp) {
+  return limit.hashChatFreeClientKey(raw);
+}
+
+function seedAttempt(hash, createdAt) {
+  state.attempts.push({
+    id: randomUUID(),
+    client_key_hash: hash,
+    created_at: createdAt,
+  });
+}
+
+function seedPass() {
+  const row = {
+    id: randomUUID(),
+    user_id: memberId,
+    amount: 9900,
+    questions_total: 10,
+    questions_used: 0,
+    payment_status: "paid",
+    payment_id: randomUUID(),
+    paid_at: "2026-12-04T00:00:00.000Z",
+    expires_at: "2099-01-01T00:00:00.000Z",
+    created_at: "2026-12-04T00:00:00.000Z",
+  };
+  state.passes.push(row);
+  return row;
+}
+
+async function openRoom() {
+  const started = await startChatThreadAction("mago", "female", birth);
+  assert.equal(started.ok, true);
+  return started;
+}
+
+function loggedText() {
+  return JSON.stringify(logs);
+}
+
+function assertNoSecret(extra = "") {
+  const text = loggedText() + extra;
+  assert.equal(text.includes(clientIp), false);
+  assert.equal(text.includes(proxyIp), false);
+  assert.equal(text.includes(questionText), false);
+  assert.equal(text.includes("1992-08-15"), false);
+  assert.equal(text.includes("header-store-down"), false);
+}
+
+test("대화용 해시는 결과지 조회 해시와 다르다", () => {
+  const source = readSource("lib/ai-saju/lookup-limit.ts");
+  const hashStart = source.indexOf("export function hashClientKey");
+  const chatStart = source.indexOf("export function hashChatFreeClientKey");
+  assert.equal(hashStart >= 0, true);
+  assert.equal(chatStart > hashStart, true);
+  assert.equal(
+    source.slice(hashStart, chatStart).includes("chat-free:"),
+    false,
+  );
+  assert.match(
+    source.slice(chatStart),
+    /hashClientKey\(`chat-free:\$\{raw\}`\)/,
+  );
+  const lookupHash = limit.hashClientKey(clientIp);
+  const chat = chatHash();
+  assert.match(lookupHash, /^[0-9a-f]{64}$/);
+  assert.match(chat, /^[0-9a-f]{64}$/);
+  assert.equal(chat, limit.hashClientKey(`chat-free:${clientIp}`));
+  assert.equal(
+    chat,
+    createHash("sha256").update(`chat-free:${clientIp}`).digest("hex"),
+  );
+  assert.notEqual(chat, lookupHash);
+  assert.notEqual(chat, chatHash(proxyIp));
+  assert.equal(free.FREE_QUESTION_DAILY_LIMIT, 5);
+});
+
+test("무료 질문은 다섯 번째까지 허용하고 여섯 번째는 free_limit이다", async () => {
+  reset();
+  try {
+    await openRoom();
+    for (let index = 1; index <= 5; index += 1) {
+      state.threads[0].free_question_used = false;
+      const sent = await sendChatQuestionAction("mago", questionText);
+      assert.equal(sent.ok, true, `question ${index}`);
+      assert.equal(state.threads[0].free_question_used, true);
+      assert.equal(state.attempts.length, index);
+      assert.equal(state.attempts[index - 1].client_key_hash, chatHash());
+    }
+    assert.equal(state.generates, 5);
+    const messages = state.messages.length;
+    state.threads[0].free_question_used = false;
+    const blocked = await sendChatQuestionAction("mago", questionText);
+    assert.deepEqual(blocked, { ok: false, error: "free_limit" });
+    assert.equal(state.threads[0].free_question_used, false);
+    assert.equal(state.attempts.length, 5);
+    assert.equal(state.messages.length, messages);
+    assert.equal(state.generates, 5);
+    assertNoSecret(JSON.stringify(state.attempts));
+
+    signIn();
+    state.threads[0].free_question_used = false;
+    const member = await sendChatQuestionAction("mago", questionText);
+    assert.deepEqual(member, { ok: false, error: "free_limit" });
+    assert.equal(state.threads[0].free_question_used, false);
+    assert.equal(state.attempts.length, 5);
+    assert.equal(state.generates, 5);
+  } finally {
+    restore();
+  }
+});
+
+test("24시간이 지난 무료 질문 기록은 세지 않는다", async () => {
+  reset();
+  try {
+    const now = new Date("2026-12-04T15:00:00.000Z");
+    const hash = chatHash();
+    const expired = new Date(now.getTime() - dayMs).toISOString();
+    const inside = new Date(now.getTime() - dayMs + 1).toISOString();
+    for (let index = 0; index < 5; index += 1) seedAttempt(hash, expired);
+    const oldOnly = await free.allowChatFreeQuestion(now);
+    assert.deepEqual(oldOnly, { ok: true, clientKeyHash: hash });
+    for (let index = 0; index < 5; index += 1) seedAttempt(hash, inside);
+    const recent = await free.allowChatFreeQuestion(now);
+    assert.deepEqual(recent, { ok: false, error: "free_limit" });
+
+    state.attempts = [];
+    for (let index = 0; index < 5; index += 1) {
+      seedAttempt(
+        hash,
+        new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString(),
+      );
+    }
+    for (let index = 0; index < 4; index += 1) {
+      seedAttempt(hash, new Date(Date.now() - 60 * 60 * 1000).toISOString());
+    }
+    await openRoom();
+    const sent = await sendChatQuestionAction("mago", questionText);
+    assert.equal(sent.ok, true);
+    assert.equal(state.threads[0].free_question_used, true);
+    assert.equal(state.attempts.length, 10);
+    state.threads[0].free_question_used = false;
+    const blocked = await sendChatQuestionAction("mago", questionText);
+    assert.deepEqual(blocked, { ok: false, error: "free_limit" });
+    assert.equal(state.attempts.length, 10);
+    assert.equal(state.threads[0].free_question_used, false);
+  } finally {
+    restore();
+  }
+});
+
+test("AI가 실패하면 무료 질문 기록을 남기지 않는다", async () => {
+  reset();
+  try {
+    generateImpl = async () => ({
+      ok: false,
+      error: "provider_error",
+      message: "",
+      provider: "mock",
+      model: "mock",
+      latencyMs: 4,
+    });
+    await openRoom();
+    const failed = await sendChatQuestionAction("mago", questionText);
+    assert.deepEqual(failed, { ok: false, error: "ai_failed" });
+    assert.equal(state.threads[0].free_question_used, false);
+    assert.equal(state.attempts.length, 0);
+    assert.equal(state.messages.length, 0);
+    generateImpl = async () => successResult();
+    const sent = await sendChatQuestionAction("mago", questionText);
+    assert.equal(sent.ok, true);
+    assert.equal(state.attempts.length, 1);
+    assert.equal(state.attempts[0].client_key_hash, chatHash());
+  } finally {
+    restore();
+  }
+});
+
+test("상담권 질문은 무료 질문 기록에 넣지 않는다", async () => {
+  reset();
+  try {
+    signIn();
+    await openRoom();
+    state.threads[0].free_question_used = true;
+    const pass = seedPass();
+    const hash = chatHash();
+    for (let index = 0; index < 5; index += 1) {
+      seedAttempt(hash, new Date().toISOString());
+    }
+    const sent = await sendChatQuestionAction("mago", questionText);
+    assert.equal(sent.ok, true);
+    assert.equal(state.attempts.length, 5);
+    assert.equal(
+      state.attempts.every((row) => row.client_key_hash === hash),
+      true,
+    );
+    assert.equal(pass.questions_used, 1);
+    assert.equal(state.generates, 1);
+    assert.equal(sent.room.state, "pass_active");
+  } finally {
+    restore();
+  }
+});
+
+test("접속 키를 만들 수 없으면 막지 않고 코드만 남긴다", async () => {
+  reset();
+  try {
+    await openRoom();
+    const unknownHash = chatHash("unknown");
+    for (let index = 0; index < 5; index += 1) {
+      seedAttempt(unknownHash, new Date().toISOString());
+    }
+    headerState.value = new Headers();
+    logs.length = 0;
+    const empty = await sendChatQuestionAction("mago", questionText);
+    assert.equal(empty.ok, true);
+    assert.equal(state.attempts.length, 5);
+    assert.deepEqual(logs, [["error", "chat_free_limit_no_key"]]);
+    assertNoSecret();
+
+    state.threads[0].free_question_used = false;
+    headerState.explode = new Error("header-store-down 203.0.113.10");
+    logs.length = 0;
+    const thrown = await sendChatQuestionAction("mago", questionText);
+    assert.equal(thrown.ok, true);
+    assert.equal(state.attempts.length, 5);
+    assert.deepEqual(logs, [["error", "chat_free_limit_no_key"]]);
+    assertNoSecret();
+  } finally {
+    restore();
+  }
+});
+
+test("횟수를 읽지 못하면 무료 질문을 확정하지 않는다", async () => {
+  reset();
+  try {
+    await openRoom();
+    state.attemptSelectError = {
+      code: "42P01",
+      message: `${clientIp} ${questionText} 1992-08-15`,
+    };
+    const failed = await sendChatQuestionAction("mago", questionText);
+    assert.deepEqual(failed, { ok: false, error: "ai_failed" });
+    assert.equal(state.threads[0].free_question_used, false);
+    assert.equal(state.attempts.length, 0);
+    assert.equal(state.messages.length, 0);
+    assert.equal(state.generates, 0);
+    assert.deepEqual(logs, [["error", "42P01"]]);
+    assertNoSecret();
+  } finally {
+    restore();
+  }
+});
+
+test("무료 제한 코드는 질문보다 먼저 보고 성공 뒤에만 기록한다", () => {
+  const ask = readSource("lib/ai-saju/chat/service.ts");
+  const body = ask.slice(ask.indexOf("export async function askChatQuestion"));
+  const gate = body.indexOf("allowChatFreeQuestion");
+  const blocked = body.indexOf('gate.error === "free_limit"');
+  const claim = body.indexOf("claimFree(");
+  const saved = body.indexOf("if (!saved)");
+  const record = body.indexOf("recordChatFreeAttempt");
+  assert.equal(gate >= 0 && blocked > gate && claim > blocked, true);
+  assert.equal(saved >= 0 && record > saved, true);
+  const actions = readSource("lib/ai-saju/chat/actions.ts");
+  assert.match(actions, /"disabled" \| "free_limit"/);
+  assert.equal(
+    /export const (dynamic|revalidate|runtime|maxDuration)/.test(
+      `${ask}\n${actions}\n${readSource("lib/ai-saju/chat/free-limit.ts")}`,
+    ),
+    false,
+  );
+});

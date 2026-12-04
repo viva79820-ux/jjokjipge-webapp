@@ -39,6 +39,11 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
           setRoom((current) => ({ ...current, state: "need_birth" }));
           return;
         }
+        if (result.error === "free_limit") {
+          setDraft(value);
+          setAlert("free_limit");
+          return;
+        }
         if (result.error === "ai_failed") setDraft(value);
         setAlert(result.error);
       } finally {
