@@ -128,7 +128,7 @@ function readOrder(row: unknown, now: number): SajuLookupOrder | null {
   };
 }
 
-async function rejectLookup(hash: string): Promise<SajuLookupState> {
+async function rejectLookup(hash: string | null): Promise<SajuLookupState> {
   await recordLookupFailure(hash);
   const remaining = await remainingLookupAttempts(hash);
   if (remaining <= 0) return { ok: false, message: lockedMessage };

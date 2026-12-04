@@ -9,6 +9,7 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
 const secret = "saju-access-test-secret-32chars!!";
+process.env.SAJU_ACCESS_SECRET = secret;
 const orderId = "40000000-0000-4000-8000-000000000001";
 const lockedMessage =
   "입력이 여러 번 틀려서 10분 동안 조회할 수 없어요. 잠시 뒤 다시 시도해 주세요.";

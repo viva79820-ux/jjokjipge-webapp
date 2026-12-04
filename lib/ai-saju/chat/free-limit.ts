@@ -45,6 +45,7 @@ async function readChatFreeClientHash(): Promise<string | null> {
       return null;
     }
     const hash = hashChatFreeClientKey(raw);
+    if (hash == null) return null;
     if (!hashPattern.test(hash)) {
       logLimit("chat_free_limit_no_key");
       return null;

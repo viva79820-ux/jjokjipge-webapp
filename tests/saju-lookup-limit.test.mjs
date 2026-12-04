@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
@@ -169,6 +169,15 @@ const limit = loadTree("../lib/ai-saju/lookup-limit.ts", {
   "@/lib/supabase/admin": { createAdminClient },
 });
 
+const clientKeySecret = "saju-client-key-test-secret-32ch";
+const otherClientKeySecret = "other-client-key-test-secret-32c";
+process.env.SAJU_ACCESS_SECRET = clientKeySecret;
+
+function hmacClientKey(secret, raw) {
+  const key = createHmac("sha256", secret).update("client-key").digest();
+  return createHmac("sha256", key).update(raw).digest("hex");
+}
+
 const now = new Date("2026-12-03T03:00:00.000Z");
 const dayMs = 24 * 60 * 60 * 1000;
 
@@ -196,17 +205,81 @@ async function captureErrors(fn) {
   }
 }
 
-test("해시는 64자 hex이고 같은 입력이면 같다", () => {
-  const raw = "1.2.3.4";
-  const hash = limit.hashClientKey(raw);
-  assert.match(hash, /^[0-9a-f]{64}$/);
-  assert.equal(hash, limit.hashClientKey(raw));
-  assert.equal(hash, createHash("sha256").update(raw).digest("hex"));
-  assert.notEqual(hash, limit.hashClientKey("5.6.7.8"));
-  assert.equal(hash.includes("."), false);
-  assert.equal(source.startsWith('import "server-only";\n'), true);
-  assert.match(source, /createAdminClient/);
-  assert.doesNotMatch(source, /@supabase\/supabase-js|SUPABASE_SECRET_KEY/);
+test("해시는 비밀값을 섞은 64자 hex이고 평문 SHA-256과 다르다", () => {
+  const raw = "client-a";
+  const previous = process.env.SAJU_ACCESS_SECRET;
+  process.env.SAJU_ACCESS_SECRET = clientKeySecret;
+  try {
+    const hash = limit.hashClientKey(raw);
+    assert.equal(hash, hmacClientKey(clientKeySecret, raw));
+    assert.match(hash, /^[0-9a-f]{64}$/);
+    assert.equal(hash, limit.hashClientKey(raw));
+    process.env.SAJU_ACCESS_SECRET = otherClientKeySecret;
+    const otherSecretHash = limit.hashClientKey(raw);
+    assert.equal(otherSecretHash, hmacClientKey(otherClientKeySecret, raw));
+    assert.notEqual(otherSecretHash, hash);
+    process.env.SAJU_ACCESS_SECRET = clientKeySecret;
+    assert.notEqual(hash, createHash("sha256").update(raw).digest("hex"));
+    assert.notEqual(
+      hash,
+      createHmac("sha256", clientKeySecret).update(raw).digest("hex"),
+    );
+    assert.notEqual(hash, limit.hashClientKey("client-b"));
+    const chat = limit.hashChatFreeClientKey(raw);
+    assert.equal(chat, hmacClientKey(clientKeySecret, `chat-free:${raw}`));
+    assert.match(chat, /^[0-9a-f]{64}$/);
+    assert.notEqual(chat, hash);
+    assert.equal(hash.includes("."), false);
+    assert.equal(source.startsWith('import "server-only";\n'), true);
+    assert.match(source, /createHmac\("sha256"/);
+    assert.match(source, /"client-key"/);
+    assert.match(source, /10분 창이라 곧 사라진다/);
+    assert.doesNotMatch(source, /createHash/);
+    assert.match(source, /createAdminClient/);
+    assert.doesNotMatch(source, /@supabase\/supabase-js|SUPABASE_SECRET_KEY/);
+  } finally {
+    process.env.SAJU_ACCESS_SECRET = previous;
+  }
+});
+
+test("비밀값이 없으면 해시를 만들지 않고 조회 제한을 건너뛴다", async () => {
+  const previous = process.env.SAJU_ACCESS_SECRET;
+  resetMemory();
+  const kept = "a".repeat(64);
+  memory.rows = times(5, () => attempt(kept, 1));
+  try {
+    delete process.env.SAJU_ACCESS_SECRET;
+    const missing = await captureErrors(() => limit.hashClientKey("client-a"));
+    assert.equal(missing.result, null);
+    assert.deepEqual(missing.logged, [["client_key_secret_missing"]]);
+    assert.equal(JSON.stringify(missing.logged).includes("client-a"), false);
+    assert.notEqual(
+      missing.result,
+      createHash("sha256").update("client-a").digest("hex"),
+    );
+
+    process.env.SAJU_ACCESS_SECRET = "   ";
+    const blank = await captureErrors(() => limit.hashClientKey("client-a"));
+    assert.equal(blank.result, null);
+    assert.deepEqual(blank.logged, [["client_key_secret_missing"]]);
+
+    process.env.SAJU_ACCESS_SECRET = "";
+    const empty = await captureErrors(() =>
+      limit.hashChatFreeClientKey("client-a"),
+    );
+    assert.equal(empty.result, null);
+    assert.deepEqual(empty.logged, [["client_key_secret_missing"]]);
+
+    const callsBefore = memory.calls.length;
+    assert.equal(await limit.isLookupLocked(null, now), false);
+    await limit.recordLookupFailure(null, now);
+    assert.equal(await limit.remainingLookupAttempts(null, now), 5);
+    await limit.clearLookupFailures(null);
+    assert.equal(memory.calls.length, callsBefore);
+    assert.equal(memory.rows.length, 5);
+  } finally {
+    process.env.SAJU_ACCESS_SECRET = previous;
+  }
 });
 
 test("x-forwarded-for의 첫 값을 기기 키로 쓴다", () => {
