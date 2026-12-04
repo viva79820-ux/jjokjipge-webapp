@@ -31,7 +31,10 @@ const passButtonClass =
   "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-border px-5 text-body font-extrabold text-muted disabled:cursor-not-allowed disabled:bg-border disabled:text-muted disabled:opacity-100";
 
 const refundCopy =
-  "질문 10개 · 결제 후 7일 · 질문을 하나도 안 쓰면 7일 안에 전액 환불";
+  "질문 10개 · 결제 후 14일 · 질문을 하나도 안 쓰면 14일 안에 전액 환불";
+
+const privacyNotice =
+  "이름·연락처, 다른 사람의 개인정보나 건강처럼 민감한 내용은 적지 마세요.";
 
 function filled(value: string | undefined) {
   return typeof value === "string" && value.trim().length > 0
@@ -177,7 +180,7 @@ function PassEmpty({ onPurchase }: { onPurchase?: () => void }) {
     <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5">
       <h2 className="text-body font-extrabold">상담권이 끝났어요</h2>
       <p className="text-label leading-[21px]">
-        다시 사면 질문 10개를 결제 후 7일 동안 쓸 수 있어요.
+        다시 사면 질문 10개를 결제 후 14일 동안 쓸 수 있어요.
       </p>
       <PassButton onPurchase={onPurchase} />
       <Link
@@ -600,11 +603,14 @@ function Composer({
             </button>
           </div>
           {state === "ready" || state === "pass_active" ? (
-            <p
-              className={`px-2 text-right text-caption ${draft.length > 300 ? "text-error" : "text-muted"}`}
-            >
-              {draft.length}/300
-            </p>
+            <>
+              <p className="px-2 text-caption text-muted">{privacyNotice}</p>
+              <p
+                className={`px-2 text-right text-caption ${draft.length > 300 ? "text-error" : "text-muted"}`}
+              >
+                {draft.length}/300
+              </p>
+            </>
           ) : null}
         </form>
       )}

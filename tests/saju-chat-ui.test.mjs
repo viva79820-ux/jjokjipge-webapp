@@ -140,7 +140,7 @@ test("잠긴 답에는 이유 문장을 그리지 않는다", () => {
     ],
   });
   assert.match(html, /이어서 답변 받기/);
-  assert.match(html, /질문을 하나도 안 쓰면 7일 안에 전액 환불/);
+  assert.match(html, /질문을 하나도 안 쓰면 14일 안에 전액 환불/);
   assert.equal(html.includes(reason), false);
   assert.equal(html.includes("가을은 아직 이르다."), false);
   assert.equal(html.includes("지금 자리에서 실력을 쌓아라."), false);
@@ -272,4 +272,28 @@ test("추천 질문은 캐릭터마다 suggested.ts와 같다", () => {
   });
   assert.equal(seonnyeo.includes("올해 이직해도 될까요?"), false);
   assert.equal(seonnyeo.includes("요즘 왜 이렇게 힘들까요?"), false);
+});
+
+test("상담권 안내는 14일이고 질문 입력창에 개인정보 안내가 있다", () => {
+  const picker = read("app/(site)/ai-saju/chat/page.tsx");
+  const notice =
+    "이름·연락처, 다른 사람의 개인정보나 건강처럼 민감한 내용은 적지 마세요.";
+  assert.match(picker, /9,900원 · 질문 10개 · 결제 후 14일/);
+  assert.equal(picker.includes("7일"), false);
+  assert.match(room, /결제 후 14일/);
+  assert.match(room, /질문을 하나도 안 쓰면 14일 안에 전액 환불/);
+  assert.equal(room.includes("7일"), false);
+
+  for (const state of ["ready", "pass_active"]) {
+    const html = renderRoom({
+      character: "mago",
+      state,
+      passRemaining: state === "pass_active" ? 4 : undefined,
+      suggestedQuestions: [],
+      messages: [],
+    });
+    assert.match(html, /aria-label="질문 입력"/);
+    assert.ok(html.includes(notice), state);
+    assert.equal(html.includes("7일"), false, state);
+  }
 });

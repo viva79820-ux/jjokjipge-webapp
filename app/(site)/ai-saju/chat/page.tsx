@@ -77,7 +77,7 @@ export default function AiSajuChatPage() {
       <section className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5">
         <p className="text-body font-extrabold">첫 답 한 줄은 무료예요</p>
         <p className="text-caption">
-          이어지는 답은 상담권이 필요해요. 9,900원 · 질문 10개 · 결제 후 7일
+          이어지는 답은 상담권이 필요해요. 9,900원 · 질문 10개 · 결제 후 14일
         </p>
       </section>
       <p className="text-caption text-muted">
