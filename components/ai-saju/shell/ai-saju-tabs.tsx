@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BookOpen, MessageCircle, UserRound } from "lucide-react";
 import { appFixedBarClass } from "@/lib/app-frame";
-import { isAiSajuResultPath } from "@/lib/site-path";
 
 const tabs = [
   { label: "풀이", href: "/ai-saju", icon: BookOpen },
@@ -29,8 +28,6 @@ function isTabActive(pathname: string | null, href: string) {
 
 export function AiSajuTabs() {
   const pathname = usePathname();
-  // 예시 결과는 자체 하단 동작 바를 쓰므로 3탭을 겹치지 않는다.
-  if (isAiSajuResultPath(pathname)) return null;
   return (
     <nav
       aria-label="AI 사주 메뉴"

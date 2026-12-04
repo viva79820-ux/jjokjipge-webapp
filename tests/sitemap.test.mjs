@@ -169,7 +169,9 @@ test("사이트맵 조회는 공개 목록 함수를 캐시하고 구간 설정�
   assert.equal(sitemap.includes("export const dynamic"), false);
   assert.equal(sitemap.includes("export const revalidate"), false);
   assert.equal(sitemap.includes("export const instant"), false);
-  assert.match(sitemap, /return sitemapEntries\(loadPublicSitemap\)/);
+  assert.match(sitemap, /sitemapEntries\(loadPublicSitemap\)/);
+  assert.match(sitemap, /withoutDisabledAiSajuUrls\(/);
+  assert.match(sitemap, /isAiSajuEnabled\(\)/);
   assert.match(entriesSource, /return buildSitemap\(\{ failed: true \}\)/);
   assert.match(load, /"use cache"/);
   assert.match(load, /cacheLife\("hours"\)/);

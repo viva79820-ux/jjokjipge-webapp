@@ -1200,8 +1200,15 @@ try {
   ];
   for (const [width, fine, pad] of widths) {
     await emulate({ width, fine });
-    await go("/ai-saju/result");
-    await text("예시 결과 · 실제 내용은 AI 사주 서비스가 채움");
+    await page.call("Page.navigate", { url: `${base}/ai-saju/result` });
+    await until(
+      () =>
+        page.evaluate(
+          'location.pathname === "/ai-saju" && document.readyState === "complete"',
+        ),
+      "ai result redirect",
+    );
+    await text("AI 사주는 준비 중이에요");
     let chrome = await page.evaluate(`(() => ({
       siteHeader: [...document.querySelectorAll("[data-site-header]")]
         .filter((node) => node.checkVisibility()).length,
@@ -1213,10 +1220,10 @@ try {
         .filter((node) => node.checkVisibility()).length,
     }))()`);
     assert.deepEqual(chrome, {
-      siteHeader: 0,
-      bottomTabs: 0,
-      detailHeader: 1,
-      actionBar: 1,
+      siteHeader: 1,
+      bottomTabs: 1,
+      detailHeader: 0,
+      actionBar: 0,
     });
     let box = await measure();
     assert.equal(box.overflow, false, `ai result overflow ${width}`);

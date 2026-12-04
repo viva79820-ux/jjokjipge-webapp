@@ -257,16 +257,18 @@ test("사업자 정보는 site-config에서 오고 화면 코드에 다시 적�
   assert.match(fine, /AI 풀이는 참고용이며 전화상담을 대체하지 않습니다/);
 });
 
-test("스위치가 꺼지면 준비 중 입력 틀을 그대로 둔다", () => {
+test("스위치가 꺼지면 준비 중 안내를 보여 준다", () => {
   const page = read("app/(site)/ai-saju/page.tsx");
-  const form = read("components/ai-saju/input-form.tsx");
+  const soon = read("components/ai-saju/coming-soon.tsx");
   const gate = page.indexOf(
-    "if (!isAiSajuEnabled()) return <AiSajuInputForm />",
+    "if (!isAiSajuEnabled()) return <AiSajuComingSoon />",
   );
   const loadCall = page.indexOf("getAiSajuProducts()");
   assert.ok(gate !== -1 && loadCall !== -1 && gate < loadCall);
-  assert.match(form, /AI 사주는 준비 중이에요/);
-  assert.match(form, /type="button"[\s\S]*disabled[\s\S]*준비 중/);
+  assert.match(soon, /AI 사주는 준비 중이에요/);
+  assert.match(soon, /href="\/consult"/);
+  assert.match(soon, /전화상담 예약하기/);
+  assert.equal(soon.includes("예시 결과"), false);
   assert.match(page, /내 사주, 무료로 먼저 보기/);
   assert.match(page, /href="\/consult"/);
   assert.match(
