@@ -112,6 +112,12 @@ export async function retrySajuReport(
     const result = await generateSajuReport(orderId);
     revalidatePath("/admin/saju-orders");
     revalidatePath(`/admin/saju-orders/${orderId}`);
+    if (!result.ok && result.error === "purged") {
+      return {
+        success: false,
+        message: "개인정보 보관 기간이 끝나 결과지를 다시 만들 수 없어요.",
+      };
+    }
     return {
       success:
         result.ok &&

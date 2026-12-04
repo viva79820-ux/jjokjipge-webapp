@@ -9,6 +9,10 @@
     {
       "path": "/api/lectures/storage-check",
       "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/cron/saju-retention",
+      "schedule": "0 19 * * *"
     }
   ],
   "redirects": [

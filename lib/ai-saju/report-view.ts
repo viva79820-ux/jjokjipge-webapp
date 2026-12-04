@@ -7,7 +7,7 @@ import { hasSajuAccess } from "./access";
 import type { SajuReportMonth, SajuReportSection } from "./report/schema";
 
 const orderColumns =
-  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, payment_status, paid_at, expires_at, report_status, product_id, user_id";
+  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, personal_purged_at, payment_status, paid_at, expires_at, report_status, product_id, user_id";
 const productColumns = "character_key, toc, slug";
 const reportColumns = "content";
 
@@ -159,6 +159,11 @@ function readWhole(value: unknown, min: number, max: number) {
 
 function twoDigits(value: number) {
   return value < 10 ? `0${value}` : String(value);
+}
+
+function isPersonalPurged(row: Record<string, unknown>) {
+  if (row.personal_purged_at != null) return true;
+  return row.birth_input == null && row.chart == null;
 }
 
 function readBirth(value: unknown): BirthInput | null {
@@ -474,6 +479,7 @@ export async function getSajuReportView(
     const expiresAt = readTime(row.expires_at);
     if (!paidAt || !expiresAt) return fail(id, "invalid");
     if (new Date(expiresAt).getTime() <= Date.now()) return fail(id, "expired");
+    if (isPersonalPurged(row)) return fail(id, "expired");
 
     const productId = readUuid(row.product_id);
     const orderNo = typeof row.order_no === "string" ? row.order_no : "";
