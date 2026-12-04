@@ -541,7 +541,7 @@ test("Railway 주소 방식은 true일 때만 path-style이다", async () => {
   const source = readFileSync(
     new URL("../lib/lectures/video/railway.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(source, /forcePathStyle: address\.forcePathStyle/);
   assert.equal(source.includes("forcePathStyle: true"), false);
   assert.equal(

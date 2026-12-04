@@ -520,29 +520,29 @@ test("lookup files stay inside the reservation module and do not cache personal 
   const action = readFileSync(
     new URL("../lib/reservations/lookup/actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const form = readFileSync(
     new URL(
       "../components/booking-lookup/reservation-lookup.tsx",
       import.meta.url,
     ),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const result = readFileSync(
     new URL(
       "../components/booking-lookup/reservation-result.tsx",
       import.meta.url,
     ),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const page = readFileSync(
     new URL("../app/(site)/booking/lookup/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const badge = readFileSync(
     new URL("../components/booking-lookup/status-badge.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(action, /createAdminClient/);
   assert.match(action, /server-only/);
   assert.doesNotMatch(

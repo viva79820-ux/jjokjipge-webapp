@@ -4,7 +4,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 
 const read = (path) =>
-  readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
 function loadImages() {

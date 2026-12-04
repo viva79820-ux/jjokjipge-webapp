@@ -129,29 +129,29 @@ test("mypage renders status, schedule, counselor, product and an empty state", (
   const page = readFileSync(
     new URL("../app/(site)/mypage/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const shell = readFileSync(
     new URL("../components/member-auth/mypage-skeleton.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const component = readFileSync(
     new URL(
       "../components/member-auth/reservation-history.tsx",
       import.meta.url,
     ),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const data = readFileSync(
     new URL("../lib/member-auth/reservations.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const migration = readFileSync(
     new URL(
       "../supabase/migrations/20261102035714_reservations_schema.sql",
       import.meta.url,
     ),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
 
   assert.match(page, /getMemberReservations\(member\.id\)/);
   assert.match(shell, /회원 계정으로 예약한 내역만 보여요/);

@@ -29,12 +29,12 @@ const paths = load("lib/site-path.ts");
 const chrome = readFileSync(
   new URL("components/site-chrome.tsx", root),
   "utf8",
-);
-const rules = readFileSync(new URL("lib/classes/rules.ts", root), "utf8");
+).replace(/\r\n/g, "\n");
+const rules = readFileSync(new URL("lib/classes/rules.ts", root), "utf8").replace(/\r\n/g, "\n");
 const detail = readFileSync(
   new URL("components/classes/detail-body.tsx", root),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 
 test("class detail hides shared chrome and the list does not", () => {
   assert.equal(

@@ -5,7 +5,7 @@ import test from "node:test";
 
 const ts = createRequire(import.meta.url)("typescript");
 const read = (path) =>
-  readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+  readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 function loadMenuTabs() {
   const code = ts.transpileModule(read("components/admin/menu-tabs.tsx"), {

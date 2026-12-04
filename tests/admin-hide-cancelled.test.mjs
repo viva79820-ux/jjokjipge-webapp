@@ -9,7 +9,7 @@ const ts = createRequire(import.meta.url)("typescript");
 const id = "11111111-1111-4111-8111-111111111111";
 
 function loadModule(file, adapters) {
-  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  const source = readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -483,11 +483,11 @@ test("목록 화면은 숨김 링크를 보여주고 보이는 건수로 페이�
   const reservations = readFileSync(
     new URL("../app/admin/(panel)/reservations/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const orders = readFileSync(
     new URL("../app/admin/(panel)/orders/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   for (const source of [reservations, orders]) {
     assert.match(source, /취소 \{result\.hiddenCancelled\}건 숨김 · 보기/);
     assert.match(source, /취소 건을 함께 보는 중 · 숨기기/);
@@ -505,14 +505,14 @@ test("목록 화면은 숨김 링크를 보여주고 보이는 건수로 페이�
     readFileSync(
       new URL("../lib/admin/reservations.ts", import.meta.url),
       "utf8",
-    ).includes("use cache"),
+    ).replace(/\r\n/g, "\n").includes("use cache"),
     false,
   );
   assert.equal(
     readFileSync(
       new URL("../lib/admin/orders.ts", import.meta.url),
       "utf8",
-    ).includes("use cache"),
+    ).replace(/\r\n/g, "\n").includes("use cache"),
     false,
   );
 });

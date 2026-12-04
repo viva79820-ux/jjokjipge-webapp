@@ -5,7 +5,7 @@ import test from "node:test";
 
 const ts = createRequire(import.meta.url)("typescript");
 const root = new URL("../", import.meta.url);
-const read = (file) => readFileSync(new URL(file, root), "utf8");
+const read = (file) => readFileSync(new URL(file, root), "utf8").replace(/\r\n/g, "\n");
 
 function load(file) {
   const exports = {};

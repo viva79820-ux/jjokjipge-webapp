@@ -176,11 +176,11 @@ test("연결 전이면 영상 파일 입력과 차시 올리기가 막히고 안
   const page = readFileSync(
     new URL("../app/(site)/mypage/lectures/[id]/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const actions = readFileSync(
     new URL("../lib/lectures/lesson-actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(page, /lectureVideoStorageJudgment\(\) === null/);
   assert.match(actions, /function storageNotReady\(\)/);
   assert.match(actions, /lectureVideoStorageJudgment\(\)/);

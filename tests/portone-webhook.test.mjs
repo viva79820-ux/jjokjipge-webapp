@@ -16,8 +16,8 @@ const routeUrl = new URL(
   "../app/api/portone/webhook/route.ts",
   import.meta.url,
 );
-const source = readFileSync(sourceUrl, "utf8");
-const route = readFileSync(routeUrl, "utf8");
+const source = readFileSync(sourceUrl, "utf8").replace(/\r\n/g, "\n");
+const route = readFileSync(routeUrl, "utf8").replace(/\r\n/g, "\n");
 
 const webhookPrefix = "whsec_";
 const orderId = "11111111-1111-4111-8111-111111111111";

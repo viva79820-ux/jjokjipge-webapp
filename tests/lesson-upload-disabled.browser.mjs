@@ -10,7 +10,7 @@ import { browser, delay, stop, until } from "./notices-browser-tools.mjs";
 const teacherId = "11111111-1111-4111-8111-111111111111";
 const lectureId = "55555555-5555-4555-8555-555555555555";
 const lessonId = "44444444-4444-4444-8444-444444444444";
-const pendingMatch = readFileSync("lib/lectures/video/limits.ts", "utf8").match(
+const pendingMatch = readFileSync("lib/lectures/video/limits.ts", "utf8").replace(/\r\n/g, "\n").match(
   /lectureVideoStoragePendingMessage =\s*"([^"]+)"/,
 );
 assert.ok(pendingMatch);
