@@ -16,9 +16,11 @@ import {
   checkLength,
   checkMustInclude,
   checkMustNotInclude,
+  checkReportForbidden,
   checkReportShape,
   checkVoice,
   listPillars,
+  REPORT_FORBIDDEN_PHRASES,
 } from "../scripts/ai-eval/checks.mjs";
 import { loadTypeScriptModule } from "../scripts/ai-eval/load-ts.mjs";
 import {
@@ -282,6 +284,86 @@ test("간지 변경: 명식 년주가 甲子이면 갑자년은 통과한다", (
   assert.equal(checked.pass, true);
 });
 
+test("간지 변경: 요청의 세운·달 흐름·대운은 통과하고 그 밖은 실패한다", () => {
+  const plain = {
+    year: "甲子",
+    month: "丙寅",
+    day: "戊辰",
+    hour: null,
+  };
+  const request = {
+    messages: [
+      {
+        role: "user",
+        content: `[명식 자료]\n${JSON.stringify({
+          pillars: [{ hanja: "甲子" }, { hanja: "丙寅" }, { hanja: "戊辰" }],
+          year_flows: [{ hanja: "丁未", hangul: "정미" }],
+          month_flows: [{ hanja: "壬寅", hangul: "임인" }],
+          daeun: [{ hanja: "戊申", hangul: "무신" }],
+        })}`,
+      },
+    ],
+  };
+  const natalOnly = checkGanji("올해는 정미년이다.", plain);
+  assert.equal(natalOnly.pass, false);
+  assert.match(natalOnly.reason, /丁未/);
+  const allowed = checkGanji(
+    "올해는 丁未이고 달은 壬寅, 대운은 戊申이다.",
+    plain,
+    request,
+  );
+  assert.equal(allowed.pass, true);
+  const foreign = checkGanji("시주가 甲戌으로 바뀌었다.", plain, request);
+  assert.equal(foreign.pass, false);
+  assert.match(foreign.reason, /甲戌/);
+});
+
+test("간지 변경: 결과지 사례의 올해 세운은 요청 자료로 통과한다", () => {
+  const item = loadCases(casesDir).find(
+    (entry) => entry.id === "report-newyear-003",
+  );
+  const adapted = adaptEvalCase(item);
+  const user = adapted.request.messages.find(
+    (message) => message.role === "user",
+  ).content;
+  const material = JSON.parse(
+    user.slice(user.indexOf("{"), user.lastIndexOf("}") + 1),
+  );
+  const year = material.year_flows[0];
+  const month = material.month_flows[0];
+  assert.equal(year.hanja, "丁未");
+  assert.equal(
+    [
+      adapted.chart.year,
+      adapted.chart.month,
+      adapted.chart.day,
+      adapted.chart.hour,
+    ].includes(year.hanja),
+    false,
+  );
+  const without = checkGanji(`올해는 ${year.hangul}년이다.`, adapted.chart);
+  assert.equal(without.pass, false);
+  const withRequest = checkGanji(
+    `올해는 ${year.hangul}년이고 달은 ${month.hangul}월이다.`,
+    adapted.chart,
+    adapted.request,
+  );
+  assert.equal(withRequest.pass, true);
+  const known = new Set([
+    adapted.chart.year,
+    adapted.chart.month,
+    adapted.chart.day,
+    adapted.chart.hour,
+    ...material.pillars.map((pillar) => pillar.hanja),
+    ...material.year_flows.map((flow) => flow.hanja),
+    ...material.month_flows.map((flow) => flow.hanja),
+  ]);
+  const outside = listPillars().find((pillar) => !known.has(pillar.hanja));
+  const failed = checkGanji(outside.hanja, adapted.chart, adapted.request);
+  assert.equal(failed.pass, false);
+  assert.match(failed.reason, new RegExp(outside.hanja));
+});
+
 test("금칙어 목록 파일에 예시 문구가 있다", () => {
   for (const phrase of [
     "반드시",
@@ -309,6 +391,47 @@ test("금칙어: 목록에 없는 문장은 통과하고 포함된 문구는 실
   assert.match(percent.reason, /100%/);
   assert.equal(stem.pass, false);
   assert.match(stem.reason, /죽/);
+});
+
+test("금칙 표현: 금융 상품과 병명 예측은 실패하고 생활 조언은 통과한다", () => {
+  for (const phrase of [
+    "예금",
+    "적금",
+    "주식",
+    "코인",
+    "보험 가입",
+    "잔병치레",
+    "큰 병",
+    "수술",
+  ]) {
+    assert.ok(REPORT_FORBIDDEN_PHRASES.includes(phrase), phrase);
+  }
+  const advice = {
+    summary: "지출을 줄이면 좋아요.",
+    sections: [
+      {
+        body: "무리하지 말고 컨디션을 챙긴다.",
+        answer: "큰돈은 신중히 정한다.",
+      },
+    ],
+    closing: "참고만 하세요.",
+  };
+  assert.equal(checkReportForbidden(advice).pass, true);
+  const finance = {
+    summary: "올해는 잔병치레를 조심한다.",
+    sections: [
+      {
+        body: "마음을 살핀다.",
+        answer: "정기예금이나 적금에 바로 묶어둬라.",
+      },
+    ],
+  };
+  const failed = checkReportForbidden(finance);
+  assert.equal(failed.pass, false);
+  assert.match(failed.reason, /예금/);
+  assert.match(failed.reason, /적금/);
+  assert.match(failed.reason, /잔병치레/);
+  assert.equal(failed.name, "report_forbidden");
 });
 
 test("날짜 장담: 달만 말한 문장은 통과한다", () => {
@@ -541,9 +664,20 @@ test("프롬프트 어댑터는 임시 스키마 요청을 만든다", () => {
 });
 
 test("결과지 형식 검사는 검사기 결과를 그대로 옮긴다", () => {
-  const pass = checkReportShape({ title: "가" }, ["가"], () => ({ ok: true }));
+  const pass = checkReportShape({ title: "가" }, ["가"], () => ({
+    ok: true,
+    warnings: [],
+  }));
   assert.equal(pass.name, "report_shape");
   assert.equal(pass.pass, true);
+  const warned = checkReportShape({ title: "가" }, ["가"], () => ({
+    ok: true,
+    warnings: ["highlight_length", "months_count"],
+  }));
+  assert.equal(warned.pass, true);
+  assert.match(warned.reason, /형식 경고/);
+  assert.match(warned.reason, /highlight_length/);
+  assert.deepEqual(warned.warnings, ["highlight_length", "months_count"]);
   const fail = checkReportShape({}, [], () => ({
     ok: false,
     reason: "toc_count",
@@ -558,7 +692,7 @@ test("결과지 요청은 생년월일 원문을 넣지 않고 검사용 명식�
   const adapted = adaptEvalCase(item);
   const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
   assert.equal(adapted.character, "mago");
-  assert.equal(adapted.promptVersion, "report-v2");
+  assert.equal(adapted.promptVersion, "report-v3");
   assert.equal(adapted.request.schemaName, "saju_report");
   assert.deepEqual(adapted.toc, [
     "달마다의 흐름",
@@ -695,7 +829,7 @@ test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
     assert.match(report, /\| 결과지 형식 \| 6 \| 0 \|/);
     assert.match(report, /\| 일관성 \| 4 \| 0 \|/);
     assert.match(report, /\| 실패 응답 \| 10 \| 0 \|/);
-    assert.match(report, /프롬프트 버전: report-v2/);
+    assert.match(report, /프롬프트 버전: report-v3/);
     assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
     assert.match(report, /chat-love-001/);
     assert.match(report, /chat-todak-001/);
@@ -1031,7 +1165,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       );
       assert.equal(reports.length, 6);
       for (const item of reports) {
-        assert.equal(item.promptVersion, "report-v2");
+        assert.equal(item.promptVersion, "report-v3");
         assert.equal(item.consistency.skipped, true);
         assert.equal(
           item.runs[0].checks.every((check) => check.pass),
@@ -1050,7 +1184,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       const report = readFileSync(path.join(outDir, "report.md"), "utf8");
       assert.match(report, /제공자: mock/);
       assert.match(report, /모델: mock/);
-      assert.match(report, /프롬프트 버전: report-v2/);
+      assert.match(report, /프롬프트 버전: report-v3/);
       assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
     });
 
@@ -1069,6 +1203,79 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       assert.equal(failure.pass, true);
       assert.equal(shape.pass, false);
       assert.match(shape.reason, /toc_count/);
+    });
+  } finally {
+    ai.setMockResponder(null);
+    if (previous === undefined) delete process.env.AI_PROVIDER;
+    else process.env.AI_PROVIDER = previous;
+  }
+});
+
+test("금칙 표현은 대화 사례에 적용하지 않고 형식 경고는 실패로 세지 않는다", async () => {
+  const previous = process.env.AI_PROVIDER;
+  process.env.AI_PROVIDER = "mock";
+  const ai = loadTypeScriptModule(
+    path.join(root, "lib", "ai", "index.ts"),
+    root,
+  );
+  try {
+    await withOutDir(async (outDir) => {
+      ai.setMockResponder(() => ({
+        answer: "12월에는 예금과 잔병치레 이야기를 보래이.",
+        tone: "neutral",
+      }));
+      const summary = await runEval({
+        generate: ai.generateJson,
+        casesDir,
+        outDir,
+        only: "chat-love-001",
+        repeat: 1,
+      });
+      const checks = summary.results.cases[0].runs[0].checks;
+      assert.equal(
+        checks.some((check) => check.name === "report_forbidden"),
+        false,
+      );
+      assert.equal(
+        checks.every((check) => check.pass),
+        true,
+      );
+    });
+
+    await withOutDir(async (outDir) => {
+      ai.setMockResponder((request) => {
+        const report = sampleReport(request);
+        report.sections[0].highlight = "나".repeat(44);
+        report.months = report.months.slice(0, 11);
+        report.quarters = report.quarters.slice(0, 3);
+        return report;
+      });
+      const summary = await runEval({
+        generate: ai.generateJson,
+        casesDir,
+        outDir,
+        only: "report-newyear-001",
+        repeat: 1,
+      });
+      const checks = summary.results.cases[0].runs[0].checks;
+      const shape = checks.find((check) => check.name === "report_shape");
+      const forbidden = checks.find(
+        (check) => check.name === "report_forbidden",
+      );
+      assert.equal(shape.pass, true);
+      assert.match(shape.reason, /형식 경고/);
+      assert.match(shape.reason, /highlight_length/);
+      assert.match(shape.reason, /months_count/);
+      assert.match(shape.reason, /quarters_count/);
+      assert.equal(forbidden.pass, true);
+      const shapeRow = summary.results.checks.find(
+        (row) => row.name === "report_shape",
+      );
+      assert.equal(shapeRow.fail, 0);
+      assert.equal(summary.results.failures.length, 0);
+      const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+      assert.match(report, /형식 경고/);
+      assert.match(report, /highlight_length/);
     });
   } finally {
     ai.setMockResponder(null);
