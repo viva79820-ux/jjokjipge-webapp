@@ -383,6 +383,7 @@ async function generateFromRequest(
     }
     const saved = await insertReport(db, orderId, result);
     if (!saved.ok && saved.code !== "23505") {
+      logIssue(orderId, "report_insert_failed");
       logIssue(orderId, saved.code);
       const marked = await setReportStatus(db, orderId, "failed");
       if (!marked) return failure("db_error");
@@ -390,6 +391,10 @@ async function generateFromRequest(
     }
     return finishReady(db, orderId, stage);
   }
+  logIssue(
+    orderId,
+    reason === "invalid_output" ? "report_invalid" : "report_ai_failed",
+  );
   const marked = await setReportStatus(db, orderId, "failed");
   if (!marked) return failure("db_error");
   return failure(reason);
@@ -422,6 +427,7 @@ async function runGeneration(
   }
 
   if (await limitBlocks(orderId)) {
+    logIssue(orderId, "limit_reached");
     const marked = await setReportStatus(db, orderId, "failed");
     if (!marked) return failure("db_error");
     return failure("limit_reached");
