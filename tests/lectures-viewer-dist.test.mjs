@@ -6,7 +6,7 @@ import test from "node:test";
 const preload = "./tests/lectures-viewer-dist.mjs";
 
 test("next.config.ts does not move the build directory", () => {
-  const source = readFileSync("next.config.ts", "utf8");
+  const source = readFileSync("next.config.ts", "utf8").replace(/\r\n/g, "\n");
   assert.equal(source.includes("LECTURE_VIEWER_DIST"), false);
   assert.equal(source.includes("distDir"), false);
 });

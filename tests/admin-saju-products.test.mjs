@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const ts = createRequire(import.meta.url)("typescript");
 const root = fileURLToPath(new URL("..", import.meta.url));
-const read = (path) => readFileSync(join(root, path), "utf8");
+const read = (path) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 
 function loadRules() {
   const exports = {};

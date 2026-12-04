@@ -32,7 +32,7 @@ test("핵심 문구 나누기는 서버 전용이 아니고 화면 순서를 적
   const source = readFileSync(
     new URL("../lib/ai-saju/report-highlight.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(source.includes("server-only"), false);
   assert.match(
     source,

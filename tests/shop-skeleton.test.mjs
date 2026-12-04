@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const root = new URL("../", import.meta.url);
 
 function read(path) {
-  return readFileSync(new URL(path, root), "utf8");
+  return readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 }
 
 test("천사샵 목록은 제목을 바로 그리고 상품 조회는 Suspense 안에 둔다", () => {

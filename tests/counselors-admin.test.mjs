@@ -712,7 +712,7 @@ test("public counselor query keeps the public client conditions", () => {
   const source = readFileSync(
     new URL("../lib/data/counselors.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(source.includes('eq("is_active", true)'), true);
   assert.equal(source.includes('eq("approval_status", "approved")'), true);
   assert.equal(source.includes("fields,tags,careers"), true);
@@ -720,7 +720,7 @@ test("public counselor query keeps the public client conditions", () => {
   const actionSource = readFileSync(
     new URL("../lib/counselors/actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(actionSource.includes("SUPABASE_SECRET_KEY"), false);
   assert.equal(actionSource.includes("supabase/admin"), false);
   assert.equal(actionSource.includes(".upsert("), false);

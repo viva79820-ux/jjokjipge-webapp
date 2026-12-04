@@ -56,7 +56,7 @@ const { inquiryAnsweredContent } = loadSource(
 );
 
 function loadModule(file, adapters) {
-  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  const source = readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

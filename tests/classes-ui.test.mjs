@@ -928,30 +928,30 @@ test("class screens do not render raw html or refresh the whole app", () => {
     "app/(site)/class/[id]/page.tsx",
   ];
   for (const file of files) {
-    const source = readFileSync(new URL(file, root), "utf8");
+    const source = readFileSync(new URL(file, root), "utf8").replace(/\r\n/g, "\n");
     assert.equal(source.includes("dangerouslySetInnerHTML"), false, file);
     assert.equal(source.includes("<iframe"), false, file);
     assert.equal(source.includes("SUPABASE_SECRET_KEY"), false, file);
     assert.equal(source.includes("router.refresh"), false, file);
     assert.equal(source.includes('revalidatePath("/", "layout")'), false, file);
   }
-  const customer = readFileSync(new URL("lib/classes/data.ts", root), "utf8");
+  const customer = readFileSync(new URL("lib/classes/data.ts", root), "utf8").replace(/\r\n/g, "\n");
   assert.equal(customer.includes("createPublicClient"), true);
   const editor = readFileSync(
     new URL("components/classes/editor.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(editor.includes("whitespace-pre-wrap"), true);
   const menu = readFileSync(
     new URL("components/admin/menu-tabs.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(menu.includes('["클래스", "/admin/classes"]'), true);
   assert.equal(menu.includes('["콘텐츠", "/admin/contents"]'), true);
 });
 
 test("public class page paints the shell before either catalog", () => {
-  const page = readFileSync(new URL("app/(site)/class/page.tsx", root), "utf8");
+  const page = readFileSync(new URL("app/(site)/class/page.tsx", root), "utf8").replace(/\r\n/g, "\n");
   assert.equal(page.includes("export const instant"), false);
   assert.equal(page.includes("connection("), false);
   assert.match(page, /ClassPageIntro/);
@@ -960,7 +960,7 @@ test("public class page paints the shell before either catalog", () => {
   const catalog = readFileSync(
     new URL("components/classes/pages.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const courseStart = catalog.indexOf("async function CourseList");
   const videoStart = catalog.indexOf("async function VideoLectureList");
   const pagerStart = catalog.indexOf("function ClassPager");
@@ -980,7 +980,7 @@ test("public class page paints the shell before either catalog", () => {
   const tabs = readFileSync(
     new URL("components/classes/class-tabs.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(tabs, /aria-current=\{courseCurrent \? "page" : undefined\}/);
   assert.match(tabs, /수강 과정/);
   assert.match(tabs, /영상 강의/);

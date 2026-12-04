@@ -60,7 +60,7 @@ const start2300 = "2026-12-01T14:00:00.000Z";
 const midnight = "2026-12-01T15:00:00.000Z";
 
 function source(path) {
-  return readFileSync(new URL(path, import.meta.url), "utf8");
+  return readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 }
 
 test("예약 마감은 24시이고 다른 예약 설정은 그대로다", () => {

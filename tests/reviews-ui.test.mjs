@@ -539,11 +539,11 @@ test("상담사 상세는 후기 카드와 없음 안내를 쓰고 준비 중 �
   const page = readFileSync(
     new URL("../app/(site)/consult/[id]/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const reviews = readFileSync(
     new URL("../components/reviews/public-page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(page, /ReviewCard/);
   assert.match(page, /counselorPublicReviewPreview\(counselor\.recordId\)/);
   assert.doesNotMatch(page, /reviewList\(/);
@@ -576,15 +576,15 @@ test("홈·관리자에서 후기 화면으로 진입하고 외부 링크를 새
   const home = readFileSync(
     new URL("../components/home/directory.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const menu = readFileSync(
     new URL("../components/admin/menu-tabs.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const page = readFileSync(
     new URL("../components/reviews/public-page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(home, /href="\/reviews"/);
   assert.match(home, /상담 후기 보기/);
   assert.match(menu, /\["후기", "\/admin\/reviews"\]/);

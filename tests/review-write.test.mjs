@@ -52,7 +52,7 @@ function load(specifier, adapters) {
 }
 
 const rules = load("../lib/reviews/member-rules.ts", {});
-const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
+const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 function reservation(overrides = {}) {
   return {

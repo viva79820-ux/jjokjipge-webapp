@@ -422,7 +422,7 @@ test("미리보기 파일은 DB와 로그를 부르지 않는다", () => {
     "../lib/ai-saju/preview-actions.ts",
     "../lib/ai-saju/preview-text.ts",
   ]) {
-    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    const source = readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
     assert.equal(source.includes("createAdminClient"), false, path);
     assert.equal(source.includes("supabase"), false, path);
     assert.equal(source.includes("usage-log"), false, path);
@@ -431,7 +431,7 @@ test("미리보기 파일은 DB와 로그를 부르지 않는다", () => {
   const action = readFileSync(
     new URL("../lib/ai-saju/preview-actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(action, /"use server"/);
   assert.equal(typeof previewSaju, "function");
 });

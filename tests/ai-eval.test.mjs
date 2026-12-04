@@ -765,7 +765,7 @@ test("평가 쪽 파일은 결과지 배럴을 불러오지 않는다", () => {
   assert.ok(files.length > 0);
   for (const file of files) {
     assert.equal(
-      sourceLoadsReportBarrel(readFileSync(file, "utf8")),
+      sourceLoadsReportBarrel(readFileSync(file, "utf8").replace(/\r\n/g, "\n")),
       false,
       path.relative(root, file),
     );

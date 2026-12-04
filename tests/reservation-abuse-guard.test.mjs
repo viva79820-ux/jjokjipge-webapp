@@ -508,7 +508,7 @@ test("예약 화면은 입력값을 지우는 대신 보이지 않는 칸만 추
   const source = readFileSync(
     new URL("../components/booking/booking-form.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const callback = source.slice(
     source.indexOf("useActionState"),
     source.indexOf("const [contact"),

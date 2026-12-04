@@ -707,11 +707,11 @@ test("생성 함수는 서버 전용이고 의존 함수를 그대로 부른다"
   const source = readFileSync(
     new URL("../lib/ai-saju/report/generate.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const index = readFileSync(
     new URL("../lib/ai-saju/report/index.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(source, /import "server-only"/);
   assert.match(source, /from "@\/lib\/ai"/);
   assert.match(source, /from "@\/lib\/ai-saju\/usage-log"/);

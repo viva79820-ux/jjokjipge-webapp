@@ -319,7 +319,7 @@ test("서명 왕복과 변조, 만료를 가린다", () => {
   const source = readFileSync(
     new URL("../lib/ai-saju/access.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(source, /SAJU_ACCESS_SECRET/);
   assert.match(source, /32자 이상 임의 문자열/);
   assert.match(source, /\.env\.local/);

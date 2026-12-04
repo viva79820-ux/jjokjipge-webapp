@@ -572,7 +572,7 @@ test("signup tells a confirmed duplicate from an unconfirmed resend", async () =
   const signup = readFileSync(
     new URL("../components/member-auth/signup-form.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(signup, /status === "duplicate"/);
   assert.match(signup, /href="\/login"/);
   assert.match(signup, /href="\/forgot-password"/);
@@ -671,7 +671,7 @@ test("legal documents keep the approved terms and match signup collection fields
   const signup = readFileSync(
     new URL("../components/member-auth/signup-form.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(signup, /href="\/terms"/);
   assert.match(signup, /href="\/privacy-consent"/);
   assert.match(signup, /가입하고 인증 메일 받기/);
@@ -1379,8 +1379,8 @@ test("callback and redirect allow only trusted origins and internal paths", asyn
     const layout = readFileSync(
       new URL("../app/layout.tsx", import.meta.url),
       "utf8",
-    );
-    const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
+    ).replace(/\r\n/g, "\n");
+    const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     assert.equal(layout.includes("publicAbsoluteOrigin"), true);
     assert.equal(layout.includes("jjokjipge-webapp.vercel.app"), false);
     assert.equal(
@@ -1521,7 +1521,13 @@ test("a normal member is not an admin and member code does not use the secret ke
     "app/(site)/auth/callback/route.ts",
     "app/(site)/auth/confirm/page.tsx",
   ]
-    .map((file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8"))
+    .map(
+      (file) =>
+        readFileSync(new URL(`../${file}`, import.meta.url), "utf8").replace(
+          /\r\n/g,
+          "\n",
+        ),
+    )
     .join("\n");
   assert.equal(source.includes("SUPABASE_SECRET_KEY"), false);
   assert.equal(source.includes("auth.admin"), false);
@@ -1529,11 +1535,11 @@ test("a normal member is not an admin and member code does not use the secret ke
   const confirmPage = readFileSync(
     new URL("../app/(site)/auth/confirm/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const confirmForm = readFileSync(
     new URL("../components/member-auth/confirm-form.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.equal(confirmPage.includes("verifyOtp"), false);
   assert.equal(confirmForm.includes("verifyOtp"), false);
   assert.equal(source.includes("exchangeCodeForSession"), true);

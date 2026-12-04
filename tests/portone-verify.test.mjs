@@ -6,7 +6,7 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const sourceUrl = new URL("../lib/payments/portone.ts", import.meta.url);
-const source = readFileSync(sourceUrl, "utf8");
+const source = readFileSync(sourceUrl, "utf8").replace(/\r\n/g, "\n");
 const secret = "fixture-portone-secret";
 const paidAt = "2026-12-03T04:00:00.000Z";
 
