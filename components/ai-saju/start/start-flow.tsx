@@ -11,7 +11,7 @@ import {
 } from "@/components/ai-saju/shell/characters";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
 import { InputStep } from "./input-step";
-import { PayStepPlaceholder } from "./pay-step-placeholder";
+import { PayStep } from "./pay-step";
 import { PreviewStep } from "./preview-step";
 
 const focus =
@@ -169,7 +169,13 @@ export function StartFlow({ product }: { product: StartProduct }) {
         title={title}
         backHref={step === "input" ? "/ai-saju" : undefined}
         backLabel="뒤로"
-        onBack={step === "preview" ? () => setStep("input") : undefined}
+        onBack={
+          step === "preview"
+            ? () => setStep("input")
+            : step === "pay"
+              ? () => setStep("preview")
+              : undefined
+        }
       />
       <div className="flex flex-col gap-4 px-4 pt-4 pb-32 @3xl/app:px-6">
         <div className="flex items-start gap-2">
@@ -184,7 +190,7 @@ export function StartFlow({ product }: { product: StartProduct }) {
             </button>
           ) : null}
         </div>
-        <ProductLine product={product} />
+        {step === "pay" ? null : <ProductLine product={product} />}
         {step === "input" ? (
           <InputStep
             birthForm={birthForm}
@@ -203,7 +209,7 @@ export function StartFlow({ product }: { product: StartProduct }) {
           />
         ) : null}
         {step === "pay" && preview ? (
-          <PayStepPlaceholder
+          <PayStep
             product={product}
             birthForm={birthForm}
             preview={preview}
