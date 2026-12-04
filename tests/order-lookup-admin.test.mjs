@@ -8,7 +8,7 @@ const root = new URL("../", import.meta.url);
 
 function load(file, adapters = {}) {
   const exports = {};
-  const source = readFileSync(new URL(file, root), "utf8");
+  const source = readFileSync(new URL(file, root), "utf8").replace(/\r\n/g, "\n");
   const output = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -383,7 +383,7 @@ test("후속 스키마도 RLS 관리자 정책 아래에서 전이와 송장번�
   const migration = readFileSync(
     new URL("supabase/migrations/20261125013636_order_lookup_admin.sql", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(migration, /add column tracking_number text/);
   assert.match(migration, /create function private\.enforce_order_transition/);
   assert.match(migration, /ORDER_STATUS_TRANSITION_INVALID/);
@@ -411,19 +411,19 @@ test("조회와 관리자 화면은 전용 경로와 모바일 안전 클래스�
   const lookup = readFileSync(
     new URL("components/order-lookup/order-lookup.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const result = readFileSync(
     new URL("components/order-lookup/order-result.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const admin = readFileSync(
     new URL("app/admin/(panel)/orders/page.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const controls = readFileSync(
     new URL("components/admin/order-controls.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   for (const text of [
     "주문 정보 입력",
     "주문 상태 안내",

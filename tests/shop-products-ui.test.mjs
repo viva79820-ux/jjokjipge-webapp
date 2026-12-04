@@ -506,7 +506,7 @@ test("고객 분류는 상품명으로 나누고 배송 안내는 환불 방침�
   const notice = readFileSync(
     new URL("../components/products/policy-notice.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(notice, /shopShippingLines/);
   assert.match(notice, /href="\/refund-policy"/);
   const refund = readFileSync(
@@ -934,14 +934,14 @@ test("고객 화면 문구에 구매 버튼을 만들지 않는다", () => {
   const pages = readFileSync(
     new URL("components/products/pages.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const editor = readFileSync(
     new URL("components/products/editor.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(
     pages +
-      readFileSync(new URL("components/products/cart-link.tsx", root), "utf8"),
+      readFileSync(new URL("components/products/cart-link.tsx", root), "utf8").replace(/\r\n/g, "\n"),
     /href="\/shop\/cart"/,
   );
   assert.equal(pages.includes("구매하기"), false);
@@ -959,13 +959,13 @@ test("고객 화면 문구에 구매 버튼을 만들지 않는다", () => {
     editor.includes("if (uploaded.current) return uploaded.current"),
     false,
   );
-  const lookup = readFileSync(new URL("lib/products/upload.ts", root), "utf8");
+  const lookup = readFileSync(new URL("lib/products/upload.ts", root), "utf8").replace(/\r\n/g, "\n");
   assert.match(lookup, /사진 조회 권한이 없습니다/);
   assert.match(lookup, /일시적으로 확인하지 못했습니다/);
   assert.match(lookup, /사진 조회 응답을 확인하지 못했습니다/);
   assert.match(lookup, /업로드된 파일이 없습니다/);
   assert.match(
-    readFileSync(new URL("components/admin/menu-tabs.tsx", root), "utf8"),
+    readFileSync(new URL("components/admin/menu-tabs.tsx", root), "utf8").replace(/\r\n/g, "\n"),
     /천사샵 상품/,
   );
 });

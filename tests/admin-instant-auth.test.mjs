@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const ts = createRequire(import.meta.url)("typescript");
 const root = fileURLToPath(new URL("..", import.meta.url));
-const read = (path) => readFileSync(join(root, path), "utf8");
+const read = (path) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 
 function walk(dir) {
   const found = [];
@@ -270,7 +270,7 @@ test("관리자 껍질은 권한 확인을 기다리지 않고 메뉴는 껍질�
   assert.equal(menu.includes("prefetch={true}"), false);
   assert.equal(menu.includes('prefetch="true"'), false);
   const instant = walk(join(root, "app", "admin")).filter((file) =>
-    readFileSync(file, "utf8").includes("export const instant"),
+    readFileSync(file, "utf8").replace(/\r\n/g, "\n").includes("export const instant"),
   );
   assert.deepEqual(instant, []);
   const login = read("app/admin/login/page.tsx");

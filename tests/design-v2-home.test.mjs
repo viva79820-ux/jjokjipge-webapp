@@ -34,7 +34,7 @@ function loadMenu() {
 const { homeStoreMenuItems, homeStoreMenuKeys, homeStorePriceNotice } =
   loadMenu();
 
-const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
 test("사진이 없어도 추천 상담사는 배너에 남고 빈 경력은 만들지 않는다", () => {
   const people = [

@@ -418,7 +418,7 @@ test("선택 수량만큼 담고 품절 추가는 막으며 배지 수량을 갱
   const link = readFileSync(
     new URL("components/products/cart-link.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(link, /cartUnits/);
   assert.match(link, /useSyncExternalStore/);
   assert.match(link, /ShoppingCart/);
@@ -427,7 +427,7 @@ test("선택 수량만큼 담고 품절 추가는 막으며 배지 수량을 갱
   const add = readFileSync(
     new URL("components/products/add-to-cart.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(add, /수량 줄이기/);
   assert.match(add, /수량 늘리기/);
   assert.match(add, /soldOut/);
@@ -436,7 +436,7 @@ test("선택 수량만큼 담고 품절 추가는 막으며 배지 수량을 갱
   const view = readFileSync(
     new URL("components/products/cart-view.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(view, /quantityLocked/);
   assert.match(view, /row\.kind === "sold-out"/);
   assert.match(view, /삭제/);
@@ -506,7 +506,7 @@ test("장바구니 조회는 공개 상품을 한 번에 다시 읽고 실패해
     removed.lines.some((line) => line.id === secretId),
     false,
   );
-  const source = readFileSync(new URL("lib/products/data.ts", root), "utf8");
+  const source = readFileSync(new URL("lib/products/data.ts", root), "utf8").replace(/\r\n/g, "\n");
   const body = source.slice(
     source.indexOf("export async function publicCartProducts"),
     source.indexOf("export async function adminProductList"),
@@ -521,7 +521,7 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   const pages = readFileSync(
     new URL("components/products/pages.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const detail = pages.slice(
     pages.indexOf("export async function ProductDetailPage"),
   );
@@ -532,21 +532,21 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   const view = readFileSync(
     new URL("components/products/cart-view.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const add = readFileSync(
     new URL("components/products/add-to-cart.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const page = readFileSync(
     new URL("app/(site)/shop/cart/page.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(detail, /ProductCartActions/);
   assert.match(detail, /soldOut=\{row\.is_sold_out\}/);
   assert.match(pages, /export function ShopListHeading/);
   assert.match(pages, /ShopCartLink/);
   assert.match(
-    readFileSync(new URL("app/(site)/shop/page.tsx", root), "utf8"),
+    readFileSync(new URL("app/(site)/shop/page.tsx", root), "utf8").replace(/\r\n/g, "\n"),
     /ShopListHeading/,
   );
   assert.match(list, /grid-cols-2/);
@@ -576,7 +576,7 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   assert.match(page, /CartView/);
   assert.equal(page.includes("requireAdmin"), false);
   assert.match(
-    readFileSync(new URL("lib/products/cart.ts", root), "utf8"),
+    readFileSync(new URL("lib/products/cart.ts", root), "utf8").replace(/\r\n/g, "\n"),
     /장바구니에서 배송지를 입력하고 주문할 수 있습니다/,
   );
 });

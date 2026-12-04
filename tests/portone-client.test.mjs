@@ -6,7 +6,7 @@ import test from "node:test";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const sourceUrl = new URL("../lib/payments/portone-client.ts", import.meta.url);
-const source = readFileSync(sourceUrl, "utf8");
+const source = readFileSync(sourceUrl, "utf8").replace(/\r\n/g, "\n");
 const sdkName = "@portone/browser-sdk/v2";
 const storeId = "store-test";
 const channelKey = "channel-test";

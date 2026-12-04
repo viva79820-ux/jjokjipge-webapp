@@ -71,11 +71,11 @@ test("손님에게 보이는 결제 안내는 무통장입금만 말한다", () 
   const steps = readFileSync(
     new URL("../components/counselor/consult-steps.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const booking = readFileSync(
     new URL("../components/booking/booking-form.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(steps, /무통장입금/);
   assert.equal(steps.includes("카드결제"), false);
   assert.equal(steps.includes("카드 결제"), false);

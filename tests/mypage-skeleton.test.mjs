@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const root = new URL("../", import.meta.url);
 
 function read(path) {
-  return readFileSync(new URL(path, root), "utf8");
+  return readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 }
 
 function functionBody(source, name) {

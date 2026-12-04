@@ -719,7 +719,7 @@ test("사주 계산 코드는 패키지 팔자 함수를 부르지 않는다", (
   const dir = fileURLToPath(new URL("../lib/saju/", import.meta.url));
   const source = readdirSync(dir)
     .filter((name) => name.endsWith(".ts"))
-    .map((name) => readFileSync(join(dir, name), "utf8"))
+    .map((name) => readFileSync(join(dir, name), "utf8").replace(/\r\n/g, "\n"))
     .join("\n");
   assert.equal(source.includes("EightChar"), false);
   assert.equal(source.includes("getEightChar"), false);

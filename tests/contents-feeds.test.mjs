@@ -50,7 +50,7 @@ test("피드 주소와 건수·갱신 주기를 고정한다", () => {
   assert.equal(blogFeedLimit, 6);
   assert.equal(youtubeFeedLimit, 3);
   assert.equal(feedRevalidateSeconds, 3600);
-  const loader = readFileSync("lib/contents/feed-load.ts", "utf8");
+  const loader = readFileSync("lib/contents/feed-load.ts", "utf8").replace(/\r\n/g, "\n");
   assert.match(loader, /"use cache"/);
   assert.match(loader, /cacheLife\(\{ revalidate: feedRevalidateSeconds \}\)/);
   assert.match(loader, /recentFeed\(blog, blogFeedLimit\)/);
@@ -116,7 +116,7 @@ test("채널별 최근 건수만 남긴다", () => {
 });
 
 test("공개 목록은 피드를 섞고 읽기 실패를 오류 화면으로 올리지 않는다", () => {
-  const source = readFileSync("lib/contents/data.ts", "utf8");
+  const source = readFileSync("lib/contents/data.ts", "utf8").replace(/\r\n/g, "\n");
   const fn = source.slice(
     source.indexOf("function listFromSource"),
     source.indexOf("export async function adminContentList"),
@@ -125,7 +125,7 @@ test("공개 목록은 피드를 섞고 읽기 실패를 오류 화면으로 올
   assert.match(fn, /mergePublicContents\(/);
   assert.match(fn, /catch \{/);
   assert.match(fn, /catalogTotal: merged\.length/);
-  const thumbnail = readFileSync("components/contents/thumbnail.tsx", "utf8");
+  const thumbnail = readFileSync("components/contents/thumbnail.tsx", "utf8").replace(/\r\n/g, "\n");
   assert.match(thumbnail, /<img/);
   assert.match(thumbnail, /storage\/v1\/object\/public/);
 });

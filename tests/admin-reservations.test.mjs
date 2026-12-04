@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 // Exercise the actual server modules with isolated session/DB adapters; no live data.
 function loadModule(file, adapters) {
-  const source = readFileSync(new URL(file, import.meta.url), "utf8");
+  const source = readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,

@@ -431,7 +431,7 @@ test("액션은 서버 전용이고 구간 설정을 두지 않는다", () => {
   const source = readFileSync(
     new URL("../lib/ai-saju/report-actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(source, /^"use server";/);
   assert.match(source, /import "server-only"/);
   assert.match(source, /confirmSajuPayment/);

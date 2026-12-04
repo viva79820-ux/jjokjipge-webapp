@@ -236,39 +236,39 @@ test("마이페이지는 본인 주문 목록·상세와 비회원 조회를 유
   const page = readFileSync(
     new URL("../app/(site)/mypage/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const shell = readFileSync(
     new URL("../components/member-auth/mypage-skeleton.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const detailPage = readFileSync(
     new URL("../app/(site)/mypage/orders/[orderNo]/page.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const history = readFileSync(
     new URL("../components/member-auth/order-history.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const detail = readFileSync(
     new URL("../components/member-auth/order-detail.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const data = readFileSync(
     new URL("../lib/member-auth/orders.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const lookup = readFileSync(
     new URL("../lib/orders/lookup/actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const create = readFileSync(
     new URL("../lib/orders/actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const badge = readFileSync(
     new URL("../components/order-lookup/status-badge.tsx", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
 
   assert.match(page, /getMemberOrders\(member\.id\)/);
   assert.match(shell, /회원 계정으로 주문한 내역만 보여요/);

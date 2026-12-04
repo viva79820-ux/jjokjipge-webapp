@@ -265,15 +265,15 @@ test("고객 직접 조회 정책과 가짜 계좌·화면의 가격 전송이 �
   const migration = readFileSync(
     new URL("supabase/migrations/20261125004138_orders_schema.sql", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const config = readFileSync(
     new URL("lib/bank-transfer-config.ts", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const checkout = readFileSync(
     new URL("components/orders/order-checkout.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.doesNotMatch(migration, /user_id = \(select auth\.uid\(\)\)/);
   assert.doesNotMatch(migration, /orders_select_own|order_items_select_own/);
   assert.match(config, /\[입금 계좌 준비 중\]/);
@@ -365,7 +365,7 @@ test("오래된 주문서와 입력 오류는 서로 다른 문구만 보여 준
   const checkout = readFileSync(
     new URL("components/orders/order-checkout.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(checkout, /unrecognizedOrderState/);
   assert.match(checkout, /unstable_isUnrecognizedActionError/);
   assert.match(checkout, /state\.message === staleOrderMessage/);
@@ -416,11 +416,11 @@ test("주문서 임시 입력은 저장·복원하고 성공·장바구니·탭 
   const draftSource = readFileSync(
     new URL("lib/orders/checkout-draft.ts", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const checkout = readFileSync(
     new URL("components/orders/order-checkout.tsx", root),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(draftSource, /window\.sessionStorage/);
   assert.doesNotMatch(draftSource, /localStorage|pagehide|beforeunload/);
   assert.doesNotMatch(draftSource, /privacyConsent/);

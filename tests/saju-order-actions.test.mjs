@@ -305,7 +305,7 @@ test("9월 30일 23시 59분에는 신년과 연애 상품 모두 올해다", ()
     readFileSync(
       new URL("../lib/ai-saju/order-data.ts", import.meta.url),
       "utf8",
-    ),
+    ).replace(/\r\n/g, "\n"),
     /^import "server-only";/,
   );
 });
@@ -658,7 +658,7 @@ test("주문 액션은 서버 전용이고 결과지 생성 표시를 남기지 
   const source = readFileSync(
     new URL("../lib/ai-saju/order-actions.ts", import.meta.url),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   assert.match(source, /^"use server";/);
   assert.equal(source.includes("TODO"), false);
 });
