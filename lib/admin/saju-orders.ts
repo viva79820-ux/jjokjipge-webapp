@@ -23,16 +23,17 @@ export type AdminSajuOrderSummary = {
   payment_method: SajuPaymentMethod;
   payment_status: SajuPaymentStatus;
   report_status: SajuReportStatus;
+  personal_purged_at: string | null;
 };
 
 export type AdminSajuOrderDetail = AdminSajuOrderSummary & {
   product_id: string;
   target_year: number | null;
   user_id: string | null;
-  gender: SajuGender;
+  gender: SajuGender | null;
   birth_input: unknown;
   chart: unknown;
-  chart_version: string;
+  chart_version: string | null;
   payment_id: string | null;
   paid_at: string | null;
   expires_at: string | null;
@@ -42,10 +43,10 @@ export type AdminSajuOrderDetail = AdminSajuOrderSummary & {
 };
 
 const summaryColumns =
-  "id,order_no,created_at,product_name,customer_name,customer_phone,amount,payment_method,payment_status,report_status";
+  "id,order_no,created_at,product_name,customer_name,customer_phone,amount,payment_method,payment_status,report_status,personal_purged_at";
 
 const detailColumns =
-  "id,order_no,product_id,product_name,amount,target_year,user_id,customer_name,customer_phone,gender,birth_input,chart,chart_version,payment_status,payment_method,payment_id,paid_at,report_status,expires_at,consent_at,consent_version,created_at,updated_at";
+  "id,order_no,product_id,product_name,amount,target_year,user_id,customer_name,customer_phone,gender,birth_input,chart,chart_version,personal_purged_at,payment_status,payment_method,payment_id,paid_at,report_status,expires_at,consent_at,consent_version,created_at,updated_at";
 
 const reportColumns =
   "created_at,provider,model,input_tokens,output_tokens,cost_usd,prompt_version,content";

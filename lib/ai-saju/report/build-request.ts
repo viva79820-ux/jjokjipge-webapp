@@ -27,13 +27,14 @@ export type ReportRequestInput = {
   productSlug: ReportProductSlug;
   characterKey: ReportCharacterKey;
   toc: string[];
-  chart: SajuChart;
-  gender: ReportGender;
+  chart: SajuChart | null;
+  gender: ReportGender | null;
   targetYear: number;
   birthYear: number;
 };
 
-export type ReportRequestError = "toc_count" | "out_of_range" | "invalid_chart";
+export type ReportRequestError =
+  "toc_count" | "out_of_range" | "invalid_chart" | "purged";
 
 export type ReportRequestResult =
   | { ok: true; request: AiJsonRequest }
@@ -232,6 +233,7 @@ export function buildReportRequest(
   input: ReportRequestInput,
 ): ReportRequestResult {
   if (!isRecord(input)) return reject("out_of_range");
+  if (input.chart == null || input.gender == null) return reject("purged");
   if (!hasKey(PRODUCT, input.productSlug)) return reject("out_of_range");
   if (!hasKey(CHARACTER_VOICE, input.characterKey)) {
     return reject("out_of_range");
