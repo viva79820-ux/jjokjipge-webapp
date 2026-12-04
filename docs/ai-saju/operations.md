@@ -6,11 +6,11 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 ## 1. 구성 한눈에
 
-스위치를 켜면 AI 사주 안에 하단 탭 세 개(풀이 `/ai-saju`, 대화 `/ai-saju/chat`, 내 정보 `/ai-saju/me`)가 붙는다. 예시 결과 `/ai-saju/result`는 그 탭을 쓰지 않는다.
+스위치를 켜면 AI 사주 안에 하단 탭 세 개(풀이 `/ai-saju`, 대화 `/ai-saju/chat`, 내 정보 `/ai-saju/me`)가 붙는다. 옛 예시 결과 `/ai-saju/result`는 `/ai-saju`로 보낸다.
 
 | 주소                                                | 하는 일                                                                                                 | 서버에서 부르는 것                                                                                                    | 테이블                                           |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `/ai-saju`                                          | 스위치가 꺼지면 준비 중 입력 틀. 켜지면 노출 상품 목록                                                  | 켜졌을 때 `getAiSajuProducts` (서버 컴포넌트 조회)                                                                    | `saju_products`                                  |
+| `/ai-saju`                                          | 스위치가 꺼지면 준비 중 안내(검색 수집 안 함). 켜지면 노출 상품 목록                                    | 켜졌을 때 `getAiSajuProducts` (서버 컴포넌트 조회)                                                                    | `saju_products`                                  |
 | `/ai-saju/start/[slug]`                             | 입력, 무료 미리보기, 결제. 상품이 없거나 숨김이면 404. 스위치가 꺼지면 `/ai-saju`로 보낸다              | `getAiSajuProduct`, `previewSaju`, `createSajuOrder`, `finalizeSajuPayment`. 결제창은 브라우저의 `requestSajuPayment` | `saju_products`, `saju_orders`, 이어서 결과지 표 |
 | `/ai-saju/pay/return`                               | 모바일 결제 복귀. 스위치가 꺼지면 `/ai-saju`로 보낸다                                                   | `finalizeSajuPayment`                                                                                                 | `saju_orders`, `saju_reports`, `ai_usage_log`    |
 | `POST /api/portone/webhook`                         | 포트원 `Transaction.Paid`만 받는다. 확인 뒤 결과지를 만든다                                             | `verifyPortoneWebhook`, `confirmSajuPayment`, `after()` 안의 `generateSajuReport`                                     | `saju_orders`, `saju_reports`, `ai_usage_log`    |
@@ -18,7 +18,7 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 | `/ai-saju/me`                                       | 이름·휴대폰으로 다시 찾기. 1건이면 결과지로 바로 이동. 2건 이상이면 목록. 잠금 안내                     | `lookupSajuOrders`                                                                                                    | `saju_orders`, `saju_lookup_attempts`            |
 | `/ai-saju/characters/[key]`                         | 마고·선녀·토닥 소개. 키는 `mago`, `seonnyeo`, `todak`. 그 밖은 404. 스위치가 꺼지면 `/ai-saju`로 보낸다 | 미리보기 상품이 있을 때 `getAiSajuProduct`                                                                            | `saju_products`                                  |
 | `/ai-saju/chat`                                     | 대화는 2027-01-31에 연다는 안내. 버튼은 비활성 "곧 열려요"                                              | 없음                                                                                                                  | 없음                                             |
-| `/ai-saju/result`                                   | 예시 결과. 스위치와 무관                                                                                | 없음                                                                                                                  | 없음                                             |
+| `/ai-saju/result`                                   | `/ai-saju`로 보낸다. 옛 예시 결과는 없다                                                                | 없음                                                                                                                  | 없음                                             |
 | `/admin/saju-products`, `/admin/saju-products/[id]` | 관리자 상품. 메뉴 이름 "AI 사주 상품"                                                                   | 목록·상세는 조회. 저장은 `updateSajuProduct`                                                                          | `saju_products`                                  |
 | `/admin/saju-orders`, `/admin/saju-orders/[id]`     | 관리자 주문. 메뉴 이름 "AI 사주 주문"                                                                   | 목록·상세·결과지 조회. `changeSajuOrder`, `retrySajuReport`                                                           | `saju_orders`, `saju_reports`                    |
 | `/admin/ai-usage`                                   | 이번 달 AI 사용량. 메뉴 이름 "AI 사용량"                                                                | `getAiUsageSummary`                                                                                                   | `ai_usage_log`, 주문번호만 `saju_orders`         |
@@ -88,7 +88,7 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 Preview에는 2026-12-04에 `AI_SAJU_ENABLED`=`1`, `SAJU_ACCESS_SECRET`, `AI_PROVIDER`=`mock`을 넣었다. 비밀값은 적지 않는다. 같은 날 그 미리보기에서 풀이 홈, 입력, 무료 미리보기, 결제 단계까지 사람이 점검했다. 결제 설정이 없으면 화면은 "결제 설정이 아직 준비되지 않았어요. 잠시 뒤 다시 시도해 주세요."를 보여 주고, 그 안내까지 보았다.
 
-꺼지면 `/ai-saju`만 준비 중 입력 틀을 보여주고, 시작·결제 복귀·결과지·내 정보·캐릭터 소개·대화는 `/ai-saju`로 보낸다. 하단 3탭도 붙지 않는다. 예시 결과 `/ai-saju/result`는 스위치와 상관없이 남는다.
+꺼지면 `/ai-saju`는 입력 칸 없는 준비 중 안내만 보여주고 검색에 올리지 않는다. 시작·결제 복귀·결과지·내 정보·캐릭터 소개·대화는 `/ai-saju`로 보낸다. 하단 3탭도 붙지 않는다. 옛 예시 결과 `/ai-saju/result`는 스위치와 상관없이 `/ai-saju`로 보낸다.
 
 상품 노출은 스위치와 따로다. 관리자 `/admin/saju-products`에서 상품을 열고 노출을 저장한다. 저장은 `updateSajuProduct`가 `is_visible`을 바꾸고, 그 요청을 처리한 배포에서 캐시 태그 `saju-products`와 `saju-product:{slug}`를 `updateTag`로 비운다. 손님 목록은 `use cache`라 배포마다 캐시가 따로다. 운영 관리자에서 저장해도 미리보기 캐시는 비워지지 않는다. 미리보기를 점검할 때는 그 미리보기 주소의 관리자에서 저장한다. 2026-12-04에 확인했다. 손님 목록과 시작 화면, 주문 생성은 `is_visible`이 참인 행만 본다. 초기 두 상품은 숨김이다.
 

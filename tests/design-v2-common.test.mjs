@@ -84,14 +84,18 @@ test("상단 탭은 지정 순서로 두고 넓으면 너비를 채우며 AI 사
   assert.equal(tabs.includes("px-4"), false);
   assert.equal(tabs.includes("flex-1 shrink-0"), false);
   const page = read("app/(site)/ai-saju/page.tsx");
-  const form = read("components/ai-saju/input-form.tsx");
+  const soon = read("components/ai-saju/coming-soon.tsx");
   assert.match(page, /title: `AI 사주 \| \$\{siteConfig\.name\}`/);
-  assert.match(form, />\s*준비 중\s*</);
-  assert.match(form, /disabled/);
-  assert.match(form, /예시 결과 보기/);
-  assert.match(form, /href="\/ai-saju\/result"/);
+  assert.match(
+    page,
+    /if \(!isAiSajuEnabled\(\)\) return <AiSajuComingSoon \/>/,
+  );
+  assert.match(soon, /AI 사주는 준비 중이에요/);
+  assert.match(soon, /href="\/consult"/);
+  assert.match(soon, /전화상담 예약하기/);
+  assert.equal(soon.includes("예시 결과"), false);
   assert.equal(page.includes("<form"), false);
-  assert.equal(form.includes("<form"), false);
+  assert.equal(soon.includes("<form"), false);
 });
 
 test("키보드 포커스는 보이고 고정 막대 밖에 멈춘다", () => {

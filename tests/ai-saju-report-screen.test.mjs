@@ -184,12 +184,10 @@ test("결과지 주소만 공통 머리줄을 숨기고 기존 판정은 그대�
   assert.equal(paths.isAiSajuReportPath(null), false);
   assert.equal(paths.hidesSharedSiteChrome(id), true);
   assert.equal(paths.hidesSharedSiteChrome("/ai-saju/report"), false);
-  assert.equal(paths.hidesSharedSiteChrome("/ai-saju/result"), true);
+  assert.equal(paths.hidesSharedSiteChrome("/ai-saju/result"), false);
   assert.equal(paths.hidesSharedSiteChrome("/ai-saju"), false);
   assert.equal(paths.hidesSharedSiteChrome("/consult/x"), true);
   assert.equal(paths.hidesSharedSiteChrome("/consult"), false);
-  assert.equal(paths.isAiSajuResultPath("/ai-saju/result"), true);
-  assert.equal(paths.isAiSajuResultPath("/ai-saju/result/extra"), false);
   assert.equal(paths.isCounselorDetailPath("/consult/x"), true);
   assert.equal(paths.isCounselorDetailPath("/consult"), false);
   const layout = read("app/(site)/ai-saju/layout.tsx");

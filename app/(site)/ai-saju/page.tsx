@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Info } from "lucide-react";
-import { AiSajuInputForm } from "@/components/ai-saju/input-form";
+import { AiSajuComingSoon } from "@/components/ai-saju/coming-soon";
 import { AiSajuFinePrint } from "@/components/ai-saju/home/fine-print";
 import { ProductCard } from "@/components/ai-saju/home/product-card";
 import { ReportLink } from "@/components/ai-saju/home/report-link";
@@ -10,13 +10,21 @@ import { getAiSajuProducts } from "@/lib/ai-saju/products";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
-export const metadata: Metadata = { title: `AI 사주 | ${siteConfig.name}` };
+export async function generateMetadata(): Promise<Metadata> {
+  if (!isAiSajuEnabled()) {
+    return {
+      title: `AI 사주 | ${siteConfig.name}`,
+      robots: { index: false, follow: false },
+    };
+  }
+  return { title: `AI 사주 | ${siteConfig.name}` };
+}
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 export default async function AiSajuPage() {
-  if (!isAiSajuEnabled()) return <AiSajuInputForm />;
+  if (!isAiSajuEnabled()) return <AiSajuComingSoon />;
   const products = await getAiSajuProducts();
   return (
     <div

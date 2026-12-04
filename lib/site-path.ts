@@ -9,14 +9,6 @@ export function isCounselorDetailPath(pathname: string | null) {
   return parts.length === 3 && parts[0] === "" && parts[1] === "consult";
 }
 
-export function isAiSajuResultPath(pathname: string | null) {
-  if (!pathname) return false;
-  const path = pathname.split("?")[0]?.split("#")[0] ?? "";
-  const normalized =
-    path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
-  return normalized === "/ai-saju/result";
-}
-
 export function isClassDetailPath(pathname: string | null) {
   if (!pathname) return false;
   const path = pathname.split("?")[0]?.split("#")[0] ?? "";
@@ -50,7 +42,6 @@ export function isAiSajuReportPath(pathname: string | null) {
 export function hidesSharedSiteChrome(pathname: string | null) {
   return (
     isCounselorDetailPath(pathname) ||
-    isAiSajuResultPath(pathname) ||
     isAiSajuReportPath(pathname) ||
     isClassDetailPath(pathname)
   );

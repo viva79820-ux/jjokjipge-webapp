@@ -551,27 +551,34 @@ try {
       return tabs.active === "AI 사주" && tabs.activeInside;
     }, `ai tabs ${width}`);
     const preparing = await evaluate(`(() => {
-      const button = [...document.querySelectorAll("button")].find((node) => node.textContent.trim() === "준비 중");
-      const example = [...document.querySelectorAll("a")].find((node) => node.textContent.trim() === "예시 결과 보기");
+      const consult = [...document.querySelectorAll("a")].find((node) => node.textContent.trim() === "전화상담 예약하기");
+      const example = [...document.querySelectorAll("a")].some((node) => node.textContent.includes("예시 결과"));
       return {
-        disabled: Boolean(button && button.disabled),
-        example: example ? example.getAttribute("href") : "",
+        heading: document.querySelector("h1")?.textContent.trim() ?? "",
+        consult: consult ? consult.getAttribute("href") : "",
+        example,
         form: document.querySelectorAll("form").length,
+        birth: document.body.innerText.includes("태어난 시간"),
       };
     })()`);
-    assert.equal(preparing.disabled, true, `preparing ${width}`);
-    assert.equal(preparing.example, "/ai-saju/result", `example ${width}`);
+    assert.equal(
+      preparing.heading,
+      "AI 사주는 준비 중이에요",
+      `preparing ${width}`,
+    );
+    assert.equal(preparing.consult, "/consult", `consult ${width}`);
+    assert.equal(preparing.example, false, `example ${width}`);
     assert.equal(preparing.form, 0, `form ${width}`);
+    assert.equal(preparing.birth, false, `birth ${width}`);
   }
   await emulate({ width: 390, height: 844, fine: false });
-  await go("/ai-saju");
-  await evaluate(`(() => {
-    const example = [...document.querySelectorAll("a")].find((node) => node.textContent.trim() === "예시 결과 보기");
-    example.click();
-  })()`);
+  await chrome.call("Page.navigate", { url: `${base}/ai-saju/result` });
   await until(
-    () => evaluate('location.pathname === "/ai-saju/result"'),
-    "ai example",
+    () =>
+      evaluate(
+        'location.pathname === "/ai-saju" && document.readyState === "complete"',
+      ),
+    "ai result redirect",
   );
   assert.equal(
     await evaluate(`(() => {
@@ -581,11 +588,11 @@ try {
           node.checkVisibility(),
         );
       return (
-        text.includes("예시 결과") &&
-        text.includes("다른 사람 보기") &&
-        text.includes("선생님께 상담") &&
-        !visible('nav[aria-label="주요 메뉴"]') &&
-        !visible('nav[aria-label="하단 메뉴"]')
+        text.includes("AI 사주는 준비 중이에요") &&
+        text.includes("전화상담 예약하기") &&
+        !text.includes("예시 결과") &&
+        visible('nav[aria-label="주요 메뉴"]') &&
+        visible('nav[aria-label="하단 메뉴"]')
       );
     })()`),
     true,

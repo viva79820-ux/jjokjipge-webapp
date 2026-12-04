@@ -81,7 +81,7 @@ test("사이트 하단 바는 스위치가 켜진 AI 사주 경로에서만 숨�
   assert.equal(hidesSharedSiteChrome("/ai-saju"), false);
   assert.equal(hidesSharedSiteChrome("/ai-saju/chat"), false);
   assert.equal(hidesSharedSiteChrome("/ai-saju/me"), false);
-  assert.equal(hidesSharedSiteChrome("/ai-saju/result"), true);
+  assert.equal(hidesSharedSiteChrome("/ai-saju/result"), false);
 
   const chrome = read("components/site-chrome.tsx");
   const nav = read("components/member-auth/site-bottom-nav.tsx");

@@ -1,11 +1,6 @@
-import { AiSajuResult } from "@/components/ai-saju/result-screen";
-import { siteConfig } from "@/lib/site-config";
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: `AI 사주 결과 | ${siteConfig.name}`,
-};
-
-export default function AiSajuResultPage() {
-  return <AiSajuResult />;
+// 옛 예시 결과는 스위치와 상관없이 풀이 첫 화면으로 보낸다.
+export default function LegacyResultRedirect() {
+  redirect("/ai-saju");
 }

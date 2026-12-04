@@ -51,15 +51,10 @@ test("class detail hides shared chrome and the list does not", () => {
   assert.equal(paths.isClassDetailPath("/class/sample/extra"), false);
   assert.equal(paths.isClassDetailPath("/admin/classes/sample"), false);
   assert.equal(paths.isClassDetailPath(null), false);
-  assert.equal(paths.isAiSajuResultPath("/ai-saju/result"), true);
-  assert.equal(paths.isAiSajuResultPath("/ai-saju/result/"), true);
-  assert.equal(paths.isAiSajuResultPath("/ai-saju/result?from=list"), true);
-  assert.equal(paths.isAiSajuResultPath("/ai-saju"), false);
-  assert.equal(paths.isAiSajuResultPath(null), false);
   assert.equal(paths.hidesSharedSiteChrome("/consult/gayeon"), true);
   assert.equal(paths.hidesSharedSiteChrome("/class/sample"), true);
   assert.equal(paths.hidesSharedSiteChrome("/class"), false);
-  assert.equal(paths.hidesSharedSiteChrome("/ai-saju/result"), true);
+  assert.equal(paths.hidesSharedSiteChrome("/ai-saju/result"), false);
   assert.equal(paths.hidesSharedSiteChrome("/ai-saju"), false);
   assert.match(chrome, /hidesSharedSiteChrome/);
   assert.equal(chrome.includes("isCounselorDetailPath"), false);

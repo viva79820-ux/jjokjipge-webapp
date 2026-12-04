@@ -108,6 +108,27 @@ export function buildSitemap(
   return urls;
 }
 
+export function withoutDisabledAiSajuUrls(
+  entries: MetadataRoute.Sitemap,
+  enabled: boolean,
+): MetadataRoute.Sitemap {
+  if (enabled) return entries;
+  return entries.filter((entry) => !isAiSajuSitemapUrl(entry.url));
+}
+
+function isAiSajuSitemapUrl(url: string) {
+  let pathname = "";
+  try {
+    pathname = new URL(url).pathname;
+  } catch {
+    return false;
+  }
+  if (pathname.length > 1 && pathname.endsWith("/")) {
+    pathname = pathname.slice(0, -1);
+  }
+  return pathname === "/ai-saju" || pathname.startsWith("/ai-saju/");
+}
+
 export async function sitemapEntries(
   load: () => Promise<MetadataRoute.Sitemap>,
 ): Promise<MetadataRoute.Sitemap> {
