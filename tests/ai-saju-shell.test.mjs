@@ -116,8 +116,11 @@ test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
   assert.match(chat, /disabled/);
   assert.match(chat, /곧 열려요/);
   assert.equal(chat.includes('href="/ai-saju/chat/'), false);
-  assert.match(me, /결과지 다시 보기/);
-  assert.match(me, /다음 작업/);
+  assert.match(
+    read("components/ai-saju/me/lookup-form.tsx"),
+    /결과지 다시 보기/,
+  );
+  assert.equal(me.includes("다음 작업"), false);
 });
 
 test("캐릭터 글자와 아바타 경로는 디자인 원문과 같다", () => {
