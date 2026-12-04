@@ -42,6 +42,10 @@ export function hashClientKey(raw: string): string {
   return createHash("sha256").update(raw).digest("hex");
 }
 
+export function hashChatFreeClientKey(raw: string): string {
+  return hashClientKey(`chat-free:${raw}`);
+}
+
 function isoBefore(now: Date, milliseconds: number) {
   return new Date(now.getTime() - milliseconds).toISOString();
 }

@@ -25,6 +25,7 @@ const chatCountKeys = [
   "chat_threads_deleted",
   "unpaid_passes_deleted",
   "old_passes_deleted",
+  "free_attempts_deleted",
 ];
 const responseKeys = [...countKeys, ...chatCountKeys];
 
@@ -138,6 +139,7 @@ const chatCounts = {
   chat_threads_deleted: 6,
   unpaid_passes_deleted: 5,
   old_passes_deleted: 0,
+  free_attempts_deleted: 7,
 };
 
 function reportPayload(extra = {}) {
@@ -226,7 +228,7 @@ test("비밀값이 없거나 다르면 401이고 함수를 부르지 않는다",
   }
 });
 
-test("맞는 비밀값이면 결과지와 대화 파기 건수 일곱 개만 응답하고 로그에 남긴다", async () => {
+test("맞는 비밀값이면 결과지와 대화 파기 건수 여덟 개만 응답하고 로그에 남긴다", async () => {
   const previous = process.env.CRON_SECRET;
   process.env.CRON_SECRET = cronValue;
   resetRpc();
@@ -252,6 +254,8 @@ test("맞는 비밀값이면 결과지와 대화 파기 건수 일곱 개만 응
     );
     const counts = { ...reportCounts, ...chatCounts };
     assert.equal(result.status, 200);
+    assert.equal(chatCountKeys.length, 4);
+    assert.equal(responseKeys.length, 8);
     assertIntegerCounts(result.data);
     assert.deepEqual(result.data, counts);
     assert.equal(result.headers["Cache-Control"], "no-store");
@@ -437,6 +441,7 @@ test("매일 한국 새벽 4시 실행이 기존 크론 뒤에 추가된다", ()
   const chatAt = handler.indexOf("readChatCounts(");
   assert.equal(reportAt >= 0, true);
   assert.equal(chatAt > reportAt, true);
+  assert.equal(route.includes("free_attempts_deleted"), true);
   assert.equal(
     /export const (dynamic|revalidate|runtime|maxDuration)/.test(route),
     false,
