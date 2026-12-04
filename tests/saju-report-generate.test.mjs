@@ -80,7 +80,7 @@ const state = {
   insertError: null,
 };
 
-const ai = { calls: [], results: [] };
+const ai = { calls: [], results: [], useRealMock: false };
 const usage = { entries: [], limited: false };
 
 function reset() {
@@ -93,6 +93,7 @@ function reset() {
   state.insertError = null;
   ai.calls = [];
   ai.results = [];
+  ai.useRealMock = false;
   usage.entries = [];
   usage.limited = false;
 }
@@ -266,9 +267,62 @@ function createAdminClient() {
 
 function generateJson(request) {
   ai.calls.push(request);
+  if (ai.useRealMock) return realAi.generateJson(request);
   const next = ai.results.shift();
   if (!next) throw new Error("missing scripted response");
   return Promise.resolve(next);
+}
+
+function withMockProvider(fn) {
+  const previous = process.env.AI_PROVIDER;
+  process.env.AI_PROVIDER = "mock";
+  realAi.setMockResponder(null);
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      realAi.setMockResponder(null);
+      if (previous === undefined) delete process.env.AI_PROVIDER;
+      else process.env.AI_PROVIDER = previous;
+    });
+}
+
+async function captureErrors(fn) {
+  const logs = [];
+  const previous = console.error;
+  console.error = (...args) => {
+    logs.push(args);
+  };
+  try {
+    return { result: await fn(), logs };
+  } finally {
+    console.error = previous;
+  }
+}
+
+function assertStoredReport(row) {
+  assert.equal(row.provider, "mock");
+  assert.equal(typeof row.model, "string");
+  assert.equal(row.model.length >= 1 && row.model.length <= 100, true);
+  assert.equal(
+    Number.isInteger(row.input_tokens) && row.input_tokens >= 0,
+    true,
+  );
+  assert.equal(
+    Number.isInteger(row.output_tokens) && row.output_tokens >= 0,
+    true,
+  );
+  assert.equal(
+    row.cost_usd === null ||
+      (typeof row.cost_usd === "number" && row.cost_usd >= 0),
+    true,
+  );
+  assert.equal(typeof row.prompt_version, "string");
+  assert.equal(
+    row.prompt_version.length >= 1 && row.prompt_version.length <= 40,
+    true,
+  );
+  assert.equal(Array.isArray(row.content), false);
+  assert.equal(row.content !== null && typeof row.content === "object", true);
 }
 
 function recordAiUsage(entry) {
@@ -281,6 +335,11 @@ function isMonthlyLimitReached() {
 }
 
 const { calculateSaju } = loadTree("../lib/saju/index.ts");
+const realAi = loadTree("../lib/ai/index.ts");
+const { REPORT_SCHEMA, validateReportContent } = loadTree(
+  "../lib/ai-saju/report/schema.ts",
+);
+const { validateJsonSchema } = loadTree("../lib/ai/validate.ts");
 const { generateSajuReport } = loadTree("../lib/ai-saju/report/generate.ts", {
   "@/lib/supabase/admin": { createAdminClient },
   "@/lib/ai": { generateJson },
@@ -720,4 +779,152 @@ test("생성 함수는 서버 전용이고 의존 함수를 그대로 부른다"
   assert.equal(source.includes("customer_phone"), false);
   assert.equal(source.includes("export const maxDuration"), false);
   assert.match(index, /export \{ generateSajuReport \} from "\.\/generate";/);
+  assert.match(source, /report_invalid/);
+  assert.match(source, /report_insert_failed/);
+});
+
+function chartOfBirth() {
+  const result = calculateSaju({
+    calendar: "solar",
+    year: 1990,
+    month: 5,
+    day: 15,
+    hour: 10,
+    minute: 0,
+  });
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error(result.error);
+  return result.chart;
+}
+
+test("mock 고정 답은 신년 결과지 검사를 통과하고 저장 제약을 만족한다", async () => {
+  await withMockProvider(async () => {
+    seed({
+      order: {
+        gender: "female",
+        target_year: 2027,
+        chart: chartOfBirth(),
+      },
+    });
+    ai.useRealMock = true;
+
+    const result = await generateSajuReport(ORDER_ID);
+
+    assert.deepEqual(result, { ok: true, status: "ready" });
+    assert.equal(orderRow().report_status, "ready");
+    assert.equal(ai.calls.length, 1);
+    assert.equal(ai.calls[0].schemaName, "saju_report");
+    const requestText = JSON.stringify(ai.calls[0]);
+    assert.equal(requestText.includes("1990-05-15"), false);
+    assert.equal(requestText.includes("1990"), false);
+    assert.equal(requestText.includes("홍길동"), false);
+    assert.equal(requestText.includes("010-9999-0000"), false);
+    assert.equal(state.inserts.length, 1);
+    const row = state.inserts[0];
+    assertStoredReport(row);
+    assert.equal(row.prompt_version, "report-v3");
+    assert.equal(validateJsonSchema(REPORT_SCHEMA, row.content), null);
+    assert.deepEqual(
+      validateReportContent(row.content, NEWYEAR_TOC, "newyear"),
+      { ok: true, warnings: [] },
+    );
+    assert.deepEqual(
+      row.content.sections.map((section) => section.heading),
+      NEWYEAR_TOC,
+    );
+    assert.equal(row.content.months.length, 12);
+    assert.equal(row.content.quarters.length, 4);
+    assert.match(row.content.quarters[0].task, /2~4월/);
+    assert.match(row.content.quarters[1].task, /5~7월/);
+    assert.match(row.content.quarters[2].task, /8~10월/);
+    assert.match(row.content.quarters[3].task, /11월~1월/);
+    for (const text of [
+      row.content.title,
+      row.content.headline,
+      row.content.summary,
+      row.content.summary_highlight,
+      row.content.closing,
+    ]) {
+      assert.equal(text.startsWith("[mock]"), true);
+    }
+    for (const section of row.content.sections) {
+      assert.equal(section.body.startsWith("[mock]"), true);
+      assert.equal(section.highlight.startsWith("[mock]"), true);
+      assert.equal(section.body.includes(section.highlight), true);
+      assert.equal(section.question.startsWith("[mock]"), true);
+      assert.equal(section.answer.startsWith("[mock]"), true);
+    }
+    for (const quarter of row.content.quarters) {
+      assert.equal(quarter.task.startsWith("[mock]"), true);
+    }
+    assert.equal(
+      row.content.summary.includes(row.content.summary_highlight),
+      true,
+    );
+  });
+});
+
+test("mock 고정 답은 연애 상품이면 달과 분기를 비운다", async () => {
+  await withMockProvider(async () => {
+    seed({
+      product: {
+        slug: "love-marriage",
+        character_key: "seonnyeo",
+        toc: LOVE_TOC,
+      },
+      order: { target_year: 2026 },
+    });
+    ai.useRealMock = true;
+
+    const result = await generateSajuReport(ORDER_ID);
+
+    assert.deepEqual(result, { ok: true, status: "ready" });
+    const row = state.inserts[0];
+    assertStoredReport(row);
+    assert.equal(validateJsonSchema(REPORT_SCHEMA, row.content), null);
+    assert.deepEqual(
+      validateReportContent(row.content, LOVE_TOC, "love-marriage"),
+      { ok: true, warnings: [] },
+    );
+    assert.deepEqual(row.content.months, []);
+    assert.deepEqual(row.content.quarters, []);
+  });
+});
+
+test("응답 검사가 두 번 실패하면 report_invalid를 로그에 남긴다", async () => {
+  seed();
+  const invalid = contentFor(NEWYEAR_TOC);
+  invalid.sections[0].heading = "다른 제목";
+  invalid.sections[0].body = "누설본문표식";
+  ai.results.push(okResult(invalid), okResult(invalid));
+
+  const { result, logs } = await captureErrors(() =>
+    generateSajuReport(ORDER_ID),
+  );
+
+  assert.deepEqual(result, { ok: false, error: "invalid_output" });
+  assert.equal(orderRow().report_status, "failed");
+  assert.equal(state.inserts.length, 0);
+  const serialized = JSON.stringify(logs);
+  assert.match(serialized, /report_invalid/);
+  assert.match(serialized, /heading_mismatch/);
+  assert.equal(serialized.includes("누설본문표식"), false);
+});
+
+test("결과지 저장이 실패하면 report_insert_failed를 로그에 남긴다", async () => {
+  seed();
+  ai.results.push(okResult(contentFor(NEWYEAR_TOC)));
+  state.insertError = { code: "23514", message: "누설본문표식" };
+
+  const { result, logs } = await captureErrors(() =>
+    generateSajuReport(ORDER_ID),
+  );
+
+  assert.deepEqual(result, { ok: false, error: "db_error" });
+  assert.equal(orderRow().report_status, "failed");
+  const serialized = JSON.stringify(logs);
+  assert.match(serialized, /report_insert_failed/);
+  assert.match(serialized, /23514/);
+  assert.equal(serialized.includes("누설본문표식"), false);
+  assert.equal(serialized.includes("홍길동"), false);
 });
