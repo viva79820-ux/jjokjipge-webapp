@@ -97,7 +97,8 @@ export type SajuReportContent = {
   closing: string;
 };
 
-export type ReportContentResult = { ok: true } | { ok: false; reason: string };
+export type ReportContentResult =
+  { ok: true; warnings: string[] } | { ok: false; reason: string };
 
 const TOC_LENGTH = 5;
 const MONTH_TONES = new Set(["good", "steady", "care"]);
@@ -139,40 +140,50 @@ function checkText(
   return null;
 }
 
-function checkMonths(
+function warnMonths(
   months: unknown[],
   expectCount: number,
-): ReportContentResult | null {
-  if (months.length !== expectCount) return fail("months_count");
+  warnings: string[],
+) {
+  if (months.length !== expectCount) warnings.push("months_count");
   for (const month of months) {
-    if (!isRecord(month)) return fail("invalid_shape");
+    if (!isRecord(month)) {
+      warnings.push("month_shape");
+      continue;
+    }
     const keyword = month.keyword;
     const tone = month.tone;
     if (typeof keyword !== "string" || typeof tone !== "string") {
-      return fail("invalid_shape");
+      warnings.push("month_shape");
+      continue;
     }
     if (!inRange(keyword, TEXT_LIMIT.keyword[0], TEXT_LIMIT.keyword[1])) {
-      return fail("keyword_length");
+      warnings.push("keyword_length");
     }
-    if (!MONTH_TONES.has(tone)) return fail("month_tone");
+    if (!MONTH_TONES.has(tone)) warnings.push("month_tone");
   }
-  return null;
 }
 
-function checkQuarters(
+function warnQuarters(
   quarters: unknown[],
   expectCount: number,
-): ReportContentResult | null {
-  if (quarters.length !== expectCount) return fail("quarters_count");
+  warnings: string[],
+) {
+  if (quarters.length !== expectCount) warnings.push("quarters_count");
   for (const quarter of quarters) {
-    if (!isRecord(quarter)) return fail("invalid_shape");
+    if (!isRecord(quarter)) {
+      warnings.push("quarter_shape");
+      continue;
+    }
     const task = quarter.task;
-    if (typeof task !== "string") return fail("invalid_shape");
+    if (typeof task !== "string") {
+      warnings.push("quarter_shape");
+      continue;
+    }
     if (!inRange(task, TEXT_LIMIT.task[0], TEXT_LIMIT.task[1])) {
-      return fail("task_length");
+      warnings.push("task_length");
     }
   }
-  return null;
 }
 
 export function validateReportContent(
@@ -213,6 +224,7 @@ export function validateReportContent(
   }
   if (sections.length !== toc.length) return fail("toc_count");
 
+  const warnings: string[] = [];
   for (let index = 0; index < toc.length; index += 1) {
     const section = sections[index];
     if (!isRecord(section)) return fail("invalid_shape");
@@ -256,9 +268,9 @@ export function validateReportContent(
     );
     if (answerReason) return fail(answerReason);
     if (!inRange(highlight, TEXT_LIMIT.highlight[0], TEXT_LIMIT.highlight[1])) {
-      return fail("highlight_length");
+      warnings.push("highlight_length");
     }
-    if (!body.includes(highlight)) return fail("highlight_not_in_body");
+    if (!body.includes(highlight)) warnings.push("highlight_not_in_body");
   }
 
   const titleReason = checkText(
@@ -269,7 +281,7 @@ export function validateReportContent(
   );
   if (titleReason) return fail(titleReason);
   if (!inRange(headline, TEXT_LIMIT.headline[0], TEXT_LIMIT.headline[1])) {
-    return fail("headline_length");
+    warnings.push("headline_length");
   }
   const summaryReason = checkText(
     summary,
@@ -285,10 +297,10 @@ export function validateReportContent(
       TEXT_LIMIT.summaryHighlight[1],
     )
   ) {
-    return fail("summary_highlight_length");
+    warnings.push("summary_highlight_length");
   }
   if (!summary.includes(summaryHighlight)) {
-    return fail("summary_highlight_not_in_summary");
+    warnings.push("summary_highlight_not_in_summary");
   }
   const closingReason = checkText(
     closing,
@@ -298,17 +310,9 @@ export function validateReportContent(
   );
   if (closingReason) return fail(closingReason);
 
-  if (productSlug === "love-marriage") {
-    const loveMonths = checkMonths(months, 0);
-    if (loveMonths) return loveMonths;
-    const loveQuarters = checkQuarters(quarters, 0);
-    if (loveQuarters) return loveQuarters;
-    return { ok: true };
-  }
-
-  const yearMonths = checkMonths(months, 12);
-  if (yearMonths) return yearMonths;
-  const yearQuarters = checkQuarters(quarters, 4);
-  if (yearQuarters) return yearQuarters;
-  return { ok: true };
+  const monthCount = productSlug === "newyear" ? 12 : 0;
+  const quarterCount = productSlug === "newyear" ? 4 : 0;
+  warnMonths(months, monthCount, warnings);
+  warnQuarters(quarters, quarterCount, warnings);
+  return { ok: true, warnings };
 }

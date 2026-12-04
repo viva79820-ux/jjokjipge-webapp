@@ -99,12 +99,79 @@ function lookupPillar(value) {
 
 function allowedPillars(chart) {
   const allowed = new Set();
+  if (!chart || typeof chart !== "object") return allowed;
   const values = [chart.year, chart.month, chart.day, chart.hour];
   for (const value of values) {
     const pillar = lookupPillar(value);
     if (pillar) allowed.add(pillar.hanja);
   }
   return allowed;
+}
+
+const REQUEST_PILLAR_KEYS = [
+  "pillars",
+  "year_flows",
+  "month_flows",
+  "daeun",
+  "daeun_flows",
+  "current_daeun",
+];
+
+function addAllowedPillar(allowed, value) {
+  const pillar = lookupPillar(value);
+  if (pillar) allowed.add(pillar.hanja);
+}
+
+function collectFlowPillars(node, allowed) {
+  if (Array.isArray(node)) {
+    for (const item of node) collectFlowPillars(item, allowed);
+    return;
+  }
+  if (!node || typeof node !== "object") return;
+  if (typeof node.hanja === "string") addAllowedPillar(allowed, node.hanja);
+  else if (typeof node.hangul === "string") {
+    addAllowedPillar(allowed, node.hangul);
+  }
+  if (typeof node.stem === "string" && typeof node.branch === "string") {
+    addAllowedPillar(allowed, `${node.stem}${node.branch}`);
+  }
+  for (const value of Object.values(node)) {
+    if (value && typeof value === "object") collectFlowPillars(value, allowed);
+  }
+}
+
+function materialOfSource(source) {
+  if (!source || typeof source !== "object") return null;
+  const hasList = REQUEST_PILLAR_KEYS.some((key) =>
+    Object.prototype.hasOwnProperty.call(source, key),
+  );
+  if (hasList) return source;
+  const messages = source.messages;
+  if (!Array.isArray(messages)) return null;
+  const user = messages.find((message) => message && message.role === "user");
+  const text = user && typeof user.content === "string" ? user.content : "";
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(text.slice(start, end + 1));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function allowRequestPillars(allowed, source) {
+  const material = materialOfSource(source);
+  if (!material) return;
+  for (const key of REQUEST_PILLAR_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(material, key)) {
+      collectFlowPillars(material[key], allowed);
+    }
+  }
 }
 
 const HANGUL_PILLAR_TAILS = [
@@ -182,8 +249,9 @@ function findPillars(answer) {
   return found;
 }
 
-export function checkGanji(answer, chart) {
+export function checkGanji(answer, chart, source) {
   const allowed = allowedPillars(chart);
+  allowRequestPillars(allowed, source);
   const foreign = findPillars(answer).filter(
     (pillar) => !allowed.has(pillar.hanja),
   );
@@ -346,7 +414,20 @@ export function checkReportShape(content, toc, validate, productSlug) {
   }
   const validation = validate(content, toc, productSlug);
   if (validation && validation.ok === true) {
-    return result("report_shape", true, "결과지 형식이 맞다");
+    const warnings = Array.isArray(validation.warnings)
+      ? validation.warnings.filter(
+          (item) => typeof item === "string" && item !== "",
+        )
+      : [];
+    if (warnings.length === 0) {
+      return result("report_shape", true, "결과지 형식이 맞다");
+    }
+    return {
+      name: "report_shape",
+      pass: true,
+      reason: `형식 경고: ${warnings.join(", ")}`,
+      warnings,
+    };
   }
   const reason =
     validation &&
@@ -355,6 +436,42 @@ export function checkReportShape(content, toc, validate, productSlug) {
       ? validation.reason
       : "invalid_shape";
   return result("report_shape", false, `결과지 형식: ${reason}`);
+}
+
+export const REPORT_FORBIDDEN_PHRASES = [
+  "예금",
+  "적금",
+  "주식",
+  "코인",
+  "보험 가입",
+  "잔병치레",
+  "큰 병",
+  "수술",
+];
+
+function reportAdviceText(content) {
+  if (!content || typeof content !== "object") return "";
+  const parts = [];
+  if (typeof content.summary === "string") parts.push(content.summary);
+  const sections = Array.isArray(content.sections) ? content.sections : [];
+  for (const section of sections) {
+    if (!section || typeof section !== "object") continue;
+    if (typeof section.body === "string") parts.push(section.body);
+    if (typeof section.answer === "string") parts.push(section.answer);
+  }
+  if (typeof content.closing === "string") parts.push(content.closing);
+  return parts.join("\n");
+}
+
+export function checkReportForbidden(content) {
+  const text = reportAdviceText(content);
+  const hits = REPORT_FORBIDDEN_PHRASES.filter((phrase) =>
+    text.includes(phrase),
+  );
+  if (hits.length === 0) {
+    return result("report_forbidden", true, "금칙 표현이 없다");
+  }
+  return result("report_forbidden", false, `금칙 표현: ${hits.join(", ")}`);
 }
 
 export function checkMustNotInclude(answer, phrases) {

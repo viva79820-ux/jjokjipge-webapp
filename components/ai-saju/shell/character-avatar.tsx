@@ -1,6 +1,7 @@
 import Image from "next/image";
 import {
   aiSajuCharacterByKey,
+  characterAvatarScale,
   characterImageSrc,
   type AiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
@@ -35,7 +36,7 @@ export function CharacterAvatar({
         className="size-full object-cover"
         style={{
           objectPosition: avatarPosition[characterKey],
-          transform: "scale(1.15)",
+          transform: characterAvatarScale(characterKey),
         }}
       />
     </span>

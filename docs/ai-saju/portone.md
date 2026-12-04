@@ -1,6 +1,6 @@
 # 포트원 결제 확인
 
-12/31 가오픈은 포트원 테스트 모드로 결과지 결제 흐름을 시연한다. PG사가 정해지면 같은 서버 함수로 실결제를 확인한다. 서버 코드는 결제 단건 조회다. 브라우저 결제창 호출은 아래 절이다. 웹훅은 만들지 않았다.
+12/31 가오픈은 포트원 테스트 모드로 결과지 결제 흐름을 시연한다. PG사가 정해지면 같은 서버 함수로 실결제를 확인한다. 서버 코드는 결제 단건 조회와 결제 완료 웹훅이다. 브라우저 결제창 호출은 아래 절이다.
 
 ## 흐름
 
@@ -9,8 +9,9 @@
 3. 결제창이 닫힌 뒤 서버가 `verifyPortonePaid(paymentId, 주문 금액)`를 호출한다. 비교 금액은 서버에 있는 주문 금액이다. 브라우저가 보낸 금액은 쓰지 않는다.
 4. 확인이 성공하면 주문을 결제 완료(`paid`)로 두고 `paid_at`과 `expires_at`을 기록한다.
 5. 그 다음 결과지를 만든다.
+6. 손님이 복귀 화면에 도착하지 못하면 `POST /api/portone/webhook`이 4번과 5번을 대신한다.
 
-3번의 확인이 실패하면 주문을 결제 완료로 두지 않는다. 웹훅은 다음 작업이다.
+3번의 확인이 실패하면 주문을 결제 완료로 두지 않는다. 웹훅도 주문을 결제 완료로 두기 전에 같은 단건 조회를 한다.
 
 ## 함수
 
@@ -50,6 +51,7 @@ verifyPortonePaid(paymentId: string, expectedAmount: number): Promise<
 | `PORTONE_API_SECRET`              | 서버 전용. `NEXT_PUBLIC_`을 붙이지 않는다.      | 결제 단건 조회 인증에 쓴다.                                                 |
 | `NEXT_PUBLIC_PORTONE_STORE_ID`    | 결제창에 넘길 상점 아이디. 브라우저에 노출된다. | `portoneClientConfig`가 읽어 `storeId`로 넘긴다. 조회 요청에는 넣지 않는다. |
 | `NEXT_PUBLIC_PORTONE_CHANNEL_KEY` | 결제창에 넘길 채널 키. 브라우저에 노출된다.     | `portoneClientConfig`가 읽어 `channelKey`로 넘긴다.                         |
+| `PORTONE_WEBHOOK_SECRET`          | 서버 전용. `NEXT_PUBLIC_`을 붙이지 않는다.      | 웹훅 서명 검증에 쓴다. API 시크릿과 다른 값이다.                            |
 
 ## 테스트 모드
 
@@ -162,4 +164,31 @@ parseSajuPaymentRedirect(
 
 ## 웹훅
 
-웹훅 수신과 서명 확인은 다음 작업이다. 지금은 서버가 결제 단건 조회를 직접 호출해 확인한다.
+휴대폰 결제 뒤 손님이 복귀 화면(`/ai-saju/pay/return`)에 오기 전에 창을 닫아도, 포트원이 결제 완료를 알리면 주문을 결제 확인하고 결과지를 만든다. 브라우저의 `finalizeSajuPayment`와 같은 `confirmSajuPayment`, `generateSajuReport`를 쓴다. 열람 쿠키는 주지 않는다. 손님은 내 정보에서 이름과 휴대폰 번호로 결과지를 찾는다.
+
+확인 날짜: 2026-12-04. `@portone/server-sdk` 0.20.4의 `dist/webhook.d.ts`와 README를 확인했다. `Webhook.verify(secret, payload, headers)`가 서명을 검증하고 본문을 객체로 돌려준다. 시크릿은 Base64로 읽고, 앞에 `whsec_`가 있으면 그 접두사를 뗀다. 헤더는 `webhook-id`, `webhook-timestamp`, `webhook-signature`다. 서명은 `v1,` 뒤에 `${id}.${timestamp}.${본문}`의 HMAC-SHA256을 Base64로 둔 값이다. 타임스탬프는 지금으로부터 5분을 넘으면 거절한다. 결제 완료 이벤트의 `type`은 `Transaction.Paid`이고 `data.paymentId`가 있다. 실제 포트원 API와 웹훅은 호출하지 않았다.
+
+### 주소
+
+`POST /api/portone/webhook`
+
+운영에 반영된 뒤 콘솔에 등록할 주소는 `https://angelsaju.com/api/portone/webhook`이다. 미리보기에서 시험할 때는 그 미리보기 주소 뒤에 같은 경로를 붙인다.
+
+### 콘솔에서 등록할 것
+
+포트원 관리자 콘솔에서 모드(테스트·실연동)별로 웹훅 시크릿을 발급한다. 그 값을 `PORTONE_WEBHOOK_SECRET`에 그대로 넣는다. 값은 이 문서에 적지 않는다. API 시크릿 `PORTONE_API_SECRET`과 다른 값이다. 로컬은 `.env.local`, Vercel은 시험 중 Preview, 운영 반영 뒤에는 Production에도 넣는다.
+
+테스트 모드에서 등록한다.
+
+1. 웹훅 주소는 위의 `POST /api/portone/webhook` 전체 URL이다.
+2. 이벤트는 `Transaction.Paid`다.
+
+### 처리 순서
+
+1. `PORTONE_WEBHOOK_SECRET`이 없거나 공백이면 500이다. 로그는 `portone-webhook config`만 남기고 값은 남기지 않는다. 포트원이 나중에 다시 보낸다.
+2. 본문은 `request.text()` 원문 그대로 읽고, 헤더와 함께 검증한다. 실패하면 400이다.
+3. `Transaction.Paid`가 아니거나 `data.paymentId`가 `saju-` 뒤의 주문 uuid가 아니면 200으로 무시한다. 다른 결제와 다른 이벤트는 여기서 끝난다.
+4. 주문 id가 있으면 `confirmSajuPayment(orderId)`가 포트원 결제 단건 조회로 금액·상태·통화를 다시 확인한다. 실패하면 500이라 다시 받는다. 이미 결제된 주문은 그대로 다음으로 간다. 이 확인에는 `PORTONE_API_SECRET`이 필요하다.
+5. 확인되면 `after()`로 응답 뒤에 `generateSajuReport(orderId)`를 부르고, 200을 바로 돌려준다.
+6. 같은 알림이 여러 번 오거나 브라우저 확인과 겹쳐도 결과지는 한 번만 만든다. `generateSajuReport`가 결과지 행이 있으면 `already_ready`를 돌려주고, 없을 때는 `report_status`가 `none`, `failed`, 또는 5분이 지난 `generating`일 때만 `generating`으로 바꾸기 때문이다. 그 사이에 다른 호출이 선점하면 `in_progress`다. 결과지 행의 주문 id는 기본 키라, 동시에 넣으려 해도 한 건만 남는다.
+7. 로그에는 주문 id와 결과 코드만 남긴다. 이름, 전화, 생년월일, 본문 원문은 남기지 않는다.
