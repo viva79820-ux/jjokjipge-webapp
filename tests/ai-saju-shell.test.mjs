@@ -116,9 +116,8 @@ test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
   assert.match(me, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(chat, /누구에게 물어볼까요\?/);
   assert.match(chat, /1\/31 열려요/);
-  assert.match(chat, /disabled/);
-  assert.match(chat, /곧 열려요/);
-  assert.equal(chat.includes('href="/ai-saju/chat/'), false);
+  assert.match(chat, /href=\{`\/ai-saju\/chat\/\$\{character\.key\}`\}/);
+  assert.match(chat, /대화하기/);
   assert.match(
     read("components/ai-saju/me/lookup-form.tsx"),
     /결과지 다시 보기/,
