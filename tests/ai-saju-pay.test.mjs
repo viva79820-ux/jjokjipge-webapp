@@ -67,7 +67,9 @@ test("두 필수 동의가 있어야 결제할 수 있고 휴대폰은 숫자 11
   assert.equal(isElevenDigitPhone("010123456789"), false);
   assert.equal(isElevenDigitPhone(phoneDigits("010-0000-0000")), true);
   assert.match(pay, /canStartSajuPayment\(withdrawalAgreed, privacyAgreed\)/);
-  assert.match(pay, /phoneDigits\(event\.target\.value\)/);
+  assert.match(pay, /formatMobileInput\(phone\)/);
+  assert.match(pay, /nextMobileDigits\(/);
+  assert.match(pay, /isElevenDigitPhone\(phone\)/);
 });
 
 test("생년월일 라벨은 결제 카드의 짧은 형태다", () => {

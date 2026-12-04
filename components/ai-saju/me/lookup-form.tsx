@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { useActionState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, Lock } from "lucide-react";
+import {
+  formatMobileInput,
+  nextMobileDigits,
+} from "@/components/ai-saju/phone-input";
 import { lookupSajuOrders } from "@/lib/ai-saju/lookup-actions";
 import type { SajuLookupState } from "@/lib/ai-saju/lookup-actions";
 import { Button } from "@/components/ui/button";
@@ -20,10 +24,6 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 const fieldClass = `h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground disabled:bg-background ${focus}`;
-
-function digitsOnly(value: string) {
-  return value.replace(/\D/g, "").slice(0, 11);
-}
 
 function ChatTicket() {
   return (
@@ -113,16 +113,40 @@ export function LookupForm({
               id="saju-lookup-phone"
               name="phone"
               inputMode="numeric"
-              autoComplete="off"
-              maxLength={11}
-              value={phoneDigits}
-              onChange={(event) =>
-                setPhoneDigits(digitsOnly(event.target.value))
-              }
+              autoComplete="tel"
+              maxLength={13}
+              value={formatMobileInput(phoneDigits)}
+              onChange={(event) => {
+                const input = event.currentTarget;
+                const native = event.nativeEvent;
+                const inputType =
+                  native instanceof InputEvent ? native.inputType : "";
+                setPhoneDigits(
+                  nextMobileDigits(
+                    phoneDigits,
+                    input.value,
+                    input.selectionStart ?? input.value.length,
+                    inputType,
+                  ),
+                );
+              }}
+              onPaste={(event) => {
+                event.preventDefault();
+                const input = event.currentTarget;
+                const start = input.selectionStart ?? 0;
+                const end = input.selectionEnd ?? start;
+                const merged =
+                  input.value.slice(0, start) +
+                  event.clipboardData.getData("text") +
+                  input.value.slice(end);
+                setPhoneDigits(formatMobileInput(merged).replace(/\D/g, ""));
+              }}
               className={fieldClass}
               disabled={pending}
             />
-            <p className="text-caption text-muted">‘-’ 없이 숫자 11자리</p>
+            <p className="text-caption text-muted">
+              숫자만 입력하면 ‘-’가 자동으로 들어가요
+            </p>
           </div>
           <Button
             type="submit"
