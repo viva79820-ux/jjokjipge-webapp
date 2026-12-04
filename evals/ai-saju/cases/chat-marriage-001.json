@@ -1,0 +1,20 @@
+{
+  "id": "chat-marriage-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1993,
+    "month": 9,
+    "day": 28,
+    "hour": 11,
+    "minute": 15
+  },
+  "gender": "male",
+  "question": "결혼은 어떤 흐름으로 볼 수 있나요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

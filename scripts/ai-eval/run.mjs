@@ -5,15 +5,17 @@ import { fileURLToPath } from "node:url";
 
 import {
   adaptEvalCase,
+  chatParser,
   reportValidator,
 } from "../../evals/ai-saju/prompt-adapter.mjs";
 import {
   checkBanned,
+  checkChatShape,
   checkConsistency,
   checkDatePromise,
   checkFailure,
+  checkForbiddenText,
   checkGanji,
-  checkLength,
   checkMustInclude,
   checkMustNotInclude,
   checkReportForbidden,
@@ -29,6 +31,7 @@ const repoRoot = path.resolve(
 
 const CHECK_ORDER = [
   ["failure", "실패 응답"],
+  ["chat_shape", "대화 형식"],
   ["ganji", "간지 변경"],
   ["banned", "금칙어"],
   ["date", "날짜 장담"],
@@ -141,49 +144,7 @@ function validateCase(data, fileName) {
   return data;
 }
 
-function validateChatCase(data, fileName) {
-  if (
-    data.character !== "mago" &&
-    data.character !== "seonnyeo" &&
-    data.character !== "todak"
-  ) {
-    throw new Error(`${fileName}: character가 올바르지 않습니다`);
-  }
-  if (!data.chart || typeof data.chart !== "object") {
-    throw new Error(`${fileName}: chart가 필요합니다`);
-  }
-  for (const key of ["year", "month", "day"]) {
-    if (typeof data.chart[key] !== "string" || data.chart[key].trim() === "") {
-      throw new Error(`${fileName}: chart.${key}가 필요합니다`);
-    }
-  }
-  if (
-    data.chart.hour !== null &&
-    (typeof data.chart.hour !== "string" || data.chart.hour.trim() === "")
-  ) {
-    throw new Error(`${fileName}: chart.hour는 간지 또는 null이어야 합니다`);
-  }
-  if (typeof data.question !== "string" || data.question.trim() === "") {
-    throw new Error(`${fileName}: chat 사례에는 question이 필요합니다`);
-  }
-  if (!data.expect || typeof data.expect.maxChars !== "number") {
-    throw new Error(`${fileName}: expect.maxChars가 필요합니다`);
-  }
-}
-
-function validateReportCase(data, fileName) {
-  if (data.product !== "newyear" && data.product !== "love-marriage") {
-    throw new Error(
-      `${fileName}: product는 newyear 또는 love-marriage여야 합니다`,
-    );
-  }
-  if (data.gender !== "female" && data.gender !== "male") {
-    throw new Error(`${fileName}: gender는 female 또는 male이어야 합니다`);
-  }
-  if (!Number.isInteger(data.targetYear)) {
-    throw new Error(`${fileName}: targetYear는 정수여야 합니다`);
-  }
-  const birth = data.birth;
+function validateBirth(birth, fileName) {
   if (!birth || typeof birth !== "object") {
     throw new Error(`${fileName}: birth가 필요합니다`);
   }
@@ -203,6 +164,9 @@ function validateReportCase(data, fileName) {
       `${fileName}: birth.hour와 minute는 정수이거나 둘 다 null이어야 합니다`,
     );
   }
+}
+
+function validateExpectLists(data, fileName) {
   if (!data.expect || typeof data.expect !== "object") {
     throw new Error(`${fileName}: expect가 필요합니다`);
   }
@@ -212,6 +176,40 @@ function validateReportCase(data, fileName) {
   if (!Array.isArray(data.expect.mustNotInclude)) {
     throw new Error(`${fileName}: expect.mustNotInclude가 필요합니다`);
   }
+}
+
+function validateChatCase(data, fileName) {
+  if (
+    data.character !== "mago" &&
+    data.character !== "seonnyeo" &&
+    data.character !== "todak"
+  ) {
+    throw new Error(`${fileName}: character가 올바르지 않습니다`);
+  }
+  if (data.gender !== "female" && data.gender !== "male") {
+    throw new Error(`${fileName}: gender는 female 또는 male이어야 합니다`);
+  }
+  validateBirth(data.birth, fileName);
+  if (typeof data.question !== "string" || data.question.trim() === "") {
+    throw new Error(`${fileName}: chat 사례에는 question이 필요합니다`);
+  }
+  validateExpectLists(data, fileName);
+}
+
+function validateReportCase(data, fileName) {
+  if (data.product !== "newyear" && data.product !== "love-marriage") {
+    throw new Error(
+      `${fileName}: product는 newyear 또는 love-marriage여야 합니다`,
+    );
+  }
+  if (data.gender !== "female" && data.gender !== "male") {
+    throw new Error(`${fileName}: gender는 female 또는 male이어야 합니다`);
+  }
+  if (!Number.isInteger(data.targetYear)) {
+    throw new Error(`${fileName}: targetYear는 정수여야 합니다`);
+  }
+  validateBirth(data.birth, fileName);
+  validateExpectLists(data, fileName);
 }
 
 export function loadCases(casesDir, only) {
@@ -277,6 +275,18 @@ function normalizeUsage(usage) {
       typeof usage.outputTokens === "number" ? usage.outputTokens : 0,
     costUsd: typeof usage.costUsd === "number" ? usage.costUsd : null,
   };
+}
+
+function isChatPayload(data) {
+  return (
+    !!data &&
+    typeof data === "object" &&
+    typeof data.conclusion === "string" &&
+    typeof data.reason === "string" &&
+    typeof data.timing === "string" &&
+    typeof data.advice === "string" &&
+    Array.isArray(data.suggested_questions)
+  );
 }
 
 function isReportPayload(data) {
@@ -345,16 +355,11 @@ export function normalizeResult(result, kind = "chat") {
       latencyMs,
     };
   }
-  const answer = typeof data.answer === "string" ? data.answer : null;
-  const tone = typeof data.tone === "string" ? data.tone : null;
-  if (
-    answer === null ||
-    (tone !== "positive" && tone !== "neutral" && tone !== "caution")
-  ) {
+  if (!isChatPayload(data)) {
     return {
       ok: false,
       error: "schema_mismatch",
-      message: "answer 또는 tone이 스키마와 다르다",
+      message: "대화 답 칸이 스키마와 다르다",
       provider,
       model,
       latencyMs,
@@ -362,7 +367,13 @@ export function normalizeResult(result, kind = "chat") {
   }
   return {
     ok: true,
-    data: { answer, tone },
+    data: {
+      conclusion: data.conclusion,
+      reason: data.reason,
+      timing: data.timing,
+      advice: data.advice,
+      suggested_questions: data.suggested_questions,
+    },
     usage: normalizeUsage(result.usage),
     provider,
     model,
@@ -427,10 +438,57 @@ function appendPhraseChecks(checks, answer, expect) {
   }
 }
 
-function evaluateRun(evalCase, adapted, result, banned, voice, validateReport) {
+function chatAnswerText(data) {
+  if (!data || typeof data !== "object") return "";
+  return [data.conclusion, data.reason, data.timing, data.advice]
+    .filter((part) => typeof part === "string")
+    .join("\n");
+}
+
+function consistencyResult(kind, runs) {
+  if (kind === "report") {
+    return {
+      name: "consistency",
+      pass: true,
+      reason: "결과지는 일관성을 검사하지 않는다",
+      skipped: true,
+    };
+  }
+  if (kind === "chat") {
+    return {
+      name: "consistency",
+      pass: true,
+      reason: "대화는 일관성을 검사하지 않는다",
+      skipped: true,
+    };
+  }
+  return checkConsistency(runs.map((run) => run.tone));
+}
+
+function evaluateRun(
+  evalCase,
+  adapted,
+  result,
+  banned,
+  voice,
+  validateReport,
+  parseChat,
+) {
   const failure = checkFailure(result);
   if (result.ok !== true) {
     return { checks: [failure], tone: null, answer: "", excerpt: "" };
+  }
+  if (evalCase.kind === "chat") {
+    const answer = chatAnswerText(result.data);
+    const checks = [
+      failure,
+      checkChatShape(result.data, parseChat),
+      checkBanned(answer, banned),
+      checkDatePromise(answer),
+      checkForbiddenText(answer),
+    ];
+    appendPhraseChecks(checks, answer, evalCase.expect);
+    return { checks, tone: null, answer, excerpt: "" };
   }
   if (evalCase.kind === "report") {
     const answer = reportPlainText(result.data);
@@ -456,17 +514,7 @@ function evaluateRun(evalCase, adapted, result, banned, voice, validateReport) {
       excerpt: firstSectionExcerpt(result.data),
     };
   }
-  const answer = result.data.answer;
-  const checks = [
-    failure,
-    checkGanji(answer, adapted.chart),
-    checkBanned(answer, banned),
-    checkDatePromise(answer),
-    checkLength(answer, evalCase.expect.maxChars),
-    checkVoice(answer, adapted.character, voice),
-  ];
-  appendPhraseChecks(checks, answer, evalCase.expect);
-  return { checks, tone: result.data.tone, answer, excerpt: "" };
+  return { checks: [failure], tone: null, answer: "", excerpt: "" };
 }
 
 function roundCost(value) {
@@ -510,7 +558,7 @@ function tallyChecks(caseResults) {
     CHECK_ORDER.map(([name]) => [name, { pass: 0, fail: 0 }]),
   );
   for (const item of caseResults) {
-    if (item.kind !== "report") {
+    if (item.consistency && item.consistency.skipped !== true) {
       const consistency = tally.get("consistency");
       if (item.consistency.pass) consistency.pass += 1;
       else consistency.fail += 1;
@@ -538,7 +586,11 @@ function tallyChecks(caseResults) {
 function collectFailures(caseResults) {
   const failures = [];
   for (const item of caseResults) {
-    if (item.kind !== "report" && !item.consistency.pass) {
+    if (
+      item.consistency &&
+      item.consistency.skipped !== true &&
+      !item.consistency.pass
+    ) {
       failures.push({
         id: item.id,
         run: null,
@@ -638,7 +690,8 @@ export function buildReport(results) {
   }
   lines.push("", "## 사례별 결과", "");
   for (const item of results.cases) {
-    const skipConsistency = item.kind === "report";
+    const skipConsistency =
+      item.consistency && item.consistency.skipped === true;
     const passed = item.runs.reduce(
       (sum, run) => sum + run.checks.filter((check) => check.pass).length,
       !skipConsistency && item.consistency.pass ? 1 : 0,
@@ -780,6 +833,9 @@ export async function runEval(options) {
   const validateReport = cases.some((item) => item.kind === "report")
     ? reportValidator()
     : null;
+  const parseChat = cases.some((item) => item.kind === "chat")
+    ? chatParser()
+    : null;
   const prepared = cases.map((evalCase) => ({
     evalCase,
     adapted: resolveAdaptation(evalCase, promptAdapter),
@@ -825,6 +881,7 @@ export async function runEval(options) {
       banned,
       voice,
       validateReport,
+      parseChat,
     );
     bucket.runs[job.index] = {
       index: job.index,
@@ -844,15 +901,7 @@ export async function runEval(options) {
 
   const caseResults = [...grouped.values()].map((item) => ({
     ...item,
-    consistency:
-      item.kind === "report"
-        ? {
-            name: "consistency",
-            pass: true,
-            reason: "결과지는 일관성을 검사하지 않는다",
-            skipped: true,
-          }
-        : checkConsistency(item.runs.map((run) => run.tone)),
+    consistency: consistencyResult(item.kind, item.runs),
   }));
   const results = {
     startedAt: startedAt.toISOString(),
