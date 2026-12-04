@@ -44,7 +44,7 @@ export function CharacterIntro({
             "linear-gradient(to top, var(--color-foreground) 0%, color-mix(in srgb, var(--color-foreground) 82%, transparent) 38%, transparent 72%)",
         }}
       />
-      <div className="relative z-10 flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col justify-end gap-3.5 px-4 py-5 @3xl/app:px-6">
+      <div className="relative z-10 flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col justify-end gap-3.5 break-keep px-4 py-5 wrap-anywhere @3xl/app:px-6">
         <div className="flex flex-col gap-2">
           <p className="text-caption font-extrabold text-on-brand">
             AI 사주 · AI 가상 상담사

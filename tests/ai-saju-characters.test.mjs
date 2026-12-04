@@ -150,3 +150,12 @@ test("소개 글자는 담당 줄, 분야 태그, 대표 말을 쓴다", () => {
   assert.match(intro, /characterImageSrc\(characterKey, "tall"\)/);
   assert.match(intro, /linear-gradient/);
 });
+
+test("소개 글 영역은 단어 중간에서 줄바꿈하지 않는다", () => {
+  const start = intro.indexOf("relative z-10");
+  const end = intro.indexOf("character.dutyLine");
+  assert.ok(start !== -1 && end > start);
+  const region = intro.slice(start, end);
+  assert.match(region, /\bbreak-keep\b/);
+  assert.match(region, /\bwrap-anywhere\b/);
+});
