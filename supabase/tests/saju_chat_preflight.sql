@@ -6,6 +6,7 @@
 -- 그래서 anon의 select는 거부되고, 비관리자 authenticated는 대화방·상담권 행이 보이지 않는다.
 -- 메시지 select와 세 테이블의 쓰기는 anon·authenticated 모두 거부된다.
 -- service_role은 RLS를 우회하고 읽고 쓴다(Supabase service_role 기본).
+-- 상담권 user_id null, 회원 삭제 후 행 유지, refunded의 paid_at, 차감·되돌리기도 검사한다.
 -- 조건에 맞는 기존 행도 이 트랜잭션 안에서 지운다. 성공 예외가 전체를 되돌린다.
 -- COMMIT하지 않는다.
 -- 테스트 행 이름·값은 "[테스트]"를 넣는다.
@@ -105,8 +106,10 @@ to anon, authenticated, service_role;
 -- 서버(service_role)가 읽고 쓴다. anon에는 테이블 권한을 주지 않는다.
 -- 관리자 조회는 saju_orders와 같이 authenticated의 select와 private.is_admin() 정책이다.
 -- 상담권과 대화방만 조회한다. 관리자 쓰기와 메시지 직접 조회는 없다.
--- 상담권 user_id는 결제 기록을 5년 남기려고 auth.users를 on delete restrict로 참조한다.
--- private.delete_own_account()는 auth.users를 지우므로, 상담권 행이 있으면 탈퇴가 실패한다.
+-- 상담권 user_id는 null을 허용하고 auth.users를 on delete set null로 참조한다.
+-- 회원을 지우면 결제 기록의 회원 연결만 끊긴다. 상담권 행은 paid_at 기준 5년 보관 규칙을 따른다.
+-- private.delete_own_account()는 바꾸지 않는다.
+-- paid와 refunded는 paid_at이 있어야 한다. paid는 기존처럼 expires_at도 있어야 한다.
 do $prerequisite$
 declare
   missing text[] := '{}';
@@ -115,6 +118,8 @@ begin
     or to_regclass('public.saju_chat_messages') is not null
     or to_regclass('public.saju_chat_passes') is not null
     or to_regprocedure('public.purge_saju_chat_retention(timestamptz)') is not null
+    or to_regprocedure('public.consume_saju_chat_pass(uuid, timestamptz)') is not null
+    or to_regprocedure('public.release_saju_chat_pass(uuid)') is not null
   then
     raise exception using
       errcode = 'P0001',
@@ -185,10 +190,10 @@ create table public.saju_chat_threads (
 
 create table public.saju_chat_passes (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null
+  user_id uuid
     constraint saju_chat_passes_user_id_fkey
     references auth.users (id)
-    on delete restrict,
+    on delete set null,
   amount integer not null
     constraint saju_chat_passes_amount_check
     check (amount > 0),
@@ -211,6 +216,11 @@ create table public.saju_chat_passes (
     check (
       payment_status <> 'paid'
       or (paid_at is not null and expires_at is not null)
+    ),
+  constraint saju_chat_passes_settled_paid_at_check
+    check (
+      payment_status not in ('paid', 'refunded')
+      or paid_at is not null
     )
 );
 
@@ -327,11 +337,89 @@ from public, anon, authenticated;
 grant execute on function public.purge_saju_chat_retention(timestamptz)
 to service_role;
 
+-- 서버가 질문 하나를 차감할 때 이 이름과 형태로 부른다.
+-- 결제됐고 만료 전이며 남은 질문이 있는 상담권 중 만료가 빠른 것을 잠그고 사용 수를 1 올린다.
+-- 없으면 0행이다.
+create function public.consume_saju_chat_pass(
+  p_user_id uuid,
+  p_now timestamptz default pg_catalog.now()
+)
+returns table (pass_id uuid, remaining integer)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  chosen_id uuid;
+begin
+  select candidate.id
+  into chosen_id
+  from public.saju_chat_passes as candidate
+  where candidate.user_id = p_user_id
+    and candidate.payment_status = 'paid'
+    and candidate.expires_at > p_now
+    and candidate.questions_used < candidate.questions_total
+  order by candidate.expires_at asc
+  for update skip locked
+  limit 1;
+
+  if chosen_id is null then
+    return;
+  end if;
+
+  return query
+  update public.saju_chat_passes as pass
+  set questions_used = pass.questions_used + 1
+  where pass.id = chosen_id
+  returning pass.id, pass.questions_total - pass.questions_used;
+end;
+$$;
+
+revoke all on function public.consume_saju_chat_pass(uuid, timestamptz)
+from public, anon, authenticated;
+
+grant execute on function public.consume_saju_chat_pass(uuid, timestamptz)
+to service_role;
+
+-- 답을 만들지 못했을 때 방금 차감한 질문을 되돌린다.
+-- 사용 수가 0보다 클 때만 1 내리고 남은 수를 돌려준다. 행이 없거나 0이면 null이다.
+create function public.release_saju_chat_pass(p_pass_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  next_remaining integer;
+begin
+  update public.saju_chat_passes as pass
+  set questions_used = pass.questions_used - 1
+  where pass.id = p_pass_id
+    and pass.questions_used > 0
+  returning pass.questions_total - pass.questions_used
+  into next_remaining;
+
+  if not found then
+    return null;
+  end if;
+
+  return next_remaining;
+end;
+$$;
+
+revoke all on function public.release_saju_chat_pass(uuid)
+from public, anon, authenticated;
+
+grant execute on function public.release_saju_chat_pass(uuid)
+to service_role;
+
 -- 되돌리기. 아래를 이 순서대로 실행한다.
 -- 1. drop function if exists public.purge_saju_chat_retention(timestamptz);
--- 2. drop table if exists public.saju_chat_messages;
--- 3. drop table if exists public.saju_chat_passes;
--- 4. drop table if exists public.saju_chat_threads;
+-- 2. drop function if exists public.consume_saju_chat_pass(uuid, timestamptz);
+-- 3. drop function if exists public.release_saju_chat_pass(uuid);
+-- 4. drop table if exists public.saju_chat_messages;
+-- 5. drop table if exists public.saju_chat_passes;
+-- 6. drop table if exists public.saju_chat_threads;
 -- END EXACT MIGRATION
 
 select pg_temp.saju_chat_assert(
@@ -385,7 +473,7 @@ select pg_temp.saju_chat_assert(
     from (
       values
         ('id', 'uuid', true),
-        ('user_id', 'uuid', true),
+        ('user_id', 'uuid', false),
         ('amount', 'integer', true),
         ('questions_total', 'integer', true),
         ('questions_used', 'integer', true),
@@ -537,6 +625,12 @@ select pg_temp.saju_chat_assert(
     where conname = 'saju_chat_passes_paid_check'
   )
   and (
+    select pg_get_constraintdef(oid) ilike '%refunded%'
+      and pg_get_constraintdef(oid) ilike '%paid_at IS NOT NULL%'
+    from pg_constraint
+    where conname = 'saju_chat_passes_settled_paid_at_check'
+  )
+  and (
     select pg_get_constraintdef(oid) ilike '%user%'
       and pg_get_constraintdef(oid) ilike '%assistant%'
     from pg_constraint
@@ -559,7 +653,7 @@ select pg_temp.saju_chat_assert(
   )
   and (
     select pg_get_constraintdef(oid) ilike '%auth.users%'
-      and pg_get_constraintdef(oid) ilike '%ON DELETE RESTRICT%'
+      and pg_get_constraintdef(oid) ilike '%ON DELETE SET NULL%'
     from pg_constraint
     where conname = 'saju_chat_passes_user_id_fkey'
   )
@@ -710,6 +804,28 @@ select pg_temp.saju_chat_assert(
   and has_function_privilege(
     'service_role', 'public.purge_saju_chat_retention(timestamptz)', 'EXECUTE'
   )
+  and has_function_privilege(
+    'anon', 'public.consume_saju_chat_pass(uuid, timestamptz)', 'EXECUTE'
+  ) is not true
+  and has_function_privilege(
+    'authenticated',
+    'public.consume_saju_chat_pass(uuid, timestamptz)',
+    'EXECUTE'
+  ) is not true
+  and has_function_privilege(
+    'service_role',
+    'public.consume_saju_chat_pass(uuid, timestamptz)',
+    'EXECUTE'
+  )
+  and has_function_privilege(
+    'anon', 'public.release_saju_chat_pass(uuid)', 'EXECUTE'
+  ) is not true
+  and has_function_privilege(
+    'authenticated', 'public.release_saju_chat_pass(uuid)', 'EXECUTE'
+  ) is not true
+  and has_function_privilege(
+    'service_role', 'public.release_saju_chat_pass(uuid)', 'EXECUTE'
+  )
   and (
     select prosecdef
       and proconfig::text ilike '%search_path=%'
@@ -729,6 +845,34 @@ select pg_temp.saju_chat_assert(
     where rolname = 'service_role'
   ),
   '권한·파기 함수'
+);
+select pg_temp.saju_chat_assert(
+  (
+    select prosecdef
+      and proconfig::text ilike '%search_path=%'
+      and pg_get_function_result(oid)
+        ilike 'table(pass_id uuid, remaining integer)'
+      and pg_get_function_arguments(oid) ilike '%p_user_id uuid%'
+      and pg_get_function_arguments(oid) ilike '%p_now timestamp with time zone%'
+      and pg_get_function_arguments(oid) ilike '%pg_catalog.now()%'
+      and prosrc ilike '%for update skip locked%'
+      and prosrc ilike '%payment_status = ''paid''%'
+      and prosrc ilike '%expires_at > p_now%'
+      and prosrc ilike '%questions_used < candidate.questions_total%'
+      and prosrc ilike '%order by candidate.expires_at asc%'
+    from pg_proc
+    where oid = 'public.consume_saju_chat_pass(uuid, timestamptz)'::regprocedure
+  )
+  and (
+    select prosecdef
+      and proconfig::text ilike '%search_path=%'
+      and pg_get_function_result(oid) = 'integer'
+      and pg_get_function_arguments(oid) = 'p_pass_id uuid'
+      and prosrc ilike '%questions_used > 0%'
+    from pg_proc
+    where oid = 'public.release_saju_chat_pass(uuid)'::regprocedure
+  ),
+  '차감·되돌리기 함수'
 );
 
 create temporary table saju_chat_clock (
@@ -766,7 +910,17 @@ values
   ('pass_pending_29', 'c4100000-0000-4000-8000-0000000000d2'),
   ('pass_paid_5y', 'c4100000-0000-4000-8000-0000000000d3'),
   ('pass_paid_new', 'c4100000-0000-4000-8000-0000000000d4'),
-  ('pass_cancelled_31', 'c4100000-0000-4000-8000-0000000000d5');
+  ('pass_cancelled_31', 'c4100000-0000-4000-8000-0000000000d5'),
+  ('pass_null_user', 'c4100000-0000-4000-8000-0000000000d6'),
+  ('pass_full', 'c4100000-0000-4000-8000-0000000000d7'),
+  ('pass_expired', 'c4100000-0000-4000-8000-0000000000d8'),
+  ('pass_unpaid', 'c4100000-0000-4000-8000-0000000000d9'),
+  ('pass_other', 'c4100000-0000-4000-8000-0000000000da'),
+  ('pass_soon', 'c4100000-0000-4000-8000-0000000000db'),
+  ('pass_later', 'c4100000-0000-4000-8000-0000000000dc'),
+  ('pass_refunded', 'c4100000-0000-4000-8000-0000000000dd'),
+  ('withdraw_member', 'c4100000-0000-4000-8000-0000000000a3'),
+  ('pass_withdraw', 'c4100000-0000-4000-8000-0000000000de');
 
 grant select on saju_chat_clock, saju_chat_guest, saju_chat_ids
 to anon, authenticated, service_role;
@@ -936,6 +1090,23 @@ select pg_temp.saju_chat_expected_check(
   $cmd$,
   'saju_chat_passes_paid_check',
   'paid인데 paid_at이 null'
+);
+select pg_temp.saju_chat_expected_check(
+  $cmd$
+    insert into public.saju_chat_passes (
+      user_id,
+      amount,
+      payment_status,
+      paid_at
+    ) values (
+      (select id from saju_chat_ids where kind = 'member'),
+      9900,
+      'refunded',
+      null
+    )
+  $cmd$,
+  'saju_chat_passes_settled_paid_at_check',
+  'refunded인데 paid_at이 null'
 );
 
 insert into public.saju_chat_threads (
@@ -1179,6 +1350,25 @@ select pg_temp.saju_chat_expected_error(
   '42501',
   'anon 함수 실행'
 );
+select pg_temp.saju_chat_expected_error(
+  $cmd$
+    select * from public.consume_saju_chat_pass(
+      'c4100000-0000-4000-8000-0000000000a1'::uuid,
+      timestamptz '2026-12-04 12:00:00+09'
+    )
+  $cmd$,
+  '42501',
+  'anon 상담권 차감'
+);
+select pg_temp.saju_chat_expected_error(
+  $cmd$
+    select public.release_saju_chat_pass(
+      'c4100000-0000-4000-8000-0000000000d4'::uuid
+    )
+  $cmd$,
+  '42501',
+  'anon 상담권 되돌리기'
+);
 reset role;
 
 set local role authenticated;
@@ -1230,6 +1420,25 @@ select pg_temp.saju_chat_expected_error(
   $cmd$select public.purge_saju_chat_retention(timestamptz '2026-12-04 12:00:00+09')$cmd$,
   '42501',
   'authenticated 함수 실행'
+);
+select pg_temp.saju_chat_expected_error(
+  $cmd$
+    select * from public.consume_saju_chat_pass(
+      'c4100000-0000-4000-8000-0000000000a1'::uuid,
+      timestamptz '2026-12-04 12:00:00+09'
+    )
+  $cmd$,
+  '42501',
+  'authenticated 상담권 차감'
+);
+select pg_temp.saju_chat_expected_error(
+  $cmd$
+    select public.release_saju_chat_pass(
+      'c4100000-0000-4000-8000-0000000000d4'::uuid
+    )
+  $cmd$,
+  '42501',
+  'authenticated 상담권 되돌리기'
 );
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
@@ -1284,6 +1493,25 @@ select pg_temp.saju_chat_expected_error(
   $cmd$select public.purge_saju_chat_retention(timestamptz '2026-12-04 12:00:00+09')$cmd$,
   '42501',
   '관리자 함수 실행'
+);
+select pg_temp.saju_chat_expected_error(
+  $cmd$
+    select * from public.consume_saju_chat_pass(
+      'c4100000-0000-4000-8000-0000000000a1'::uuid,
+      timestamptz '2026-12-04 12:00:00+09'
+    )
+  $cmd$,
+  '42501',
+  '관리자 상담권 차감'
+);
+select pg_temp.saju_chat_expected_error(
+  $cmd$
+    select public.release_saju_chat_pass(
+      'c4100000-0000-4000-8000-0000000000d4'::uuid
+    )
+  $cmd$,
+  '42501',
+  '관리자 상담권 되돌리기'
 );
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
@@ -1430,14 +1658,303 @@ select pg_temp.saju_chat_assert(
   ),
   '두 번째 호출 0'
 );
+
+insert into public.saju_chat_passes (
+  id,
+  user_id,
+  amount,
+  questions_total,
+  questions_used,
+  payment_status,
+  payment_id,
+  paid_at,
+  expires_at
+) values
+  (
+    (select id from saju_chat_ids where kind = 'pass_null_user'),
+    null,
+    9900,
+    10,
+    0,
+    'paid',
+    '[테스트]null-user',
+    (select at from saju_chat_clock),
+    (select at from saju_chat_clock) + interval '1 hour'
+  ),
+  (
+    (select id from saju_chat_ids where kind = 'pass_full'),
+    (select id from saju_chat_ids where kind = 'member'),
+    9900,
+    10,
+    10,
+    'paid',
+    '[테스트]full',
+    (select at from saju_chat_clock),
+    (select at from saju_chat_clock) + interval '1 hour'
+  ),
+  (
+    (select id from saju_chat_ids where kind = 'pass_expired'),
+    (select id from saju_chat_ids where kind = 'member'),
+    9900,
+    10,
+    0,
+    'paid',
+    '[테스트]expired',
+    (select at from saju_chat_clock) - interval '7 days',
+    (select at from saju_chat_clock)
+  ),
+  (
+    (select id from saju_chat_ids where kind = 'pass_unpaid'),
+    (select id from saju_chat_ids where kind = 'member'),
+    9900,
+    10,
+    0,
+    'pending',
+    '[테스트]unpaid-future',
+    null,
+    (select at from saju_chat_clock) + interval '1 hour'
+  ),
+  (
+    (select id from saju_chat_ids where kind = 'pass_other'),
+    (select id from saju_chat_ids where kind = 'admin'),
+    9900,
+    10,
+    0,
+    'paid',
+    '[테스트]other',
+    (select at from saju_chat_clock),
+    (select at from saju_chat_clock) + interval '1 hour'
+  ),
+  (
+    (select id from saju_chat_ids where kind = 'pass_soon'),
+    (select id from saju_chat_ids where kind = 'member'),
+    9900,
+    10,
+    0,
+    'paid',
+    '[테스트]soon',
+    (select at from saju_chat_clock),
+    (select at from saju_chat_clock) + interval '1 day'
+  ),
+  (
+    (select id from saju_chat_ids where kind = 'pass_later'),
+    (select id from saju_chat_ids where kind = 'member'),
+    9900,
+    10,
+    0,
+    'paid',
+    '[테스트]later',
+    (select at from saju_chat_clock),
+    (select at from saju_chat_clock) + interval '10 days'
+  ),
+  (
+    (select id from saju_chat_ids where kind = 'pass_refunded'),
+    (select id from saju_chat_ids where kind = 'member'),
+    9900,
+    10,
+    0,
+    'refunded',
+    '[테스트]refunded-live',
+    (select at from saju_chat_clock),
+    (select at from saju_chat_clock) + interval '1 hour'
+  );
+select pg_temp.saju_chat_assert(
+  (
+    select user_id is null
+      and payment_status = 'paid'
+      and paid_at is not null
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_null_user')
+  ),
+  '상담권 user_id null 허용'
+);
+select pg_temp.saju_chat_assert(
+  (
+    select count(*) = 0
+    from public.consume_saju_chat_pass(
+      'c4100000-0000-4000-8000-0000000000ee'::uuid,
+      (select at from saju_chat_clock)
+    )
+  ),
+  '상담권이 없으면 0행'
+);
+select pg_temp.saju_chat_assert(
+  (
+    select picked.pass_id = (select id from saju_chat_ids where kind = 'pass_soon')
+      and picked.remaining = 9
+    from public.consume_saju_chat_pass(
+      (select id from saju_chat_ids where kind = 'member'),
+      (select at from saju_chat_clock)
+    ) as picked
+  ),
+  '만료가 빠른 상담권의 남은 질문을 1 줄인다'
+);
+select pg_temp.saju_chat_assert(
+  (
+    select questions_used = 1
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_soon')
+  )
+  and (
+    select questions_used = 0
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_later')
+  )
+  and (
+    select questions_used = 1
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_paid_new')
+  )
+  and (
+    select questions_used = 10
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_full')
+  )
+  and (
+    select questions_used = 0
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_expired')
+  )
+  and (
+    select questions_used = 0
+      and payment_status = 'pending'
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_unpaid')
+  )
+  and (
+    select questions_used = 0
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_other')
+  )
+  and (
+    select questions_used = 0
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_refunded')
+  )
+  and (
+    select questions_used = 0
+      and user_id is null
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_null_user')
+  ),
+  '만료·미결제·다른 회원·환불 상담권은 고르지 않는다'
+);
+select pg_temp.saju_chat_assert(
+  public.release_saju_chat_pass(
+    (select id from saju_chat_ids where kind = 'pass_soon')
+  ) = 10,
+  '차감을 되돌리면 남은 수가 돌아온다'
+);
+select pg_temp.saju_chat_assert(
+  (
+    select questions_used = 0
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_soon')
+  ),
+  '되돌린 뒤 사용 수는 0'
+);
+select pg_temp.saju_chat_assert(
+  public.release_saju_chat_pass(
+    (select id from saju_chat_ids where kind = 'pass_soon')
+  ) is null,
+  '사용 수가 0이면 null'
+);
+select pg_temp.saju_chat_assert(
+  (
+    select questions_used = 0
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_soon')
+  ),
+  '0이면 더 내리지 않는다'
+);
+select pg_temp.saju_chat_assert(
+  public.release_saju_chat_pass(
+    'c4100000-0000-4000-8000-0000000000ee'::uuid
+  ) is null,
+  '없는 상담권은 null'
+);
+update public.saju_chat_passes
+set questions_used = questions_total
+where id = (select id from saju_chat_ids where kind = 'pass_soon');
+select pg_temp.saju_chat_assert(
+  (
+    select picked.pass_id = (
+      select id from saju_chat_ids where kind = 'pass_paid_new'
+    )
+      and picked.remaining = 8
+    from public.consume_saju_chat_pass(
+      (select id from saju_chat_ids where kind = 'member'),
+      (select at from saju_chat_clock)
+    ) as picked
+  )
+  and (
+    select questions_used = 10
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_soon')
+  )
+  and (
+    select questions_used = 2
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_paid_new')
+  )
+  and (
+    select questions_used = 0
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_later')
+  ),
+  '남은 질문이 없으면 그다음으로 만료가 빠른 상담권을 고른다'
+);
 reset role;
 select set_config('request.jwt.claim.sub', '', true);
 select set_config('request.jwt.claims', '{}', true);
+
+insert into auth.users (id, email, raw_user_meta_data)
+values (
+  (select id from saju_chat_ids where kind = 'withdraw_member'),
+  'saju-chat-preflight-withdraw@example.invalid',
+  '{"name":"[테스트]탈퇴"}'::jsonb
+);
+insert into public.saju_chat_passes (
+  id,
+  user_id,
+  amount,
+  payment_status,
+  payment_id,
+  paid_at,
+  expires_at
+) values (
+  (select id from saju_chat_ids where kind = 'pass_withdraw'),
+  (select id from saju_chat_ids where kind = 'withdraw_member'),
+  9900,
+  'paid',
+  '[테스트]withdraw',
+  (select at from saju_chat_clock),
+  (select at from saju_chat_clock) + interval '7 days'
+);
+delete from auth.users
+where id = (select id from saju_chat_ids where kind = 'withdraw_member');
+select pg_temp.saju_chat_assert(
+  (
+    select count(*) = 0
+    from auth.users
+    where id = (select id from saju_chat_ids where kind = 'withdraw_member')
+  )
+  and (
+    select count(*) = 1
+      and bool_and(user_id is null)
+      and bool_and(payment_status = 'paid')
+      and bool_and(payment_id = '[테스트]withdraw')
+      and bool_and(amount = 9900)
+    from public.saju_chat_passes
+    where id = (select id from saju_chat_ids where kind = 'pass_withdraw')
+  ),
+  '회원 삭제 시 상담권 행은 남고 user_id만 null'
+);
 
 do $preflight_ok$
 begin
   raise exception using
     errcode = 'P0001',
-    message = 'SAJU_CHAT_PREFLIGHT_OK: 테이블·칸·check·인덱스, RLS, anon select 불가, 비관리자는 대화방·상담권 0행, 메시지 select 불가, 관리자는 대화방·상담권만 조회하고 쓰기는 불가, service_role 읽기·쓰기, 소유자 없음·잘못된 캐릭터·질문 수·paid_at 없음 거부, 대화방 삭제 시 메시지 cascade, 1년 지난 방 삭제·안 지난 방 유지, 30일 지난 미결제 상담권 삭제, 5년 지난 상담권 삭제, 두 번째 호출 0, anon·authenticated 함수 실행 불가. 테스트 행은 의도된 전체 롤백으로 제거됨. 실제 로그인·Auth 세션·Data API 검증이 아니다.';
+    message = 'SAJU_CHAT_PREFLIGHT_OK: 테이블·칸·check·인덱스, RLS, anon select 불가, 비관리자는 대화방·상담권 0행, 메시지 select 불가, 관리자는 대화방·상담권만 조회하고 쓰기는 불가, service_role 읽기·쓰기, 소유자 없음·잘못된 캐릭터·질문 수·paid_at 없음 거부, 대화방 삭제 시 메시지 cascade, 1년 지난 방 삭제·안 지난 방 유지, 30일 지난 미결제 상담권 삭제, 5년 지난 상담권 삭제, 두 번째 호출 0, anon·authenticated 파기 함수 실행 불가, 상담권 user_id null 허용, 회원 삭제 시 상담권 user_id는 null이고 행은 남음, refunded인데 paid_at null 거부, 차감은 남은 질문을 줄이고 없으면 0행이며 만료·미결제는 고르지 않고 만료가 빠른 것부터, 되돌리기는 1 내리고 0이거나 없으면 null, 차감·되돌리기 함수는 anon·authenticated 실행 불가. 테스트 행은 의도된 전체 롤백으로 제거됨. 실제 로그인·Auth 세션·Data API 검증이 아니다.';
 end;
 $preflight_ok$;

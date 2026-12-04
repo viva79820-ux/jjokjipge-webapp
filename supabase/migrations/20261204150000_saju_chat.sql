@@ -10,8 +10,10 @@
 -- 서버(service_role)가 읽고 쓴다. anon에는 테이블 권한을 주지 않는다.
 -- 관리자 조회는 saju_orders와 같이 authenticated의 select와 private.is_admin() 정책이다.
 -- 상담권과 대화방만 조회한다. 관리자 쓰기와 메시지 직접 조회는 없다.
--- 상담권 user_id는 결제 기록을 5년 남기려고 auth.users를 on delete restrict로 참조한다.
--- private.delete_own_account()는 auth.users를 지우므로, 상담권 행이 있으면 탈퇴가 실패한다.
+-- 상담권 user_id는 null을 허용하고 auth.users를 on delete set null로 참조한다.
+-- 회원을 지우면 결제 기록의 회원 연결만 끊긴다. 상담권 행은 paid_at 기준 5년 보관 규칙을 따른다.
+-- private.delete_own_account()는 바꾸지 않는다.
+-- paid와 refunded는 paid_at이 있어야 한다. paid는 기존처럼 expires_at도 있어야 한다.
 do $prerequisite$
 declare
   missing text[] := '{}';
@@ -20,6 +22,8 @@ begin
     or to_regclass('public.saju_chat_messages') is not null
     or to_regclass('public.saju_chat_passes') is not null
     or to_regprocedure('public.purge_saju_chat_retention(timestamptz)') is not null
+    or to_regprocedure('public.consume_saju_chat_pass(uuid, timestamptz)') is not null
+    or to_regprocedure('public.release_saju_chat_pass(uuid)') is not null
   then
     raise exception using
       errcode = 'P0001',
@@ -90,10 +94,10 @@ create table public.saju_chat_threads (
 
 create table public.saju_chat_passes (
   id uuid primary key default gen_random_uuid(),
-  user_id uuid not null
+  user_id uuid
     constraint saju_chat_passes_user_id_fkey
     references auth.users (id)
-    on delete restrict,
+    on delete set null,
   amount integer not null
     constraint saju_chat_passes_amount_check
     check (amount > 0),
@@ -116,6 +120,11 @@ create table public.saju_chat_passes (
     check (
       payment_status <> 'paid'
       or (paid_at is not null and expires_at is not null)
+    ),
+  constraint saju_chat_passes_settled_paid_at_check
+    check (
+      payment_status not in ('paid', 'refunded')
+      or paid_at is not null
     )
 );
 
@@ -232,8 +241,86 @@ from public, anon, authenticated;
 grant execute on function public.purge_saju_chat_retention(timestamptz)
 to service_role;
 
+-- 서버가 질문 하나를 차감할 때 이 이름과 형태로 부른다.
+-- 결제됐고 만료 전이며 남은 질문이 있는 상담권 중 만료가 빠른 것을 잠그고 사용 수를 1 올린다.
+-- 없으면 0행이다.
+create function public.consume_saju_chat_pass(
+  p_user_id uuid,
+  p_now timestamptz default pg_catalog.now()
+)
+returns table (pass_id uuid, remaining integer)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  chosen_id uuid;
+begin
+  select candidate.id
+  into chosen_id
+  from public.saju_chat_passes as candidate
+  where candidate.user_id = p_user_id
+    and candidate.payment_status = 'paid'
+    and candidate.expires_at > p_now
+    and candidate.questions_used < candidate.questions_total
+  order by candidate.expires_at asc
+  for update skip locked
+  limit 1;
+
+  if chosen_id is null then
+    return;
+  end if;
+
+  return query
+  update public.saju_chat_passes as pass
+  set questions_used = pass.questions_used + 1
+  where pass.id = chosen_id
+  returning pass.id, pass.questions_total - pass.questions_used;
+end;
+$$;
+
+revoke all on function public.consume_saju_chat_pass(uuid, timestamptz)
+from public, anon, authenticated;
+
+grant execute on function public.consume_saju_chat_pass(uuid, timestamptz)
+to service_role;
+
+-- 답을 만들지 못했을 때 방금 차감한 질문을 되돌린다.
+-- 사용 수가 0보다 클 때만 1 내리고 남은 수를 돌려준다. 행이 없거나 0이면 null이다.
+create function public.release_saju_chat_pass(p_pass_id uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  next_remaining integer;
+begin
+  update public.saju_chat_passes as pass
+  set questions_used = pass.questions_used - 1
+  where pass.id = p_pass_id
+    and pass.questions_used > 0
+  returning pass.questions_total - pass.questions_used
+  into next_remaining;
+
+  if not found then
+    return null;
+  end if;
+
+  return next_remaining;
+end;
+$$;
+
+revoke all on function public.release_saju_chat_pass(uuid)
+from public, anon, authenticated;
+
+grant execute on function public.release_saju_chat_pass(uuid)
+to service_role;
+
 -- 되돌리기. 아래를 이 순서대로 실행한다.
 -- 1. drop function if exists public.purge_saju_chat_retention(timestamptz);
--- 2. drop table if exists public.saju_chat_messages;
--- 3. drop table if exists public.saju_chat_passes;
--- 4. drop table if exists public.saju_chat_threads;
+-- 2. drop function if exists public.consume_saju_chat_pass(uuid, timestamptz);
+-- 3. drop function if exists public.release_saju_chat_pass(uuid);
+-- 4. drop table if exists public.saju_chat_messages;
+-- 5. drop table if exists public.saju_chat_passes;
+-- 6. drop table if exists public.saju_chat_threads;

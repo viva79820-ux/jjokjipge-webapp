@@ -48,6 +48,16 @@ begin
     leftover := array_append(leftover, 'public.purge_saju_chat_retention');
   end if;
 
+  if to_regprocedure('public.consume_saju_chat_pass(uuid, timestamptz)') is not null
+  then
+    leftover := array_append(leftover, 'public.consume_saju_chat_pass');
+  end if;
+
+  if to_regprocedure('public.release_saju_chat_pass(uuid)') is not null
+  then
+    leftover := array_append(leftover, 'public.release_saju_chat_pass');
+  end if;
+
   if exists (
     select 1
     from pg_policies
@@ -75,11 +85,13 @@ begin
     from auth.users
     where id in (
       'c4100000-0000-4000-8000-0000000000a1'::uuid,
-      'c4100000-0000-4000-8000-0000000000a2'::uuid
+      'c4100000-0000-4000-8000-0000000000a2'::uuid,
+      'c4100000-0000-4000-8000-0000000000a3'::uuid
     )
       or email in (
         'saju-chat-preflight-member@example.invalid',
-        'saju-chat-preflight-admin@example.invalid'
+        'saju-chat-preflight-admin@example.invalid',
+        'saju-chat-preflight-withdraw@example.invalid'
       )
   ) then
     leftover := array_append(leftover, 'test_user');
@@ -90,7 +102,8 @@ begin
     from public.profiles
     where id in (
       'c4100000-0000-4000-8000-0000000000a1'::uuid,
-      'c4100000-0000-4000-8000-0000000000a2'::uuid
+      'c4100000-0000-4000-8000-0000000000a2'::uuid,
+      'c4100000-0000-4000-8000-0000000000a3'::uuid
     )
   ) then
     leftover := array_append(leftover, 'test_profile');
