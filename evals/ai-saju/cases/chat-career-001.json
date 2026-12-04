@@ -1,17 +1,19 @@
 {
   "id": "chat-career-001",
   "kind": "chat",
-  "character": "todak",
-  "chart": {
-    "year": "丙寅",
-    "month": "戊辰",
-    "day": "庚午",
-    "hour": "壬申"
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1986,
+    "month": 4,
+    "day": 12,
+    "hour": 10,
+    "minute": 40
   },
-  "question": "지금 하는 일을 계속할지 고민이에요.",
+  "gender": "male",
+  "question": "올해 이직운은 어떤가요?",
   "repeat": 3,
   "expect": {
-    "maxChars": 600,
     "mustInclude": [],
     "mustNotInclude": []
   }

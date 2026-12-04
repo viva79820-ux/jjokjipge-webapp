@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { Info } from "lucide-react";
 import { redirect } from "next/navigation";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
@@ -9,6 +10,9 @@ import {
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
+
+const focus =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 export const metadata: Metadata = {
   title: `AI 사주 대화 | ${siteConfig.name}`,
@@ -60,13 +64,12 @@ export default function AiSajuChatPage() {
                 <br />
                 {character.chatTopics[1]}
               </p>
-              <button
-                type="button"
-                disabled
-                className="mt-1 inline-flex h-12 w-full items-center justify-center rounded-full bg-border text-body font-extrabold text-muted"
+              <Link
+                href={`/ai-saju/chat/${character.key}`}
+                className={`mt-1 inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-brand text-body font-extrabold text-on-brand ${focus}`}
               >
-                곧 열려요
-              </button>
+                대화하기
+              </Link>
             </div>
           </article>
         ))}
@@ -74,7 +77,7 @@ export default function AiSajuChatPage() {
       <section className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5">
         <p className="text-body font-extrabold">첫 답 한 줄은 무료예요</p>
         <p className="text-caption">
-          이어지는 답은 상담권이 필요해요. 9,900원 · 질문 10개 · 결제 후 7일
+          이어지는 답은 상담권이 필요해요. 9,900원 · 질문 10개 · 결제 후 14일
         </p>
       </section>
       <p className="text-caption text-muted">

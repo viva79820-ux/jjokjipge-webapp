@@ -1,0 +1,364 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+
+function loadTree(specifier) {
+  const cache = new Map();
+  function resolveFile(name, parent) {
+    const raw = name.startsWith("@/")
+      ? new URL(`../${name.slice(2)}`, import.meta.url)
+      : new URL(name, parent);
+    const path = fileURLToPath(raw);
+    const found = [path, `${path}.ts`, `${path}.tsx`, `${path}/index.ts`].find(
+      (item) => existsSync(item) && statSync(item).isFile(),
+    );
+    if (!found) throw new Error(`Missing module: ${name}`);
+    return found;
+  }
+  function instantiate(filename) {
+    if (cache.has(filename)) return cache.get(filename).exports;
+    const compiled = ts.transpileModule(
+      readFileSync(filename, "utf8").replace(/\r\n/g, "\n"),
+      {
+        compilerOptions: {
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2022,
+        },
+      },
+    ).outputText;
+    const commonjs = { exports: {} };
+    cache.set(filename, commonjs);
+    const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+    new Function("require", "exports", "module", compiled)(
+      (name) => {
+        if (name === "lunar-javascript") return require(name);
+        if (name === "server-only") return {};
+        if (name.startsWith("node:")) return require(name);
+        if (name.startsWith(".") || name.startsWith("@/")) {
+          return instantiate(resolveFile(name, parent));
+        }
+        throw new Error(`Unexpected dependency: ${name}`);
+      },
+      commonjs.exports,
+      commonjs,
+    );
+    return commonjs.exports;
+  }
+  return instantiate(resolveFile(specifier, import.meta.url));
+}
+
+const { calculateSaju, yearFlow } = loadTree("../lib/saju/index.ts");
+const { mockJson } = loadTree("../lib/ai/mock.ts");
+const {
+  CHAT_ANSWER_SCHEMA,
+  CHAT_PROMPT_VERSION,
+  CHAT_SCHEMA_NAME,
+  CHAT_SUGGESTED_QUESTIONS,
+  buildChatRequest,
+  parseChatAnswer,
+  toChatMessageView,
+} = loadTree("../lib/ai-saju/chat/index.ts");
+
+function chartOf(input) {
+  const result = calculateSaju(input);
+  assert.equal(result.ok, true, result.ok ? "" : result.error);
+  if (!result.ok) throw new Error(result.error);
+  return result.chart;
+}
+
+function sampleChart() {
+  return chartOf({
+    calendar: "solar",
+    year: 2000,
+    month: 1,
+    day: 1,
+    hour: 12,
+    minute: 0,
+  });
+}
+
+function birthChart() {
+  return chartOf({
+    calendar: "solar",
+    year: 1990,
+    month: 5,
+    day: 15,
+    hour: 14,
+    minute: 30,
+  });
+}
+
+function requestOf(result) {
+  assert.equal(result.ok, true, result.ok ? "" : result.error);
+  if (!result.ok) throw new Error(result.error);
+  return result.request;
+}
+
+function ask(overrides) {
+  return buildChatRequest({
+    characterKey: "mago",
+    chart: sampleChart(),
+    gender: "male",
+    history: [],
+    question: "올해 이직해도 될까요?",
+    ...overrides,
+  });
+}
+
+function filledAnswer(overrides) {
+  return {
+    conclusion: "올해는 서두르지 않는 편이 좋아요.",
+    reason: "흐름이 버티는 쪽에 가깝기 때문이에요.",
+    timing: "올해는 계절을 나눠 보면 돼요.",
+    advice: "한 가지부터 정리해 보면 좋아요.",
+    suggested_questions: ["가을에는 어때요?"],
+    ...overrides,
+  };
+}
+
+function seoulYear(now) {
+  const year = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+  })
+    .formatToParts(now)
+    .find((part) => part.type === "year")?.value;
+  return Number(year);
+}
+
+function ageBand(targetYear, birthYear) {
+  const age = targetYear - birthYear;
+  if (age < 20) return "10대";
+  if (age >= 70) return "70대 이상";
+  return `${Math.floor(age / 10) * 10}대`;
+}
+
+test("대화 답 스키마는 다섯 칸을 모두 필수로 둔다", () => {
+  assert.equal(CHAT_SCHEMA_NAME, "saju_chat_answer");
+  assert.equal(CHAT_PROMPT_VERSION, "chat-v1");
+  assert.equal(CHAT_ANSWER_SCHEMA.type, "object");
+  assert.equal(CHAT_ANSWER_SCHEMA.additionalProperties, false);
+  assert.deepEqual(Object.keys(CHAT_ANSWER_SCHEMA.properties), [
+    "conclusion",
+    "reason",
+    "timing",
+    "advice",
+    "suggested_questions",
+  ]);
+  assert.deepEqual(CHAT_ANSWER_SCHEMA.required, [
+    "conclusion",
+    "reason",
+    "timing",
+    "advice",
+    "suggested_questions",
+  ]);
+  assert.equal(CHAT_ANSWER_SCHEMA.properties.conclusion.type, "string");
+  assert.equal(CHAT_ANSWER_SCHEMA.properties.reason.type, "string");
+  assert.equal(CHAT_ANSWER_SCHEMA.properties.timing.type, "string");
+  assert.equal(CHAT_ANSWER_SCHEMA.properties.advice.type, "string");
+  assert.equal(CHAT_ANSWER_SCHEMA.properties.suggested_questions.type, "array");
+  assert.equal(
+    CHAT_ANSWER_SCHEMA.properties.suggested_questions.items.type,
+    "string",
+  );
+});
+
+test("빈 결론은 실패하고 긴 결론과 추천 질문은 잘라 통과한다", () => {
+  const empty = parseChatAnswer(filledAnswer({ conclusion: "   " }));
+  assert.deepEqual(empty, { ok: false, reason: "empty_conclusion" });
+  assert.equal(parseChatAnswer(filledAnswer({ conclusion: "" })).ok, false);
+  assert.equal(
+    parseChatAnswer(filledAnswer({ reason: 1 })).reason,
+    "invalid_shape",
+  );
+
+  const long = parseChatAnswer(filledAnswer({ conclusion: "가".repeat(61) }));
+  assert.equal(long.ok, true);
+  if (!long.ok) return;
+  assert.equal(long.answer.conclusion, "가".repeat(60));
+  assert.deepEqual(long.warnings, ["conclusion_length"]);
+
+  const questions = parseChatAnswer(
+    filledAnswer({
+      suggested_questions: [
+        "짧은 질문이에요?",
+        "나".repeat(31),
+        "세 번째 질문이에요?",
+        "네 번째는 버려요?",
+      ],
+    }),
+  );
+  assert.equal(questions.ok, true);
+  if (!questions.ok) return;
+  assert.deepEqual(questions.answer.suggested_questions, [
+    "짧은 질문이에요?",
+    "나".repeat(30),
+    "세 번째 질문이에요?",
+  ]);
+  assert.deepEqual(questions.warnings, [
+    "suggested_question_length",
+    "suggested_questions_count",
+  ]);
+});
+
+test("잠긴 화면에는 이유와 시기와 조언을 넣지 않는다", () => {
+  const answer = filledAnswer();
+  const locked = toChatMessageView(answer, { unlocked: false });
+  assert.equal(locked.locked, true);
+  assert.equal(locked.conclusion, answer.conclusion);
+  assert.deepEqual(locked.suggestedQuestions, answer.suggested_questions);
+  assert.equal(Object.hasOwn(locked, "reason"), false);
+  assert.equal(Object.hasOwn(locked, "timing"), false);
+  assert.equal(Object.hasOwn(locked, "advice"), false);
+
+  const open = toChatMessageView(answer, { unlocked: true });
+  assert.equal(open.locked, false);
+  assert.equal(open.reason, answer.reason);
+  assert.equal(open.timing, answer.timing);
+  assert.equal(open.advice, answer.advice);
+});
+
+test("요청은 최근 10턴만 넣고 질문 300자를 넘기면 자른다", () => {
+  const history = [];
+  for (let index = 0; index < 12; index += 1) {
+    if (index === 2) {
+      history.push({
+        role: "assistant",
+        ...filledAnswer({ conclusion: "남은답" }),
+      });
+      continue;
+    }
+    history.push({
+      role: "user",
+      text: `질문${String(index).padStart(2, "0")}`,
+    });
+  }
+  const request = requestOf(ask({ history, question: "이번 질문" }));
+  assert.equal(request.schemaName, "saju_chat_answer");
+  assert.equal(request.messages[0].role, "system");
+  assert.equal(request.messages.length, 12);
+  const body = request.messages.map((message) => message.content).join("\n");
+  assert.equal(body.includes("질문00"), false);
+  assert.equal(body.includes("질문01"), false);
+  assert.equal(body.includes("질문03"), true);
+  assert.equal(body.includes("질문11"), true);
+  const assistant = request.messages.find(
+    (message) => message.role === "assistant",
+  );
+  assert.equal(JSON.parse(assistant.content).conclusion, "남은답");
+  assert.equal(
+    request.messages.at(-1).content.endsWith("[질문]\n이번 질문"),
+    true,
+  );
+
+  const clipped = requestOf(ask({ question: `  ${"가".repeat(301)}  ` }));
+  const question = clipped.messages.at(-1).content.split("[질문]\n")[1];
+  assert.equal(question, "가".repeat(300));
+
+  const blank = ask({ question: "  \n" });
+  assert.deepEqual(blank, { ok: false, error: "empty_question" });
+});
+
+test("명식 요약에는 성별과 나이대와 세운만 있고 생년월일 원문은 없다", () => {
+  const chart = birthChart();
+  const request = requestOf(
+    ask({
+      chart,
+      gender: "female",
+      question: "일을 계속해도 될까요?",
+    }),
+  );
+  const text = JSON.stringify(request);
+  const year = seoulYear(new Date());
+  const flow = yearFlow(year);
+  assert.equal(flow === null, false);
+  assert.equal(text.includes("성별: 여성"), true);
+  assert.equal(text.includes(`나이대: ${ageBand(year, 1990)}`), true);
+  assert.equal(text.includes("사주 여덟 글자:"), true);
+  assert.equal(text.includes("오행 개수:"), true);
+  assert.equal(text.includes(`${chart.year.stem}${chart.year.branch}`), true);
+  assert.equal(text.includes(`${chart.day.stem}${chart.day.branch}`), true);
+  assert.equal(text.includes(`${flow.pillar.stem}${flow.pillar.branch}`), true);
+  assert.equal(text.includes("1990-05-15"), false);
+  assert.equal(text.includes("1990"), false);
+  assert.equal(text.includes("5월 15일"), false);
+  assert.equal(text.includes("standardTime"), false);
+  assert.equal(text.includes("홍길동"), false);
+  assert.equal(text.includes("010-1234-5678"), false);
+  assert.equal(text.includes("01012345678"), false);
+});
+
+test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () => {
+  const mago = requestOf(ask({ characterKey: "mago" })).messages[0].content;
+  assert.match(mago, /마고할머니/);
+  assert.match(mago, /주꾸마/);
+  assert.match(mago, /신년운과 종합운/);
+  assert.match(mago, /금융상품이나 투자/);
+  assert.match(mago, /질병, 사망/);
+  assert.match(mago, /합격과 당락/);
+  assert.match(mago, /결과를 장담하지 않는다/);
+  assert.match(mago, /명식의 간지를 바꾸거나 새로 만들지 않는다/);
+  assert.match(mago, /전화상담을 대신한다고 말하지 않는다/);
+  assert.match(mago, /가상 상담사라는 점을 숨기지 않는다/);
+  assert.match(mago, /conclusion은 질문에 대한 결론 한 문장/);
+
+  const seonnyeo = requestOf(ask({ characterKey: "seonnyeo" })).messages[0]
+    .content;
+  assert.match(seonnyeo, /선녀보살/);
+  assert.match(seonnyeo, /물과 나무처럼/);
+  assert.match(seonnyeo, /연애와 결혼/);
+
+  const todak = requestOf(ask({ characterKey: "todak" })).messages[0].content;
+  assert.match(todak, /토닥토닥천사/);
+  assert.match(todak, /들어 드릴게요/);
+  assert.match(todak, /고민 상담과 마음 위로/);
+  assert.match(todak, /명식 해석을 깊게 하지 않고 공감과 위로를 중심/);
+});
+
+test("마고 추천 질문은 시안 문구 네 개다", () => {
+  assert.deepEqual(CHAT_SUGGESTED_QUESTIONS.mago, [
+    "올해 이직해도 될까요?",
+    "올해 재물운은 어때요?",
+    "가을에 움직여도 될까요?",
+    "제 귀인은 누구예요?",
+  ]);
+  for (const key of ["mago", "seonnyeo", "todak"]) {
+    assert.equal(CHAT_SUGGESTED_QUESTIONS[key].length, 4);
+    for (const question of CHAT_SUGGESTED_QUESTIONS[key]) {
+      assert.equal(question.length <= 30, true);
+    }
+  }
+});
+
+test("mock 대화 답은 답 형식 검사를 통과한다", async () => {
+  const data = await mockJson({
+    messages: [{ role: "user", content: "올해 이직해도 될까요?" }],
+    schemaName: "saju_chat_answer",
+    schema: CHAT_ANSWER_SCHEMA,
+  });
+  const parsed = parseChatAnswer(data);
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.deepEqual(parsed.warnings, []);
+  for (const field of ["conclusion", "reason", "timing", "advice"]) {
+    assert.equal(data[field].startsWith("[mock]"), true);
+  }
+  assert.equal(data.suggested_questions[0].startsWith("[mock]"), true);
+
+  const other = await mockJson({
+    messages: [],
+    schemaName: "reading",
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: { answer: { type: "string" } },
+      required: ["answer"],
+    },
+  });
+  assert.equal(other.answer, "");
+});

@@ -88,12 +88,10 @@ test("상품이 없으면 미리보기 버튼을 만들지 않는다", () => {
   assert.equal(intro.includes("2027"), false);
 });
 
-test("대화하기는 막힌 버튼이다", () => {
-  assert.match(
-    intro,
-    /<button[\s\S]*type="button"[\s\S]*disabled[\s\S]*대화하기 · 1\/31 열려요[\s\S]*<\/button>/,
-  );
-  assert.equal(intro.includes('href="/ai-saju/chat"'), false);
+test("대화하기는 그 상담사 채팅방으로 연결된다", () => {
+  assert.match(intro, /href=\{`\/ai-saju\/chat\/\$\{characterKey\}`\}/);
+  assert.match(intro, /대화하기 · 1\/31 열려요/);
+  assert.equal(/<button[\s\S]*대화하기 · 1\/31 열려요/.test(intro), false);
 });
 
 test("원형 사진 확대는 선녀에게만 있다", () => {

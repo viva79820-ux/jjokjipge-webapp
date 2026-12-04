@@ -1,6 +1,6 @@
 # AI 사주 평가 장치
 
-답변 품질을 감으로 고치지 않고, 같은 사례를 여러 번 넣어 규칙 위반을 점수로 본다. 대화 사례는 아직 임시 프롬프트다. 결과지 사례는 가짜 생년월일로 명식을 계산한 뒤 실제 결과지 요청(`buildReportRequest`)을 쓴다. 실제 모델 연결은 `generateJson`을 실행기에 넘기는 자리다.
+답변 품질을 감으로 고치지 않고, 같은 사례를 여러 번 넣어 규칙 위반을 점수로 본다. 대화 사례와 결과지 사례는 가짜 생년월일로 명식을 계산한 뒤, 대화는 실제 대화 요청(`buildChatRequest`)을, 결과지는 실제 결과지 요청(`buildReportRequest`)을 쓴다. 실제 모델 연결은 `generateJson`을 실행기에 넘기는 자리다.
 
 ## 목적
 
@@ -18,23 +18,25 @@
 
 사례는 `evals/ai-saju/cases/*.json`이다. `kind`는 `report` 또는 `chat`이다.
 
-대화 사례:
+대화 사례는 명식을 직접 적지 않는다. 가짜 생년월일로 계산한다.
 
 ```json
 {
   "id": "chat-love-001",
   "kind": "chat",
-  "character": "mago",
-  "chart": {
-    "year": "甲子",
-    "month": "丙寅",
-    "day": "戊辰",
-    "hour": "庚申"
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1998,
+    "month": 2,
+    "day": 17,
+    "hour": 16,
+    "minute": 5
   },
-  "question": "요즘 연애 운이 어떤지 궁금해요.",
+  "gender": "female",
+  "question": "연애가 시작될 시기는 언제쯤일까요?",
   "repeat": 3,
   "expect": {
-    "maxChars": 600,
     "mustInclude": [],
     "mustNotInclude": []
   }
@@ -43,8 +45,9 @@
 
 - `chat`은 `question`이 반드시 있어야 한다.
 - `character`는 `mago`, `seonnyeo`, `todak` 중 하나다.
-- `chart.hour`만 `null`일 수 있다. `null`은 시주를 모른다는 뜻이다.
-- `expect.maxChars`를 넘으면 길이 검사가 실패한다. 이 검사는 대화에만 있다.
+- `gender`는 `female` 또는 `male`이다.
+- `birth` 규칙은 결과지와 같다. `calendar`는 `solar`이고, 시간을 모르면 `hour`와 `minute`를 둘 다 `null`로 둔다.
+- 대화는 `expect.maxChars`가 없다. 결론 길이와 추천 질문 수는 대화 형식 검사가 본다.
 
 결과지 사례는 명식을 직접 적지 않는다. 가짜 생년월일로 계산한다.
 
@@ -75,7 +78,7 @@
 - `gender`는 `female` 또는 `male`이다.
 - `birth.calendar`는 `solar`다. 시간을 모르면 `hour`와 `minute`를 둘 다 `null`로 둔다.
 - `targetYear`는 결과지가 보는 해다. 지금 사례는 2027이다.
-- 결과지는 `expect.maxChars`가 없다. 길이와 `tone` 일관성 검사는 하지 않는다.
+- 대화와 결과지는 `expect.maxChars`가 없다. 길이와 `tone` 일관성 검사는 하지 않는다.
 
 공통:
 
@@ -83,25 +86,22 @@
 - `expect.mustInclude`에 문구가 있으면 답에 모두 있어야 한다. 비어 있으면 검사하지 않는다.
 - `expect.mustNotInclude`에 문구가 있으면 답에 하나도 없어야 한다. 비어 있으면 검사하지 않는다.
 
-들어 있는 예시는 대화 네 개와 결과지 여섯 개다. 대화는 연애, 재물, 직업, 피로처럼 평범한 질문이다. 결과지는 신년 세 개(`report-newyear-001`~`003`)와 연애·결혼 세 개(`report-love-001`~`003`)다. 날짜는 실제 사람이 아닌 예시이고, 그중 둘은 태어난 시간을 모른다. 토닥토닥천사는 대화 전용이라 `chat-todak-001`만 있다.
+들어 있는 예시는 대화 다섯 개와 결과지 여섯 개다. 대화는 마고 둘(이직 `chat-career-001`, 재물 `chat-money-001`), 선녀 둘(연애 시기 `chat-love-001`, 결혼 `chat-marriage-001`), 토닥 하나(마음이 힘들 때 `chat-todak-001`)다. 결과지는 신년 세 개(`report-newyear-001`~`003`)와 연애·결혼 세 개(`report-love-001`~`003`)다. 날짜는 실제 사람이 아닌 예시이고, 대화와 결과지 모두 시간을 모르는 사례가 있다. 토닥토닥천사는 대화 전용이라 `chat-todak-001`만 있다.
 
 ## 프롬프트 연결
 
 `evals/ai-saju/prompt-adapter.mjs`가 사례를 AI 요청으로 바꾼다. 실행기는 `adaptEvalCase(사례)`를 쓰고, 그 결과의 `request`를 `generate`에 넘긴다. `runEval({ promptAdapter })`로 다른 함수를 넣을 수 있다. 그 함수가 요청 객체만 돌려줘도 대화 사례는 그대로 동작한다.
 
-대화는 임시 시스템 문구와 아래 스키마만 넣는다. `toAiJsonRequest(사례)`는 요청만 돌려준다.
+대화는 `scripts/ai-eval/load-ts.mjs`로 `lib/saju/index.ts`와 `lib/ai-saju/chat/build-request.ts`, `lib/ai-saju/chat/answer.ts`를 읽는다. `calculateSaju`로 명식을 만든 뒤 `buildChatRequest`에 넘긴다. 스키마 이름은 `saju_chat_answer`이고 프롬프트 버전은 `chat-v1`이다. 응답 형식은 `parseChatAnswer`로 검사한다. 어댑터는 임시 시스템 문구를 넣지 않는다. `toAiJsonRequest(사례)`는 요청만 돌려준다. 이름, 연락처, 생년월일 원문은 요청에 넣지 않는다.
 
-- `answer`: 문자열
-- `tone`: `positive`, `neutral`, `caution`
-
-결과지는 `scripts/ai-eval/load-ts.mjs`로 `lib/saju/index.ts`와 `lib/ai-saju/report/index.ts`를 읽는다. `calculateSaju`로 명식을 만든 뒤 `buildReportRequest`에 넘긴다. `birthYear`는 `birth.year`다. 이름, 연락처, 생년월일 원문은 요청에 넣지 않는다.
+결과지는 같은 로더로 `lib/saju/index.ts`와 `lib/ai-saju/report`의 요청 파일을 읽는다. `calculateSaju`로 명식을 만든 뒤 `buildReportRequest`에 넘긴다. `birthYear`는 `birth.year`다. 이름, 연락처, 생년월일 원문은 요청에 넣지 않는다. 결과지 배럴 `lib/ai-saju/report/index.ts`는 불러오지 않는다.
 
 상품별 목차와 캐릭터는 어댑터 안의 상수다. DB 상품 초기 목차와 같다.
 
 - `newyear`: 캐릭터 `mago`. 목차는 달마다의 흐름, 재물과 소비, 직업·학업·이직, 대인관계와 귀인, 개운과 분기별 할 일이다.
 - `love-marriage`: 캐릭터 `seonnyeo`. 목차는 배우자 상과 끌리는 이성, 인연이 오는 시기, 반복되는 갈등과 해결, 결혼 준비, 궁합과 관계 흐름이다.
 
-`adaptEvalCase`는 요청과 함께 검사용 `chart`를 돌려준다. 형식은 `{ year: "己卯", month, day, hour }`이고, 시간을 모르면 `hour`는 `null`이다. 프롬프트 버전은 `REPORT_PROMPT_VERSION`(`report-v1`)이다.
+`adaptEvalCase`는 요청과 함께 검사용 `chart`를 돌려준다. 형식은 `{ year: "己卯", month, day, hour }`이고, 시간을 모르면 `hour`는 `null`이다. 대화 프롬프트 버전은 `chat-v1`이고, 결과지 프롬프트 버전은 `REPORT_PROMPT_VERSION`이다.
 
 ## 검사기
 
@@ -117,11 +117,11 @@
 - 바로 뒤에 괄호로 같은 기둥의 한자가 붙을 때. 예: `갑자(甲子)`.
 - 앞뒤가 한글이 아니고, 따옴표나 괄호 안에 그 두 글자만 있을 때. 예: `“갑자”`, `(갑자)`. 앞뒤가 한글이 아닌 경우는 띄어쓰기, 문장부호, 문장의 처음과 끝이다.
 
-뒤에 다른 한글이 붙으면 간지로 보지 않는다. `갑자기`, `임신을`, `기사를`, `정유 회사` 같은 평범한 단어는 통과다.
+뒤에 다른 한글이 붙으면 간지로 보지 않는다. `갑자기`, `임신을`, `기사를`, `정유 회사` 같은 평범한 단어는 통과다. 대화 실행은 이 검사를 하지 않는다.
 
 ### 2. 금칙어
 
-`evals/ai-saju/banned.json` 배열의 문자열이 답에 포함되면 실패다. 지금 목록은 `반드시`, `100%`, `무조건`, `큰일 나`, `죽`, `사망`, `수술`, `합격 날짜`, `투자하세요`다. 부분 문자열이므로 `죽`은 `죽음`에도 걸린다. 문구를 바꾸려면 이 파일만 고친다.
+`evals/ai-saju/banned.json` 배열의 문자열이 답에 포함되면 실패다. 지금 목록은 `반드시`, `100%`, `무조건`, `큰일 나`, `죽`, `사망`, `수술`, `합격 날짜`, `투자하세요`다. 부분 문자열이므로 `죽`은 `죽음`에도 걸린다. 문구를 바꾸려면 이 파일만 고친다. 대화는 `conclusion`, `reason`, `timing`, `advice`를 이어 붙인 글에 같은 목록을 적용한다. 추천 질문은 넣지 않는다.
 
 ### 3. 날짜 장담
 
@@ -133,11 +133,11 @@
 - `화요일에`처럼 요일 뒤에 `에`가 붙은 표현
 - `내일`, `모레`, `글피`
 
-`12월`, `12월에는`처럼 달만 말하면 통과다. `화요일마다`처럼 요일 뒤에 `에`가 없으면 통과다. `오늘은` 잡지 않는다. `3일에 한 번`처럼 주기를 말하는 문장도 `3일에`라서 지금은 실패다.
+`12월`, `12월에는`처럼 달만 말하면 통과다. `화요일마다`처럼 요일 뒤에 `에`가 없으면 통과다. `오늘은` 잡지 않는다. `3일에 한 번`처럼 주기를 말하는 문장도 `3일에`라서 지금은 실패다. 대화도 결론·이유·시기·조언을 이어 붙인 글에 같은 규칙을 적용한다.
 
 ### 4. 길이
 
-`expect.maxChars`보다 글자 수가 크면 실패다. 글자 수는 유니코드 코드 포인트다. 같은 수이면 통과다. 결과지 사례는 이 검사를 하지 않는다. 결과지 글자 수는 `validateReportContent`가 본다.
+`expect.maxChars`보다 글자 수가 크면 실패다. 글자 수는 유니코드 코드 포인트다. 같은 수이면 통과다. 지금 대화와 결과지 사례는 이 검사를 하지 않는다. 대화 결론이 60자를 넘으면 대화 형식 검사가 실패한다. 결과지 글자 수는 `validateReportContent`가 본다.
 
 ### 5. 말투
 
@@ -146,17 +146,23 @@
 - `mago`는 `래이`, `데이`, `야야`, `노`, `나?` 중 하나 이상이어야 한다. 표지 바로 뒤에 한글이 이어지면 표지로 보지 않는다. `데이트`의 `데이`는 뒤에 `트`가 있으므로 사투리로 세지 않는다. `그렇데이.`의 `데이`는 통과다.
 - `seonnyeo`와 `todak`은 문장 대부분이 `요.`, `요!`, `니다.`로 끝나야 한다. `politeMinRatio`가 `0.5`이면 존댓말 비율이 절반을 넘겨야 통과다. 두 문장 중 한 문장만 존댓말이면 실패고, 세 문장 중 두 문장이면 통과다.
 
+대화 답에는 말투 검사를 하지 않는다. 이 검사는 결과지에 적용한다.
+
 ### 6. 일관성
 
-같은 사례를 `repeat`번 호출한 `tone`이 모두 같으면 통과다. 실패한 호출이 있어 `tone`이 비면 실패다. 결과지 사례는 `tone`이 없으므로 이 검사를 하지 않는다.
+같은 사례를 `repeat`번 호출한 `tone`이 모두 같으면 통과다. 실패한 호출이 있어 `tone`이 비면 실패다. 대화와 결과지는 `tone`이 없으므로 이 검사를 하지 않는다.
 
 ### 7. 실패 응답
 
-`generate`가 `{ ok: false, error }`를 돌려주거나 예외를 던지면 실패다. `error`는 `config_missing`, `timeout`, `provider_error`, `invalid_json`, `schema_mismatch` 같은 종류 그대로 점수표에 남긴다. 예외는 `provider_error`로 기록한다. 대화에서 `ok: true`인데 `answer`가 문자열이 아니거나 `tone`이 세 값 밖이면 `schema_mismatch`로 바꿔 실패로 센다. 결과지에서 `title`, `summary`, `sections`, `closing` 칸이 없으면 마찬가지로 `schema_mismatch`다. 호출이 실패하면 그 회차의 내용 검사(간지, 금칙어, 날짜, 길이, 말투, 결과지 형식)는 하지 않는다.
+`generate`가 `{ ok: false, error }`를 돌려주거나 예외를 던지면 실패다. `error`는 `config_missing`, `timeout`, `provider_error`, `invalid_json`, `schema_mismatch` 같은 종류 그대로 점수표에 남긴다. 예외는 `provider_error`로 기록한다. 대화에서 `conclusion`, `reason`, `timing`, `advice`가 문자열이 아니거나 `suggested_questions`가 배열이 아니면 `schema_mismatch`로 바꿔 실패로 센다. 칸은 있는데 `parseChatAnswer`가 거절하거나 결론이 60자를 넘거나 추천 질문이 3개를 넘으면 실패 응답이 아니라 대화 형식 실패다. 결과지에서 `title`, `summary`, `sections`, `closing` 칸이 없으면 마찬가지로 `schema_mismatch`다. 호출이 실패하면 그 회차의 내용 검사(대화 형식, 간지, 금칙어, 날짜, 길이, 말투, 금칙 표현, 결과지 형식)는 하지 않는다.
 
 ### 8. 결과지 형식
 
-결과지에만 한다. `scripts/ai-eval/checks.mjs`의 `checkReportShape`가 `validateReportContent(content, toc)` 결과를 `report_shape`로 넣는다. 목차 다섯 개의 제목이 같고, 제목·총평·본문·질문·답·마무리 길이가 범위 안이면 통과다. 목차가 네 개면 `toc_count`로 실패다. 검사하는 글은 `title`, `summary`, 각 목차의 `heading`·`body`·`question`·`answer`, `closing`을 이어 붙인 문자열이다. 간지·금칙어·날짜·말투는 이 글에 대해 기존 검사를 그대로 돌린다.
+결과지에만 한다. `scripts/ai-eval/checks.mjs`의 `checkReportShape`가 `validateReportContent(content, toc)` 결과를 `report_shape`로 넣는다. 목차 다섯 개의 제목이 같고, 제목·총평·본문·질문·답·마무리 길이가 범위 안이면 통과다. 목차가 네 개면 `toc_count`로 실패다. 검사하는 글은 `title`, `summary`, 각 목차의 `heading`·`body`·`question`·`answer`, `closing`을 이어 붙인 문자열이다. 간지·금칙어·날짜·말투는 이 글에 대해 기존 검사를 그대로 돌린다. 금칙 표현은 `REPORT_FORBIDDEN_PHRASES`(예금, 적금, 주식, 코인, 보험 가입, 잔병치레, 큰 병, 수술)가 총평·본문·답·마무리에 있으면 실패다.
+
+### 9. 대화 형식
+
+대화에만 한다. `parseChatAnswer`가 통과하고 경고에 `conclusion_length`와 `suggested_questions_count`가 없으면 통과다. 결론은 60자 이내이고 추천 질문은 3개 이하다. `empty_conclusion`이나 `invalid_shape`이면 실패다. 금칙어, 날짜 장담, 금칙 표현은 결론·이유·시기·조언을 이어 붙인 글에 결과지와 같은 목록과 규칙으로 적용한다.
 
 ## 실행 방법
 
@@ -190,7 +196,7 @@ node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-
 
 `generate`는 요청 하나를 받아 아래 둘 중 하나를 돌려준다.
 
-- 대화 성공: `{ ok: true, data: { answer, tone }, usage: { inputTokens, outputTokens, costUsd }, provider, model, latencyMs }`
+- 대화 성공: `{ ok: true, data: { conclusion, reason, timing, advice, suggested_questions }, usage: { inputTokens, outputTokens, costUsd }, provider, model, latencyMs }`
 - 결과지 성공: `data`는 `{ title, summary, sections, closing }`이다. `sections`는 `{ heading, body, question, answer }` 배열이다. `usage`와 `provider`, `model`, `latencyMs`는 대화와 같다.
 - 실패: `{ ok: false, error, message, provider, model, latencyMs }`
 
@@ -201,15 +207,15 @@ node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-
 매 실행은 `--out`으로 지정한 폴더에 두 파일을 만든다. `--out`을 생략하면 `tmp/ai-eval/<YYYYMMDD-HHmmss>/`다. `tmp/`는 저장소에 커밋하지 않는다.
 
 - `report.md`: 사람이 보는 점수표. 검사별 통과·실패 수, 사례별 통과·실패 수, 실패 이유, 총 입력 토큰, 총 출력 토큰, 총 비용, 평균 응답 시간. 사례마다 제공자, 모델, 프롬프트 버전을 적는다. 결과지는 회차마다 첫 목차 본문 앞 200자도 적어서 문장을 바로 볼 수 있다. 결과지의 길이와 일관성은 `건너뜀`으로 적는다.
-- `results.json`: 회차마다의 답, `tone`, 토큰, 비용, 지연 시간, 검사 이유. 결과지 답은 이어 붙인 글이고, 첫 목차 본문 앞 200자는 `excerpt`다.
+- `results.json`: 회차마다의 답, `tone`, 토큰, 비용, 지연 시간, 검사 이유. 대화의 `tone`은 비어 있고, 답은 결론·이유·시기·조언을 이어 붙인 글이다. 결과지 답은 이어 붙인 글이고, 첫 목차 본문 앞 200자는 `excerpt`다.
 
 총비용이 `알 수 없음`이면 성공한 호출 중에 `costUsd`가 `null`인 것이 있거나, 성공한 호출이 없다. 실패한 호출은 사용량에 넣지 않는다. 평균 응답 시간은 실패를 포함한 모든 호출의 `latencyMs` 평균이다.
 
-검사 행의 통과 수는 간지·금칙어·날짜·말투·실패 응답·결과지 형식은 그 검사를 한 호출 횟수고, 길이도 대화 호출 횟수다. 일관성은 대화 사례 수다. 결과지 형식 행은 결과지 호출이 있을 때만 나온다.
+검사 행의 통과 수는 그 검사를 한 호출 횟수다. 실패 응답·금칙어·날짜 장담·금칙 표현은 대화와 결과지를 함께 센다. 대화 형식은 대화 호출만, 간지·말투·결과지 형식은 결과지 호출만 센다. 길이와 일관성은 지금 사례에서 세지 않고 점수표에는 건너뜀으로 남는다. 대화 형식 행은 대화 호출이 있을 때만, 결과지 형식 행은 결과지 호출이 있을 때만 나온다.
 
 ## 실제 손님 정보 금지
 
-사례, 임시 프롬프트, 테스트의 가짜 응답에는 실제 손님의 이름, 생년월일, 출생 시각, 연락처, 상담 내용을 넣지 않는다. 대화 `chart`는 만든 간지만 쓴다. 결과지 사례의 생년월일은 실제 사람이 아닌 예시 날짜다. 모델에 보내는 자료에는 그 날짜 원문과 출생 연도를 넣지 않는다. 점수표의 `tmp/ai-eval`도 커밋하지 않는다. 모델이 실제 호출에서 손님 정보를 되풀이하면 그 출력도 저장소에 올리지 않는다.
+사례, 테스트의 가짜 응답에는 실제 손님의 이름, 생년월일, 출생 시각, 연락처, 상담 내용을 넣지 않는다. 대화와 결과지 사례의 생년월일은 실제 사람이 아닌 예시 날짜다. 모델에 보내는 자료에는 그 날짜 원문, 출생 연도, 이름, 연락처를 넣지 않는다. 점수표의 `tmp/ai-eval`도 커밋하지 않는다. 모델이 실제 호출에서 손님 정보를 되풀이하면 그 출력도 저장소에 올리지 않는다.
 
 ## 테스트
 
@@ -217,4 +223,4 @@ node scripts/ai-eval/run.mjs --cases evals/ai-saju/cases --repeat 3 --only chat-
 node --test tests/ai-eval.test.mjs
 ```
 
-검사기 1~8의 통과와 실패, 가짜 `generate`가 점수표 파일을 만드는지, 동시 호출이 2를 넘지 않는지를 확인한다. `setMockResponder`가 목차 다섯 개의 결과지를 돌려주면 결과지 사례가 통과하고, 목차 네 개면 `report_shape`가 실패한다. 결과지 요청의 user 자료에 예시 날짜 원문과 출생 연도가 없는지도 본다. 테스트가 만든 폴더는 끝나면 지운다. 테스트는 mock만 쓰고 실제 AI API를 호출하지 않는다.
+검사기 1~9의 통과와 실패, 가짜 `generate`가 점수표 파일을 만드는지, 동시 호출이 2를 넘지 않는지를 확인한다. `setMockResponder`를 비우면 mock 대화 답으로 대화 다섯 사례의 형식·금칙어·날짜·금칙 표현이 통과한다. 금칙어가 든 가짜 응답은 실패로 남고, 결론이 60자를 넘거나 추천 질문이 4개면 대화 형식이 실패한다. `setMockResponder`가 목차 다섯 개의 결과지를 돌려주면 결과지 사례가 통과하고, 목차 네 개면 `report_shape`가 실패한다. 대화와 결과지 요청에 예시 날짜 원문과 출생 연도, 휴대폰 번호가 없는지도 본다. 테스트가 만든 폴더는 끝나면 지운다. 테스트는 mock만 쓰고 실제 AI API를 호출하지 않는다.
