@@ -161,3 +161,38 @@ test("이름과 번호를 저장소나 주소에 남기지 않는다", () => {
 test("스위치가 꺼지면 풀이 탭으로 보낸다", () => {
   assert.match(page, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
 });
+
+function effectBodies(source) {
+  const bodies = [];
+  const pattern = /useEffect\(\s*\(\)\s*=>\s*\{/g;
+  let match = pattern.exec(source);
+  while (match) {
+    let depth = 1;
+    let index = match.index + match[0].length;
+    const start = index;
+    while (index < source.length && depth > 0) {
+      const char = source[index];
+      if (char === "{") depth += 1;
+      if (char === "}") depth -= 1;
+      index += 1;
+    }
+    bodies.push(source.slice(start, index - 1));
+    match = pattern.exec(source);
+  }
+  return bodies;
+}
+
+test("기준 시각은 effect가 아니라 결과지 찾기를 보낼 때 기록한다", () => {
+  const bodies = effectBodies(form);
+  assert.equal(bodies.length, 1);
+  assert.match(bodies[0], /router\.push\(path\)/);
+  for (const body of bodies) {
+    assert.equal(body.includes("setListedAt"), false);
+  }
+  const submitAt = form.indexOf("onSubmit={");
+  const recorded = form.slice(submitAt, submitAt + 120);
+  assert.equal(submitAt > 0, true);
+  assert.match(recorded, /setListedAt\(now \?\? Date\.now\(\)\)/);
+  assert.match(form, /action=\{formAction\}/);
+  assert.equal(form.includes("eslint-disable"), false);
+});

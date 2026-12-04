@@ -60,10 +60,6 @@ export function LookupForm({
     if (!path) return;
     router.push(path);
   }, [path, router]);
-  useEffect(() => {
-    if (now != null || listedAt != null) return;
-    setListedAt(Date.now());
-  }, [listedAt, now]);
 
   const listing = orders && orders.length > 1 ? orders : null;
   const clock = now ?? listedAt;
@@ -92,6 +88,9 @@ export function LookupForm({
         <form
           action={formAction}
           autoComplete="off"
+          onSubmit={() => {
+            setListedAt(now ?? Date.now());
+          }}
           className="flex flex-col gap-3.5 rounded-card border border-border bg-surface px-4 py-4.5"
         >
           <div className="flex flex-col gap-2">
