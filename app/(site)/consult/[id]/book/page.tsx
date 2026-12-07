@@ -1,5 +1,6 @@
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -72,6 +73,10 @@ async function BookingContent({ params, searchParams }: Props) {
         </Link>
       </div>
     );
+  await connection();
+  // connection() 뒤의 요청 시각이다. 상품마다 다시 읽지 않는다.
+  // eslint-disable-next-line react-hooks/purity -- request time is fixed above
+  const nowMs = Date.now();
   const [member, calendarEntries] = await Promise.all([
     getMember(),
     Promise.all(
@@ -79,7 +84,7 @@ async function BookingContent({ params, searchParams }: Props) {
         async (item) =>
           [
             item.id,
-            await getAvailabilityCalendar(counselor.id, item.id),
+            await getAvailabilityCalendar(counselor.id, item.id, nowMs),
           ] as const,
       ),
     ),
