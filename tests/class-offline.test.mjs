@@ -67,7 +67,7 @@ test("structured class text stays in html fields and free text still works", () 
   assert.equal(saju.kind, "structured");
   assert.equal(saju.instructors, "청남샘·가연샘");
   assert.equal(saju.duration, "1년");
-  assert.equal(saju.schedule, "주 2회 2시간");
+  assert.equal(saju.schedule, "주 2회, 회당 1시간 30분");
   assert.deepEqual(
     saju.curriculum.map((item) => item.title),
     ["기초", "중급", "고급", "실전상담"],

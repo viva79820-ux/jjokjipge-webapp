@@ -1,0 +1,62 @@
+import { counselorHeading } from "@/lib/counselors/rules";
+import { siteConfig } from "@/lib/site-config";
+
+// 공개 상세 주소(/consult/아이디)에 승인된 직통 번호만 둔다.
+const approvedCounselorPhones: Record<string, string> = {
+  "25d711a6-c911-463a-ae71-fb9e389fd471": "010-2285-5475",
+};
+
+const temporaryRepresentativeDigits = "01000000000";
+
+export type CounselorDirectPhone =
+  | { status: "approved"; phone: string; telHref: string }
+  | { status: "unconfirmed" };
+
+export function directPhoneFromApproved(
+  phone: string | undefined,
+): CounselorDirectPhone {
+  const trimmed = phone?.trim() ?? "";
+  const digits = trimmed.replace(/\D/g, "");
+  const representative = siteConfig.phone.replace(/\D/g, "");
+  if (
+    !/^\d{8,15}$/.test(digits) ||
+    digits === representative ||
+    digits === temporaryRepresentativeDigits
+  ) {
+    return { status: "unconfirmed" };
+  }
+  return { status: "approved", phone: trimmed, telHref: `tel:${digits}` };
+}
+
+export function counselorDirectPhone(
+  counselorId: string,
+): CounselorDirectPhone {
+  return directPhoneFromApproved(approvedCounselorPhones[counselorId]);
+}
+
+export function counselorDirectCallCopy(
+  name: string,
+  call: CounselorDirectPhone,
+) {
+  const person = name.trim();
+  const heading = counselorHeading(person) || "선생님";
+  if (call.status === "approved") {
+    return {
+      status: "approved" as const,
+      title: `${heading}에게 전화하기`,
+      guidance: person
+        ? `${person}에게 연결되는 번호입니다.`
+        : "이 선생님에게 연결되는 번호입니다.",
+      phone: call.phone,
+      telHref: call.telHref,
+    };
+  }
+  return {
+    status: "unconfirmed" as const,
+    title: `${heading} 전화`,
+    guidance:
+      "이 선생님에게 연결되는 승인 번호는 아직 없어요. 대표 문의와는 다른 안내입니다.",
+    phone: null,
+    telHref: null,
+  };
+}

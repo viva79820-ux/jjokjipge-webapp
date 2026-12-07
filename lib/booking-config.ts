@@ -1,5 +1,3 @@
-import { bankTransferConfig } from "@/lib/bank-transfer-config";
-
 export const bookingConfig = {
   openHour: 12,
   closeHour: 24,
@@ -9,5 +7,4 @@ export const bookingConfig = {
   depositHours: 24,
   maxPendingPerContact: 2,
   minSubmitSeconds: 3,
-  bank: bankTransferConfig,
 } as const;

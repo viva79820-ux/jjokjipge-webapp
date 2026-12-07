@@ -3,6 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { bookingConfig } from "@/lib/booking-config";
+import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { calculateSlots, koreanDate } from "@/lib/booking-time";
 import {
   isHoneypotTripped,
@@ -130,6 +131,7 @@ export async function createReservation(
         endsAt: data.ends_at,
         price: data.price,
         paymentMethod: "bank_transfer",
+        bank: readBankTransferAccount(),
       },
     };
   } catch (error) {
