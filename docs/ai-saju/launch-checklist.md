@@ -32,12 +32,13 @@
 
 ## 2026-12-07 확인
 
-2026-12-07에 아래 네 가지만 확인했다. 이 절에 없는 항목은 `[확인 필요]`다. 1~5절의 12/30 확인과 12/31 검수 절차는 그대로다. 환경변수 값과 삭제 건수는 적지 않는다.
+2026-12-07에 아래 다섯 가지만 확인했다. 이 절에 없는 항목은 `[확인 필요]`다. 1~5절의 12/30 확인과 12/31 검수 절차는 그대로다. 환경변수 값과 삭제 건수는 적지 않는다.
 
-1. `SAJU_ACCESS_SECRET`은 Production에 등록되어 있다. 값, 길이(32자 이상인지), 결과지 다시 보기 동작은 확인하지 않았다.
+1. 결과지 열람용 환경변수 1개(`SAJU_ACCESS_SECRET`)는 Production과 Preview에 등록되어 있다. 값, 길이(32자 이상인지), 결과지 다시 보기 동작은 확인하지 않았다.
 2. 운영 관리자 AI 사용량(`/admin/ai-usage`) 화면의 월 한도는 $10.00이다. Vercel의 `AI_MONTHLY_LIMIT_USD` 칸, OpenAI 잔액, 키 월 지출 한도는 보지 않았다.
 3. 운영 정기 파기는 2026-12-07 04:00:26 KST 성공 로그를 확인했다. 삭제 건수는 적지 않는다.
 4. 운영 배포 `5d0b5db4f2efee9f1a6891cea99326945f66c3cb`(`5d0b5db`)는 Ready다. 미리보기에서 쿼리 없는 결제 복귀 화면(`/ai-saju/pay/return`)의 공통 헤더가 숨는 것까지 확인했다. 실제 주문을 거치는 3절 여섯 단계 검수는 하지 않았다.
+5. 포트원용 환경변수 4개(`NEXT_PUBLIC_PORTONE_STORE_ID`, `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`, `PORTONE_API_SECRET`, `PORTONE_WEBHOOK_SECRET`)는 Production과 Preview에 등록되어 있다. 비밀값 길이, 포트원 테스트 채널·웹훅 설정, 실제 테스트 결제는 `[확인 필요]`다.
 
 ## 1. 가오픈 전날(12/30) 확인
 
@@ -127,7 +128,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 2. OpenAI 크레딧과 키 월 한도를 1절에서 확인했고 공개 제공자를 OpenAI로 두기로 했으면 Production `AI_PROVIDER=openai`를 넣는다. 잔액이 없거나 아직 결정하지 않았으면 비우거나 `mock`으로 둔다. 비면 `mock`이다 (`lib/ai/index.ts`, `docs/ai-saju/operations.md` 5절).
 3. 그 Production 배포를 빌드 캐시 없이 다시 배포한다. `NEXT_PUBLIC_` 값은 빌드에 들어가므로 캐시가 있으면 결제창 설정이 빠질 수 있다 (`docs/ai-saju/operations.md` 3절).
 4. `https://angelsaju.com/ai-saju`를 연다. 제목이 "내 사주, 무료로 먼저 보기"이면 새 홈이다. "AI 사주는 준비 중이에요"이면 결과지 스위치가 아직 꺼진 배포다 (`app/(site)/ai-saju/page.tsx`, `components/ai-saju/coming-soon.tsx`). 이어서 `/ai-saju/chat`을 연다. "대화 · 1/31 열려요"가 보여야 한다. `/ai-saju/chat/mago`, `/ai-saju/chat/seonnyeo`, `/ai-saju/chat/todak`은 그 안내로 돌아가야 한다. 상담사 대화방이 열리면 `AI_SAJU_CHAT_ENABLED`가 `1`인 배포다.
-5. 새 홈인데 "지금 준비 중인 풀이예요"이면 상품이 숨김이다. 그 운영 배포의 관리자 `/admin/saju-products`에서 `newyear`(신년 종합운)와 `love-marriage`(연애·결혼 사주)를 열고 노출을 저장한다. 초기 데이터는 둘 다 숨김이다. 손님 목록 캐시는 배포마다 따로라, 방금 배포한 운영 관리자에서 저장해야 그 화면이 비워진다. 운영 DB의 현재 노출 값은 이 문서에서 조회하지 않았으므로 `[확인 필요]`다 (`supabase/migrations/20261203130000_saju_products.sql`, `app/admin/(panel)/saju-products/editor.tsx`, `docs/ai-saju/operations.md` 4절).
+5. 2026-12-07 읽기 집계에서 `newyear`(신년 종합운)와 `love-marriage`(연애·결혼 사주) 두 행 모두 `is_visible=true`였다. 그 집계는 그날의 읽기이고, 가오픈 당일 두 행의 운영 노출은 아직 `[확인 필요]`다. 결과지 공개 스위치(`AI_SAJU_ENABLED=1`)를 켠 뒤 새 홈에 상품 카드가 없거나 "지금 준비 중인 풀이예요"가 보이면, 먼저 그날의 실제 노출 상태를 다시 확인한다. 숨김인 경우에만 기존 관리자 절차를 따른다. 그 절차는 그 운영 배포의 관리자 `/admin/saju-products`에서 두 상품을 열고 노출을 저장하는 것이다. 초기 데이터는 둘 다 숨김이다. 손님 목록 캐시는 배포마다 따로라, 방금 배포한 운영 관리자에서 저장해야 그 화면이 비워진다 (`supabase/migrations/20261203130000_saju_products.sql`, `app/admin/(panel)/saju-products/editor.tsx`, `docs/ai-saju/operations.md` 4절).
 6. `https://angelsaju.com/sitemap.xml`을 연다. 켜면 sitemap.xml에 `/ai-saju`가 들어간다(하위 주소는 넣지 않음). `/ai-saju`가 있는지 본다 (`lib/sitemap/entries.ts`, `app/sitemap.ts`).
 
 ## 3. 6단계 검수
