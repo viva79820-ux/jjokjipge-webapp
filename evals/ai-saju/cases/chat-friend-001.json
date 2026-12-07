@@ -1,0 +1,20 @@
+{
+  "id": "chat-friend-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1999,
+    "month": 10,
+    "day": 9,
+    "hour": 15,
+    "minute": 30
+  },
+  "gender": "male",
+  "question": "친한 친구와 서먹해졌어요. 이 인연은 어떤 흐름인가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

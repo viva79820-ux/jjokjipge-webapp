@@ -1,0 +1,20 @@
+{
+  "id": "chat-confidence-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 2001,
+    "month": 8,
+    "day": 16,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "자신감이 자꾸 떨어져요. 마음을 어떻게 다독일까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "chat-family-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1985,
+    "month": 1,
+    "day": 21,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "가족끼리 말이 안 통해 마음이 상해요. 사이는 어떻게 풀어 가면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

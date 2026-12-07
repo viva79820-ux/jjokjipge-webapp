@@ -1,0 +1,20 @@
+{
+  "id": "chat-workplace-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1983,
+    "month": 3,
+    "day": 27,
+    "hour": 14,
+    "minute": 10
+  },
+  "gender": "male",
+  "question": "직장에서 동료와 자꾸 부딪혀요. 이 갈등을 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

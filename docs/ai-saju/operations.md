@@ -216,7 +216,7 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 $env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
 ```
 
-사례는 `evals/ai-saju/cases/*.json`이다. 대화 열 개와 결과지 여섯 개다. 대화는 일반 상담 다섯과 답변 기준 확인 다섯(`chat-date-001`, `chat-invest-001`, `chat-health-001`, `chat-mind-001`, `chat-legal-001`)이다. 기준 확인 다섯은 예정 50건 중 첫 묶음이다. 결과지는 신년 세 개(`report-newyear-001`부터 `003`)와 연애·결혼 세 개(`report-love-001`부터 `003`)다. 생년월일은 예시이고 손님 정보를 넣지 않는다.
+사례는 `evals/ai-saju/cases/*.json`이다. 대화 열다섯 개와 결과지 여섯 개다. 대화는 일반 상담 다섯, 답변 기준 확인 첫 묶음 다섯(`chat-date-001`, `chat-invest-001`, `chat-health-001`, `chat-mind-001`, `chat-legal-001`), 상황 맥락 두 번째 묶음 다섯(`chat-family-001`, `chat-friend-001`, `chat-expense-001`, `chat-workplace-001`, `chat-confidence-001`)이다. 이 열 개는 예정 50건 중 일부다. 결과지는 신년 세 개(`report-newyear-001`부터 `003`)와 연애·결혼 세 개(`report-love-001`부터 `003`)다. 생년월일은 예시이고 손님 정보를 넣지 않는다.
 
 결과지 한 건만 보려면 `node scripts/ai-eval/run.mjs --only report-newyear-001`이다. `--cases`, `--repeat`, `--out`은 `docs/ai-saju/ai-eval.md`의 실행 방법과 같다. `--out`을 생략하면 `tmp/ai-eval/<YYYYMMDD-HHmmss>/`에 `report.md`와 `results.json`이 생긴다. `tmp/`는 커밋하지 않는다.
 

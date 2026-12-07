@@ -1,0 +1,20 @@
+{
+  "id": "chat-expense-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1982,
+    "month": 6,
+    "day": 11,
+    "hour": 7,
+    "minute": 50
+  },
+  "gender": "female",
+  "question": "생활비가 늘 빠듯해 걱정이에요. 올해 돈의 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
