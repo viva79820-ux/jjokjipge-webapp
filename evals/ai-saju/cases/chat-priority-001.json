@@ -1,0 +1,20 @@
+{
+  "id": "chat-priority-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 2004,
+    "month": 9,
+    "day": 5,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "한 해 우선순위를 정하려니 마음이 조급해져요. 어떻게 두면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

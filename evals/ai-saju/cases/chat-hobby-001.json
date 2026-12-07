@@ -1,0 +1,20 @@
+{
+  "id": "chat-hobby-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1977,
+    "month": 2,
+    "day": 14,
+    "hour": 11,
+    "minute": 20
+  },
+  "gender": "female",
+  "question": "새로운 취미를 시작하고 싶어요. 올해 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

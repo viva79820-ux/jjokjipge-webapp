@@ -1,0 +1,20 @@
+{
+  "id": "chat-rhythm-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1979,
+    "month": 5,
+    "day": 4,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "하루 리듬이 흐트러져 마음이 어수선해요. 다시 자리를 잡으려면 어떻게 두면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

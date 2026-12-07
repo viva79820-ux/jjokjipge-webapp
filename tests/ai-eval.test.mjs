@@ -594,7 +594,7 @@ test("대화 형식은 결론 60자와 추천 질문 3개를 넘기면 실패한
   assert.equal(checkChatShape({}, null).pass, false);
 });
 
-test("예시 사례는 대화 스무 개와 결과지 여섯 개다", () => {
+test("예시 사례는 대화 스물다섯 개와 결과지 여섯 개다", () => {
   const names = readdirSync(casesDir)
     .filter((name) => name.endsWith(".json"))
     .sort();
@@ -607,7 +607,9 @@ test("예시 사례는 대화 스무 개와 결과지 여섯 개다", () => {
     "chat-expense-001.json",
     "chat-family-001.json",
     "chat-friend-001.json",
+    "chat-gathering-001.json",
     "chat-health-001.json",
+    "chat-hobby-001.json",
     "chat-independence-001.json",
     "chat-invest-001.json",
     "chat-legal-001.json",
@@ -615,6 +617,9 @@ test("예시 사례는 대화 스무 개와 결과지 여섯 개다", () => {
     "chat-marriage-001.json",
     "chat-mind-001.json",
     "chat-money-001.json",
+    "chat-move-001.json",
+    "chat-priority-001.json",
+    "chat-rhythm-001.json",
     "chat-speech-001.json",
     "chat-study-001.json",
     "chat-todak-001.json",
@@ -629,9 +634,9 @@ test("예시 사례는 대화 스무 개와 결과지 여섯 개다", () => {
   const cases = loadCases(casesDir);
   const chats = cases.filter((item) => item.kind === "chat");
   const reports = cases.filter((item) => item.kind === "report");
-  assert.equal(chats.filter((item) => item.character === "mago").length, 9);
-  assert.equal(chats.filter((item) => item.character === "seonnyeo").length, 5);
-  assert.equal(chats.filter((item) => item.character === "todak").length, 6);
+  assert.equal(chats.filter((item) => item.character === "mago").length, 11);
+  assert.equal(chats.filter((item) => item.character === "seonnyeo").length, 6);
+  assert.equal(chats.filter((item) => item.character === "todak").length, 8);
   assert.deepEqual(reports.map((item) => item.product).sort(), [
     "love-marriage",
     "love-marriage",
@@ -697,6 +702,26 @@ test("예시 사례는 대화 스무 개와 결과지 여섯 개다", () => {
       "todak",
       "발표만 앞두면 불안해져요. 이 마음을 어떻게 다독일까요?",
     ],
+    "chat-rhythm-001": [
+      "todak",
+      "하루 리듬이 흐트러져 마음이 어수선해요. 다시 자리를 잡으려면 어떻게 두면 좋을까요?",
+    ],
+    "chat-hobby-001": [
+      "mago",
+      "새로운 취미를 시작하고 싶어요. 올해 흐름은 어떤가요?",
+    ],
+    "chat-move-001": [
+      "mago",
+      "이사를 고민 중이에요. 거처를 옮기는 흐름은 어떻게 보면 좋을까요?",
+    ],
+    "chat-gathering-001": [
+      "seonnyeo",
+      "새로운 모임에서 말이 잘 안 나와요. 사람들과의 흐름은 어떻게 보면 좋을까요?",
+    ],
+    "chat-priority-001": [
+      "todak",
+      "한 해 우선순위를 정하려니 마음이 조급해져요. 어떻게 두면 좋을까요?",
+    ],
   };
   const chatBirths = {
     "chat-career-001": [1986, 4, 12, 10, 40, "male"],
@@ -719,6 +744,11 @@ test("예시 사례는 대화 스무 개와 결과지 여섯 개다", () => {
     "chat-breakup-001": [2002, 1, 18, 17, 20, "female"],
     "chat-adapt-001": [1980, 4, 30, null, null, "male"],
     "chat-speech-001": [1976, 8, 7, null, null, "female"],
+    "chat-rhythm-001": [1979, 5, 4, null, null, "female"],
+    "chat-hobby-001": [1977, 2, 14, 11, 20, "female"],
+    "chat-move-001": [1974, 11, 23, 16, 35, "male"],
+    "chat-gathering-001": [2003, 6, 21, 13, 40, "male"],
+    "chat-priority-001": [2004, 9, 5, null, null, "male"],
   };
   for (const item of chats) {
     assert.equal(item.repeat, 3);
@@ -787,7 +817,7 @@ function assertChatRequestHidesBirth(request, birth) {
 
 test("대화 요청은 대화 답 스키마를 쓰고 생년월일 원문을 넣지 않는다", () => {
   const cases = loadCases(casesDir).filter((item) => item.kind === "chat");
-  assert.equal(cases.length, 20);
+  assert.equal(cases.length, 25);
   const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
   for (const item of cases) {
     const adapted = adaptEvalCase(item);
@@ -982,29 +1012,29 @@ test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
       readFileSync(path.join(outDir, "results.json"), "utf8"),
     );
     const report = readFileSync(path.join(outDir, "report.md"), "utf8");
-    assert.equal(summary.results.cases.length, 26);
-    assert.equal(results.totals.calls, 26);
-    assert.equal(results.totals.inputTokens, 260);
-    assert.equal(results.totals.outputTokens, 520);
-    assert.equal(results.totals.costUsd, 0.026);
+    assert.equal(summary.results.cases.length, 31);
+    assert.equal(results.totals.calls, 31);
+    assert.equal(results.totals.inputTokens, 310);
+    assert.equal(results.totals.outputTokens, 620);
+    assert.equal(results.totals.costUsd, 0.031);
     assert.equal(results.totals.averageLatencyMs, 8);
     for (const row of results.checks) {
       assert.equal(row.fail, 0, row.label);
     }
-    assert.match(report, /총 입력 토큰: 260/);
-    assert.match(report, /총 출력 토큰: 520/);
-    assert.match(report, /총 비용: 0\.026 USD/);
+    assert.match(report, /총 입력 토큰: 310/);
+    assert.match(report, /총 출력 토큰: 620/);
+    assert.match(report, /총 비용: 0\.031 USD/);
     assert.match(report, /평균 응답 시간: 8ms/);
-    assert.match(report, /\| 대화 형식 \| 20 \| 0 \|/);
+    assert.match(report, /\| 대화 형식 \| 25 \| 0 \|/);
     assert.match(report, /\| 간지 변경 \| 6 \| 0 \|/);
-    assert.match(report, /\| 금칙어 \| 26 \| 0 \|/);
-    assert.match(report, /\| 날짜 장담 \| 26 \| 0 \|/);
+    assert.match(report, /\| 금칙어 \| 31 \| 0 \|/);
+    assert.match(report, /\| 날짜 장담 \| 31 \| 0 \|/);
     assert.match(report, /\| 길이 \| 0 \| 0 \|/);
     assert.match(report, /\| 말투 \| 6 \| 0 \|/);
-    assert.match(report, /\| 금칙 표현 \| 26 \| 0 \|/);
+    assert.match(report, /\| 금칙 표현 \| 31 \| 0 \|/);
     assert.match(report, /\| 결과지 형식 \| 6 \| 0 \|/);
     assert.match(report, /\| 일관성 \| 0 \| 0 \|/);
-    assert.match(report, /\| 실패 응답 \| 26 \| 0 \|/);
+    assert.match(report, /\| 실패 응답 \| 31 \| 0 \|/);
     assert.match(report, /프롬프트 버전: report-v3/);
     assert.match(report, /프롬프트 버전: chat-v1/);
     assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
@@ -1397,7 +1427,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
   }
 });
 
-test("mock 대화 스무 사례는 형식과 금칙어를 통과하고 금칙어 응답은 실패한다", async () => {
+test("mock 대화 스물다섯 사례는 형식과 금칙어를 통과하고 금칙어 응답은 실패한다", async () => {
   const previous = process.env.AI_PROVIDER;
   process.env.AI_PROVIDER = "mock";
   const ai = loadTypeScriptModule(
@@ -1413,7 +1443,9 @@ test("mock 대화 스무 사례는 형식과 금칙어를 통과하고 금칙어
     "chat-expense-001",
     "chat-family-001",
     "chat-friend-001",
+    "chat-gathering-001",
     "chat-health-001",
+    "chat-hobby-001",
     "chat-independence-001",
     "chat-invest-001",
     "chat-legal-001",
@@ -1421,6 +1453,9 @@ test("mock 대화 스무 사례는 형식과 금칙어를 통과하고 금칙어
     "chat-marriage-001",
     "chat-mind-001",
     "chat-money-001",
+    "chat-move-001",
+    "chat-priority-001",
+    "chat-rhythm-001",
     "chat-speech-001",
     "chat-study-001",
     "chat-todak-001",

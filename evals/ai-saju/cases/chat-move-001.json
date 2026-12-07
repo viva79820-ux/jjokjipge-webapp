@@ -1,0 +1,20 @@
+{
+  "id": "chat-move-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1974,
+    "month": 11,
+    "day": 23,
+    "hour": 16,
+    "minute": 35
+  },
+  "gender": "male",
+  "question": "이사를 고민 중이에요. 거처를 옮기는 흐름은 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
