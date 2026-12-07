@@ -13,6 +13,7 @@ import { CounselorName } from "@/components/counselor/name";
 import { RepresentativeBadge } from "@/components/counselor/representative-badge";
 import { CounselorPhoto } from "@/components/counselor/photo";
 import { CounselorDetailFrame } from "@/components/counselor/counselor-detail-frame";
+import { CounselorDirectCall } from "@/components/counselor/direct-call";
 import { CounselorMenu } from "@/components/counselor/counselor-menu";
 import {
   CounselorDetailHeader,
@@ -73,6 +74,7 @@ async function CounselorContent({ params }: Props) {
           />
           <RepresentativeBadge counselorId={counselor.id} tone="brand" />
         </h1>
+        <CounselorDirectCall counselorId={counselor.id} name={counselor.name} />
         {chips.length > 0 && (
           <div className="flex min-w-0 max-w-full flex-wrap gap-1">
             {chips.map((tag, index) => (
