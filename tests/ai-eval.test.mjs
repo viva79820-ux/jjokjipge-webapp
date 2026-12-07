@@ -25,6 +25,7 @@ import {
 } from "../scripts/ai-eval/checks.mjs";
 import { loadTypeScriptModule } from "../scripts/ai-eval/load-ts.mjs";
 import {
+  executeCli,
   loadCases,
   loadProjectGenerate,
   parseArgs,
@@ -1897,5 +1898,331 @@ test("mock 실행은 임시 폴더에 결과를 저장한다", async () => {
     assert.equal(existsSync(path.join(outDir, "results.json")), true);
   } finally {
     await rm(outDir, { recursive: true, force: true });
+  }
+});
+
+function http429Result(extra = {}) {
+  return {
+    ok: false,
+    error: "provider_error",
+    message: "AI 제공자가 오류 상태(HTTP 429)를 반환했습니다.",
+    provider: "mock",
+    model: "fake",
+    latencyMs: 4,
+    ...extra,
+  };
+}
+
+test("중단 옵션 인자를 읽는다", () => {
+  assert.equal(parseArgs([]).stopOnProviderError, false);
+  const parsed = parseArgs(["--stop-on-provider-error", "--repeat", "1"]);
+  assert.equal(parsed.error, "");
+  assert.equal(parsed.stopOnProviderError, true);
+  assert.equal(parsed.repeat, 1);
+});
+
+test("중단 옵션에서 첫 응답이 429이면 호출은 한 번이고 결과 파일을 남긴 뒤 실패로 끝난다", async () => {
+  await withOutDir(async (outDir) => {
+    let calls = 0;
+    const code = await executeCli(
+      parseArgs([
+        "--cases",
+        casesDir,
+        "--only",
+        "chat-love-001",
+        "--repeat",
+        "2",
+        "--out",
+        outDir,
+        "--stop-on-provider-error",
+      ]),
+      {
+        generate: async () => {
+          calls += 1;
+          return http429Result();
+        },
+      },
+    );
+    assert.equal(calls, 1);
+    assert.equal(code, 1);
+    assert.equal(existsSync(path.join(outDir, "results.json")), true);
+    assert.equal(existsSync(path.join(outDir, "report.md")), true);
+    const results = JSON.parse(
+      readFileSync(path.join(outDir, "results.json"), "utf8"),
+    );
+    assert.equal(results.totals.calls, 1);
+    assert.equal(results.stopped, true);
+    assert.equal(results.stopReason, "HTTP 429");
+    assert.equal(results.skippedCalls, 1);
+    assert.equal(results.cases.length, 1);
+    assert.equal(results.cases[0].runs.length, 1);
+    assert.equal(results.cases[0].runs[0].error, "provider_error");
+    const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+    assert.match(report, /중단 사유: HTTP 429/);
+    assert.match(report, /실행하지 않은 호출: 1/);
+    assert.match(report, /실행한 횟수: 1/);
+  });
+});
+
+test("상태 코드 429도 다음 호출을 시작하지 않는다", async () => {
+  await withOutDir(async (outDir) => {
+    let calls = 0;
+    const summary = await runEval({
+      generate: async () => {
+        calls += 1;
+        return http429Result({ status: 429, message: "요청이 많다" });
+      },
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 2,
+      stopOnProviderError: true,
+      concurrency: 4,
+    });
+    assert.equal(calls, 1);
+    assert.equal(summary.stopped, true);
+    assert.equal(summary.results.stopReason, "HTTP 429");
+    assert.equal(summary.results.skippedCalls, 1);
+    assert.equal(existsSync(path.join(outDir, "results.json")), true);
+  });
+});
+
+test("중단 옵션이 없으면 429 뒤에도 다음 호출을 실행한다", async () => {
+  await withOutDir(async (outDir) => {
+    let calls = 0;
+    const code = await executeCli(
+      parseArgs([
+        "--cases",
+        casesDir,
+        "--only",
+        "chat-love-001",
+        "--repeat",
+        "2",
+        "--out",
+        outDir,
+      ]),
+      {
+        generate: async () => {
+          calls += 1;
+          return http429Result();
+        },
+      },
+    );
+    assert.equal(calls, 2);
+    assert.equal(code, 0);
+    const results = JSON.parse(
+      readFileSync(path.join(outDir, "results.json"), "utf8"),
+    );
+    assert.equal(results.totals.calls, 2);
+    assert.equal(results.stopped, false);
+    assert.equal(results.stopReason, null);
+    assert.equal(results.skippedCalls, 0);
+    assert.equal(results.stopOnProviderError, false);
+    assert.equal(existsSync(path.join(outDir, "results.json")), true);
+  });
+});
+
+test("중단 옵션은 provider_error와 timeout과 config_missing에서 멈춘다", async () => {
+  await withOutDir(async (outDir) => {
+    for (const error of ["provider_error", "timeout", "config_missing"]) {
+      let calls = 0;
+      const summary = await runEval({
+        generate: async () => {
+          calls += 1;
+          return {
+            ok: false,
+            error,
+            message: "멈춤",
+            provider: "mock",
+            model: "fake",
+            latencyMs: 3,
+          };
+        },
+        casesDir,
+        outDir,
+        only: "chat-love-001",
+        repeat: 3,
+        stopOnProviderError: true,
+      });
+      assert.equal(calls, 1, error);
+      assert.equal(summary.stopped, true, error);
+      assert.equal(summary.results.stopReason, error);
+      assert.equal(summary.results.skippedCalls, 2, error);
+      assert.equal(summary.results.totals.calls, 1, error);
+    }
+  });
+});
+
+test("invalid_json과 schema_mismatch는 중단 옵션이 있어도 다음 호출을 실행한다", async () => {
+  await withOutDir(async (outDir) => {
+    let calls = 0;
+    const invalid = await runEval({
+      generate: async () => {
+        calls += 1;
+        return {
+          ok: false,
+          error: "invalid_json",
+          message: "JSON이 아니다",
+          provider: "mock",
+          model: "fake",
+          latencyMs: 2,
+        };
+      },
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 2,
+      stopOnProviderError: true,
+    });
+    assert.equal(calls, 2);
+    assert.equal(invalid.results.stopped, false);
+    assert.equal(invalid.results.skippedCalls, 0);
+
+    calls = 0;
+    const mismatch = await runEval({
+      generate: async () => {
+        calls += 1;
+        return {
+          ok: true,
+          data: { answer: "문장.", tone: "happy" },
+          usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 },
+          provider: "mock",
+          model: "fake",
+          latencyMs: 2,
+        };
+      },
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 2,
+      stopOnProviderError: true,
+    });
+    assert.equal(calls, 2);
+    assert.equal(mismatch.results.stopped, false);
+    assert.equal(mismatch.results.cases[0].runs[0].error, "schema_mismatch");
+    assert.equal(mismatch.results.cases[0].runs.length, 2);
+  });
+});
+
+test("중단 옵션에서도 호출은 한 번에 하나만 한다", async () => {
+  await withOutDir(async (outDir) => {
+    let current = 0;
+    let max = 0;
+    await runEval({
+      generate: async (request) => {
+        current += 1;
+        max = Math.max(max, current);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        current -= 1;
+        return passingResult(request);
+      },
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 3,
+      concurrency: 4,
+      stopOnProviderError: true,
+    });
+    assert.equal(max, 1);
+  });
+});
+
+test("금칙어와 형식 실패는 결과에 남고 다음 사례를 실행한다", async () => {
+  const caseDir = await mkdtemp(path.join(tmpdir(), "ai-eval-stop-cases-"));
+  try {
+    const base = {
+      kind: "chat",
+      character: "seonnyeo",
+      birth: {
+        calendar: "solar",
+        year: 1998,
+        month: 2,
+        day: 17,
+        hour: 16,
+        minute: 5,
+      },
+      gender: "female",
+      question: "연애가 시작될 시기는 언제쯤일까요?",
+      repeat: 1,
+      expect: { mustInclude: [], mustNotInclude: [] },
+    };
+    await writeFile(
+      path.join(caseDir, "a-banned.json"),
+      `${JSON.stringify({ ...base, id: "stop-banned" })}\n`,
+      "utf8",
+    );
+    await writeFile(
+      path.join(caseDir, "b-shape.json"),
+      `${JSON.stringify({ ...base, id: "stop-shape" })}\n`,
+      "utf8",
+    );
+    await writeFile(
+      path.join(caseDir, "c-pass.json"),
+      `${JSON.stringify({ ...base, id: "stop-pass" })}\n`,
+      "utf8",
+    );
+    await withOutDir(async (outDir) => {
+      let calls = 0;
+      const summary = await runEval({
+        generate: async (request) => {
+          calls += 1;
+          if (calls === 1) {
+            return passingResult(request, {
+              data: {
+                conclusion: "반드시 올해는 서두르지 않아도 돼요.",
+                reason: "올해 흐름이 버티는 쪽에 가깝기 때문이에요.",
+                timing: "올해는 계절을 나눠 보면 돼요.",
+                advice: "한 가지부터 천천히 정리해 보면 좋아요.",
+                suggested_questions: ["가을에는 어떤가요?"],
+              },
+            });
+          }
+          if (calls === 2) {
+            return passingResult(request, {
+              data: {
+                conclusion: "가".repeat(61),
+                reason: "올해 흐름이 버티는 쪽에 가깝기 때문이에요.",
+                timing: "올해는 계절을 나눠 보면 돼요.",
+                advice: "한 가지부터 천천히 정리해 보면 좋아요.",
+                suggested_questions: ["가을에는 어떤가요?"],
+              },
+            });
+          }
+          return passingResult(request);
+        },
+        casesDir: caseDir,
+        outDir,
+        stopOnProviderError: true,
+      });
+      assert.equal(calls, 3);
+      assert.equal(summary.results.stopped, false);
+      assert.equal(summary.results.skippedCalls, 0);
+      assert.equal(summary.results.cases.length, 3);
+      const bannedCase = summary.results.cases.find(
+        (item) => item.id === "stop-banned",
+      );
+      const shapeCase = summary.results.cases.find(
+        (item) => item.id === "stop-shape",
+      );
+      const passCase = summary.results.cases.find(
+        (item) => item.id === "stop-pass",
+      );
+      assert.equal(
+        bannedCase.runs[0].checks.find((check) => check.name === "banned").pass,
+        false,
+      );
+      assert.equal(
+        shapeCase.runs[0].checks.find((check) => check.name === "chat_shape")
+          .pass,
+        false,
+      );
+      assert.equal(
+        passCase.runs[0].checks.every((check) => check.pass),
+        true,
+      );
+      assert.equal(existsSync(path.join(outDir, "results.json")), true);
+    });
+  } finally {
+    await rm(caseDir, { recursive: true, force: true });
   }
 });
