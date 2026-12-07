@@ -1,0 +1,20 @@
+{
+  "id": "chat-guilt-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1976,
+    "month": 12,
+    "day": 19,
+    "hour": 13,
+    "minute": 15
+  },
+  "gender": "female",
+  "question": "작은 일에도 미안한 마음이 커져요. 이 마음을 어떻게 두면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

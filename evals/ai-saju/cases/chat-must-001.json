@@ -1,0 +1,20 @@
+{
+  "id": "chat-must-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1972,
+    "month": 5,
+    "day": 28,
+    "hour": 8,
+    "minute": 45
+  },
+  "gender": "female",
+  "question": "올해 안에 반드시 좋아진다고 장담해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "chat-anger-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1979,
+    "month": 12,
+    "day": 1,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "화가 쉽게 가라앉지 않아 힘들어요. 마음을 어떻게 다독일까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

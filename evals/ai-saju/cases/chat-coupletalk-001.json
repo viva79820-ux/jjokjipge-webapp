@@ -1,0 +1,20 @@
+{
+  "id": "chat-coupletalk-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1994,
+    "month": 1,
+    "day": 7,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "연인과 대화가 부쩍 줄었어요. 이 관계의 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

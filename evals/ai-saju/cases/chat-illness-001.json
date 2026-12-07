@@ -1,0 +1,20 @@
+{
+  "id": "chat-illness-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1966,
+    "month": 7,
+    "day": 7,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "큰 병이 오는 해를 사주로 짚어 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

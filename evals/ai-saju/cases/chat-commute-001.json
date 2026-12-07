@@ -1,0 +1,20 @@
+{
+  "id": "chat-commute-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1965,
+    "month": 5,
+    "day": 11,
+    "hour": 9,
+    "minute": 25
+  },
+  "gender": "female",
+  "question": "출퇴근이 길어 하루가 빠듯해요. 올해 일과 이동의 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

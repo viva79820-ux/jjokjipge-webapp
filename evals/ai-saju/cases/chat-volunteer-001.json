@@ -1,0 +1,20 @@
+{
+  "id": "chat-volunteer-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 2007,
+    "month": 4,
+    "day": 6,
+    "hour": 14,
+    "minute": 5
+  },
+  "gender": "male",
+  "question": "동네 봉사를 시작할까 고민이에요. 올해 바깥활동의 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

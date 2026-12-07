@@ -1,0 +1,20 @@
+{
+  "id": "chat-pet-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1964,
+    "month": 9,
+    "day": 2,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "함께 사는 반려를 챙기는 하루가 벅찰 때가 있어요. 생활 흐름은 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "chat-neighbor-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1962,
+    "month": 11,
+    "day": 17,
+    "hour": 16,
+    "minute": 10
+  },
+  "gender": "male",
+  "question": "이웃과 소음으로 마음이 불편해요. 이 관계는 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
