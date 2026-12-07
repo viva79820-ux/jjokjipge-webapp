@@ -1,7 +1,7 @@
 // 격리된 HTTP 모형이다. 실제 Supabase 자격증명과 자료는 쓰지 않는다.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -455,12 +455,24 @@ const env = {
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
-  assert.equal(build.status, 0, build.stdout + build.stderr);
+  const build = await new Promise((resolve) => {
+    const child = spawn(
+      process.execPath,
+      ["node_modules/next/dist/bin/next", "build"],
+      { env, windowsHide: true },
+    );
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      output += chunk;
+    });
+    child.on("close", (status) => {
+      resolve({ status, output });
+    });
+  });
+  assert.equal(build.status, 0, build.output);
   app = server(port, env);
   await until(async () => {
     try {
@@ -527,11 +539,13 @@ try {
   const aboveTabs = async () =>
     page.evaluate(`(() => {
       const nav = document.querySelector('[aria-label="하단 메뉴"]');
+      const bar = document.querySelector("[data-booking-bar]");
+      const limit = nav || bar;
       window.scrollTo(0, document.documentElement.scrollHeight);
       const nodes = Array.from(document.querySelectorAll("main h1, main h3, main p, main a, main button"));
       const last = nodes.at(-1);
-      if (!nav || !last) return false;
-      return last.getBoundingClientRect().bottom <= nav.getBoundingClientRect().top + 1;
+      if (!limit || !last) return false;
+      return last.getBoundingClientRect().bottom <= limit.getBoundingClientRect().top + 1;
     })()`);
   const session = {
     access_token: token,
@@ -645,7 +659,8 @@ try {
   await absent("테스트 숨은상담사상품");
   await absent("테스트 미승인상품");
   await text(longName);
-  await text("예시 가격");
+  await text("15,000원");
+  await absent("예시 가격");
   await go("/consult/test-hidden");
   await absent("테스트 숨은상담사상품");
   await absent(longName);
@@ -670,7 +685,7 @@ try {
   await go("/consult/test-public/book");
   await text("테스트 공개상품");
   await text("0원");
-  await text("예시 가격");
+  await absent("예시 가격");
   assert.equal(await overflow(), true);
   assert.equal(await aboveTabs(), true);
   await go(`/admin/counselors/${publicId}/products/${created.id}`);
@@ -821,6 +836,13 @@ try {
       "편집 화면",
     );
     await text("상담 상품 편집");
+    await until(
+      () =>
+        page.evaluate(
+          `Boolean(Array.from(document.querySelectorAll("[name=name]")).find((item)=>item.checkVisibility())) && Array.from(document.querySelectorAll("label")).some((item)=>item.checkVisibility()&&item.textContent.trim()==="공개"&&item.querySelector("input"))`,
+        ),
+      "편집 폼",
+    );
   };
   const toggleActive = async () => {
     await page.evaluate(

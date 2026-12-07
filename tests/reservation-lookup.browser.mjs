@@ -523,7 +523,7 @@ try {
   await waitText("12:30");
   await waitText("30분");
   await waitText("15,000원");
-  await waitText("예시 가격");
+  assert.equal(await textIncludes("예시 가격"), false);
   await waitText("무통장입금");
   await waitText("[입금 계좌 준비 중]");
   await waitText("입금이 확인되면 예약이 확정돼요.");
