@@ -8,9 +8,18 @@
 
 대화 탭은 가오픈 범위가 아니다. 공식 오픈은 2027-01-31이다. 대화 탭용 개인정보 처리방침·이용약관·환불 방침 v1.2는 2027-01-24까지 게시하고, 시행일은 2027-01-31이다 (`docs/ai-saju/operations.md` 4절). 스위치를 켠 뒤 `/ai-saju/chat`에 "대화 · 1/31 열려요"가 보이고 상담권 구매가 "곧 열려요"인 것은 정상이다 (`app/(site)/ai-saju/chat/page.tsx`). 이 문구가 보인다고 가오픈 검수를 실패로 두지 않는다.
 
+## 2026-12-07 확인
+
+2026-12-07에 아래 네 가지만 확인했다. 이 절에 없는 항목은 `[확인 필요]`다. 1~5절의 12/30 확인과 12/31 검수 절차는 그대로다. 환경변수 값과 삭제 건수는 적지 않는다.
+
+1. `SAJU_ACCESS_SECRET`은 Production에 등록되어 있다. 값, 길이(32자 이상인지), 결과지 다시 보기 동작은 확인하지 않았다.
+2. 운영 관리자 AI 사용량(`/admin/ai-usage`) 화면의 월 한도는 $10.00이다. Vercel의 `AI_MONTHLY_LIMIT_USD` 칸, OpenAI 잔액, 키 월 지출 한도는 보지 않았다.
+3. 운영 정기 파기는 2026-12-07 04:00:26 KST 성공 로그를 확인했다. 삭제 건수는 적지 않는다.
+4. 운영 배포 `5d0b5db4f2efee9f1a6891cea99326945f66c3cb`(`5d0b5db`)는 Ready다. 미리보기에서 쿼리 없는 결제 복귀 화면(`/ai-saju/pay/return`)의 공통 헤더가 숨는 것까지 확인했다. 실제 주문을 거치는 3절 여섯 단계 검수는 하지 않았다.
+
 ## 1. 가오픈 전날(12/30) 확인
 
-값은 적지 않는다. 칸이 있는지만 보고, 키 문자열은 복사하지 않는다. 아래 "2026-12-04 기록"은 `docs/ai-saju/operations.md` 3절이다. 이 문서를 쓸 때 Vercel 콘솔은 다시 열지 않았다. 그 기록이 `[확인 필요]`인 칸은 여기서도 `[확인 필요]`다.
+값은 적지 않는다. 칸이 있는지만 보고, 키 문자열은 복사하지 않는다. 아래 "2026-12-04 기록"은 `docs/ai-saju/operations.md` 3절이고, 그 열은 2026-12-04 기록 그대로다. 2026-12-07에 다시 본 것은 위의 "2026-12-07 확인"뿐이다. 거기서 확인하지 않은 칸은 여전히 `[확인 필요]`다.
 
 12/30에는 Production의 `AI_SAJU_ENABLED`를 비운 채로 둔다. `1`로 바꾸는 것은 2절이다.
 
@@ -35,6 +44,8 @@
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production·Preview 모두 칸이 있음                                                                                       | `[확인 필요]`                              |
 | `SUPABASE_SECRET_KEY`                  | Production·Preview 모두 칸이 있음. 서버만 읽는다                                                                        | `[확인 필요]`                              |
 
+`SAJU_ACCESS_SECRET` 행의 2026-12-04 기록은 그날 기준이다. Production 등록은 2026-12-07에 확인했고, 값·길이·다시 보기는 아직 `[확인 필요]`다.
+
 근거: `lib/ai-saju/feature.ts`, `lib/ai-saju/access.ts`, `lib/ai/index.ts`, `lib/ai-saju/usage-log.ts`, `lib/payments/portone.ts`, `lib/payments/portone-client.ts`, `app/api/portone/webhook/route.ts`, `app/api/cron/saju-retention/route.ts`, `lib/supabase/admin.ts`, `docs/ai-saju/operations.md`
 
 ### 포트원 테스트 채널·웹훅
@@ -55,13 +66,13 @@
 - 키 월 지출 한도: 같은 프로젝트의 API keys에서 `angelsaju-vercel`의 월 지출 한도. 금액은 적지 않는다.
 - 사이트 안 한도 `AI_MONTHLY_LIMIT_USD`(비면 50)와 위 키 한도는 별개다. 사이트 한도는 관리자 `/admin/ai-usage`에서 본다.
 
-잔액과 한도의 현재 숫자는 이 저장소에 없으므로 `[확인 필요]`다. 12/30에 콘솔에서 보고, 잔액이 없으면 가오픈은 `mock`으로 둔다 (`docs/ai-saju/operations.md` 5절, `lib/ai/index.ts`).
+OpenAI 선불 잔액과 키 월 지출 한도의 숫자는 이 저장소에 없으므로 `[확인 필요]`다. 12/30에 콘솔에서 보고, 잔액이 없으면 가오픈은 `mock`으로 둔다 (`docs/ai-saju/operations.md` 5절, `lib/ai/index.ts`). 사이트 안 월 한도는 2026-12-07 운영 `/admin/ai-usage`에서 $10.00으로 보였다. 같은 날 Vercel의 `AI_MONTHLY_LIMIT_USD` 칸은 열지 않았다.
 
 ### 매일 파기 cron
 
 Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. 일정은 `vercel.json`의 `0 19 * * *`(한국 시간 04:00)이다. 성공 로그 이름은 `saju_retention_purge`이고, 0 이상 정수 7개(`lookup_attempts_deleted`, `unpaid_orders_deleted`, `personal_purged`, `old_orders_deleted`, `chat_threads_deleted`, `unpaid_passes_deleted`, `old_passes_deleted`)가 있다.
 
-이 주소로 직접 호출하지 않는다. 운영 데이터베이스의 개인정보를 지운다. 이 문서를 쓸 때 Cron 로그는 열지 않았으므로 최근 실행의 성공 여부는 `[확인 필요]`다 (`vercel.json`, `app/api/cron/saju-retention/route.ts`, `docs/ai-saju/operations.md` 10절).
+이 주소로 직접 호출하지 않는다. 운영 데이터베이스의 개인정보를 지운다. 2026-12-07 04:00:26 KST 운영 실행의 성공 로그는 확인했다. 삭제 건수는 적지 않는다. 12/30에는 그때의 최근 실행을 다시 본다 (`vercel.json`, `app/api/cron/saju-retention/route.ts`, `docs/ai-saju/operations.md` 10절).
 
 ### 법적 문서 v1.1
 
@@ -97,6 +108,8 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 6. `https://angelsaju.com/sitemap.xml`을 연다. 켜면 sitemap.xml에 `/ai-saju`가 들어간다(하위 주소는 넣지 않음). `/ai-saju`가 있는지 본다 (`lib/sitemap/entries.ts`, `app/sitemap.ts`).
 
 ## 3. 6단계 검수
+
+2026-12-07에 확인한 것은 운영 배포 `5d0b5db`가 Ready인 것과, 미리보기에서 쿼리 없는 결제 복귀 화면의 공통 헤더가 숨는 것까지다. 아래 여섯 단계를 실제 주문으로 도는 검수는 아직 하지 않았다. 절차는 그대로다.
 
 신년 종합운과 연애·결혼 사주를 각각 한 번씩 한다. 손님 이름·연락처·생년월일은 쓰지 않는다. 이름은 `[테스트]`로 시작한다. 이름은 30자까지다 (`lib/ai-saju/order-rules.ts`).
 
