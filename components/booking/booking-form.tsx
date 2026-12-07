@@ -10,7 +10,6 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { DragRow } from "@/components/ui/drag-row";
 import { SectionTitle } from "@/components/ui/section-title";
 import { createReservation } from "@/lib/reservations/actions";
@@ -193,7 +192,7 @@ export function BookingForm({
             >
               <span className="block wrap-anywhere font-bold">{item.name}</span>
               <span className="mt-2 block">
-                {item.price.toLocaleString("ko-KR")}원 <Badge>예시 가격</Badge>
+                {item.price.toLocaleString("ko-KR")}원
               </span>
             </button>
           ))}
@@ -496,8 +495,7 @@ export function BookingForm({
             {startsAt ? timeLabel(startsAt) : "시간을 선택해 주세요."}
           </p>
           <p className="mt-1 font-bold">
-            {product.price.toLocaleString("ko-KR")}원{" "}
-            <span className="text-xs font-medium text-muted">예시 가격</span>
+            {product.price.toLocaleString("ko-KR")}원
           </p>
           <p className="mt-3 text-caption text-muted">
             예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금

@@ -62,10 +62,7 @@ export function BookingComplete({
           </div>
           <div>
             <dt className="text-caption text-muted">금액 · 무통장입금</dt>
-            <dd>
-              {reservation.price.toLocaleString("ko-KR")}원{" "}
-              <span className="text-xs text-muted">예시 가격</span>
-            </dd>
+            <dd>{reservation.price.toLocaleString("ko-KR")}원</dd>
           </div>
         </dl>
       </div>

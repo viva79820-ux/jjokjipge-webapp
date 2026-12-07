@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { BankTransferAccount } from "@/components/payments/bank-transfer-account";
 import { counselorHeading } from "@/lib/counselors/rules";
 import { cancellationStatusLabel } from "@/lib/reservations/deposit-expiry";
@@ -70,10 +69,7 @@ export function ReservationResult({ result }: { result: LookupResult }) {
           </div>
           <div>
             <dt className="text-caption text-muted">금액</dt>
-            <dd className="flex flex-wrap items-center gap-2">
-              <span>{result.price.toLocaleString("ko-KR")}원</span>
-              <Badge>예시 가격</Badge>
-            </dd>
+            <dd>{result.price.toLocaleString("ko-KR")}원</dd>
           </div>
           <div>
             <dt className="text-caption text-muted">결제 방식</dt>
