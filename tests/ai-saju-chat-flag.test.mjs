@@ -194,19 +194,24 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
     assert.deepEqual(renderChat(), { redirect: "/ai-saju" });
   });
   const reportOnly = await withFlags("1", undefined, () => renderChat());
-  assert.match(reportOnly.html, /대화 · 1\/31 열려요/);
+  assert.match(reportOnly.html, />대화 · 1\/31 열려요</);
+  assert.equal(/>대화</.test(reportOnly.html), false);
   assert.equal(reportOnly.html.includes("/ai-saju/chat/mago"), false);
   assert.equal(reportOnly.html.includes(">대화하기<"), false);
   for (const value of ["", "0", "true"]) {
     const html = await withFlags("1", value, () => renderChat().html);
-    assert.match(html, /대화 · 1\/31 열려요/);
+    assert.match(html, />대화 · 1\/31 열려요</);
+    assert.equal(/>대화</.test(html), false, value);
     assert.equal(html.includes("/ai-saju/chat/seonnyeo"), false, value);
+    assert.equal(html.includes(">대화하기<"), false, value);
   }
 
   const both = await withFlags("1", "1", () => renderChat());
   assert.match(both.html, /href="\/ai-saju\/chat\/mago"/);
   assert.match(both.html, /href="\/ai-saju\/chat\/seonnyeo"/);
   assert.match(both.html, /href="\/ai-saju\/chat\/todak"/);
+  assert.match(both.html, />대화</);
+  assert.equal(both.html.includes("대화 · 1/31 열려요"), false);
   assert.match(both.html, />대화하기</);
 
   assert.deepEqual(

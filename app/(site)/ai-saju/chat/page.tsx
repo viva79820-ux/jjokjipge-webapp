@@ -28,7 +28,7 @@ export default function AiSajuChatPage() {
     >
       <div className="flex flex-col gap-1.5">
         <p className="text-caption font-extrabold text-brand">
-          대화 · 1/31 열려요
+          {chatOpen ? "대화" : "대화 · 1/31 열려요"}
         </p>
         <h1 className="text-display font-extrabold">누구에게 물어볼까요?</h1>
       </div>
