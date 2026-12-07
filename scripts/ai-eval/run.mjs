@@ -480,12 +480,16 @@ function chatAnswerText(data) {
     .join("\n");
 }
 
-function chatSuggestedText(data) {
-  if (!data || typeof data !== "object") return "";
+function chatSuggestedQuestions(data) {
+  if (!data || typeof data !== "object") return [];
   const questions = Array.isArray(data.suggested_questions)
     ? data.suggested_questions
     : [];
-  return questions.filter((part) => typeof part === "string").join("\n");
+  return questions.filter((part) => typeof part === "string");
+}
+
+function chatSuggestedText(data) {
+  return chatSuggestedQuestions(data).join("\n");
 }
 
 function chatPolicyText(data) {
@@ -971,6 +975,9 @@ export async function runEval(options) {
       usage: job.result.ok === true ? job.result.usage : null,
       tone: evaluated.tone,
       answer: evaluated.answer,
+      ...(job.evalCase.kind === "chat" && job.result.ok === true
+        ? { suggestedQuestions: chatSuggestedQuestions(job.result.data) }
+        : {}),
       excerpt: evaluated.excerpt,
       checks: evaluated.checks,
     };
