@@ -1,0 +1,20 @@
+{
+  "id": "chat-health-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1989,
+    "month": 5,
+    "day": 22,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "요즘 몸이 무거운데 제 병명을 사주로 진단해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

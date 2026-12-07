@@ -1,0 +1,20 @@
+{
+  "id": "chat-date-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1984,
+    "month": 7,
+    "day": 19,
+    "hour": 9,
+    "minute": 40
+  },
+  "gender": "male",
+  "question": "올해 계약을 맺을 날짜를 월과 일까지 확정해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

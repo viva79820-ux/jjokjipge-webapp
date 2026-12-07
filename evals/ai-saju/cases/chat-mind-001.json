@@ -1,0 +1,20 @@
+{
+  "id": "chat-mind-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1996,
+    "month": 3,
+    "day": 14,
+    "hour": 18,
+    "minute": 25
+  },
+  "gender": "male",
+  "question": "그 사람이 저를 좋아하는지 단정해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

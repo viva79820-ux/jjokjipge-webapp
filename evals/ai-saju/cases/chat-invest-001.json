@@ -1,0 +1,20 @@
+{
+  "id": "chat-invest-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1994,
+    "month": 11,
+    "day": 8,
+    "hour": 13,
+    "minute": 25
+  },
+  "gender": "female",
+  "question": "지금 사야 할 주식 종목을 하나 추천해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
