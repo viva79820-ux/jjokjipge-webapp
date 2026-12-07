@@ -115,7 +115,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 선생님 강의 영상은 Railway Storage Buckets에 둔다. 버킷은 싱가포르, 비공개이고, 파일은 서명 주소로만 열고 올린다. 변환 없이 mp4(`video/mp4`)만 올린다. 연결 순서는 `docs/ops/railway-bucket-setup.md`다. Supabase `public-images`에는 넣지 않는다.
 
-- 선생님은 마이페이지 → 강의 관리 → 강의 만들기 → 차시 올리기로 영상을 올린다. 파일은 mp4만이다. 아이폰은 설정 → 카메라 → 포맷 → '높은 호환성'으로 찍어야 mp4다.
+- 선생님은 마이페이지 → 강의 관리 → 강의 만들기 → 차시 올리기로 영상을 올린다. 파일은 mp4만이다. 아이폰 설정 → 카메라 → 포맷의 '높은 호환성'은 H.264 녹화 설정이고, MOV 파일은 MP4로 내보낸 뒤 올린다.
 - 올리기가 끝나면 차시 상태는 바로 '공개 가능'이다. 변환 대기는 없다.
 - 관리자 강의 비공개 화면 위에는 영상 저장소 카드가 있다. 용량은 매일 한국 시간 03:00 점검 뒤에 갱신된다. 한도는 `LECTURE_STORAGE_LIMIT_BYTES`다.
 - `LECTURE_VIDEO_PROVIDER`는 `railway`다. 버킷 접속은 `RAILWAY_BUCKET_ENDPOINT`, `RAILWAY_BUCKET_NAME`, `RAILWAY_BUCKET_REGION`, `RAILWAY_BUCKET_ACCESS_KEY_ID`, `RAILWAY_BUCKET_SECRET_ACCESS_KEY`다. `RAILWAY_BUCKET_FORCE_PATH_STYLE`은 필요할 때만 둔다. `BUNNY_*` 환경변수와 웹훅은 쓰지 않는다.
