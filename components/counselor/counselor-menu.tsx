@@ -5,15 +5,20 @@ import Link from "next/link";
 import { Phone } from "lucide-react";
 import { appFixedBarClass } from "@/lib/app-frame";
 import { syncBookingSpace } from "@/components/counselor/counselor-detail-frame";
+import {
+  OpeningPriceLabel,
+  PercentPrice,
+} from "@/components/counselor/product-price";
+import {
+  phoneConsultPriceView,
+  phoneConsultTimeNote,
+  won,
+} from "@/lib/phone-consult-offer";
 
 type Product = { id: string; name: string; minutes: number; price: number };
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
-
-function won(price: number) {
-  return `${price.toLocaleString("ko-KR")}원`;
-}
 
 export function CounselorMenu({
   counselorId,
@@ -60,6 +65,7 @@ function ProductPicker({
           <div className="flex flex-col gap-2">
             {products.map((product) => {
               const active = product.id === selected.id;
+              const priceView = phoneConsultPriceView(counselorId, product);
               return (
                 <label
                   key={product.id}
@@ -85,17 +91,22 @@ function ProductPicker({
                     <span className="block text-base font-bold wrap-anywhere">
                       {product.name}
                     </span>
-                    <span className="mt-0.5 block text-caption text-muted">
-                      {product.minutes}분
+                    {priceView.offer?.kind === "opening" ? (
+                      <OpeningPriceLabel label={priceView.offer.label} />
+                    ) : null}
+                  </span>
+                  {priceView.offer?.kind === "percent" ? (
+                    <PercentPrice offer={priceView.offer} />
+                  ) : (
+                    <span className="shrink-0 text-price font-extrabold text-pink">
+                      {priceView.payableLabel}
                     </span>
-                  </span>
-                  <span className="shrink-0 text-price font-extrabold text-pink">
-                    {won(product.price)}
-                  </span>
+                  )}
                 </label>
               );
             })}
           </div>
+          <p className="mt-3 text-caption text-muted">{phoneConsultTimeNote}</p>
         </fieldset>
       </section>
       <div

@@ -18,6 +18,15 @@ import type { BookingState } from "@/lib/reservations/types";
 import type { Counselor } from "@/lib/data/counselors";
 import { bookingConfig } from "@/lib/booking-config";
 import { dateLabel, timeLabel, type Slot } from "@/lib/booking-time";
+import {
+  OpeningPriceLabel,
+  PercentPrice,
+} from "@/components/counselor/product-price";
+import {
+  phoneConsultPriceView,
+  phoneConsultTimeNote,
+  won,
+} from "@/lib/phone-consult-offer";
 import { BookingComplete } from "./booking-complete";
 import { PhoneInput } from "./phone-input";
 import {
@@ -49,7 +58,16 @@ export function BookingForm({
   const router = useRouter();
   const [productId, setProductId] = useState(initialProductId);
   const [date, setDate] = useState(initialDate);
-  const product = products.find((item) => item.id === productId) ?? products[0];
+  const [reviewedPrices, setReviewedPrices] = useState<Record<string, number>>(
+    {},
+  );
+  const pricedProducts = products.map((item) => {
+    const reviewed = reviewedPrices[item.id];
+    return reviewed === undefined ? item : { ...item, price: reviewed };
+  });
+  const product =
+    pricedProducts.find((item) => item.id === productId) ?? pricedProducts[0];
+  const summary = phoneConsultPriceView(counselorSlug, product);
   const calendar = calendars[product.id] ?? [];
   const slots = calendar.find((day) => day.date === date)?.slots ?? [];
   const [errors, setErrors] = useState<NonNullable<BookingState["errors"]>>({});
@@ -58,6 +76,14 @@ export function BookingForm({
   const [state, action, pending] = useActionState<BookingState, FormData>(
     async (previous, form) => {
       const result = await createReservation(previous, form);
+      const review = result.priceReview;
+      if (review) {
+        setReviewedPrices((current) =>
+          current[review.productId] === review.price
+            ? current
+            : { ...current, [review.productId]: review.price },
+        );
+      }
       setErrors(result.errors ?? {});
       for (const field of ["name", "phone", "email", "depositor"] as const) {
         if (result.errors?.[field]) invalidFields.current.add(field);
@@ -181,22 +207,35 @@ export function BookingForm({
       <section>
         <SectionTitle title="상품 선택" />
         <div className="grid gap-2 @3xl/app:grid-cols-2">
-          {products.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              disabled={pending}
-              onClick={() => selectProduct(item.id)}
-              aria-pressed={item.id === product.id}
-              className={`block min-h-11 min-w-0 rounded-card border bg-surface p-3 text-left @3xl/app:p-4 ${item.id === product.id ? "border-brand" : "border-border"}`}
-            >
-              <span className="block wrap-anywhere font-bold">{item.name}</span>
-              <span className="mt-2 block">
-                {item.price.toLocaleString("ko-KR")}원
-              </span>
-            </button>
-          ))}
+          {pricedProducts.map((item) => {
+            const priceView = phoneConsultPriceView(counselorSlug, item);
+            return (
+              <button
+                key={item.id}
+                type="button"
+                disabled={pending}
+                onClick={() => selectProduct(item.id)}
+                aria-pressed={item.id === product.id}
+                className={`block min-h-11 min-w-0 rounded-card border bg-surface p-3 text-left @3xl/app:p-4 ${item.id === product.id ? "border-brand" : "border-border"}`}
+              >
+                <span className="block wrap-anywhere font-bold">
+                  {item.name}
+                </span>
+                {priceView.offer?.kind === "opening" ? (
+                  <OpeningPriceLabel label={priceView.offer.label} />
+                ) : null}
+                {priceView.offer?.kind === "percent" ? (
+                  <span className="mt-2 block">
+                    <PercentPrice offer={priceView.offer} align="start" />
+                  </span>
+                ) : (
+                  <span className="mt-2 block">{priceView.payableLabel}</span>
+                )}
+              </button>
+            );
+          })}
         </div>
+        <p className="mt-3 text-caption text-muted">{phoneConsultTimeNote}</p>
       </section>
       <section>
         <SectionTitle title="날짜 선택" />
@@ -226,6 +265,7 @@ export function BookingForm({
       >
         <input type="hidden" name="counselorSlug" value={counselorSlug} />
         <input type="hidden" name="productId" value={product.id} />
+        <input type="hidden" name="displayedPrice" value={summary.payable} />
         <input type="hidden" name="startsAt" value={startsAt} />
         <input type="hidden" name="paymentMethod" value="bank_transfer" />
         <input
@@ -494,9 +534,20 @@ export function BookingForm({
             {dateLabel(date)} ·{" "}
             {startsAt ? timeLabel(startsAt) : "시간을 선택해 주세요."}
           </p>
-          <p className="mt-1 font-bold">
-            {product.price.toLocaleString("ko-KR")}원
-          </p>
+          {summary.offer?.kind === "opening" ? (
+            <p className="mt-1 text-caption text-muted">
+              {summary.offer.label}
+            </p>
+          ) : null}
+          {summary.offer?.kind === "percent" ? (
+            <p className="mt-1 text-caption text-muted">
+              <span className="line-through">
+                {won(summary.offer.listPrice)}
+              </span>
+              {` ${summary.offer.percent}% 할인`}
+            </p>
+          ) : null}
+          <p className="mt-1 font-bold">{summary.payableLabel}</p>
           <p className="mt-3 text-caption text-muted">
             예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금
             확인 후 확정돼요.

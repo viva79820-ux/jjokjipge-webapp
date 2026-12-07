@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { bookingConfig } from "@/lib/booking-config";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
+import { won } from "@/lib/phone-consult-offer";
 import { calculateSlots, koreanDate } from "@/lib/booking-time";
 import {
   isHoneypotTripped,
@@ -20,6 +21,20 @@ import { duplicateMessage } from "./rules";
 
 const failureMessage =
   "예약 중 문제가 생겼어요. 잠시 후 다시 시도하거나 매장으로 연락해 주세요.";
+
+// 화면 금액은 비교에만 쓴다. 저장하는 금액은 서버가 읽은 상품 가격이다.
+function readStoredPrice(price: unknown) {
+  if (typeof price !== "number" || !Number.isSafeInteger(price) || price < 0)
+    return null;
+  return price;
+}
+
+function readDisplayedPrice(value: FormDataEntryValue | null) {
+  if (typeof value !== "string" || !/^(0|[1-9]\d*)$/.test(value)) return null;
+  const price = Number(value);
+  if (!Number.isSafeInteger(price) || price < 0) return null;
+  return price;
+}
 
 export async function createReservation(
   _prevState: BookingState,
@@ -40,6 +55,17 @@ export async function createReservation(
       return {
         errors: {
           productId: "예약 가능한 상담사와 상품을 다시 선택해 주세요.",
+        },
+      };
+    const currentPrice = readStoredPrice(context.product.price);
+    if (currentPrice === null) return { message: failureMessage };
+    const shownPrice = readDisplayedPrice(formData.get("displayedPrice"));
+    if (shownPrice === null || shownPrice !== currentPrice)
+      return {
+        message: `상담 금액이 ${won(currentPrice)}으로 바뀌었어요. 금액을 확인한 뒤 다시 예약해 주세요.`,
+        priceReview: {
+          productId: context.product.id,
+          price: currentPrice,
         },
       };
     const start = new Date(startsAt).toISOString();

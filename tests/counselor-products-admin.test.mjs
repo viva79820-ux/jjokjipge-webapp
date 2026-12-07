@@ -347,6 +347,7 @@ function reservationModules(state, session = null) {
     "./deposit-expiry": depositExpiry,
   });
   const actions = load("lib/reservations/actions.ts", {
+    "@/lib/phone-consult-offer": load("lib/phone-consult-offer.ts"),
     "@/lib/supabase/admin": admin,
     "@/lib/supabase/server": {
       createClient: async () => ({
@@ -662,6 +663,7 @@ test("member reservations derive user_id from the session and guests stay unlink
       depositor: "테스트손님",
       counselorSlug: "test-counselor",
       productId,
+      displayedPrice: "10000",
       startsAt: slot.startsAt,
       paymentMethod: "bank_transfer",
       refundConsent: "on",
@@ -768,6 +770,7 @@ test("lists by sort order and keeps reservation snapshots", async () => {
     depositor: "테스트손님",
     counselorSlug: "test-counselor",
     productId,
+    displayedPrice: "10000",
     startsAt: slot.startsAt,
     paymentMethod: "bank_transfer",
     refundConsent: "on",
