@@ -10,10 +10,12 @@ export function PercentPrice({
   const alignClass =
     align === "start" ? "items-start text-left" : "items-end text-right";
   return (
-    <span
-      className={`flex shrink-0 flex-col ${alignClass}`}
-      aria-label={`${offer.percent}% 할인 ${won(offer.salePrice)}, 정상가 ${won(offer.listPrice)}`}
-    >
+    <span className={`flex shrink-0 flex-col ${alignClass}`}>
+      {/* span의 기본 역할은 generic이라 aria-label을 이름으로 쓸 수 없다.
+          https://www.w3.org/TR/html-aria/#docconformance */}
+      <span className="sr-only">
+        {`할인율 ${offer.percent}%, 할인가 ${won(offer.salePrice)}, 정가 ${won(offer.listPrice)}`}
+      </span>
       <span aria-hidden="true" className="text-caption text-muted line-through">
         {won(offer.listPrice)}
       </span>

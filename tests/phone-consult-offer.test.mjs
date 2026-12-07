@@ -414,6 +414,21 @@ test("저장된 금액이 할인 금액과 다르면 안내 없이 그 금액을
   }
 });
 
+test("할인 가격은 일반 span의 aria-label 대신 읽히는 문구로 알린다", () => {
+  const source = read("../components/counselor/product-price.tsx");
+  assert.equal(source.includes("aria-label="), false);
+  assert.equal(source.includes("aria-label={"), false);
+  assert.match(source, /className="sr-only"/);
+  assert.match(
+    source,
+    /할인율 \$\{offer\.percent\}%, 할인가 \$\{won\(offer\.salePrice\)\}, 정가 \$\{won\(offer\.listPrice\)\}/,
+  );
+  assert.match(source, /aria-hidden="true"/);
+  assert.match(source, /line-through/);
+  assert.match(source, /text-price font-extrabold text-pink/);
+  assert.match(source, /\{offer\.percent\}%/);
+});
+
 test("상품 카드의 고정 시간만 빠지고 예약 시간과 입금 안내는 남는다", () => {
   const menu = read("../components/counselor/counselor-menu.tsx");
   const booking = read("../components/booking/booking-form.tsx");
