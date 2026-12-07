@@ -1,0 +1,20 @@
+{
+  "id": "chat-study-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1981,
+    "month": 3,
+    "day": 9,
+    "hour": 11,
+    "minute": 5
+  },
+  "gender": "female",
+  "question": "학업 계획을 어떻게 잡아야 할지 모르겠어요. 올해 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

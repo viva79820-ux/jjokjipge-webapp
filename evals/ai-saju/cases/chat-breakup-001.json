@@ -1,0 +1,20 @@
+{
+  "id": "chat-breakup-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 2002,
+    "month": 1,
+    "day": 18,
+    "hour": 17,
+    "minute": 20
+  },
+  "gender": "female",
+  "question": "이별 후에 마음이 정리되지 않아요. 이 인연은 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

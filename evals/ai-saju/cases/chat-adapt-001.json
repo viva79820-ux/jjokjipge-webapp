@@ -1,0 +1,20 @@
+{
+  "id": "chat-adapt-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1980,
+    "month": 4,
+    "day": 30,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "새로운 환경이 아직 어색해요. 마음을 어떻게 두면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

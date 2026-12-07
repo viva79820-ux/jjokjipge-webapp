@@ -1,0 +1,20 @@
+{
+  "id": "chat-independence-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1978,
+    "month": 9,
+    "day": 13,
+    "hour": 15,
+    "minute": 45
+  },
+  "gender": "male",
+  "question": "독립을 준비 중이에요. 집을 나서는 흐름은 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
