@@ -383,6 +383,8 @@ export function startAuthMock() {
           order_no: "O-20261126-0001",
           created_at: "2026-11-26T00:01:00.000Z",
           status: "pending_payment",
+          subtotal: 12000,
+          shipping_fee: 0,
           total: 12000,
           order_items: [
             { line_no: 1, product_name: "테스트 카드", quantity: 1 },
