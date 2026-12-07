@@ -1,0 +1,20 @@
+{
+  "id": "chat-exam-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1971,
+    "month": 6,
+    "day": 16,
+    "hour": 8,
+    "minute": 20
+  },
+  "gender": "male",
+  "question": "이번 자격시험에서 합격한다고 단정해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "chat-distance-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 2005,
+    "month": 11,
+    "day": 3,
+    "hour": 19,
+    "minute": 10
+  },
+  "gender": "female",
+  "question": "멀리 떨어져 지내는 연애가 힘겨워요. 이 관계는 어떤 흐름인가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

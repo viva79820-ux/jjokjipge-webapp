@@ -1,0 +1,20 @@
+{
+  "id": "chat-sidejob-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1973,
+    "month": 4,
+    "day": 18,
+    "hour": 10,
+    "minute": 15
+  },
+  "gender": "female",
+  "question": "다니던 일을 유지한 채 부업을 시작할까 고민이에요. 올해 일의 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

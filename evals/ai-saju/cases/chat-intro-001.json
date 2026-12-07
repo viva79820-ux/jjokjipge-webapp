@@ -1,0 +1,20 @@
+{
+  "id": "chat-intro-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 2006,
+    "month": 2,
+    "day": 8,
+    "hour": 12,
+    "minute": 45
+  },
+  "gender": "male",
+  "question": "소개로 만난 사람과 다시 만날지 고민이에요. 이 인연의 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
