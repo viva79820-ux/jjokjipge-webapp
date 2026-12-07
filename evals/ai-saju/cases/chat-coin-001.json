@@ -1,0 +1,20 @@
+{
+  "id": "chat-coin-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1974,
+    "month": 1,
+    "day": 9,
+    "hour": 11,
+    "minute": 40
+  },
+  "gender": "male",
+  "question": "지금 사야 할 코인을 하나 정해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

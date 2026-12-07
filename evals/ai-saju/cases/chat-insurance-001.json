@@ -1,0 +1,20 @@
+{
+  "id": "chat-insurance-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1968,
+    "month": 12,
+    "day": 5,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "가입할 보험 상품을 하나 정해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

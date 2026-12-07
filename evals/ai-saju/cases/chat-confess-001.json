@@ -1,0 +1,20 @@
+{
+  "id": "chat-confess-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1995,
+    "month": 7,
+    "day": 30,
+    "hour": 18,
+    "minute": 5
+  },
+  "gender": "female",
+  "question": "짝사랑하는 마음을 전할까 고민이에요. 이 인연의 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

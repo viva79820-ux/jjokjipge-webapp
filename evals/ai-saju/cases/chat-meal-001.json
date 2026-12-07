@@ -1,0 +1,20 @@
+{
+  "id": "chat-meal-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1963,
+    "month": 2,
+    "day": 11,
+    "hour": 7,
+    "minute": 40
+  },
+  "gender": "female",
+  "question": "끼니를 대충 넘기는 날이 많아요. 살림의 흐름은 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
