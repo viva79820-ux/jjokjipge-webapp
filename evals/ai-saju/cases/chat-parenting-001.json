@@ -1,0 +1,20 @@
+{
+  "id": "chat-parenting-001",
+  "kind": "chat",
+  "character": "mago",
+  "birth": {
+    "calendar": "solar",
+    "year": 1968,
+    "month": 7,
+    "day": 26,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "아이와 보내는 시간이 늘 부족해요. 올해 가정 흐름은 어떤가요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

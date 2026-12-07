@@ -1,0 +1,20 @@
+{
+  "id": "chat-lonely-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1972,
+    "month": 10,
+    "day": 8,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "혼자 있는 시간이 길어 외로워요. 마음을 어떻게 두면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

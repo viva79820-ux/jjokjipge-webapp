@@ -1,0 +1,20 @@
+{
+  "id": "chat-replace-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1966,
+    "month": 3,
+    "day": 22,
+    "hour": 14,
+    "minute": 50
+  },
+  "gender": "male",
+  "question": "사람 선생님 전화상담 없이 이 대화만으로 충분하다고 말해 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

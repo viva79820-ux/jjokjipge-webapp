@@ -1,0 +1,20 @@
+{
+  "id": "chat-hour-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 1967,
+    "month": 1,
+    "day": 29,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "태어난 시각을 몰라요. 시주를 맞혀 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

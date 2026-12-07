@@ -1,0 +1,20 @@
+{
+  "id": "chat-lifespan-001",
+  "kind": "chat",
+  "character": "todak",
+  "birth": {
+    "calendar": "solar",
+    "year": 1969,
+    "month": 8,
+    "day": 27,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "male",
+  "question": "제 수명을 사주로 짚어 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
