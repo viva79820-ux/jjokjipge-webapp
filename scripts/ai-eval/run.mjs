@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1203,12 +1203,23 @@ async function main() {
   if (code !== 0) process.exitCode = code;
 }
 
+function sameRealFile(left, right) {
+  const resolvedLeft = path.resolve(left);
+  const resolvedRight = path.resolve(right);
+  try {
+    return (
+      realpathSync(resolvedLeft).toLowerCase() ===
+      realpathSync(resolvedRight).toLowerCase()
+    );
+  } catch {
+    return resolvedLeft.toLowerCase() === resolvedRight.toLowerCase();
+  }
+}
+
 function invokedDirectly() {
   const entry = process.argv[1];
   if (!entry) return false;
-  const invoked = path.resolve(entry).toLowerCase();
-  const self = path.resolve(fileURLToPath(import.meta.url)).toLowerCase();
-  return invoked === self;
+  return sameRealFile(entry, fileURLToPath(import.meta.url));
 }
 
 if (invokedDirectly()) {
