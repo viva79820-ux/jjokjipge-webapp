@@ -292,13 +292,39 @@ SQL Editor에 "Potential issue detected"가 뜨면 주황 **Run without RLS**를
 
 값을 이 표에 채우지 않는다. 칸의 의미는 [Railway Storage Buckets 연결](railway-bucket-setup.md) 3장과 같다.
 
+## 7. 무통장 입금 계좌
+
+은행 이름, 계좌번호, 예금주는 이 문서에 적지 않는다. 비밀번호 저장소에서 Vercel의 Production으로만 옮긴다. 문서, 채팅, Git 커밋, 메신저로 옮기지 않는다.
+
+서버는 `lib/payments/bank-account.ts`가 Production 변수 세 개를 읽는다. 하나라도 없거나 형식이 아니면 화면은 "[입금 계좌 준비 중]"이다. 계좌번호는 숫자와 하이픈만 허용하고, 숫자만 세면 8~20자다. 은행 이름과 예금주는 비어 있으면 안 된다.
+
+메뉴 이름은 2026-12-07에 연 [Managing environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)와 [Managing Deployments](https://vercel.com/docs/deployments/managing-deployments)의 Redeploy a project를 따른다. 환경변수를 저장해도 이미 나간 배포는 새 값을 읽지 않는다. 같은 커밋을 다시 배포해야 한다.
+
+1. Vercel에서 엠지미디어 회사 팀의 프로젝트 `jjokjipge-webapp`을 연다.
+2. 사이드바 **Environment Variables**에서 환경을 Production으로 거르고, 아래 세 이름이 있는지 확인한다. 값은 열거나 복사하지 않는다.
+   - `BANK_TRANSFER_BANK_NAME`
+   - `BANK_TRANSFER_ACCOUNT_NUMBER`
+   - `BANK_TRANSFER_ACCOUNT_HOLDER`
+3. 없거나 바꿔야 하면 그 화면에서 이름을 적고, 값은 비밀번호 저장소에서 넣는다. 적용 환경은 Production이다. **Save**를 누른다. 있는 값을 고치거나 빼려면 이름 오른쪽 점 세 개에서 수정하거나 삭제한다.
+4. 같은 SHA를 다시 배포한다. 새 커밋을 `main`에 올리지 않는다. 사이드바 **Deployments**에서 지금 https://angelsaju.com 에 연결된 Production 배포를 고른다. 그 커밋 SHA를 적는다. 줄의 **⋮**에서 **Redeploy**를 고른다. **Redeploy to Production** 창에서 기존 Build Cache는 사용하지 않고 **Redeploy**를 누른다. 4장의 Instant Rollback은 그 배포를 새로 빌드하지 않으므로 계좌를 반영할 때 쓰지 않는다.
+5. 새 배포의 상태가 Ready인지 본다. 커밋 SHA가 4번에서 적은 값과 같은지 본다. 그 배포에 angelsaju.com과 www.angelsaju.com이 연결됐는지 보고, 두 주소가 브라우저에서 열리는지 확인한다.
+6. 입금 대기 화면만 아래 순서로 본다. 은행, 계좌번호, "예금주:"가 비밀번호 저장소의 값과 같은지 화면에서만 대조한다. 번호를 적지 않는다. 연결되지 않았으면 "[입금 계좌 준비 중]"이다.
+   - 전화상담 예약을 마친 직후 "예약이 접수되었어요"의 입금 안내.
+   - 그 예약이 입금 대기인 동안 `/booking/lookup`에서 예약번호와 이메일로 연 입금 안내. 같은 주소의 조회 링크도 예약이 입금 대기이고 무통장입금일 때만 계좌가 붙는다.
+   - 천사샵 주문을 마친 직후 "주문이 접수되었어요"의 입금 안내. 주문 상태가 입금 대기일 때만 계좌가 붙는다.
+   - 그 주문을 한 회원의 `/mypage/orders/` 뒤 주문번호. 제목은 "주문 상세"다. 상태가 입금 대기일 때만 입금 안내에 계좌가 나온다.
+7. 이미 완료된 예약과 이미 취소된 주문은 검수에 쓰지 않는다. 완료 예약 `R-20261126-0001`과 취소 주문 `O-20261126-0001`도 쓰지 않는다. 그 화면에는 계좌가 붙지 않는다. 비회원 주문 조회 `/shop/order/lookup`에도 계좌를 붙이지 않으므로 이 순서에 넣지 않는다. 검수로 새로 접수한 예약과 주문은 확인이 끝나면 관리자 화면에서 취소한다. 취소한 뒤의 화면은 검수에 다시 쓰지 않는다.
+8. 화면에 나온 계좌가 비밀번호 저장소와 다르거나, 세 값을 넣었는데도 "[입금 계좌 준비 중]"이면 Production 변수를 수정하거나 제거한 뒤 4번과 같이 같은 SHA를 다시 배포한다. 제거한 뒤에는 네 화면이 "[입금 계좌 준비 중]"인지 본다. Ready와 도메인을 다시 확인한다. 잘못된 계좌가 보이는 동안 다른 번호를 안내하지 않는다. [관리자 사용 설명서](admin-guide.md)의 하지 말아야 할 것과 같다.
+
 ## 공식 문서로 확인한 항목
 
-2026-12-02에 아래 페이지를 열고 메뉴 이름과 무료 플랜 백업·한도를 확인했다.
+2026-12-02에 아래 페이지를 열고 메뉴 이름과 무료 플랜 백업·한도를 확인했다. 환경변수와 같은 SHA 재배포는 2026-12-07에 확인했다.
 
 | 항목 | 확인한 내용 | 링크 |
 | --- | --- | --- |
 | 배포 되돌리기 | 개요의 Instant Rollback, Choose another deployment, Continue, Confirm Rollback. Deployments의 ⋮ → Instant Rollback. 롤백 뒤 Manage → Confirm | https://vercel.com/docs/instant-rollback |
+| 환경변수 | 사이드바 Environment Variables. 이름, 값, 환경, Save. 점 세 개로 수정·삭제. 저장만으로는 이전 배포에 반영되지 않음 | https://vercel.com/docs/environment-variables/managing-environment-variables |
+| 같은 배포 재배포 | Deployments의 ⋮ → Redeploy. Redeploy to Production 창에서 기존 Build Cache 여부를 정한 뒤 Redeploy. 환경변수를 바꾼 때도 재배포 | https://vercel.com/docs/deployments/managing-deployments |
 | 미리보기 승격 | Deployments의 ⋮ → Promote to Production. Instant Rollback과 다른 메뉴 | https://vercel.com/docs/deployments/promoting-a-deployment |
 | 네임서버 | `ns1.vercel-dns.com`, `ns2.vercel-dns.com`. 팀 사이드바 Domains | https://vercel.com/docs/domains/working-with-nameservers |
 | cron 기록 | Schedules → Cron Jobs → View Logs | https://vercel.com/docs/schedules/cron-jobs/manage-cron-jobs |
