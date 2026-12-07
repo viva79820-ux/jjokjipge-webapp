@@ -138,15 +138,81 @@ Supabase 무료 플랜에는 자동 백업이 없다. 매일 백업과 시점 �
 출처: [Does Supabase automatically back up my database on the Free plan?](https://supabase.com/kb/faqs/platform/free-plan-backups), [Database Backups](https://supabase.com/docs/guides/platform/backups), [Pricing의 Automatic backups](https://supabase.com/pricing).
 
 무료 프로젝트는 Supabase CLI의 `db dump`로 데이터를 직접 내려받는다. 같은 백업 문서가 이 방법을 적는다. 절차의 자세한 명령은 [Backup and Restore using the CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)에 있다.
+아래 순서는 2026-12-07에 그 문서와 [Database Backups](https://supabase.com/docs/guides/platform/backups), [Storage Buckets](https://docs.railway.com/storage-buckets), [railway bucket](https://docs.railway.com/cli/bucket)을 열어 맞춘 것이다.
+이 글을 저장소에 넣는 작업에서는 덤프, 복원, 새 프로젝트 생성을 하지 않는다.
 
-1. Supabase CLI와 Docker Desktop을 설치한다.
-2. 프로젝트 대시보드의 Connect에서 연결 문자열을 본다. 직접 연결이 네트워크에서 안 되면 문서에 적힌 Session pooler 문자열을 쓴다. 데이터베이스 비밀번호는 Database Settings에 있다.
-3. 역할, 스키마, 데이터를 각각 파일로 받는다. 명령 이름은 `supabase db dump`다. `--remote`에 연결 문자열을 넣는다. 데이터 파일 옵션은 문서의 `--use-copy --data-only`와 제외 테이블 `storage.buckets_vectors`, `storage.vector_indexes`를 따른다.
-4. 연결 문자열과 비밀번호는 이 문서, 채팅, Git에 붙이지 않는다. 내려받은 파일에는 이메일 등 개인정보가 들어간다. 공개된 곳에 올리지 않는다.
-
-데이터베이스 백업에는 Storage API로 올린 파일 본문이 들어가지 않는다. 강의 영상은 Railway 버킷에 있고 이 덤프에 들어가지 않는다. 공개 이미지 버킷 `public-images`의 파일 본문도 마찬가지다.
+데이터베이스 백업에는 Storage API로 올린 파일 본문이 들어가지 않는다. [Database Backups](https://supabase.com/docs/guides/platform/backups)가 그렇게 적는다. 복원해도 그 뒤에 지운 파일 본문은 돌아오지 않는다.
+공개 이미지 버킷 `public-images`의 파일 본문과 Railway 강의 영상은 데이터베이스 덤프와 따로 보관한다.
+Railway 버킷도 자동 백업이 없다. 출처는 [Storage Buckets](https://docs.railway.com/storage-buckets)의 FAQ다.
 
 이 절은 지금 상태를 적는다. 유료 전환이나 백업 주기 같은 결정은 적지 않는다.
+보관 위치나 주기가 아래처럼 비어 있으면 파일을 받지 않는다.
+
+### 실행 전 준비
+
+실행은 엠지미디어 운영 담당이 한다. 비밀번호와 연결 문자열은 담당자가 자기 화면에서만 입력한다. 이 글에 값을 채우지 않는다.
+
+1. 아래 보관 위치가 `[회사 비공개 보관 위치]`로 비어 있거나, 주기가 `[미정]`인 채로 반복 실행을 시작하려는 것이면 멈춘다. 위치를 정한 뒤에 첫 실행을 한다. 주기를 이 글에서 정하지 않는다.
+2. Supabase CLI와 Docker Desktop을 설치한다. 복원 확인에는 Postgres의 `psql`이 필요하다. Windows는 같은 CLI 문서의 Before you begin을 따른다. 문서의 경로 예시는 `C:\Program Files\PostgreSQL\17\bin`이다. 터미널에서 `psql --version`이 나와야 한다.
+3. 데이터베이스를 받는 대상은 조직 `jjokjipge`의 서울 프로젝트다. 연결 문자열은 그 프로젝트 대시보드의 Connect에서 본다. 네트워크가 IPv6를 지원하지 않고 IPv4 추가 기능이 없으면 문서의 Session pooler 문자열을 쓴다. 문자열 예시는 공식 문서에만 둔다.
+4. 데이터베이스 비밀번호는 Database Settings에 있다. 비밀번호 저장소에 있으면 그 값을 쓴다. 공식 문서는 기억이 나지 않으면 Database Settings에서 다시 설정한다고 적는다. 운영 비밀번호를 바꾸면 이미 저장해 둔 연결이 끊기므로, 바꾸기 전에 엠지미디어 운영 담당에게 알리고 이 절차의 기본 단계로는 바꾸지 않는다.
+5. 연결 문자열, 비밀번호, 서비스 키, Railway 자격은 이 문서, 채팅, Git, 메신저에 붙이지 않는다. 덤프에는 이메일 등 개인정보가 들어간다.
+6. 명령을 실행하는 현재 폴더는 회사 보관 위치다. 이 저장소 폴더에서 실행하지 않는다. `roles.sql`, `schema.sql`, `data.sql`이나 키가 적힌 스크립트가 저장소에 생기면 커밋하지 않고 보관 위치로 옮긴다.
+7. 복원의 `psql`은 새 프로젝트의 연결 문자열에만 실행한다. 미리보기 배포도 운영과 같은 Supabase를 쓴다. 운영 서울 프로젝트의 연결 문자열로 복원하지 않는다.
+8. Railway 프로젝트 이름은 1장의 `[Railway 프로젝트]`다. 비어 있으면 영상 개수를 보기 전에 대시보드에서 운영 버킷이 있는 프로젝트를 확인한다. 이 글에 새 이름을 만들지 않는다. `railway bucket credentials --reset`은 기존 키를 무효로 만들어 운영 업로드가 끊기므로 실행하지 않는다. 자격 출력을 복사해 붙이지 않는다.
+
+### 회사 비공개 보관 위치 확인
+
+보관 위치는 `[회사 비공개 보관 위치]`다. 2026-12-07 현재 미정이다.
+백업 주기는 `[미정]`이다.
+
+위치를 쓰기 전에 다음을 확인한다.
+
+- 회사 사람만 접근한다. GitHub, 공개 링크, 채팅, 메신저에 올리지 않는다.
+- 운영 Supabase 프로젝트 안도, 운영 Railway 버킷 안도 아니다. 받은 파일을 그 안에 다시 넣지 않는다.
+- 한 날짜 폴더 안에 세 묶음을 나눈다. 데이터베이스 SQL, `public-images` 파일 본문, Railway 영상 파일 본문이다.
+- 담당자가 그 위치에 쓸 수 있다. 나중에 지울 사람이 누구인지도 적혀 있다. 아직이면 실행하지 않는다.
+
+확인이 끝나면 그 위치에 아래 세 묶음을 받는다. 하나라도 빠지면 그 날짜의 백업이 끝난 것으로 보지 않는다.
+
+1. 데이터베이스. 역할, 스키마, 데이터를 각각 파일로 받는다. `[CONNECTION_STRING]`만 담당자가 바꾸고, 그 값은 명령 기록에 남기지 않는다.
+
+```text
+supabase db dump --remote=[CONNECTION_STRING] -f roles.sql --role-only
+supabase db dump --remote=[CONNECTION_STRING] -f schema.sql
+supabase db dump --remote=[CONNECTION_STRING] -f data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+```
+
+2. Supabase 이미지. 대상은 버킷 `public-images` 전체의 파일 본문이다. 강의 썸네일도 이 버킷에 있고, 강의 mp4는 없다. 파일 본문을 다루는 순서는 같은 CLI 문서의 Migrating storage objects다. 그 절은 서비스 키로 내려받은 뒤 다른 프로젝트에 올린다. 회사 보관에서는 내려받은 파일만 `[회사 비공개 보관 위치]`에 둔다. 예시 스크립트의 키 자리에 실제 값을 넣어 저장소에 두지 않는다. 키는 실행할 때만 넣고 끝나면 지운다.
+3. Railway 영상. 강의 mp4는 Railway 버킷에 있다. 2026-12-07에 연 [railway bucket](https://docs.railway.com/cli/bucket)의 하위 명령은 list, create, delete, info, credentials, rename이다. 파일을 내려받는 명령은 없다. 파일 본문은 버킷 화면의 Files에서 받거나, Credentials의 S3 호환 클라이언트로 List와 Get을 한다. 출처는 [Storage Buckets](https://docs.railway.com/storage-buckets)의 파일 보기 FAQ와 S3 compatibility다. 자격의 이름과 URL 방식은 [Railway Storage Buckets 연결](railway-bucket-setup.md)을 따른다. 개수 대조는 `railway bucket info`의 Objects와 보관 위치에 복사한 파일 수다. 운영 버킷은 지우지 않는다. 공식 문서는 버킷 삭제 후 52시간이 지나면 객체가 사라진다고 적는다.
+
+### 운영과 분리된 첫 복원 확인
+
+첫 복원은 운영이 아닌 새 Supabase 프로젝트에서만 확인한다. [Backup and Restore using the CLI](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)의 Restore backup using CLI는 직접 만든 프로젝트에 `psql`로 넣는 순서다.
+운영 서울 프로젝트, 미리보기, https://angelsaju.com 의 환경변수와 도메인은 그대로 둔다.
+
+1. 조직에서 프로젝트를 더 만들 수 있는지 대시보드에서 본다. 한도에 걸리면 복원 확인을 미룬다. 운영 프로젝트를 일시정지하거나 지우지 않는다.
+2. 복원 확인용 프로젝트를 새로 만든다. 운영 프로젝트와 이름이 헷갈리지 않게 한다. 운영 데이터에 연결하지 않는다.
+3. 새 프로젝트의 Connect에서 연결 문자열을 따로 받는다. 운영 문자열과 나란히 두지 않는다. 아래 `[NEW_CONNECTION_STRING]`에는 이 새 프로젝트 값만 넣는다.
+4. 이 저장소 코드에서는 Supabase Vault와 pgsodium 사용이 보이지 않는다. 실행 전에 운영 대시보드에서 Vault가 꺼져 있는지 본다. 꺼져 있으면 공식 문서의 No Vault or column encryption 순서로 새 프로젝트에만 넣는다. 켜져 있으면 넣기 전에 같은 문서의 키 복사 절차를 따른다. 키 값은 적지 않는다. Windows PowerShell에서는 역슬래시 없이 한 줄로 이어서 실행한다.
+
+```text
+psql --single-transaction --variable ON_ERROR_STOP=1 --file roles.sql --file schema.sql --command "SET session_replication_role = replica" --file data.sql --dbname [NEW_CONNECTION_STRING]
+```
+
+5. 오류 없이 끝나면 개인정보가 없는 건수만 본다. 이메일이나 전화번호가 나오는 select는 실행하지 않는다. `profiles` 행 수처럼, 운영과 같은지만 비교한다.
+6. 공식 문서는 복원만으로는 새 프로젝트가 원래처럼 동작하지 않는다고 적는다. Storage 객체 본문, Edge Functions, Auth 설정, API 키, 데이터베이스 설정은 따라오지 않는다. 첫 확인에서 Auth, API 키, Vercel 환경변수, 운영 도메인은 옮기지 않는다.
+7. `public-images` 파일 본문은 Migrating storage objects의 올리기 단계로 이 새 프로젝트에만 넣는다. 운영 버킷에 올리지 않는다. 올린 객체 수가 보관 위치의 파일 수와 같은지 본다.
+8. Railway 영상은 이 `psql`에 들어가지 않는다. 첫 확인은 보관 위치에 복사한 파일 수가 `railway bucket info`의 Objects와 같은지 보는 것이다. 운영 버킷에 다시 넣지 않는다.
+9. 확인이 끝나면 복원 확인용 프로젝트를 삭제한다. [Database Backups](https://supabase.com/docs/guides/platform/backups)는 프로젝트를 지우면 그 프로젝트에 딸린 데이터와 백업도 사라진다고 적는다. `[회사 비공개 보관 위치]`의 파일은 이 삭제로 지우지 않는다. 운영 프로젝트는 삭제하지 않는다.
+
+오류가 나면 운영 프로젝트에서 고치지 않는다. 공식 문서 Troubleshooting notes대로 `schema.sql`의 `supabase_admin` 소유자 줄이나 `roles.sql`의 `cli_login_postgres` 권한 줄을 주석 처리하는 경우는 새 프로젝트에 다시 넣을 때만 한다. 그 파일을 운영 데이터베이스에는 실행하지 않는다.
+
+### 아직 정하지 않은 것
+
+- 회사 비공개 보관 위치: `[회사 비공개 보관 위치]` (미정)
+- 백업 주기: `[미정]`
+- 유료 플랜의 매일 백업이나 PITR로 바꿀지: 정하지 않음
 
 ## 6. 권한·계정
 
