@@ -7,11 +7,16 @@ import {
   hidesMemberAuthSiteHeader,
   hidesSharedSiteChrome,
   hidesSiteBottomBar,
+  isAiSajuPayReturnPath,
 } from "@/lib/site-path";
 
 export function SiteHeaderGate() {
   const pathname = usePathname();
-  if (hidesSharedSiteChrome(pathname) || hidesMemberAuthSiteHeader(pathname)) {
+  if (
+    hidesSharedSiteChrome(pathname) ||
+    hidesMemberAuthSiteHeader(pathname) ||
+    isAiSajuPayReturnPath(pathname)
+  ) {
     return null;
   }
   return <SiteHeader />;
