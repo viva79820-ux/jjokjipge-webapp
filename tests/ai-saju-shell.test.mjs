@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
 function load(file) {
@@ -25,7 +26,7 @@ function load(file) {
   return exports;
 }
 
-const { isAiSajuEnabled } = load("lib/ai-saju/feature.ts");
+const { isAiSajuChatEnabled, isAiSajuEnabled } = load("lib/ai-saju/feature.ts");
 const {
   hidesSharedSiteChrome,
   hidesSiteBottomBar,
@@ -41,9 +42,12 @@ const {
 
 test("AI 사주 스위치는 환경변수가 1일 때만 켜진다", () => {
   const previous = process.env.AI_SAJU_ENABLED;
+  const previousChat = process.env.AI_SAJU_CHAT_ENABLED;
   try {
     delete process.env.AI_SAJU_ENABLED;
+    delete process.env.AI_SAJU_CHAT_ENABLED;
     assert.equal(isAiSajuEnabled(), false);
+    assert.equal(isAiSajuChatEnabled(), false);
     process.env.AI_SAJU_ENABLED = "";
     assert.equal(isAiSajuEnabled(), false);
     process.env.AI_SAJU_ENABLED = "0";
@@ -52,12 +56,26 @@ test("AI 사주 스위치는 환경변수가 1일 때만 켜진다", () => {
     assert.equal(isAiSajuEnabled(), false);
     process.env.AI_SAJU_ENABLED = "1";
     assert.equal(isAiSajuEnabled(), true);
+    assert.equal(isAiSajuChatEnabled(), false);
+    process.env.AI_SAJU_CHAT_ENABLED = "1";
+    delete process.env.AI_SAJU_ENABLED;
+    assert.equal(isAiSajuChatEnabled(), false);
+    process.env.AI_SAJU_ENABLED = "1";
+    for (const value of ["", "0", "true"]) {
+      process.env.AI_SAJU_CHAT_ENABLED = value;
+      assert.equal(isAiSajuChatEnabled(), false, value);
+    }
+    process.env.AI_SAJU_CHAT_ENABLED = "1";
+    assert.equal(isAiSajuChatEnabled(), true);
   } finally {
     if (previous === undefined) delete process.env.AI_SAJU_ENABLED;
     else process.env.AI_SAJU_ENABLED = previous;
+    if (previousChat === undefined) delete process.env.AI_SAJU_CHAT_ENABLED;
+    else process.env.AI_SAJU_CHAT_ENABLED = previousChat;
   }
   const feature = read("lib/ai-saju/feature.ts");
   assert.match(feature, /^import "server-only";/);
+  assert.match(feature, /AI_SAJU_CHAT_ENABLED === "1"/);
 });
 
 test("사이트 하단 바는 스위치가 켜진 AI 사주 경로에서만 숨긴다", () => {

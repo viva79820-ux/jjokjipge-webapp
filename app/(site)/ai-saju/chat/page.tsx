@@ -7,7 +7,7 @@ import {
   aiSajuCharacters,
   characterImageSrc,
 } from "@/components/ai-saju/shell/characters";
-import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -20,6 +20,7 @@ export const metadata: Metadata = {
 
 export default function AiSajuChatPage() {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
+  const chatOpen = isAiSajuChatEnabled();
   return (
     <div
       data-ai-saju-panel="chat"
@@ -64,12 +65,18 @@ export default function AiSajuChatPage() {
                 <br />
                 {character.chatTopics[1]}
               </p>
-              <Link
-                href={`/ai-saju/chat/${character.key}`}
-                className={`mt-1 inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-brand text-body font-extrabold text-on-brand ${focus}`}
-              >
-                대화하기
-              </Link>
+              {chatOpen ? (
+                <Link
+                  href={`/ai-saju/chat/${character.key}`}
+                  className={`mt-1 inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-brand text-body font-extrabold text-on-brand ${focus}`}
+                >
+                  대화하기
+                </Link>
+              ) : (
+                <p className="mt-1 inline-flex h-12 w-full items-center justify-center rounded-full bg-surface-muted text-label font-bold text-muted">
+                  1/31 열려요
+                </p>
+              )}
             </div>
           </article>
         ))}

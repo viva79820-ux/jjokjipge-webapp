@@ -100,6 +100,7 @@ const jar = { value: null, sets: [] };
 const logs = [];
 const originalError = console.error;
 let savedEnabled;
+let savedChat;
 let generateImpl = async () => successResult();
 
 function successResult() {
@@ -149,13 +150,17 @@ function reset() {
     logs.push(args);
   };
   savedEnabled = process.env.AI_SAJU_ENABLED;
+  savedChat = process.env.AI_SAJU_CHAT_ENABLED;
   process.env.AI_SAJU_ENABLED = "1";
+  process.env.AI_SAJU_CHAT_ENABLED = "1";
 }
 
 function restore() {
   console.error = originalError;
   if (savedEnabled === undefined) delete process.env.AI_SAJU_ENABLED;
   else process.env.AI_SAJU_ENABLED = savedEnabled;
+  if (savedChat === undefined) delete process.env.AI_SAJU_CHAT_ENABLED;
+  else process.env.AI_SAJU_CHAT_ENABLED = savedChat;
 }
 
 function match(row, filters) {
@@ -700,6 +705,57 @@ test("이미 있는 방의 사주는 바꾸지 않는다", async () => {
     assert.equal(state.threads[0].birth_input.year, 1992);
     assert.equal(state.threads[0].gender, "female");
     assert.equal(state.threads[0].chart.year.stem, chart.year.stem);
+  } finally {
+    restore();
+  }
+});
+
+test("대화는 두 스위치가 모두 1일 때만 방과 질문을 만든다", async () => {
+  reset();
+  try {
+    delete process.env.AI_SAJU_ENABLED;
+    delete process.env.AI_SAJU_CHAT_ENABLED;
+    assert.deepEqual(await startChatThreadAction("mago", "female", birth), {
+      ok: false,
+      error: "disabled",
+    });
+    assert.deepEqual(await sendChatQuestionAction("mago", questionText), {
+      ok: false,
+      error: "disabled",
+    });
+
+    process.env.AI_SAJU_ENABLED = "1";
+    for (const value of [undefined, "", "0", "true"]) {
+      if (value === undefined) delete process.env.AI_SAJU_CHAT_ENABLED;
+      else process.env.AI_SAJU_CHAT_ENABLED = value;
+      assert.deepEqual(
+        await startChatThreadAction("mago", "female", birth),
+        { ok: false, error: "disabled" },
+        String(value),
+      );
+      assert.deepEqual(await sendChatQuestionAction("mago", questionText), {
+        ok: false,
+        error: "disabled",
+      });
+    }
+
+    process.env.AI_SAJU_CHAT_ENABLED = "1";
+    delete process.env.AI_SAJU_ENABLED;
+    assert.deepEqual(await startChatThreadAction("mago", "female", birth), {
+      ok: false,
+      error: "disabled",
+    });
+    assert.equal(state.queries, 0);
+    assert.equal(state.generates, 0);
+    assert.equal(state.threads.length, 0);
+
+    process.env.AI_SAJU_ENABLED = "1";
+    const started = await startChatThreadAction("mago", "female", birth);
+    assert.equal(started.ok, true);
+    assert.equal(state.generates, 0);
+    const sent = await sendChatQuestionAction("mago", questionText);
+    assert.equal(sent.ok, true);
+    assert.equal(state.generates, 1);
   } finally {
     restore();
   }
