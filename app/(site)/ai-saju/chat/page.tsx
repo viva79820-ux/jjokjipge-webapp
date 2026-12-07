@@ -31,6 +31,14 @@ export default function AiSajuChatPage() {
           {chatOpen ? "대화" : "대화 · 1/31 열려요"}
         </p>
         <h1 className="text-display font-extrabold">누구에게 물어볼까요?</h1>
+        {chatOpen ? (
+          <Link
+            href="/ai-saju/chat/history"
+            className={`inline-flex min-h-11 cursor-pointer items-center self-start text-label font-bold text-brand ${focus}`}
+          >
+            이전 대화
+          </Link>
+        ) : null}
       </div>
       <p className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep">
         <Info size={18} aria-hidden="true" className="mt-px shrink-0" />

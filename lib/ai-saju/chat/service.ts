@@ -79,6 +79,7 @@ type Query = {
   is(column: string, value: null): Query;
   order(column: string, options: { ascending: boolean }): Query;
   limit(count: number): Query;
+  range(from: number, to: number): Query;
   maybeSingle(): Promise<DbResult>;
   single(): Promise<DbResult>;
   then<TResult1 = DbResult, TResult2 = never>(
@@ -356,7 +357,7 @@ function questionsLeft(pass: PassRow, now: number) {
 }
 
 function describeRoom(
-  thread: ThreadRow | null,
+  thread: { freeQuestionUsed: boolean } | null,
   isMember: boolean,
   passes: PassRow[],
   now: number,
@@ -952,5 +953,332 @@ export async function askChatQuestion(
       if (passId) await releasePass(db, passId);
     }
     return { ok: false, error: "ai_failed" };
+  }
+}
+
+// 이전 대화 열람. 목록과 메시지는 소유 조건으로만 읽고, 쿠키를 만들거나 방을 고치지 않는다.
+// 한 페이지를 넘는 기록은 같은 순서의 다음 페이지에서 읽는다.
+
+export type ChatHistoryReader = "member" | "guest" | "none";
+
+export type ChatHistoryItem = {
+  id: string;
+  characterKey: SajuChatCharacterKey;
+  createdAt: string;
+  lastUsedAt: string;
+};
+
+export type ChatHistoryRoomData = {
+  threadId: string;
+  characterKey: SajuChatCharacterKey;
+  state: ChatRoomState;
+  messages: ChatMessageView[];
+  passRemaining: number | null;
+  isMember: boolean;
+  page: number;
+  hasNext: boolean;
+};
+
+export type ChatHistoryListResult =
+  | {
+      ok: true;
+      reader: "member" | "guest";
+      items: ChatHistoryItem[];
+      page: number;
+      hasNext: boolean;
+    }
+  | { ok: true; reader: "none"; items: [] }
+  | { ok: false; error: "unavailable" | "failed" };
+
+export type ChatHistoryRoomResult =
+  | {
+      ok: true;
+      reader: ChatHistoryReader;
+      room: ChatHistoryRoomData | null;
+    }
+  | { ok: false; error: "unavailable" | "failed" };
+
+type OwnedReader =
+  { kind: "member"; userId: string } | { kind: "guest"; guestHash: string };
+
+type ChatOwner = OwnedReader | { kind: "none" } | { kind: "unavailable" };
+
+type HistoryIdentity = {
+  id: string;
+  characterKey: SajuChatCharacterKey;
+  createdAt: string;
+  lastUsedAt: string;
+  userId: string | null;
+  guestHash: string | null;
+  freeQuestionUsed: boolean | null;
+};
+
+const historyListColumns =
+  "id, character_key, created_at, last_used_at, user_id, guest_key_hash";
+const historyRoomColumns =
+  "id, character_key, free_question_used, created_at, last_used_at, user_id, guest_key_hash";
+const historyMessageColumns =
+  "id, role, content, locked, created_at, saju_chat_threads!inner(user_id, guest_key_hash)";
+
+export const chatHistoryPageSize = 20;
+const historyPageMax = 9_999_999;
+
+function readHash(value: unknown) {
+  if (typeof value !== "string" || !hashPattern.test(value)) return null;
+  return value;
+}
+
+function readOwnerFields(row: Record<string, unknown>) {
+  const userId = row.user_id == null ? null : readUuid(row.user_id);
+  if (row.user_id != null && !userId) return null;
+  const guestHash =
+    row.guest_key_hash == null ? null : readHash(row.guest_key_hash);
+  if (row.guest_key_hash != null && !guestHash) return null;
+  return { userId, guestHash };
+}
+
+function readHistoryIdentity(value: unknown): HistoryIdentity | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  const id = readUuid(row.id);
+  const characterKey = readCharacter(row.character_key);
+  if (!id || !characterKey) return null;
+  if (typeof row.created_at !== "string" || row.created_at.length < 1) {
+    return null;
+  }
+  if (typeof row.last_used_at !== "string" || row.last_used_at.length < 1) {
+    return null;
+  }
+  const owner = readOwnerFields(row);
+  if (!owner) return null;
+  return {
+    id,
+    characterKey,
+    createdAt: row.created_at,
+    lastUsedAt: row.last_used_at,
+    freeQuestionUsed:
+      typeof row.free_question_used === "boolean"
+        ? row.free_question_used
+        : null,
+    ...owner,
+  };
+}
+
+function sameOwner(
+  row: { userId: string | null; guestHash: string | null },
+  owner: OwnedReader,
+) {
+  if (owner.kind === "member") return row.userId === owner.userId;
+  return row.userId == null && row.guestHash === owner.guestHash;
+}
+
+function readEmbeddedOwner(value: unknown) {
+  const record = Array.isArray(value) ? value[0] : value;
+  if (!record || typeof record !== "object" || Array.isArray(record)) {
+    return null;
+  }
+  return readOwnerFields(record as Record<string, unknown>);
+}
+
+function whereOwner(query: Query, owner: OwnedReader) {
+  if (owner.kind === "member") return query.eq("user_id", owner.userId);
+  return query.eq("guest_key_hash", owner.guestHash).is("user_id", null);
+}
+
+function whereMessageOwner(query: Query, owner: OwnedReader) {
+  if (owner.kind === "member") {
+    return query.eq("saju_chat_threads.user_id", owner.userId);
+  }
+  return query
+    .eq("saju_chat_threads.guest_key_hash", owner.guestHash)
+    .is("saju_chat_threads.user_id", null);
+}
+
+function readHistoryPage(value: unknown) {
+  if (typeof value !== "number" || !Number.isInteger(value)) return null;
+  if (value < 1 || value > historyPageMax) return null;
+  return value;
+}
+
+function historyPageRange(page: number) {
+  const from = (page - 1) * chatHistoryPageSize;
+  return { from, to: from + chatHistoryPageSize };
+}
+
+async function readChatOwner(): Promise<ChatOwner> {
+  const user = await sessionUserId();
+  if (user === "unavailable") return { kind: "unavailable" };
+  if (user) return { kind: "member", userId: user };
+  const guestHash = await currentGuestHash();
+  if (!guestHash) return { kind: "none" };
+  return { kind: "guest", guestHash };
+}
+
+async function listOwnedThreads(db: ChatDb, owner: OwnedReader, page: number) {
+  const { from, to } = historyPageRange(page);
+  const query = whereOwner(
+    db
+      .from("saju_chat_threads")
+      .select(historyListColumns)
+      .order("last_used_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to),
+    owner,
+  );
+  const { data, error } = await query;
+  if (error) failDb(error);
+  if (!Array.isArray(data)) {
+    logCode("row");
+    return null;
+  }
+  const items: ChatHistoryItem[] = [];
+  for (const item of data.slice(0, chatHistoryPageSize)) {
+    const row = readHistoryIdentity(item);
+    if (!row || !sameOwner(row, owner)) continue;
+    items.push({
+      id: row.id,
+      characterKey: row.characterKey,
+      createdAt: row.createdAt,
+      lastUsedAt: row.lastUsedAt,
+    });
+  }
+  return { items, hasNext: data.length > chatHistoryPageSize };
+}
+
+async function readOwnedThread(
+  db: ChatDb,
+  threadId: string,
+  owner: OwnedReader,
+) {
+  const query = whereOwner(
+    db.from("saju_chat_threads").select(historyRoomColumns).eq("id", threadId),
+    owner,
+  );
+  const { data, error } = await query.maybeSingle();
+  if (error) failDb(error);
+  if (data == null) return null;
+  const row = readHistoryIdentity(data);
+  if (!row || row.freeQuestionUsed == null || !sameOwner(row, owner)) {
+    return null;
+  }
+  return row;
+}
+
+async function loadOwnedMessageViews(
+  db: ChatDb,
+  threadId: string,
+  owner: OwnedReader,
+  reveal: boolean,
+  page: number,
+) {
+  const { from, to } = historyPageRange(page);
+  const query = whereMessageOwner(
+    db
+      .from("saju_chat_messages")
+      .select(historyMessageColumns)
+      .eq("thread_id", threadId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .range(from, to),
+    owner,
+  );
+  const { data, error } = await query;
+  if (error) failDb(error);
+  if (!Array.isArray(data)) {
+    logCode("row");
+    return null;
+  }
+  const views: ChatMessageView[] = [];
+  for (const item of data.slice(0, chatHistoryPageSize)) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const embedded = readEmbeddedOwner(record.saju_chat_threads);
+    if (!embedded || !sameOwner(embedded, owner)) continue;
+    const row = readMessage(record);
+    if (!row) continue;
+    const view = messageView(row, reveal);
+    if (view) views.push(view);
+  }
+  return { views, hasNext: data.length > chatHistoryPageSize };
+}
+
+export async function loadChatHistory(
+  page: unknown = 1,
+): Promise<ChatHistoryListResult> {
+  try {
+    const owner = await readChatOwner();
+    if (owner.kind === "unavailable") {
+      return { ok: false, error: "unavailable" };
+    }
+    if (owner.kind === "none") return { ok: true, reader: "none", items: [] };
+    const index = readHistoryPage(page);
+    if (index == null) return { ok: false, error: "failed" };
+    const listed = await listOwnedThreads(adminDb(), owner, index);
+    if (!listed) return { ok: false, error: "failed" };
+    return {
+      ok: true,
+      reader: owner.kind,
+      items: listed.items,
+      page: index,
+      hasNext: listed.hasNext,
+    };
+  } catch (error) {
+    logCaught(error);
+    return { ok: false, error: "failed" };
+  }
+}
+
+export async function loadChatHistoryRoom(
+  threadId: unknown,
+  page: unknown = 1,
+): Promise<ChatHistoryRoomResult> {
+  try {
+    const owner = await readChatOwner();
+    if (owner.kind === "unavailable") {
+      return { ok: false, error: "unavailable" };
+    }
+    if (owner.kind === "none") return { ok: true, reader: "none", room: null };
+    const index = readHistoryPage(page);
+    if (index == null) return { ok: false, error: "failed" };
+    const id = readUuid(threadId);
+    if (!id) return { ok: true, reader: owner.kind, room: null };
+    const db = adminDb();
+    const thread = await readOwnedThread(db, id, owner);
+    if (!thread || thread.freeQuestionUsed == null) {
+      return { ok: true, reader: owner.kind, room: null };
+    }
+    const passes =
+      owner.kind === "member" ? await loadPasses(db, owner.userId) : [];
+    const facts = describeRoom(
+      { freeQuestionUsed: thread.freeQuestionUsed },
+      owner.kind === "member",
+      passes,
+      Date.now(),
+    );
+    const messages = await loadOwnedMessageViews(
+      db,
+      thread.id,
+      owner,
+      facts.reveal,
+      index,
+    );
+    if (!messages) return { ok: false, error: "failed" };
+    return {
+      ok: true,
+      reader: owner.kind,
+      room: {
+        threadId: thread.id,
+        characterKey: thread.characterKey,
+        state: facts.state,
+        messages: messages.views,
+        passRemaining: facts.passRemaining,
+        isMember: owner.kind === "member",
+        page: index,
+        hasNext: messages.hasNext,
+      },
+    };
+  } catch (error) {
+    logCaught(error);
+    return { ok: false, error: "failed" };
   }
 }

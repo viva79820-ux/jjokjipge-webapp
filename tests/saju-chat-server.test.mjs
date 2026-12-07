@@ -91,6 +91,7 @@ const state = {
   queries: 0,
   generates: 0,
   lastRequest: null,
+  calls: [],
 };
 const session = {
   data: { user: null },
@@ -140,8 +141,10 @@ function reset() {
   state.queries = 0;
   state.generates = 0;
   state.lastRequest = null;
+  state.calls = [];
   session.data = { user: null };
   session.error = { name: "AuthSessionMissingError" };
+  session.throw = false;
   jar.value = null;
   jar.sets = [];
   logs.length = 0;
@@ -163,10 +166,23 @@ function restore() {
   else process.env.AI_SAJU_CHAT_ENABLED = savedChat;
 }
 
+function embeddedValue(row, column) {
+  const dot = column.indexOf(".");
+  const table = column.slice(0, dot);
+  const field = column.slice(dot + 1);
+  if (table !== "saju_chat_threads") return undefined;
+  const thread = state.threads.find((item) => item.id === row.thread_id);
+  if (!thread) return undefined;
+  return thread[field];
+}
+
 function match(row, filters) {
   return filters.every((filter) => {
-    if (filter.op === "is") return row[filter.column] == null;
-    return row[filter.column] === filter.value;
+    const value = filter.column.includes(".")
+      ? embeddedValue(row, filter.column)
+      : row[filter.column];
+    if (filter.op === "is") return value == null;
+    return value === filter.value;
   });
 }
 
@@ -179,6 +195,17 @@ function tableOf(name) {
 }
 
 function execute(call) {
+  state.calls.push({
+    table: call.table,
+    op: call.op,
+    mode: call.mode,
+    filters: call.filters.map((filter) => ({ ...filter })),
+    columns: call.columns,
+    order: call.order ? { ...call.order } : null,
+    orders: (call.orders ?? []).map((item) => ({ ...item })),
+    range: call.range ? { ...call.range } : null,
+    limit: call.limit ?? null,
+  });
   const table = tableOf(call.table);
   if (call.op === "insert") {
     const list = Array.isArray(call.payload) ? call.payload : [call.payload];
@@ -207,16 +234,37 @@ function execute(call) {
   if (call.op === "update") {
     for (const row of rows) Object.assign(row, call.payload);
   }
-  if (call.order) {
-    const { column, ascending } = call.order;
+  if (call.orders?.length) {
+    const orders = call.orders;
     rows = rows.slice().sort((left, right) => {
-      const compared = String(left[column] ?? "").localeCompare(
-        String(right[column] ?? ""),
-      );
-      return ascending ? compared : -compared;
+      for (const { column, ascending } of orders) {
+        const compared = String(left[column] ?? "").localeCompare(
+          String(right[column] ?? ""),
+        );
+        if (compared !== 0) return ascending ? compared : -compared;
+      }
+      return 0;
     });
   }
-  if (typeof call.limit === "number") rows = rows.slice(0, call.limit);
+  if (call.range) {
+    rows = rows.slice(call.range.from, call.range.to + 1);
+  } else if (typeof call.limit === "number") {
+    rows = rows.slice(0, call.limit);
+  }
+  if (call.op === "select" && call.table === "saju_chat_messages") {
+    rows = rows.map((row) => {
+      const thread = state.threads.find((item) => item.id === row.thread_id);
+      return {
+        ...row,
+        saju_chat_threads: thread
+          ? {
+              user_id: thread.user_id,
+              guest_key_hash: thread.guest_key_hash,
+            }
+          : null,
+      };
+    });
+  }
   if (call.mode === "maybeSingle") {
     if (rows.length > 1) return { data: null, error: { code: "PGRST116" } };
     return { data: rows[0] ?? null, error: null };
@@ -244,11 +292,17 @@ function builder(call) {
       return api;
     },
     order(column, options) {
-      call.order = { column, ascending: Boolean(options?.ascending) };
+      const next = { column, ascending: Boolean(options?.ascending) };
+      call.orders.push(next);
+      if (!call.order) call.order = next;
       return api;
     },
     limit(count) {
       call.limit = count;
+      return api;
+    },
+    range(from, to) {
+      call.range = { from, to };
       return api;
     },
     maybeSingle() {
@@ -286,6 +340,8 @@ function createAdminClient() {
         payload: null,
         columns: "*",
         order: null,
+        orders: [],
+        range: null,
         limit: null,
       };
       return {
@@ -352,6 +408,7 @@ async function createClient() {
   return {
     auth: {
       async getUser() {
+        if (session.throw) throw new Error("auth down");
         return session;
       },
     },
@@ -384,7 +441,12 @@ const adapters = {
   "@/lib/ai": { generateJson },
 };
 const { calculateSaju } = load("../lib/saju/index.ts", adapters);
-const { loadChatRoom } = load("../lib/ai-saju/chat/service.ts", adapters);
+const {
+  loadChatRoom,
+  loadChatHistory,
+  loadChatHistoryRoom,
+  chatHistoryPageSize,
+} = load("../lib/ai-saju/chat/service.ts", adapters);
 const { startChatThreadAction, sendChatQuestionAction } = load(
   "../lib/ai-saju/chat/actions.ts",
   adapters,
@@ -912,4 +974,761 @@ test("대화 서버 원문은 상담권 함수와 사용량 kind를 그대로 �
   assert.match(source, /kind: "chat"/);
   assert.match(source, /orderId: null/);
   assert.equal(source.includes("console.log"), false);
+});
+
+const otherMemberId = "20000000-0000-4000-8000-000000000003";
+
+function historyId(n) {
+  return `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+}
+
+function historyFingerprint() {
+  return JSON.stringify({
+    threads: state.threads.map((row) => ({
+      id: row.id,
+      user_id: row.user_id,
+      guest_key_hash: row.guest_key_hash,
+      last_used_at: row.last_used_at,
+      free_question_used: row.free_question_used,
+    })),
+    messages: state.messages.map((row) => ({
+      id: row.id,
+      thread_id: row.thread_id,
+      locked: row.locked,
+      content: row.content,
+    })),
+    passes: state.passes.map((row) => ({
+      id: row.id,
+      questions_used: row.questions_used,
+      payment_status: row.payment_status,
+    })),
+    sets: jar.sets.length,
+    rpcs: state.rpcs.length,
+    generates: state.generates,
+  });
+}
+
+function assertHistoryReadOnly(before) {
+  assert.equal(historyFingerprint(), before);
+  assert.equal(
+    state.calls.some((call) => call.op !== "select"),
+    false,
+  );
+}
+
+function historySelects(table) {
+  return state.calls.filter(
+    (call) => call.op === "select" && call.table === table,
+  );
+}
+
+function hasFilter(call, op, column, value) {
+  return call.filters.some((filter) => {
+    if (filter.op !== op || filter.column !== column) return false;
+    if (op === "is") return filter.value == null;
+    return filter.value === value;
+  });
+}
+
+function seedUserMessage(threadId, text, createdAt) {
+  const row = {
+    id: randomUUID(),
+    thread_id: threadId,
+    role: "user",
+    content: { text },
+    locked: false,
+    created_at: createdAt,
+  };
+  state.messages.push(row);
+  return row;
+}
+
+test("이전 대화는 회원 소유와 같은 상담사의 이전 방만 읽고 쓰지 않는다", async () => {
+  reset();
+  try {
+    signIn();
+    state.calls = [];
+    const invalid = await loadChatHistoryRoom("not-a-uuid");
+    assert.deepEqual(invalid, { ok: true, reader: "member", room: null });
+    assert.equal(state.calls.length, 0);
+
+    const hash = guestHash();
+    const older = seedThread({
+      user_id: memberId,
+      character_key: "mago",
+      guest_key_hash: hash,
+      free_question_used: true,
+      created_at: "2026-12-01T00:00:00.000Z",
+      last_used_at: "2026-12-01T00:00:00.000Z",
+    });
+    const newer = seedThread({
+      user_id: memberId,
+      character_key: "mago",
+      free_question_used: true,
+      created_at: "2026-12-03T00:00:00.000Z",
+      last_used_at: "2026-12-03T00:00:00.000Z",
+    });
+    const guestRoom = seedThread({
+      user_id: null,
+      guest_key_hash: hash,
+      character_key: "mago",
+      last_used_at: "2026-12-04T00:00:00.000Z",
+    });
+    const other = seedThread({
+      user_id: otherMemberId,
+      character_key: "todak",
+      last_used_at: "2026-12-05T00:00:00.000Z",
+    });
+    seedUserMessage(older.id, "이전 방 질문", "2026-12-01T00:00:00.500Z");
+    seedLockedAnswer(older.id);
+    seedUserMessage(newer.id, "최근 방 질문", "2026-12-03T00:00:00.500Z");
+    const secret = seedLockedAnswer(other.id);
+    secret.content = {
+      ...secret.content,
+      reason: "다른회원이유문장",
+    };
+    const before = historyFingerprint();
+    state.calls = [];
+    const list = await loadChatHistory();
+    assert.equal(list.ok, true);
+    if (!list.ok) return;
+    assert.equal(list.reader, "member");
+    assert.equal(list.page, 1);
+    assert.equal(list.hasNext, false);
+    assert.deepEqual(
+      list.items.map((item) => item.id),
+      [newer.id, older.id],
+    );
+    assert.deepEqual(
+      list.items.map((item) => item.characterKey),
+      ["mago", "mago"],
+    );
+    assert.equal(JSON.stringify(list).includes("1992"), false);
+    const threadCalls = historySelects("saju_chat_threads");
+    assert.equal(threadCalls.length, 1);
+    assert.equal(hasFilter(threadCalls[0], "eq", "user_id", memberId), true);
+    assert.equal(threadCalls[0].limit, null);
+    assert.deepEqual(threadCalls[0].order, {
+      column: "last_used_at",
+      ascending: false,
+    });
+    assert.deepEqual(threadCalls[0].orders, [
+      { column: "last_used_at", ascending: false },
+      { column: "id", ascending: false },
+    ]);
+    assert.deepEqual(threadCalls[0].range, {
+      from: 0,
+      to: chatHistoryPageSize,
+    });
+    assert.equal(
+      threadCalls[0].filters.some(
+        (filter) => filter.column === "guest_key_hash",
+      ),
+      false,
+    );
+
+    const room = await loadChatHistoryRoom(older.id);
+    assert.equal(room.ok, true);
+    if (!room.ok) return;
+    assert.ok(room.room);
+    assert.equal(room.room.threadId, older.id);
+    assert.equal(room.room.page, 1);
+    assert.equal(room.room.hasNext, false);
+    assert.equal(room.room.messages[0].text, "이전 방 질문");
+    assert.equal(
+      room.room.messages.some((message) => message.text === "최근 방 질문"),
+      false,
+    );
+    assert.equal(JSON.stringify(room).includes("1992"), false);
+    const messageCalls = historySelects("saju_chat_messages");
+    assert.equal(messageCalls.length, 1);
+    assert.equal(hasFilter(messageCalls[0], "eq", "thread_id", older.id), true);
+    assert.equal(
+      hasFilter(messageCalls[0], "eq", "saju_chat_threads.user_id", memberId),
+      true,
+    );
+    assert.match(messageCalls[0].columns, /saju_chat_threads!inner/);
+    assert.deepEqual(messageCalls[0].orders, [
+      { column: "created_at", ascending: true },
+      { column: "id", ascending: true },
+    ]);
+    assert.deepEqual(messageCalls[0].range, {
+      from: 0,
+      to: chatHistoryPageSize,
+    });
+
+    const stolen = await loadChatHistoryRoom(other.id);
+    assert.equal(stolen.ok, true);
+    if (!stolen.ok) return;
+    assert.equal(stolen.room, null);
+    assert.equal(JSON.stringify(stolen).includes("다른회원이유문장"), false);
+    const guestOpen = await loadChatHistoryRoom(guestRoom.id);
+    assert.equal(guestOpen.ok, true);
+    if (!guestOpen.ok) return;
+    assert.equal(guestOpen.room, null);
+    assert.equal(guestRoom.user_id, null);
+    assert.equal(guestRoom.last_used_at, "2026-12-04T00:00:00.000Z");
+    assert.equal(newer.last_used_at, "2026-12-03T00:00:00.000Z");
+    assertHistoryReadOnly(before);
+    assert.equal(jar.sets.length, 0);
+    assert.equal(state.generates, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("이전 대화는 비회원 쿠키와 빈 user_id로만 이전 방을 읽는다", async () => {
+  reset();
+  try {
+    const hash = guestHash();
+    const otherHash = createHash("sha256").update("b".repeat(43)).digest("hex");
+    const older = seedThread({
+      user_id: null,
+      guest_key_hash: hash,
+      character_key: "seonnyeo",
+      free_question_used: true,
+      last_used_at: "2026-12-02T00:00:00.000Z",
+    });
+    const newer = seedThread({
+      user_id: null,
+      guest_key_hash: hash,
+      character_key: "seonnyeo",
+      free_question_used: true,
+      last_used_at: "2026-12-06T00:00:00.000Z",
+    });
+    const claimed = seedThread({
+      user_id: memberId,
+      guest_key_hash: hash,
+      character_key: "seonnyeo",
+      last_used_at: "2026-12-07T00:00:00.000Z",
+    });
+    const stranger = seedThread({
+      user_id: null,
+      guest_key_hash: otherHash,
+      character_key: "mago",
+      last_used_at: "2026-12-08T00:00:00.000Z",
+    });
+    seedUserMessage(older.id, "예전 질문", "2026-12-02T00:00:00.500Z");
+    seedLockedAnswer(older.id);
+    const before = historyFingerprint();
+    state.calls = [];
+    const list = await loadChatHistory();
+    assert.equal(list.ok, true);
+    if (!list.ok) return;
+    assert.equal(list.reader, "guest");
+    assert.equal(list.page, 1);
+    assert.equal(list.hasNext, false);
+    assert.deepEqual(
+      list.items.map((item) => item.id),
+      [newer.id, older.id],
+    );
+    assert.deepEqual(
+      list.items.map((item) => item.characterKey),
+      ["seonnyeo", "seonnyeo"],
+    );
+    const threadCalls = historySelects("saju_chat_threads");
+    assert.equal(threadCalls.length, 1);
+    assert.equal(hasFilter(threadCalls[0], "eq", "guest_key_hash", hash), true);
+    assert.equal(hasFilter(threadCalls[0], "is", "user_id", null), true);
+    assert.equal(threadCalls[0].limit, null);
+    assert.deepEqual(threadCalls[0].orders, [
+      { column: "last_used_at", ascending: false },
+      { column: "id", ascending: false },
+    ]);
+    assert.deepEqual(threadCalls[0].range, {
+      from: 0,
+      to: chatHistoryPageSize,
+    });
+
+    const room = await loadChatHistoryRoom(older.id);
+    assert.equal(room.ok, true);
+    if (!room.ok || !room.room) return;
+    assert.equal(room.room.messages[0].text, "예전 질문");
+    assert.equal(room.room.page, 1);
+    assert.equal(room.room.hasNext, false);
+    assert.equal(room.room.isMember, false);
+    const guestAnswer = room.room.messages.find(
+      (message) => message.role === "assistant",
+    );
+    assert.ok(guestAnswer);
+    assert.equal(guestAnswer.locked, true);
+    assert.equal(guestAnswer.reason, undefined);
+    assert.equal(JSON.stringify(room.room).includes(hiddenReason), false);
+    const messageCalls = historySelects("saju_chat_messages");
+    assert.equal(messageCalls.length, 1);
+    assert.equal(
+      hasFilter(
+        messageCalls[0],
+        "eq",
+        "saju_chat_threads.guest_key_hash",
+        hash,
+      ),
+      true,
+    );
+    assert.equal(
+      hasFilter(messageCalls[0], "is", "saju_chat_threads.user_id", null),
+      true,
+    );
+    assert.match(messageCalls[0].columns, /saju_chat_threads!inner/);
+    assert.deepEqual(messageCalls[0].orders, [
+      { column: "created_at", ascending: true },
+      { column: "id", ascending: true },
+    ]);
+    assert.deepEqual(messageCalls[0].range, {
+      from: 0,
+      to: chatHistoryPageSize,
+    });
+
+    const hiddenClaimed = await loadChatHistoryRoom(claimed.id);
+    assert.equal(hiddenClaimed.ok, true);
+    if (!hiddenClaimed.ok) return;
+    assert.equal(hiddenClaimed.room, null);
+    const hiddenStranger = await loadChatHistoryRoom(stranger.id);
+    assert.equal(hiddenStranger.ok, true);
+    if (!hiddenStranger.ok) return;
+    assert.equal(hiddenStranger.room, null);
+    assert.equal(claimed.user_id, memberId);
+    assert.equal(claimed.last_used_at, "2026-12-07T00:00:00.000Z");
+    assert.equal(stranger.user_id, null);
+    assertHistoryReadOnly(before);
+    assert.equal(jar.sets.length, 0);
+    assert.equal(jar.value, "a".repeat(43));
+    assert.equal(state.generates, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("쿠키가 없거나 로그인 확인에 실패하면 비회원 목록으로 넘기지 않는다", async () => {
+  reset();
+  try {
+    const hash = createHash("sha256").update("a".repeat(43)).digest("hex");
+    const guestRoom = seedThread({
+      user_id: null,
+      guest_key_hash: hash,
+      last_used_at: "2026-12-04T00:00:00.000Z",
+    });
+    const before = historyFingerprint();
+    state.calls = [];
+    const missing = await loadChatHistory();
+    assert.deepEqual(missing, { ok: true, reader: "none", items: [] });
+    const missingRoom = await loadChatHistoryRoom(guestRoom.id);
+    assert.deepEqual(missingRoom, { ok: true, reader: "none", room: null });
+    jar.value = "not-a-cookie";
+    const broken = await loadChatHistory();
+    assert.deepEqual(broken, { ok: true, reader: "none", items: [] });
+    assert.equal(jar.value, "not-a-cookie");
+    assert.equal(jar.sets.length, 0);
+    assert.equal(state.calls.length, 0);
+
+    jar.value = "a".repeat(43);
+    session.data = { user: null };
+    session.error = { name: "AuthRetryableFetchError" };
+    const failed = await loadChatHistory();
+    assert.deepEqual(failed, { ok: false, error: "unavailable" });
+    const failedRoom = await loadChatHistoryRoom(guestRoom.id);
+    assert.deepEqual(failedRoom, { ok: false, error: "unavailable" });
+    session.throw = true;
+    const thrown = await loadChatHistory();
+    assert.deepEqual(thrown, { ok: false, error: "unavailable" });
+    assert.equal(state.calls.length, 0);
+    assert.equal(guestRoom.user_id, null);
+    assert.equal(guestRoom.last_used_at, "2026-12-04T00:00:00.000Z");
+    assertHistoryReadOnly(before);
+    assert.equal(state.generates, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("잠긴 답변은 이유 없이 보여주고 열람은 쓰기 0건이다", async () => {
+  reset();
+  try {
+    signIn();
+    const thread = seedThread({
+      user_id: memberId,
+      free_question_used: true,
+      last_used_at: "2026-12-04T00:00:00.000Z",
+    });
+    seedUserMessage(thread.id, questionText, "2026-12-04T00:00:00.500Z");
+    const locked = seedLockedAnswer(thread.id);
+    const before = historyFingerprint();
+    state.calls = [];
+    const closed = await loadChatHistoryRoom(thread.id);
+    assert.equal(closed.ok, true);
+    if (!closed.ok || !closed.room) return;
+    const answer = closed.room.messages.find(
+      (message) => message.role === "assistant",
+    );
+    assert.ok(answer);
+    assert.equal(answer.locked, true);
+    assert.equal(answer.conclusion, "결론만 보여요");
+    assert.equal(answer.reason, undefined);
+    assert.equal(JSON.stringify(closed.room).includes(hiddenReason), false);
+    assert.equal(closed.room.state, "free_used");
+    assert.equal(locked.locked, true);
+    assert.equal(locked.content.reason, hiddenReason);
+    assertHistoryReadOnly(before);
+    assert.equal(jar.sets.length, 0);
+    assert.equal(state.generates, 0);
+
+    const pass = seedPass({ questions_used: 2 });
+    const openBefore = historyFingerprint();
+    state.calls = [];
+    const opened = await loadChatHistoryRoom(thread.id);
+    assert.equal(opened.ok, true);
+    if (!opened.ok || !opened.room) return;
+    const revealed = opened.room.messages.find(
+      (message) => message.role === "assistant",
+    );
+    assert.ok(revealed);
+    assert.equal(revealed.locked, false);
+    assert.equal(revealed.reason, hiddenReason);
+    assert.equal(pass.questions_used, 2);
+    assert.equal(locked.locked, true);
+    assert.equal(thread.last_used_at, "2026-12-04T00:00:00.000Z");
+    assert.equal(thread.user_id, memberId);
+    assertHistoryReadOnly(openBefore);
+    assert.equal(state.generates, 0);
+  } finally {
+    restore();
+  }
+});
+
+function seedHistoryMessage(threadId, id, createdAt, content, locked = false) {
+  const row = {
+    id,
+    thread_id: threadId,
+    role: locked ? "assistant" : "user",
+    content,
+    locked,
+    created_at: createdAt,
+  };
+  state.messages.push(row);
+  return row;
+}
+
+test("이전 대화 다음 페이지는 회원 소유와 안정적인 순서를 유지한다", async () => {
+  reset();
+  try {
+    signIn();
+    const stamp = "2026-12-04T00:00:00.000Z";
+    const owned = [];
+    for (let n = 1; n <= chatHistoryPageSize + 2; n += 1) {
+      owned.push(
+        seedThread({
+          id: historyId(n),
+          user_id: memberId,
+          free_question_used: true,
+          created_at: stamp,
+          last_used_at: stamp,
+        }),
+      );
+    }
+    const older = seedThread({
+      id: historyId(50),
+      user_id: memberId,
+      free_question_used: true,
+      created_at: "2026-12-01T00:00:00.000Z",
+      last_used_at: "2026-12-01T00:00:00.000Z",
+    });
+    const stranger = seedThread({
+      id: historyId(99),
+      user_id: otherMemberId,
+      free_question_used: true,
+      last_used_at: "2026-12-05T00:00:00.000Z",
+    });
+    const thread = owned[0];
+    const messageStamp = "2026-12-04T01:00:00.000Z";
+    for (let n = 1; n <= chatHistoryPageSize + 2; n += 1) {
+      seedHistoryMessage(thread.id, historyId(n), messageStamp, {
+        text: `질문${n}`,
+      });
+    }
+    seedHistoryMessage(
+      thread.id,
+      historyId(30),
+      "2026-12-04T02:00:00.000Z",
+      {
+        conclusion: "다음페이지결론",
+        reason: hiddenReason,
+        timing: "올해 가을",
+        advice: "천천히 해보세요",
+        suggested_questions: ["가을은 어때요?"],
+      },
+      true,
+    );
+    seedHistoryMessage(stranger.id, historyId(31), messageStamp, {
+      text: "다른회원질문고유",
+    });
+    const listOrder = owned
+      .map((row) => row.id)
+      .sort((left, right) => right.localeCompare(left));
+    listOrder.push(older.id);
+    const messageOrder = [];
+    for (let n = 1; n <= chatHistoryPageSize + 2; n += 1) {
+      messageOrder.push(historyId(n));
+    }
+    messageOrder.push(historyId(30));
+    const before = historyFingerprint();
+    state.calls = [];
+    assert.deepEqual(await loadChatHistory(0), {
+      ok: false,
+      error: "failed",
+    });
+    assert.deepEqual(await loadChatHistory(1.5), {
+      ok: false,
+      error: "failed",
+    });
+    assert.deepEqual(await loadChatHistoryRoom(thread.id, 0), {
+      ok: false,
+      error: "failed",
+    });
+    assert.equal(state.calls.length, 0);
+
+    const first = await loadChatHistory(1);
+    const second = await loadChatHistory(2);
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    if (!first.ok || !second.ok) return;
+    assert.equal(first.reader, "member");
+    assert.equal(second.reader, "member");
+    assert.equal(first.page, 1);
+    assert.equal(first.hasNext, true);
+    assert.equal(second.page, 2);
+    assert.equal(second.hasNext, false);
+    assert.deepEqual(
+      first.items.map((item) => item.id),
+      listOrder.slice(0, chatHistoryPageSize),
+    );
+    assert.deepEqual(
+      second.items.map((item) => item.id),
+      listOrder.slice(chatHistoryPageSize),
+    );
+    assert.equal(second.items.some((item) => item.id === stranger.id), false);
+    assert.equal(
+      first.items.some((item) => second.items.some((next) => next.id === item.id)),
+      false,
+    );
+    const listCalls = historySelects("saju_chat_threads").filter(
+      (call) => call.range,
+    );
+    assert.equal(listCalls.length, 2);
+    assert.equal(hasFilter(listCalls[1], "eq", "user_id", memberId), true);
+    assert.equal(
+      listCalls[1].filters.some((filter) => filter.column === "guest_key_hash"),
+      false,
+    );
+    assert.deepEqual(listCalls[1].orders, [
+      { column: "last_used_at", ascending: false },
+      { column: "id", ascending: false },
+    ]);
+    assert.deepEqual(listCalls[1].range, {
+      from: chatHistoryPageSize,
+      to: chatHistoryPageSize * 2,
+    });
+
+    const opened = await loadChatHistoryRoom(thread.id, 1);
+    const nextMessages = await loadChatHistoryRoom(thread.id, 2);
+    assert.equal(opened.ok, true);
+    assert.equal(nextMessages.ok, true);
+    if (!opened.ok || !opened.room || !nextMessages.ok || !nextMessages.room) {
+      return;
+    }
+    assert.equal(opened.room.hasNext, true);
+    assert.equal(nextMessages.room.page, 2);
+    assert.equal(nextMessages.room.hasNext, false);
+    assert.deepEqual(
+      opened.room.messages.map((message) => message.id),
+      messageOrder.slice(0, chatHistoryPageSize),
+    );
+    assert.deepEqual(
+      nextMessages.room.messages.map((message) => message.id),
+      messageOrder.slice(chatHistoryPageSize),
+    );
+    assert.equal(
+      nextMessages.room.messages[0].text,
+      `질문${chatHistoryPageSize + 1}`,
+    );
+    const tail = nextMessages.room.messages.at(-1);
+    assert.ok(tail);
+    assert.equal(tail.locked, true);
+    assert.equal(tail.conclusion, "다음페이지결론");
+    assert.equal(tail.reason, undefined);
+    assert.equal(JSON.stringify(nextMessages).includes(hiddenReason), false);
+    assert.equal(JSON.stringify(nextMessages).includes("다른회원질문고유"), false);
+    assert.equal(JSON.stringify(nextMessages).includes("1992"), false);
+    const messageCalls = historySelects("saju_chat_messages");
+    const messagePage = messageCalls.find(
+      (call) => call.range && call.range.from === chatHistoryPageSize,
+    );
+    assert.ok(messagePage);
+    assert.equal(hasFilter(messagePage, "eq", "thread_id", thread.id), true);
+    assert.equal(
+      hasFilter(messagePage, "eq", "saju_chat_threads.user_id", memberId),
+      true,
+    );
+    assert.match(messagePage.columns, /saju_chat_threads!inner/);
+    assert.deepEqual(messagePage.orders, [
+      { column: "created_at", ascending: true },
+      { column: "id", ascending: true },
+    ]);
+    assert.deepEqual(messagePage.range, {
+      from: chatHistoryPageSize,
+      to: chatHistoryPageSize * 2,
+    });
+    assert.equal(stranger.user_id, otherMemberId);
+    assert.equal(older.last_used_at, "2026-12-01T00:00:00.000Z");
+    assert.equal(thread.last_used_at, stamp);
+    assertHistoryReadOnly(before);
+    assert.equal(jar.sets.length, 0);
+    assert.equal(state.generates, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("이전 대화 다음 페이지는 비회원 쿠키와 빈 user_id로만 읽는다", async () => {
+  reset();
+  try {
+    const hash = guestHash();
+    const otherHash = createHash("sha256").update("b".repeat(43)).digest("hex");
+    const stamp = "2026-12-06T00:00:00.000Z";
+    const owned = [];
+    for (let n = 1; n <= chatHistoryPageSize + 1; n += 1) {
+      owned.push(
+        seedThread({
+          id: historyId(n),
+          user_id: null,
+          guest_key_hash: hash,
+          character_key: "seonnyeo",
+          free_question_used: true,
+          last_used_at: stamp,
+        }),
+      );
+    }
+    const claimed = seedThread({
+      id: historyId(98),
+      user_id: memberId,
+      guest_key_hash: hash,
+      character_key: "seonnyeo",
+      last_used_at: "2026-12-07T00:00:00.000Z",
+    });
+    const stranger = seedThread({
+      id: historyId(99),
+      user_id: null,
+      guest_key_hash: otherHash,
+      character_key: "mago",
+      last_used_at: "2026-12-08T00:00:00.000Z",
+    });
+    const thread = owned[0];
+    for (let n = 1; n <= chatHistoryPageSize; n += 1) {
+      seedHistoryMessage(thread.id, historyId(n), stamp, { text: `질문${n}` });
+    }
+    seedHistoryMessage(
+      thread.id,
+      historyId(chatHistoryPageSize + 1),
+      stamp,
+      {
+        conclusion: "비회원다음결론",
+        reason: hiddenReason,
+        timing: "올해 가을",
+        advice: "천천히 해보세요",
+        suggested_questions: [],
+      },
+      true,
+    );
+    seedHistoryMessage(stranger.id, historyId(97), stamp, {
+      text: "다른손님질문고유",
+    });
+    const listOrder = owned
+      .map((row) => row.id)
+      .sort((left, right) => right.localeCompare(left));
+    const before = historyFingerprint();
+    state.calls = [];
+    const first = await loadChatHistory(1);
+    const second = await loadChatHistory(2);
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    if (!first.ok || !second.ok) return;
+    assert.equal(first.reader, "guest");
+    assert.equal(second.reader, "guest");
+    assert.equal(first.hasNext, true);
+    assert.equal(second.page, 2);
+    assert.equal(second.hasNext, false);
+    assert.deepEqual(
+      second.items.map((item) => item.id),
+      listOrder.slice(chatHistoryPageSize),
+    );
+    assert.equal(second.items.some((item) => item.id === claimed.id), false);
+    assert.equal(second.items.some((item) => item.id === stranger.id), false);
+    const listCalls = historySelects("saju_chat_threads").filter(
+      (call) => call.range && call.range.from === chatHistoryPageSize,
+    );
+    assert.equal(listCalls.length, 1);
+    assert.equal(hasFilter(listCalls[0], "eq", "guest_key_hash", hash), true);
+    assert.equal(hasFilter(listCalls[0], "is", "user_id", null), true);
+    assert.deepEqual(listCalls[0].orders, [
+      { column: "last_used_at", ascending: false },
+      { column: "id", ascending: false },
+    ]);
+
+    const nextMessages = await loadChatHistoryRoom(thread.id, 2);
+    assert.equal(nextMessages.ok, true);
+    if (!nextMessages.ok || !nextMessages.room) return;
+    assert.equal(nextMessages.room.isMember, false);
+    assert.equal(nextMessages.room.messages.length, 1);
+    assert.equal(nextMessages.room.messages[0].locked, true);
+    assert.equal(nextMessages.room.messages[0].conclusion, "비회원다음결론");
+    assert.equal(nextMessages.room.messages[0].reason, undefined);
+    assert.equal(JSON.stringify(nextMessages).includes(hiddenReason), false);
+    assert.equal(JSON.stringify(nextMessages).includes("다른손님질문고유"), false);
+    const messageCalls = historySelects("saju_chat_messages").filter(
+      (call) => call.range && call.range.from === chatHistoryPageSize,
+    );
+    assert.equal(messageCalls.length, 1);
+    assert.equal(hasFilter(messageCalls[0], "eq", "thread_id", thread.id), true);
+    assert.equal(
+      hasFilter(
+        messageCalls[0],
+        "eq",
+        "saju_chat_threads.guest_key_hash",
+        hash,
+      ),
+      true,
+    );
+    assert.equal(
+      hasFilter(messageCalls[0], "is", "saju_chat_threads.user_id", null),
+      true,
+    );
+    assert.match(messageCalls[0].columns, /saju_chat_threads!inner/);
+    assert.equal(claimed.user_id, memberId);
+    assert.equal(stranger.guest_key_hash, otherHash);
+    assertHistoryReadOnly(before);
+    assert.equal(jar.sets.length, 0);
+    assert.equal(jar.value, "a".repeat(43));
+    assert.equal(state.generates, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("이전 대화 조회는 방 조회 함수와 쿠키 발급을 쓰지 않는다", () => {
+  const source = readFileSync(
+    new URL("../lib/ai-saju/chat/service.ts", import.meta.url),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
+  const history = source.slice(source.indexOf("// 이전 대화 열람"));
+  assert.match(history, /export async function loadChatHistoryRoom/);
+  assert.equal(history.includes("findThread"), false);
+  assert.equal(history.includes("ensureGuestHash"), false);
+  assert.equal(history.includes(".update("), false);
+  assert.equal(history.includes(".insert("), false);
+  assert.equal(history.includes(".rpc("), false);
+  assert.equal(history.includes("last_used_at:"), false);
+  assert.match(history, /saju_chat_threads!inner/);
+  assert.match(history, /currentGuestHash/);
+  assert.match(history, /\.range\(from, to\)/);
+  assert.match(history, /\.order\("id", \{ ascending: false \}\)/);
+  assert.match(history, /\.order\("id", \{ ascending: true \}\)/);
 });
