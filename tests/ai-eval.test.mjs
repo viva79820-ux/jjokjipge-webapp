@@ -1829,6 +1829,110 @@ test("정상 추천 질문은 통과하고 추천 질문만의 금칙 표현은 
   }
 });
 
+test("성공한 대화 회차는 생성된 추천 질문을 결과에 남긴다", async () => {
+  const questions = ["12월 3일은 어떤가요?", "가을에는 어떤가요?"];
+  const chatCase = JSON.parse(
+    readFileSync(path.join(casesDir, "chat-love-001.json"), "utf8"),
+  );
+  const answer = [
+    "올해는 서두르지 않아도 돼요.",
+    "올해 흐름이 버티는 쪽에 가깝기 때문이에요.",
+    "올해는 계절을 나눠 보면 돼요.",
+    "한 가지부터 천천히 정리해 보면 좋아요.",
+  ].join("\n");
+
+  await withOutDir(async (outDir) => {
+    let systemText = "";
+    let userText = "";
+    await runEval({
+      generate: async (request) => {
+        const system = request.messages.find(
+          (message) => message.role === "system",
+        );
+        const user = request.messages.find(
+          (message) => message.role === "user",
+        );
+        if (system && typeof system.content === "string" && systemText === "") {
+          systemText = system.content;
+        }
+        if (user && typeof user.content === "string" && userText === "") {
+          userText = user.content;
+        }
+        return passingResult(request, {
+          data: {
+            ...passingChatAnswer(),
+            suggested_questions: [questions[0], 1, questions[1]],
+          },
+        });
+      },
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 1,
+    });
+    const raw = readFileSync(path.join(outDir, "results.json"), "utf8");
+    const report = readFileSync(path.join(outDir, "report.md"), "utf8");
+    const results = JSON.parse(raw);
+    const run = results.cases[0].runs[0];
+    const date = run.checks.find((check) => check.name === "date");
+    assert.equal(run.ok, true);
+    assert.deepEqual(run.suggestedQuestions, questions);
+    assert.equal(run.answer, answer);
+    assert.equal(date.pass, true);
+    assert.equal(systemText.length > 0, true);
+    assert.equal(userText.includes(chatCase.question), true);
+    assert.equal(raw.includes(chatCase.question), false);
+    assert.equal(raw.includes(systemText), false);
+    assert.equal(raw.includes(userText), false);
+    assert.equal(report.includes(chatCase.question), false);
+    assert.equal(report.includes(systemText), false);
+    assert.equal(report.includes(userText), false);
+  });
+
+  await withOutDir(async (outDir) => {
+    await runEval({
+      generate: async () => ({
+        ok: false,
+        error: "timeout",
+        message: "시간이 초과되었다",
+        provider: "mock",
+        model: "fake",
+        latencyMs: 4,
+      }),
+      casesDir,
+      outDir,
+      only: "chat-love-001",
+      repeat: 1,
+    });
+    const results = JSON.parse(
+      readFileSync(path.join(outDir, "results.json"), "utf8"),
+    );
+    const run = results.cases[0].runs[0];
+    assert.equal(run.ok, false);
+    assert.equal(run.answer, "");
+    assert.equal(run.excerpt, "");
+    assert.equal("suggestedQuestions" in run, false);
+  });
+
+  await withOutDir(async (outDir) => {
+    await runEval({
+      generate: async (request) => passingResult(request),
+      casesDir,
+      outDir,
+      only: "report-newyear-001",
+      repeat: 1,
+    });
+    const results = JSON.parse(
+      readFileSync(path.join(outDir, "results.json"), "utf8"),
+    );
+    const run = results.cases[0].runs[0];
+    assert.equal(results.cases[0].kind, "report");
+    assert.equal(run.ok, true);
+    assert.equal("suggestedQuestions" in run, false);
+    assert.match(run.excerpt, /올해는 마음을 급히지 않고/);
+  });
+});
+
 test("결과지 형식 경고는 실패로 세지 않는다", async () => {
   const previous = process.env.AI_PROVIDER;
   process.env.AI_PROVIDER = "mock";
