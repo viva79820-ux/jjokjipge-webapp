@@ -56,9 +56,21 @@
 | Vercel            | 호스팅. `main`이 운영 배포. 함수 지역 `vercel.json`의 `icn1`. 운영 주소는 https://angelsaju.com                                                                                                                             | `[확인 필요]`                                                                                                               |
 | 포트원            | 결과지 테스트 결제. 브라우저는 `@portone/browser-sdk`, 서버 단건 조회는 `https://api.portone.io` (`lib/payments/portone.ts`). 웹훅은 `POST /api/portone/webhook` (`lib/payments/portone-webhook.ts`, `@portone/server-sdk`) | 2026-12-04 현재 회사(엠지미디어) 계정. 인도 때 고객(쪽집게천사) 계정으로 이전. 테스트 채널은 [포트원 결제 확인](portone.md) |
 | Google Gemini API | 개발용 JSON 호출. `https://generativelanguage.googleapis.com` (`lib/ai/gemini.ts`). 운영 결과지에는 쓰지 않음. 2026-12-03 확인은 [배포·운영](operations.md) 5장                                                             | `[확인 필요]`                                                                                                               |
-| OpenAI API        | JSON 호출. `https://api.openai.com/v1/responses` (`lib/ai/openai.ts`). 2026-12-04 운영·미리보기는 `mock`이고, 공개할 때 OpenAI를 쓴다. [배포·운영](operations.md) 5장                                                       | 2026-12-04 현재 회사(엠지미디어) 계정, 프로젝트 `angelsaju`. 인도 때 고객(쪽집게천사) 계정에서 키를 새로 만들어 교체        |
+| OpenAI API        | JSON 호출. `https://api.openai.com/v1/responses` (`lib/ai/openai.ts`)는 `store: false`를 보낸다. 뜻은 아래 OpenAI 응답 저장. 2026-12-04 운영·미리보기는 `mock`이고, 공개할 때 OpenAI를 쓴다. [배포·운영](operations.md) 5장 | 2026-12-04 현재 회사(엠지미디어) 계정, 프로젝트 `angelsaju`. 인도 때 고객(쪽집게천사) 계정에서 키를 새로 만들어 교체        |
 | Resend            | 예약 확정·문의 답변 메일. `https://api.resend.com/emails` (`lib/email/send-resend.ts`). AI 사주 결과지 메일은 이 코드에 없다                                                                                                | `[확인 필요]`                                                                                                               |
 | Railway Storage   | 강의 영상 비공개 버킷. `lib/lectures/video/railway.ts`. AI 사주 이미지는 여기 있지 않음                                                                                                                                     | `[확인 필요]`                                                                                                               |
+
+### OpenAI 응답 저장
+
+`lib/ai/openai.ts`는 `POST https://api.openai.com/v1/responses` 본문에 `store: false`를 넣는다. 이 값은 Responses API가 답변을 나중에 조회할 수 있도록 저장하는 설정을 끈다. [Responses 생성](https://developers.openai.com/api/reference/resources/responses/methods/create)의 `store`는 만든 답변을 나중에 API로 조회하도록 저장할지이고, 빼면 기본은 `true`이며 `true`이면 최소 30일 저장한다(2026-12-07).
+
+2026-12-07에 읽은 [Data controls in the OpenAI platform](https://developers.openai.com/api/docs/guides/your-data)을 기준으로 적는다. 그 문서는 API에 남는 데이터를 애플리케이션 상태와 남용 방지 로그로 나눈다. 남용 방지 로그의 기본 보관과 프로젝트별 설정은 애플리케이션 상태의 `store`와 별개다.
+
+애플리케이션 상태. 문서는 `/v1/responses`가 기본으로, 또는 `store`가 `true`일 때, 응답 데이터를 최소 30일 저장한다고 적는다. 이 코드는 `store: false`로 그 저장을 끈다. 본문에는 `background`, 음성, 이미지, 파일을 넣지 않는다. 같은 절이 그 기능에 적어 둔 임시 저장은 이 요청에 해당하지 않는다. 같은 절은 프롬프트 캐시가 GPU에 암호화된 값을 애플리케이션 상태로 최대 24시간 둘 수 있다고 적는다. 이 호출에서 그 캐시가 생기는지는 `[확인 필요]`다.
+
+남용 방지 로그. 문서는 이 로그를 API 사용마다 기본으로 만들고, 법령이 더 긴 보관을 요구하거나 서비스 또는 제3자를 해로부터 보호하는 데 합리적으로 필요한 경우를 빼면 최대 30일 보관한다고 적는다. 승인을 받은 조직은 조직 설정과 프로젝트 설정을 따로 둔다. 프로젝트는 `default`로 조직 설정을 따르거나, Zero Data Retention, Modified Abuse Monitoring, None 가운데 하나를 고른다. None은 그 프로젝트에서 Zero Data Retention과 Modified Abuse Monitoring을 끈다.
+
+회사 계정과 프로젝트 `angelsaju`의 Data Retention 값, 학습 데이터 제공 동의는 `[확인 필요]`다. 문서는 플랫폼 기본으로 2023-03-01부터 API로 보낸 데이터를 모델 학습에 쓰지 않고, 고객이 명시적으로 동의한 경우만 예외라고 적는다.
 
 ## 4. 글꼴·이미지
 
