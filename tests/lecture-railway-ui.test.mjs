@@ -133,7 +133,7 @@ test("Railway 올리기는 mp4만 받고 presigned-put으로 진행률과 완료
   assert.equal(view.lessonAccept(true), "video/mp4,.mp4");
   assert.equal(
     view.railwayUploadHint,
-    "mp4 파일만 올릴 수 있어요. 아이폰은 설정 → 카메라 → 포맷 → '높은 호환성'으로 찍으면 mp4로 저장돼요.",
+    "mp4 파일만 올릴 수 있어요. 아이폰 설정 → 카메라 → 포맷의 '높은 호환성'은 H.264 녹화 설정이에요. MOV 파일은 MP4로 내보낸 뒤 올려 주세요.",
   );
 
   const movUpload = await flow.prepareLessonUpload({
