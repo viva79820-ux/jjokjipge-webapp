@@ -39,6 +39,12 @@ export function isAiSajuReportPath(pathname: string | null) {
   );
 }
 
+// 결제 복귀는 결과지를 만드는 동안 "결과지" 머리줄을 따로 쓴다.
+// 하단 메뉴는 여기서 숨기지 않는다.
+export function isAiSajuPayReturnPath(pathname: string | null) {
+  return normalizedPathname(pathname) === "/ai-saju/pay/return";
+}
+
 export function hidesSharedSiteChrome(pathname: string | null) {
   return (
     isCounselorDetailPath(pathname) ||

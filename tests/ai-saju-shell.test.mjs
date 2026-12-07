@@ -26,8 +26,12 @@ function load(file) {
 }
 
 const { isAiSajuEnabled } = load("lib/ai-saju/feature.ts");
-const { hidesSharedSiteChrome, hidesSiteBottomBar, isAiSajuSectionPath } =
-  load("lib/site-path.ts");
+const {
+  hidesSharedSiteChrome,
+  hidesSiteBottomBar,
+  isAiSajuPayReturnPath,
+  isAiSajuSectionPath,
+} = load("lib/site-path.ts");
 const {
   aiSajuCharacterByKey,
   aiSajuCharacters,
@@ -94,6 +98,35 @@ test("사이트 하단 바는 스위치가 켜진 AI 사주 경로에서만 숨�
   assert.match(nav, /aiSajuEnabled=\{isAiSajuEnabled\(\)\}/);
   assert.equal(chrome.includes("process.env"), false);
   assert.equal(chrome.split("hidesSharedSiteChrome").length - 1, 3);
+});
+
+test("결제 복귀에서 결과지를 만드는 동안 공통 헤더만 숨긴다", () => {
+  const reportId = "/ai-saju/report/00000000-0000-4000-8000-000000000000";
+  assert.equal(isAiSajuPayReturnPath("/ai-saju/pay/return"), true);
+  assert.equal(isAiSajuPayReturnPath("/ai-saju/pay/return/"), true);
+  assert.equal(
+    isAiSajuPayReturnPath("/ai-saju/pay/return?paymentId=saju-1"),
+    true,
+  );
+  assert.equal(isAiSajuPayReturnPath("/ai-saju/pay/return#done"), true);
+  assert.equal(isAiSajuPayReturnPath("/ai-saju/pay"), false);
+  assert.equal(isAiSajuPayReturnPath("/ai-saju/pay/returns"), false);
+  assert.equal(isAiSajuPayReturnPath("/ai-saju/start/newyear"), false);
+  assert.equal(isAiSajuPayReturnPath(reportId), false);
+  assert.equal(isAiSajuPayReturnPath(null), false);
+  assert.equal(hidesSharedSiteChrome("/ai-saju/pay/return"), false);
+  assert.equal(hidesSharedSiteChrome(reportId), true);
+  assert.equal(hidesSiteBottomBar("/ai-saju/pay/return", false), false);
+  assert.equal(hidesSiteBottomBar("/ai-saju/pay/return", true), true);
+
+  const chrome = read("components/site-chrome.tsx");
+  const header = chrome.slice(
+    chrome.indexOf("function SiteHeaderGate"),
+    chrome.indexOf("function BottomTabsGate"),
+  );
+  const bottom = chrome.slice(chrome.indexOf("function BottomTabsGate"));
+  assert.match(header, /isAiSajuPayReturnPath\(pathname\)/);
+  assert.equal(bottom.includes("isAiSajuPayReturnPath"), false);
 });
 
 test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
