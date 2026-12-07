@@ -1,0 +1,20 @@
+{
+  "id": "chat-gathering-001",
+  "kind": "chat",
+  "character": "seonnyeo",
+  "birth": {
+    "calendar": "solar",
+    "year": 2003,
+    "month": 6,
+    "day": 21,
+    "hour": 13,
+    "minute": 40
+  },
+  "gender": "male",
+  "question": "새로운 모임에서 말이 잘 안 나와요. 사람들과의 흐름은 어떻게 보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}
