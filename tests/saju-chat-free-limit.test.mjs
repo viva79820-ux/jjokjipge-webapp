@@ -109,6 +109,7 @@ const originalConsole = new Map(
   consoleMethods.map((method) => [method, console[method]]),
 );
 let savedEnabled;
+let savedChat;
 
 function successResult() {
   return {
@@ -152,7 +153,9 @@ function reset() {
     };
   }
   savedEnabled = process.env.AI_SAJU_ENABLED;
+  savedChat = process.env.AI_SAJU_CHAT_ENABLED;
   process.env.AI_SAJU_ENABLED = "1";
+  process.env.AI_SAJU_CHAT_ENABLED = "1";
 }
 
 function restore() {
@@ -161,6 +164,8 @@ function restore() {
   }
   if (savedEnabled === undefined) delete process.env.AI_SAJU_ENABLED;
   else process.env.AI_SAJU_ENABLED = savedEnabled;
+  if (savedChat === undefined) delete process.env.AI_SAJU_CHAT_ENABLED;
+  else process.env.AI_SAJU_CHAT_ENABLED = savedChat;
 }
 
 function match(row, filters) {

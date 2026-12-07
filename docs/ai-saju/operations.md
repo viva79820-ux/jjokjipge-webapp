@@ -17,7 +17,7 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 | `/ai-saju/report/[orderId]`                         | 결과지. 검색 엔진 수집 안 함. 스위치가 꺼지면 `/ai-saju`로 보낸다. `ready`가 아니면 상태 화면           | `getSajuReportView`. 상태 화면은 `getSajuReportStatus`, `retrySajuReport`                                             | `saju_orders`, `saju_products`, `saju_reports`   |
 | `/ai-saju/me`                                       | 이름·휴대폰으로 다시 찾기. 1건이면 결과지로 바로 이동. 2건 이상이면 목록. 잠금 안내                     | `lookupSajuOrders`                                                                                                    | `saju_orders`, `saju_lookup_attempts`            |
 | `/ai-saju/characters/[key]`                         | 마고·선녀·토닥 소개. 키는 `mago`, `seonnyeo`, `todak`. 그 밖은 404. 스위치가 꺼지면 `/ai-saju`로 보낸다 | 미리보기 상품이 있을 때 `getAiSajuProduct`                                                                            | `saju_products`                                  |
-| `/ai-saju/chat`, `/ai-saju/chat/[character]`        | 스위치가 꺼지면 `/ai-saju`로 보낸다. 켜지면 캐릭터 선택과 대화방. 문구 "대화 · 1/31 열려요". 상담권 구매 버튼은 비활성 "곧 열려요" | 대화방은 `loadChatRoom`. 상담권을 결제해 만드는 서버 함수는 없다                                                      | `saju_chat_threads`, `saju_chat_messages`, `saju_chat_passes` |
+| `/ai-saju/chat`, `/ai-saju/chat/[character]`        | `AI_SAJU_ENABLED`가 꺼지면 `/ai-saju`로 보낸다. 그 값만 `1`이면 `/ai-saju/chat`은 "대화 · 1/31 열려요"이고, `/ai-saju/chat/[character]`는 그 안내로 돌아가며 질문 전송도 막힌다. `AI_SAJU_ENABLED`와 `AI_SAJU_CHAT_ENABLED`가 정확히 `1`이면 문구는 "대화"와 "대화하기"이고 대화방이 열린다. 상담권 구매 버튼은 비활성 "곧 열려요" | 대화방이 열릴 때만 `loadChatRoom`. 꺼지면 `startChatThreadAction`과 `sendChatQuestionAction`이 `disabled`. 상담권을 결제해 만드는 서버 함수는 없다 | `saju_chat_threads`, `saju_chat_messages`, `saju_chat_passes` |
 | `/ai-saju/result`                                   | `/ai-saju`로 보낸다. 옛 예시 결과는 없다                                                                | 없음                                                                                                                  | 없음                                             |
 | `/admin/saju-products`, `/admin/saju-products/[id]` | 관리자 상품. 메뉴 이름 "AI 사주 상품"                                                                   | 목록·상세는 조회. 저장은 `updateSajuProduct`                                                                          | `saju_products`                                  |
 | `/admin/saju-orders`, `/admin/saju-orders/[id]`     | 관리자 주문. 메뉴 이름 "AI 사주 주문"                                                                   | 목록·상세·결과지 조회. `changeSajuOrder`, `retrySajuReport`                                                           | `saju_orders`, `saju_reports`                    |
@@ -56,15 +56,16 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 ## 3. 환경변수
 
-값은 적지 않는다. 로컬 파일은 `.env.local`이고 저장소에 커밋하지 않는다. 아래 이름은 2026-12-04에 `process.env`로 읽는 파일을 확인한 것이다. 구분 Config는 Vercel에서 브라우저로 나가는 공개 값(`NEXT_PUBLIC_`)이다. Secret은 서버만 읽는 값이다. 2026-12-04에 콘솔에서 확인한 칸만 상태를 적고, 그 밖은 `[확인 필요]`다.
+값은 적지 않는다. 로컬 파일은 `.env.local`이고 저장소에 커밋하지 않는다. 아래 이름은 2026-12-04에 `process.env`로 읽는 파일을 확인한 것이다. `AI_SAJU_CHAT_ENABLED`는 그 뒤에 생겼고, 2026-12-04에는 없었다. 구분 Config는 Vercel에서 브라우저로 나가는 공개 값(`NEXT_PUBLIC_`)이다. Secret은 서버만 읽는 값이다. 2026-12-04에 콘솔에서 확인한 칸만 상태를 적고, 그 밖은 `[확인 필요]`다.
 
-비었을 때 코드 기본값: `AI_SAJU_ENABLED`는 `1`이 아니면 꺼짐, `AI_PROVIDER`는 `mock`, `AI_TIMEOUT_MS`는 60000, `GEMINI_THINKING_LEVEL`은 `low`, `AI_MONTHLY_LIMIT_USD`는 50이다.
+비었을 때 코드 기본값: `AI_SAJU_ENABLED`와 `AI_SAJU_CHAT_ENABLED`는 `1`이 아니면 꺼짐, `AI_PROVIDER`는 `mock`, `AI_TIMEOUT_MS`는 60000, `GEMINI_THINKING_LEVEL`은 `low`, `AI_MONTHLY_LIMIT_USD`는 50이다. 대화는 두 값이 모두 정확히 `1`일 때만 켜진다.
 
 `NEXT_PUBLIC_` 값은 빌드할 때 들어간다. 바꾼 뒤에는 빌드 캐시 없이 다시 배포해야 한다. 2026-12-04 미리보기에서 이 값이 빌드에 없어 결제창이 열리지 않았다.
 
 | 이름 | 구분 | Production / Preview | 읽는 코드 | 발급 위치 |
 | --- | --- | --- | --- | --- |
 | `AI_SAJU_ENABLED` | Secret | Production 비움. Preview `1` (2026-12-04) | `lib/ai-saju/feature.ts` | 운영자가 Vercel에 넣는다. 공개할 때 Production에 `1`을 넣고 다시 배포한다 |
+| `AI_SAJU_CHAT_ENABLED` | Secret | 2026-12-04에는 없었음 | `lib/ai-saju/feature.ts` | 운영자가 Vercel에 넣는다. 12/31 가오픈에는 Production·Preview를 비운다. 2027-01-31 공식 오픈 때 Production에 `1`을 넣고 빌드 캐시 없이 다시 배포한다. 정확히 `1`일 때만 켜지고, 빈 값·`0`·`true`는 꺼짐이다. 결과지 스위치도 `1`이어야 대화가 켜진다 |
 | `SAJU_ACCESS_SECRET` | Secret | Preview는 2026-12-04에 넣음. Production은 `[확인 필요]` | `lib/ai-saju/access.ts` | 32자 이상 임의 문자열. `.env.local`, Vercel Production·Preview. 없거나 32자 미만이면 열람 쿠키를 주지 않는다 |
 | `AI_PROVIDER` | Secret | Production 비움(코드 기본 `mock`). Preview `mock` (2026-12-04) | `lib/ai/index.ts`. 평가 스크립트 `scripts/ai-eval/run.mjs`도 읽는다 | 운영자가 넣는다. `gemini`, `openai`, `mock`만 유효하고 그 밖은 `config_missing` |
 | `OPENAI_API_KEY` | Secret | Production·Preview 모두 넣음 (2026-12-04) | `lib/ai/index.ts` | OpenAI. 회사(엠지미디어) 계정의 프로젝트 `angelsaju`, 서비스 계정 키 `angelsaju-vercel`. `AI_PROVIDER=openai`일 때 필요 |
@@ -98,7 +99,9 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 ### 대화 탭과 관리자
 
-스위치가 꺼지면 대화 주소도 `/ai-saju`로 간다. 켜지면 `/ai-saju/chat`은 캐릭터 선택이고, 문구는 "대화 · 1/31 열려요"다. 공식 오픈은 2027-01-31이다.
+`AI_SAJU_ENABLED`가 꺼지면 `/ai-saju/chat`과 `/ai-saju/chat/[character]`는 `/ai-saju`로 간다. 결과지만 켜지고 `AI_SAJU_CHAT_ENABLED`가 정확히 `1`이 아니면 `/ai-saju/chat` 문구는 "대화 · 1/31 열려요"다. 상담사 대화방 주소는 그 안내로 돌아가 입장이 막히고, `startChatThreadAction`과 `sendChatQuestionAction`은 `disabled`라 질문 전송도 막힌다. 두 값이 정확히 `1`이면 문구는 "대화"이고 버튼은 "대화하기"다. `isAiSajuChatEnabled`는 그때만 참이다. 빈 값, `0`, `true`는 꺼짐이다.
+
+12/31 가오픈에는 `AI_SAJU_ENABLED`만 `1`로 두고 `AI_SAJU_CHAT_ENABLED`는 비운다. 대화 스위치를 `1`로 바꾸는 것은 2027-01-31 공식 오픈 때다. 그때 Production에 `AI_SAJU_CHAT_ENABLED=1`을 넣고 빌드 캐시 없이 다시 배포한 뒤에만 대화방이 열린다. 그 전에는 비운다.
 
 상담권은 9,900원, 질문 10개, 결제 후 14일이다. 화면 문구는 `app/(site)/ai-saju/chat/page.tsx`와 `components/ai-saju/chat/chat-room.tsx`에 있고, `supabase/migrations/20261204150000_saju_chat.sql` 주석도 같다. `saju_chat_passes.questions_total` 기본값은 10이다. 금액 9,900과 14일은 그 표의 검사 조건이 아니다. 상담권은 PG 결제가 확정된 뒤에 만든다. 2026-12-04 코드의 구매 버튼은 비활성 "곧 열려요"이고, 확정 뒤에 상담권 행을 넣는 서버 함수는 없다.
 
@@ -108,7 +111,7 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 상품 노출은 스위치와 따로다. 관리자 `/admin/saju-products`에서 상품을 열고 노출을 저장한다. 저장은 `updateSajuProduct`가 `is_visible`을 바꾸고, 그 요청을 처리한 배포에서 캐시 태그 `saju-products`와 `saju-product:{slug}`를 `updateTag`로 비운다. 손님 목록은 `use cache`라 배포마다 캐시가 따로다. 운영 관리자에서 저장해도 미리보기 캐시는 비워지지 않는다. 미리보기를 점검할 때는 그 미리보기 주소의 관리자에서 저장한다. 2026-12-04에 확인했다. 손님 목록과 시작 화면, 주문 생성은 `is_visible`이 참인 행만 본다. 초기 두 상품은 숨김이다.
 
-근거: `lib/ai-saju/feature.ts`, `components/ai-saju/coming-soon.tsx`, `app/(site)/ai-saju/page.tsx`, `app/(site)/ai-saju/layout.tsx`, `app/(site)/ai-saju/chat/page.tsx`, `app/(site)/ai-saju/chat/[character]/page.tsx`, `components/ai-saju/chat/chat-room.tsx`, `app/(site)/ai-saju/characters/[key]/page.tsx`, `components/ai-saju/start/pay-step.tsx`, `app/admin/(panel)/saju-products/editor.tsx`, `app/admin/(panel)/saju-chat/page.tsx`, `components/admin/menu-tabs.tsx`, `lib/admin/saju-product-actions.ts`, `lib/ai-saju/products.ts`, `lib/ai-saju/product-detail.ts`, `lib/ai-saju/order-actions.ts`, `supabase/migrations/20261203130000_saju_products.sql`, `supabase/migrations/20261204150000_saju_chat.sql`
+근거: `lib/ai-saju/feature.ts`, `components/ai-saju/coming-soon.tsx`, `app/(site)/ai-saju/page.tsx`, `app/(site)/ai-saju/layout.tsx`, `app/(site)/ai-saju/chat/page.tsx`, `app/(site)/ai-saju/chat/[character]/page.tsx`, `lib/ai-saju/chat/actions.ts`, `components/ai-saju/chat/chat-room.tsx`, `app/(site)/ai-saju/characters/[key]/page.tsx`, `components/ai-saju/start/pay-step.tsx`, `app/admin/(panel)/saju-products/editor.tsx`, `app/admin/(panel)/saju-chat/page.tsx`, `components/admin/menu-tabs.tsx`, `lib/admin/saju-product-actions.ts`, `lib/ai-saju/products.ts`, `lib/ai-saju/product-detail.ts`, `lib/ai-saju/order-actions.ts`, `supabase/migrations/20261203130000_saju_products.sql`, `supabase/migrations/20261204150000_saju_chat.sql`
 
 ## 5. AI 제공자
 

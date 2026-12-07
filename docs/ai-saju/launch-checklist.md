@@ -6,7 +6,7 @@
 
 검수는 공개한 뒤 `https://angelsaju.com`에서 한다. 미리보기도 운영과 같은 데이터베이스를 쓴다. 검수 주문은 운영에서만 만든다 (`docs/ai-saju/operations.md` 9절).
 
-대화 탭은 가오픈 범위가 아니다. 공식 오픈은 2027-01-31이다. 대화 탭용 개인정보 처리방침·이용약관·환불 방침의 적용과 사전 안내는 아래 "대화 탭 방침 사전 안내"를 따른다. 스위치를 켠 뒤 `/ai-saju/chat`에 "대화 · 1/31 열려요"가 보이고 상담권 구매가 "곧 열려요"인 것은 정상이다 (`app/(site)/ai-saju/chat/page.tsx`). 이 문구가 보인다고 가오픈 검수를 실패로 두지 않는다.
+대화 탭은 가오픈 범위가 아니다. 공식 오픈은 2027-01-31이다. 대화 탭용 개인정보 처리방침·이용약관·환불 방침의 적용과 사전 안내는 아래 "대화 탭 방침 사전 안내"를 따른다. 12/31에는 `AI_SAJU_ENABLED`만 `1`로 두고 `AI_SAJU_CHAT_ENABLED`는 비운다. 그때 `/ai-saju/chat`에 "대화 · 1/31 열려요"가 보이고, `/ai-saju/chat/mago` 같은 상담사 대화방 주소는 그 안내로 돌아간다. 이 안내가 보인다고 가오픈 검수를 실패로 두지 않는다. 대화방과 질문 전송은 두 값이 모두 `1`일 때만 된다 (`lib/ai-saju/feature.ts`, `app/(site)/ai-saju/chat/page.tsx`).
 
 ## 대화 탭 방침 사전 안내
 
@@ -43,11 +43,12 @@
 
 값은 적지 않는다. 칸이 있는지만 보고, 키 문자열은 복사하지 않는다. 아래 "2026-12-04 기록"은 `docs/ai-saju/operations.md` 3절이고, 그 열은 2026-12-04 기록 그대로다. 2026-12-07에 다시 본 것은 위의 "2026-12-07 확인"뿐이다. 거기서 확인하지 않은 칸은 여전히 `[확인 필요]`다.
 
-12/30에는 Production의 `AI_SAJU_ENABLED`를 비운 채로 둔다. `1`로 바꾸는 것은 2절이다.
+12/30에는 Production의 `AI_SAJU_ENABLED`를 비운 채로 둔다. `1`로 바꾸는 것은 2절이다. `AI_SAJU_CHAT_ENABLED`는 12/30과 12/31 모두 비운다. `1`로 바꾸는 것은 2027-01-31 대화 공식 오픈 때다.
 
 | 이름                                   | 12/30에 볼 것                                                                                                           | 2026-12-04 기록                            |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | `AI_SAJU_ENABLED`                      | Production은 비어 있음. Preview는 `1`                                                                                   | Production 비움. Preview `1`               |
+| `AI_SAJU_CHAT_ENABLED`                 | Production·Preview 모두 비움. 결과지 스위치도 `1`일 때만 대화가 켜짐. 빈 값·`0`·`true`는 꺼짐                            | 이 변수는 2026-12-04에 없었음              |
 | `SAJU_ACCESS_SECRET`                   | Production·Preview 모두 32자 이상인 값이 있음. 없거나 짧으면 결과지 열람 쿠키를 주지 않아 6단계 다시 보기가 막힌다      | Preview는 넣음. Production은 `[확인 필요]` |
 | `AI_PROVIDER`                          | Production·Preview 모두 `mock`이거나 비어 있음(비면 코드 기본 `mock`). `openai`로 바꾸기 전에 아래 크레딧 확인을 끝낸다 | Production 비움. Preview `mock`            |
 | `OPENAI_API_KEY`                       | Production·Preview 모두 칸이 있음. `AI_PROVIDER=openai`일 때 필요                                                       | 둘 다 넣음                                 |
@@ -122,10 +123,10 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 ## 2. 가오픈 당일 공개 순서
 
-1. Vercel Production에 `AI_SAJU_ENABLED=1`을 넣는다. 값이 정확히 `1`일 때만 새 화면이 열린다. 빈 문자열, `0`, `true`는 꺼짐이다 (`lib/ai-saju/feature.ts`).
+1. Vercel Production에 `AI_SAJU_ENABLED=1`을 넣는다. `AI_SAJU_CHAT_ENABLED`는 비운다. 값이 정확히 `1`일 때만 그 스위치가 켜진다. 빈 문자열, `0`, `true`는 꺼짐이다. 대화방은 두 변수가 모두 `1`일 때만 열린다 (`lib/ai-saju/feature.ts`).
 2. OpenAI 크레딧과 키 월 한도를 1절에서 확인했고 공개 제공자를 OpenAI로 두기로 했으면 Production `AI_PROVIDER=openai`를 넣는다. 잔액이 없거나 아직 결정하지 않았으면 비우거나 `mock`으로 둔다. 비면 `mock`이다 (`lib/ai/index.ts`, `docs/ai-saju/operations.md` 5절).
 3. 그 Production 배포를 빌드 캐시 없이 다시 배포한다. `NEXT_PUBLIC_` 값은 빌드에 들어가므로 캐시가 있으면 결제창 설정이 빠질 수 있다 (`docs/ai-saju/operations.md` 3절).
-4. `https://angelsaju.com/ai-saju`를 연다. 제목이 "내 사주, 무료로 먼저 보기"이면 새 홈이다. "AI 사주는 준비 중이에요"이면 스위치가 아직 꺼진 배포다 (`app/(site)/ai-saju/page.tsx`, `components/ai-saju/coming-soon.tsx`).
+4. `https://angelsaju.com/ai-saju`를 연다. 제목이 "내 사주, 무료로 먼저 보기"이면 새 홈이다. "AI 사주는 준비 중이에요"이면 결과지 스위치가 아직 꺼진 배포다 (`app/(site)/ai-saju/page.tsx`, `components/ai-saju/coming-soon.tsx`). 이어서 `/ai-saju/chat`을 연다. "대화 · 1/31 열려요"가 보여야 한다. `/ai-saju/chat/mago`, `/ai-saju/chat/seonnyeo`, `/ai-saju/chat/todak`은 그 안내로 돌아가야 한다. 상담사 대화방이 열리면 `AI_SAJU_CHAT_ENABLED`가 `1`인 배포다.
 5. 새 홈인데 "지금 준비 중인 풀이예요"이면 상품이 숨김이다. 그 운영 배포의 관리자 `/admin/saju-products`에서 `newyear`(신년 종합운)와 `love-marriage`(연애·결혼 사주)를 열고 노출을 저장한다. 초기 데이터는 둘 다 숨김이다. 손님 목록 캐시는 배포마다 따로라, 방금 배포한 운영 관리자에서 저장해야 그 화면이 비워진다. 운영 DB의 현재 노출 값은 이 문서에서 조회하지 않았으므로 `[확인 필요]`다 (`supabase/migrations/20261203130000_saju_products.sql`, `app/admin/(panel)/saju-products/editor.tsx`, `docs/ai-saju/operations.md` 4절).
 6. `https://angelsaju.com/sitemap.xml`을 연다. 켜면 sitemap.xml에 `/ai-saju`가 들어간다(하위 주소는 넣지 않음). `/ai-saju`가 있는지 본다 (`lib/sitemap/entries.ts`, `app/sitemap.ts`).
 
@@ -193,4 +194,4 @@ Gemini 무료 등급은 가오픈 제공자로 쓰지 않는다. 손님 정보�
 - `[테스트]신년`, `[테스트]연애` 주문은 지우지 않는다. 이름으로 구분한다. 결제 상태를 취소·환불로 바꾸지 않는다 (`lib/ai-saju/order-rules.ts`의 이름 규칙, 관리자 목록은 `app/admin/(panel)/saju-orders/page.tsx`).
 - 테스트 결제는 실제 청구가 없다. 화면 문구는 "테스트 결제 완료 · 실제 청구 없음"이다 (`components/ai-saju/pay/payment-waiting.tsx`, `docs/ai-saju/portone.md` 테스트 모드).
 - 검수를 통과한 뒤에도 공개를 유지할지는 대표님 지시에 따른다. 가리려면 4절대로 `AI_SAJU_ENABLED`를 비우고 다시 배포한다.
-- 대화 탭 방침은 앞의 "대화 탭 방침 사전 안내"를 따른다. 2026-12-31까지 처리방침 화면과 공지사항에 예고를 게시하고 회원 이메일 안내를 마치는 것을 목표로 한다. 2027-01-01은 시행일 2027-01-31 기준 30일 전이다. 2027-01-30까지 v1.1을 적용하며, v1.2는 2027-01-31에 시행한다. 문안 확정과 실제 게시·발송은 남은 일이다. 대화 공식 오픈(2027-01-31)은 이 검수 뒤에 따로 한다.
+- 대화 탭 방침은 앞의 "대화 탭 방침 사전 안내"를 따른다. 2026-12-31까지 처리방침 화면과 공지사항에 예고를 게시하고 회원 이메일 안내를 마치는 것을 목표로 한다. 2027-01-01은 시행일 2027-01-31 기준 30일 전이다. 2027-01-30까지 v1.1을 적용하며, v1.2는 2027-01-31에 시행한다. 문안 확정과 실제 게시·발송은 남은 일이다. 대화 공식 오픈(2027-01-31)은 이 검수 뒤에 따로 한다. 그때 Production `AI_SAJU_CHAT_ENABLED=1`을 넣고 빌드 캐시 없이 다시 배포한 뒤에만 대화방이 열린다. 그 전에는 비운다.
