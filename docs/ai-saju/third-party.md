@@ -2,7 +2,7 @@
 
 이 글은 계약 인도물 중 외부 구성요소·라이선스 목록의 초안이다. 패키지 표는 `package.json`의 `dependencies`와 `devDependencies` 전체다. 버전은 `package-lock.json`의 `packages["node_modules/<이름>"].version`이다. 라이선스는 그 패키지 설치본 `package.json`의 `license` 칸이다. 확인 일자는 2026-12-04이고, 기준 잠금 파일은 `main` `3db5df70e672fc408fde62e2e3e13c30466ae24d`에 포함된 잠금 파일이다.
 
-"AI 사주" 열은 이 기능의 화면·`lib/ai`·`lib/ai-saju`·`lib/saju`·`lib/payments`·관리자 사주 화면이 그 패키지를 불러 쓰거나, 그 화면의 글꼴·빌드에 쓰면 `사용`이다. OpenAI와 포트원의 계정 주체는 2026-12-04 콘솔 기준이다. 다른 서비스의 계정 주인은 코드에 없으므로 `[확인 필요]`다. 키와 비밀값은 적지 않는다.
+"AI 사주" 열은 이 기능의 화면·`lib/ai`·`lib/ai-saju`·`lib/saju`·`lib/payments`·관리자 사주 화면이 그 패키지를 불러 쓰거나, 그 화면의 글꼴·빌드에 쓰면 `사용`이다. 포트원의 계정 주체는 2026-12-04 콘솔 기준이다. OpenAI는 2026-12-07 콘솔에서 표시명과 프로젝트만 보았고, 회사 계정 소유권은 확인하지 않았다. 다른 서비스의 계정 주인은 코드에 없으므로 `[확인 필요]`다. 키와 비밀값은 적지 않는다.
 
 ## 1. npm 패키지
 
@@ -48,7 +48,7 @@
 
 ## 3. 외부 서비스
 
-코드가 부르는 서비스만 적는다. OpenAI와 포트원만 2026-12-04에 계정 주체를 적었다. 다른 서비스의 계정 주인은 확인하지 않았다.
+코드가 부르는 서비스만 적는다. 포트원만 2026-12-04에 계정 주체를 적었다. OpenAI는 2026-12-07 콘솔에서 본 표시명과 프로젝트를 적고, 회사 계정 소유권은 확인하지 않았다. 다른 서비스의 계정 주인은 확인하지 않았다.
 
 | 서비스            | 쓰는 곳                                                                                                                                                                                                                     | 계정 주인                                                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
@@ -56,7 +56,7 @@
 | Vercel            | 호스팅. `main`이 운영 배포. 함수 지역 `vercel.json`의 `icn1`. 운영 주소는 https://angelsaju.com                                                                                                                             | `[확인 필요]`                                                                                                               |
 | 포트원            | 결과지 테스트 결제. 브라우저는 `@portone/browser-sdk`, 서버 단건 조회는 `https://api.portone.io` (`lib/payments/portone.ts`). 웹훅은 `POST /api/portone/webhook` (`lib/payments/portone-webhook.ts`, `@portone/server-sdk`) | 2026-12-04 현재 회사(엠지미디어) 계정. 인도 때 고객(쪽집게천사) 계정으로 이전. 테스트 채널은 [포트원 결제 확인](portone.md) |
 | Google Gemini API | 개발용 JSON 호출. `https://generativelanguage.googleapis.com` (`lib/ai/gemini.ts`). 운영 결과지에는 쓰지 않음. 2026-12-03 확인은 [배포·운영](operations.md) 5장                                                             | `[확인 필요]`                                                                                                               |
-| OpenAI API        | JSON 호출. `https://api.openai.com/v1/responses` (`lib/ai/openai.ts`)는 `store: false`를 보낸다. 뜻은 아래 OpenAI 응답 저장. 2026-12-04 운영·미리보기는 `mock`이고, 공개할 때 OpenAI를 쓴다. [배포·운영](operations.md) 5장 | 2026-12-04 현재 회사(엠지미디어) 계정, 프로젝트 `angelsaju`. 인도 때 고객(쪽집게천사) 계정에서 키를 새로 만들어 교체        |
+| OpenAI API        | JSON 호출. `https://api.openai.com/v1/responses` (`lib/ai/openai.ts`)는 `store: false`를 보낸다. 뜻은 아래 OpenAI 응답 저장. 2026-12-04 운영·미리보기는 `mock`이고, 공개할 때 OpenAI를 쓴다. [배포·운영](operations.md) 5장 | 2026-12-07 콘솔에서 표시명 Personal인 조직에 프로젝트 `angelsaju`가 보였다. 회사 계정 소유권과 운영 배포가 그 프로젝트에 연결되는지는 확인하지 않았다. 인도 때 고객(쪽집게천사) 계정에서 키를 새로 만들어 교체 |
 | Resend            | 예약 확정·문의 답변 메일. `https://api.resend.com/emails` (`lib/email/send-resend.ts`). AI 사주 결과지 메일은 이 코드에 없다                                                                                                | `[확인 필요]`                                                                                                               |
 | Railway Storage   | 강의 영상 비공개 버킷. `lib/lectures/video/railway.ts`. AI 사주 이미지는 여기 있지 않음                                                                                                                                     | `[확인 필요]`                                                                                                               |
 
@@ -64,13 +64,15 @@
 
 `lib/ai/openai.ts`는 `POST https://api.openai.com/v1/responses` 본문에 `store: false`를 넣는다. 이 값은 Responses API가 답변을 나중에 조회할 수 있도록 저장하는 설정을 끈다. [Responses 생성](https://developers.openai.com/api/reference/resources/responses/methods/create)의 `store`는 만든 답변을 나중에 API로 조회하도록 저장할지이고, 빼면 기본은 `true`이며 `true`이면 최소 30일 저장한다(2026-12-07).
 
-2026-12-07에 읽은 [Data controls in the OpenAI platform](https://developers.openai.com/api/docs/guides/your-data)을 기준으로 적는다. 그 문서는 API에 남는 데이터를 애플리케이션 상태와 남용 방지 로그로 나눈다. 남용 방지 로그의 기본 보관과 프로젝트별 설정은 애플리케이션 상태의 `store`와 별개다.
+공식 근거는 2026-12-07에 읽은 [Data controls in the OpenAI platform](https://developers.openai.com/api/docs/guides/your-data)이다. 그 문서는 API에 남는 데이터를 애플리케이션 상태와 남용 방지 로그로 나눈다. `store: false`로 끄는 것은 애플리케이션 상태 가운데 응답을 나중에 다시 조회하도록 저장하는 쪽이다. 남용 방지 로그는 그 값으로 꺼지지 않는다. 남용 방지 로그의 기본 보관과 프로젝트별 설정도 그 재조회용 저장과 별개다.
 
-애플리케이션 상태. 문서는 `/v1/responses`가 기본으로, 또는 `store`가 `true`일 때, 응답 데이터를 최소 30일 저장한다고 적는다. 이 코드는 `store: false`로 그 저장을 끈다. 본문에는 `background`, 음성, 이미지, 파일을 넣지 않는다. 같은 절이 그 기능에 적어 둔 임시 저장은 이 요청에 해당하지 않는다. 같은 절은 프롬프트 캐시가 GPU에 암호화된 값을 애플리케이션 상태로 최대 24시간 둘 수 있다고 적는다. 이 호출에서 그 캐시가 생기는지는 `[확인 필요]`다.
+애플리케이션 상태. 문서는 `/v1/responses`가 기본으로, 또는 `store`가 `true`일 때, 응답 데이터를 최소 30일 저장한다고 적는다. 이 코드는 `store: false`로 그 재조회용 저장을 끈다. 본문에는 `background`, 음성, 이미지, 파일을 넣지 않는다. 같은 절이 그 기능에 적어 둔 임시 저장은 이 요청에 해당하지 않는다. 같은 절은 프롬프트 캐시가 GPU에 암호화된 값을 애플리케이션 상태로 최대 24시간 둘 수 있다고 적는다. 이 호출에서 그 캐시가 생기는지는 `[확인 필요]`다.
 
-남용 방지 로그. 문서는 이 로그를 API 사용마다 기본으로 만들고, 법령이 더 긴 보관을 요구하거나 서비스 또는 제3자를 해로부터 보호하는 데 합리적으로 필요한 경우를 빼면 최대 30일 보관한다고 적는다. 승인을 받은 조직은 조직 설정과 프로젝트 설정을 따로 둔다. 프로젝트는 `default`로 조직 설정을 따르거나, Zero Data Retention, Modified Abuse Monitoring, None 가운데 하나를 고른다. None은 그 프로젝트에서 Zero Data Retention과 Modified Abuse Monitoring을 끈다.
+남용 방지 로그. 문서는 이 로그를 API 사용마다 기본으로 만들고, 법령이 더 긴 보관을 요구하거나 서비스 또는 제3자를 해로부터 보호하는 데 합리적으로 필요한 경우를 빼면 최대 30일 보관한다고 적는다. 승인을 받은 조직은 조직 설정과 프로젝트 설정을 따로 둔다. 프로젝트는 `default`로 조직 설정을 따르거나, Zero Data Retention, Modified Abuse Monitoring, None 가운데 하나를 고른다. None은 그 프로젝트에서 Zero Data Retention과 Modified Abuse Monitoring을 끈다. 이 로그는 `store: false`가 끄는 응답 재조회용 저장이 아니다.
 
-회사 계정과 프로젝트 `angelsaju`의 Data Retention 값, 학습 데이터 제공 동의는 `[확인 필요]`다. 문서는 플랫폼 기본으로 2023-03-01부터 API로 보낸 데이터를 모델 학습에 쓰지 않고, 고객이 명시적으로 동의한 경우만 예외라고 적는다.
+2026-12-07 콘솔에서 표시명이 Personal인 조직에 프로젝트 `angelsaju`가 보였다. Sharing 세 항목은 Disabled였고, API call logging은 Enabled per call이었다. 콘솔의 API call logging은 그 화면의 호출 기록 설정이다. 코드의 `store: false`가 끄는 응답 재조회용 저장과, 위 문서의 남용 방지 로그와는 따로 적는다.
+
+확인하지 않은 것. 그 조직의 회사 계정 소유권, 운영 배포와 프로젝트 `angelsaju`의 연결, 그 프로젝트의 남용 방지 로그 보관 값, Zero Data Retention·Modified Abuse Monitoring 승인 여부는 확인하지 않았다. 위 최대 30일은 문서의 기본 설명이다. 문서는 플랫폼 기본으로 2023-03-01부터 API로 보낸 데이터를 모델 학습에 쓰지 않고, 고객이 명시적으로 동의한 경우만 예외라고 적는다.
 
 ## 4. 글꼴·이미지
 
