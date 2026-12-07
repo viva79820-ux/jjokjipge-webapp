@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reservationLookupColumns, toPublicResult } from "./public-result";
 import { lookupFailure, lookupMismatch, validateLookup } from "./validation";
@@ -24,6 +25,12 @@ export async function lookupReservation(form: FormData): Promise<LookupState> {
     if (!data) return { message: lookupMismatch };
     const result = toPublicResult(data, values.reservationNo);
     if (!result) return { message: lookupFailure };
+    if (
+      result.status === "pending_payment" &&
+      result.paymentMethod === "bank_transfer"
+    ) {
+      result.bank = readBankTransferAccount();
+    }
     return { result };
   } catch {
     // 원문 DB 오류, 입력값, 인증 정보는 응답하거나 기록하지 않는다.

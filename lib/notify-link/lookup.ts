@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { InquiryCategory, InquiryResult } from "@/lib/inquiries/types";
 import {
@@ -90,7 +91,14 @@ export async function readNotifyReservation(
     if (error || !data || typeof data !== "object") return null;
     const reservationNo = (data as { reservation_no?: unknown }).reservation_no;
     if (typeof reservationNo !== "string") return null;
-    return toPublicResult(data, reservationNo);
+    const result = toPublicResult(data, reservationNo);
+    if (
+      result?.status === "pending_payment" &&
+      result.paymentMethod === "bank_transfer"
+    ) {
+      result.bank = readBankTransferAccount();
+    }
+    return result;
   } catch {
     return null;
   }

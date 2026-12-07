@@ -1,3 +1,5 @@
+import type { BankTransferConfig } from "@/lib/bank-transfer-config";
+
 export type OrderLineInput = {
   productId: string;
   quantity: number;
@@ -17,6 +19,7 @@ export type OrderSuccess = {
   total: number;
   status: OrderStatus;
   replayed: boolean;
+  bank?: BankTransferConfig;
 };
 
 export type OrderField =

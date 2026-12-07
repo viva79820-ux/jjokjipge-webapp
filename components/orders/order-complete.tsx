@@ -75,17 +75,19 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
         </dl>
       </div>
 
-      <div className="rounded-card bg-brand-soft p-3 @3xl/app:p-4">
-        <h2 className="text-subtitle font-bold">입금 안내</h2>
-        <BankTransferAccount />
-        <p className="mt-3 text-caption text-muted">총 입금액</p>
-        <p className="text-price font-extrabold text-pink">
-          {formatWon(order.total)}
-        </p>
-        <p className="mt-2 text-body">
-          주문자 이름으로 입금해 주세요. 입금 확인 후 배송을 준비해요.
-        </p>
-      </div>
+      {order.status === "pending_payment" && (
+        <div className="rounded-card bg-brand-soft p-3 @3xl/app:p-4">
+          <h2 className="text-subtitle font-bold">입금 안내</h2>
+          <BankTransferAccount account={order.bank} />
+          <p className="mt-3 text-caption text-muted">총 입금액</p>
+          <p className="text-price font-extrabold text-pink">
+            {formatWon(order.total)}
+          </p>
+          <p className="mt-2 text-body">
+            주문자 이름으로 입금해 주세요. 입금 확인 후 배송을 준비해요.
+          </p>
+        </div>
+      )}
 
       <p className="text-caption text-muted">
         주문번호와 주문할 때 입력한 이메일로 배송 상태를 확인할 수 있어요.

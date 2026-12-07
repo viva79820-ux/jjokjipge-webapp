@@ -491,6 +491,14 @@ test("a valid token reads that one row and a bad token does not", async () => {
     "@/lib/reservations/lookup/public-result": loadModule(
       "../lib/reservations/lookup/public-result.ts",
     ),
+    "@/lib/payments/bank-account": {
+      readBankTransferAccount() {
+        return {
+          status: "preparing",
+          notice: "[입금 계좌 준비 중]",
+        };
+      },
+    },
     "./token": tokenApi,
   });
   await withSecret(fixtureSecret, async () => {

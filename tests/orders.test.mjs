@@ -103,6 +103,14 @@ function harness({ subject = userId, result, error = null, rpcImpl } = {}) {
     "@/lib/order-config": orderConfig,
     "./rules": rules,
     "./types": types,
+    "@/lib/payments/bank-account": {
+      readBankTransferAccount() {
+        return {
+          status: "preparing",
+          notice: "[입금 계좌 준비 중]",
+        };
+      },
+    },
   });
   return { ...actions, calls };
 }
@@ -140,6 +148,10 @@ test("브라우저가 보낸 가격·합계는 무시하고 RPC에는 상품 ID�
     total: 24000,
     status: "pending_payment",
     replayed: false,
+    bank: {
+      status: "preparing",
+      notice: "[입금 계좌 준비 중]",
+    },
   });
   assert.equal(tool.calls.length, 1);
   const [name, payload] = tool.calls[0];
@@ -192,6 +204,10 @@ test("여러 상품 합계가 단일 상품 가격 상한을 넘어도 안전한
     total: 6380173915237,
     status: "pending_payment",
     replayed: false,
+    bank: {
+      status: "preparing",
+      notice: "[입금 계좌 준비 중]",
+    },
   });
 });
 

@@ -1,3 +1,5 @@
+import type { BankTransferConfig } from "@/lib/bank-transfer-config";
+
 export const reservationStatuses = [
   "pending_payment",
   "confirmed",
@@ -20,6 +22,7 @@ export type LookupResult = {
   price: number;
   paymentMethod: PaymentMethod;
   cancelReason?: string;
+  bank?: BankTransferConfig;
 };
 export type LookupState = {
   errors?: LookupErrors;

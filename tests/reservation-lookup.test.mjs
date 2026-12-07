@@ -26,10 +26,7 @@ const rules = loadModule("../lib/reservations/rules.ts");
 const validation = loadModule("../lib/reservations/lookup/validation.ts", {
   "../rules": rules,
 });
-const bankTransfer = loadModule("../lib/bank-transfer-config.ts");
-const bookingConfig = loadModule("../lib/booking-config.ts", {
-  "@/lib/bank-transfer-config": bankTransfer,
-});
+const bookingConfig = loadModule("../lib/booking-config.ts");
 const bookingTime = loadModule("../lib/booking-time.ts", {
   "@/lib/booking-config": bookingConfig,
 });
@@ -156,6 +153,14 @@ function harness({
       },
     },
     "./public-result": publicResult,
+    "@/lib/payments/bank-account": {
+      readBankTransferAccount() {
+        return {
+          status: "preparing",
+          notice: "[입금 계좌 준비 중]",
+        };
+      },
+    },
   });
   return {
     ...actions,
@@ -316,6 +321,10 @@ test("both filters are applied and private columns stay on the server", async ()
     minutes: 30,
     price: 15000,
     paymentMethod: "bank_transfer",
+    bank: {
+      status: "preparing",
+      notice: "[입금 계좌 준비 중]",
+    },
   });
   assert.equal(Object.hasOwn(state.result, "cancelReason"), false);
   assertPrivate(state);
