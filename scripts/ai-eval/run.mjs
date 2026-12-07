@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -62,6 +62,7 @@ export function parseArgs(argv, root = repoRoot) {
     repeat: undefined,
     only: undefined,
     outDir: undefined,
+    stopOnProviderError: false,
     help: false,
     error: "",
   };
@@ -114,6 +115,10 @@ export function parseArgs(argv, root = repoRoot) {
       }
       parsed.outDir = path.resolve(value);
       index += 1;
+      continue;
+    }
+    if (arg === "--stop-on-provider-error") {
+      parsed.stopOnProviderError = true;
       continue;
     }
     parsed.error = `알 수 없는 인자: ${arg}`;
@@ -257,6 +262,36 @@ export async function mapWithLimit(items, limit, worker) {
   for (let index = 0; index < size; index += 1) workers.push(run());
   await Promise.all(workers);
   return results;
+}
+
+function isHttp429(value) {
+  if (!value || typeof value !== "object") return false;
+  if (
+    value.status === 429 ||
+    value.httpStatus === 429 ||
+    value.statusCode === 429
+  ) {
+    return true;
+  }
+  const message = typeof value.message === "string" ? value.message : "";
+  if (message.trim() === "429") return true;
+  return /HTTP\s+429\b/.test(message);
+}
+
+function providerStopReason(raw, normalized) {
+  if (isHttp429(raw) || isHttp429(normalized)) return "HTTP 429";
+  const error =
+    normalized && normalized.ok !== true && typeof normalized.error === "string"
+      ? normalized.error
+      : "";
+  if (
+    error === "provider_error" ||
+    error === "timeout" ||
+    error === "config_missing"
+  ) {
+    return error;
+  }
+  return null;
 }
 
 function validProvider(provider) {
@@ -694,6 +729,12 @@ export function buildReport(results) {
     `- 총 출력 토큰: ${results.totals.outputTokens}`,
     `- 총 비용: ${formatCost(results.totals.costUsd)}`,
     `- 평균 응답 시간: ${formatMs(results.totals.averageLatencyMs)}`,
+    ...(results.stopped
+      ? [
+          `- 중단 사유: ${results.stopReason}`,
+          `- 실행하지 않은 호출: ${results.skippedCalls}`,
+        ]
+      : []),
     "",
     "## 검사별 통과 수",
     "",
@@ -720,6 +761,9 @@ export function buildReport(results) {
     if (item.product) lines.push(`- 상품: ${item.product}`);
     lines.push(`- 캐릭터: ${item.character}`);
     lines.push(`- 반복: ${item.repeat}`);
+    if (results.stopped && item.runs.length < item.repeat) {
+      lines.push(`- 실행한 횟수: ${item.runs.length}`);
+    }
     lines.push(`- 제공자: ${joinedRunField(item.runs, "provider")}`);
     lines.push(`- 모델: ${joinedRunField(item.runs, "model")}`);
     lines.push(`- 프롬프트 버전: ${item.promptVersion || "없음"}`);
@@ -870,10 +914,28 @@ export async function runEval(options) {
   }
 
   const startedAt = options.now instanceof Date ? options.now : new Date();
-  const jobResults = await mapWithLimit(jobs, concurrency, async (job) => {
-    const raw = await callGenerate(options.generate, job.request);
-    return { ...job, result: normalizeResult(raw, job.evalCase.kind) };
-  });
+  const stopOnProviderError = options.stopOnProviderError === true;
+  let stopReason = null;
+  let jobResults;
+  if (stopOnProviderError) {
+    jobResults = [];
+    for (const job of jobs) {
+      const raw = await callGenerate(options.generate, job.request);
+      const result = normalizeResult(raw, job.evalCase.kind);
+      jobResults.push({ ...job, result });
+      const reason = providerStopReason(raw, result);
+      if (reason) {
+        stopReason = reason;
+        break;
+      }
+    }
+  } else {
+    jobResults = await mapWithLimit(jobs, concurrency, async (job) => {
+      const raw = await callGenerate(options.generate, job.request);
+      return { ...job, result: normalizeResult(raw, job.evalCase.kind) };
+    });
+  }
+  const skippedCalls = jobs.length - jobResults.length;
 
   const grouped = new Map();
   for (const item of prepared) {
@@ -914,15 +976,25 @@ export async function runEval(options) {
     };
   }
 
-  const caseResults = [...grouped.values()].map((item) => ({
-    ...item,
-    consistency: consistencyResult(item.kind, item.runs),
-  }));
+  const caseResults = [];
+  for (const item of grouped.values()) {
+    const runs = item.runs.filter((run) => run);
+    if (runs.length === 0) continue;
+    caseResults.push({
+      ...item,
+      runs,
+      consistency: consistencyResult(item.kind, runs),
+    });
+  }
   const results = {
     startedAt: startedAt.toISOString(),
     casesDir,
     only: options.only || null,
     repeat: options.repeat === undefined ? null : options.repeat,
+    stopOnProviderError,
+    stopped: stopReason !== null,
+    stopReason,
+    skippedCalls,
     totals: summarize(caseResults),
     checks: tallyChecks(caseResults),
     failures: collectFailures(caseResults),
@@ -938,7 +1010,7 @@ export async function runEval(options) {
     "utf8",
   );
   await writeFile(path.join(outDir, "report.md"), buildReport(results), "utf8");
-  return { outDir, results };
+  return { outDir, results, stopped: results.stopped };
 }
 
 export async function loadProjectGenerate(root = repoRoot) {
@@ -1057,74 +1129,97 @@ function mockReportData(request) {
 function printHelp() {
   console.log(
     [
-      "사용법: node scripts/ai-eval/run.mjs [--cases 경로] [--repeat 횟수] [--only 사례id] [--out 폴더]",
+      "사용법: node scripts/ai-eval/run.mjs [--cases 경로] [--repeat 횟수] [--only 사례id] [--out 폴더] [--stop-on-provider-error]",
       "lib/ai/index.ts의 generateJson으로 사례를 평가하고 점수표를 저장한다.",
       "저장 위치는 --out이고, 없으면 tmp/ai-eval/<시각>이다.",
+      "--stop-on-provider-error는 한 번에 한 호출만 하고, HTTP 429·provider_error·timeout·config_missing이면 다음 호출을 시작하지 않는다.",
     ].join("\n"),
   );
 }
 
-async function main() {
-  loadLocalEnv();
-  const args = parseArgs(process.argv.slice(2));
+export async function executeCli(args, hooks = {}) {
   if (args.help) {
     printHelp();
-    return;
+    return 0;
   }
   if (args.error) {
     console.error(args.error);
-    process.exitCode = 1;
-    return;
+    return 1;
   }
   const runtime = runtimeLabel();
   console.log(`제공자: ${runtime.provider}, 모델: ${runtime.model}`);
-  const loaded = await loadProjectGenerate();
-  if (loaded.status === "missing") {
-    console.error("lib/ai가 아직 없습니다");
-    process.exitCode = 1;
-    return;
-  }
-  if (loaded.status === "import_failed") {
-    console.error("lib/ai를 불러오지 못했습니다");
-    const firstLine = String(loaded.message || "").split(/\r?\n/, 1)[0];
-    if (firstLine) console.error(firstLine);
-    process.exitCode = 1;
-    return;
-  }
-  if (loaded.status !== "ok") {
-    console.error("lib/ai를 불러오지 못했습니다");
-    process.exitCode = 1;
-    return;
-  }
-  const generate = async (request) => {
-    const result = await loaded.generate(request);
-    if (
-      runtime.provider === "mock" &&
-      request &&
-      request.schemaName === "saju_report" &&
-      result &&
-      result.ok === true
-    ) {
-      return { ...result, data: mockReportData(request) };
+  let generate = hooks.generate;
+  if (typeof generate !== "function") {
+    const loaded = await loadProjectGenerate();
+    if (loaded.status === "missing") {
+      console.error("lib/ai가 아직 없습니다");
+      return 1;
     }
-    return result;
-  };
+    if (loaded.status === "import_failed") {
+      console.error("lib/ai를 불러오지 못했습니다");
+      const firstLine = String(loaded.message || "").split(/\r?\n/, 1)[0];
+      if (firstLine) console.error(firstLine);
+      return 1;
+    }
+    if (loaded.status !== "ok") {
+      console.error("lib/ai를 불러오지 못했습니다");
+      return 1;
+    }
+    generate = async (request) => {
+      const result = await loaded.generate(request);
+      if (
+        runtime.provider === "mock" &&
+        request &&
+        request.schemaName === "saju_report" &&
+        result &&
+        result.ok === true
+      ) {
+        return { ...result, data: mockReportData(request) };
+      }
+      return result;
+    };
+  }
   const summary = await runEval({
     generate,
     casesDir: args.casesDir,
     repeat: args.repeat,
     only: args.only,
     outDir: args.outDir,
+    stopOnProviderError: args.stopOnProviderError === true,
   });
   console.log(`결과를 저장했습니다: ${summary.outDir}`);
+  if (summary.stopped) {
+    console.error(
+      `제공자 오류로 평가를 중단했습니다: ${summary.results.stopReason}`,
+    );
+    return 1;
+  }
+  return 0;
+}
+
+async function main() {
+  loadLocalEnv();
+  const code = await executeCli(parseArgs(process.argv.slice(2)));
+  if (code !== 0) process.exitCode = code;
+}
+
+function sameRealFile(left, right) {
+  const resolvedLeft = path.resolve(left);
+  const resolvedRight = path.resolve(right);
+  try {
+    return (
+      realpathSync(resolvedLeft).toLowerCase() ===
+      realpathSync(resolvedRight).toLowerCase()
+    );
+  } catch {
+    return resolvedLeft.toLowerCase() === resolvedRight.toLowerCase();
+  }
 }
 
 function invokedDirectly() {
   const entry = process.argv[1];
   if (!entry) return false;
-  const invoked = path.resolve(entry).toLowerCase();
-  const self = path.resolve(fileURLToPath(import.meta.url)).toLowerCase();
-  return invoked === self;
+  return sameRealFile(entry, fileURLToPath(import.meta.url));
 }
 
 if (invokedDirectly()) {
