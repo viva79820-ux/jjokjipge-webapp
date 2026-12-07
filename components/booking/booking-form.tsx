@@ -58,7 +58,15 @@ export function BookingForm({
   const router = useRouter();
   const [productId, setProductId] = useState(initialProductId);
   const [date, setDate] = useState(initialDate);
-  const product = products.find((item) => item.id === productId) ?? products[0];
+  const [reviewedPrices, setReviewedPrices] = useState<Record<string, number>>(
+    {},
+  );
+  const pricedProducts = products.map((item) => {
+    const reviewed = reviewedPrices[item.id];
+    return reviewed === undefined ? item : { ...item, price: reviewed };
+  });
+  const product =
+    pricedProducts.find((item) => item.id === productId) ?? pricedProducts[0];
   const summary = phoneConsultPriceView(counselorSlug, product);
   const calendar = calendars[product.id] ?? [];
   const slots = calendar.find((day) => day.date === date)?.slots ?? [];
@@ -68,6 +76,14 @@ export function BookingForm({
   const [state, action, pending] = useActionState<BookingState, FormData>(
     async (previous, form) => {
       const result = await createReservation(previous, form);
+      const review = result.priceReview;
+      if (review) {
+        setReviewedPrices((current) =>
+          current[review.productId] === review.price
+            ? current
+            : { ...current, [review.productId]: review.price },
+        );
+      }
       setErrors(result.errors ?? {});
       for (const field of ["name", "phone", "email", "depositor"] as const) {
         if (result.errors?.[field]) invalidFields.current.add(field);
@@ -191,7 +207,7 @@ export function BookingForm({
       <section>
         <SectionTitle title="상품 선택" />
         <div className="grid gap-2 @3xl/app:grid-cols-2">
-          {products.map((item) => {
+          {pricedProducts.map((item) => {
             const priceView = phoneConsultPriceView(counselorSlug, item);
             return (
               <button
@@ -249,6 +265,7 @@ export function BookingForm({
       >
         <input type="hidden" name="counselorSlug" value={counselorSlug} />
         <input type="hidden" name="productId" value={product.id} />
+        <input type="hidden" name="displayedPrice" value={summary.payable} />
         <input type="hidden" name="startsAt" value={startsAt} />
         <input type="hidden" name="paymentMethod" value="bank_transfer" />
         <input

@@ -569,6 +569,7 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
     for (const [key, value] of Object.entries({
       counselorSlug: "counselor-a",
       productId,
+      displayedPrice: "30000",
       startsAt,
       paymentMethod: "bank_transfer",
       name: "테스트",

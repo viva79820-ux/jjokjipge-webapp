@@ -245,6 +245,7 @@ function form(patch = {}) {
   const values = {
     counselorSlug: "counselor-a",
     productId,
+    displayedPrice: "30000",
     startsAt: start,
     paymentMethod: "bank_transfer",
     name: "테스트",

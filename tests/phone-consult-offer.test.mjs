@@ -338,10 +338,15 @@ const start = bookingDates(new Date())
   .find((slot) => slot.available)?.startsAt;
 assert.ok(start, "예약 모형에 쓸 빈 시간이 있어야 한다");
 
-function form(product) {
+function form(product, displayedPrice) {
+  const shown =
+    displayedPrice === undefined
+      ? catalog.get(product.id).price
+      : displayedPrice;
   const values = {
     counselorSlug: product.counselorId,
     productId: product.id,
+    displayedPrice: String(shown),
     startsAt: start,
     paymentMethod: "bank_transfer",
     name: "테스트",
@@ -358,12 +363,12 @@ function form(product) {
   return data;
 }
 
-async function reserve(product) {
+async function reserve(product, displayedPrice) {
   const logged = [];
   const original = console.error;
   console.error = (...args) => logged.push(args);
   try {
-    const result = await createReservation({}, form(product));
+    const result = await createReservation({}, form(product, displayedPrice));
     assert.deepEqual(logged, []);
     return result;
   } finally {
@@ -379,7 +384,7 @@ test("로컬 모형은 요약 금액과 같은 금액을 예약으로 제출한�
       name: product.name,
       price: product.salePrice,
     });
-    const result = await reserve(product);
+    const result = await reserve(product, view.payable);
     const saved = inserts.at(-1);
     assert.equal(result.success?.price, view.payable);
     assert.equal(saved.price, view.payable);
@@ -407,7 +412,7 @@ test("저장된 금액이 할인 금액과 다르면 안내 없이 그 금액을
       price: product.currentPrice,
     });
     assert.equal(view.offer, null);
-    const result = await reserve(product);
+    const result = await reserve(product, view.payable);
     assert.equal(result.success?.price, product.currentPrice);
     assert.equal(inserts.at(-1).price, product.currentPrice);
     assert.notEqual(inserts.at(-1).price, product.salePrice);
@@ -429,6 +434,92 @@ test("할인 가격은 일반 span의 aria-label 대신 읽히는 문구로 알�
   assert.match(source, /\{offer\.percent\}%/);
 });
 
+test("열어 둔 5,000원이 판매가 8,000원과 다르면 저장하지 않고 확인 뒤 한 번 저장한다", async () => {
+  inserts.length = 0;
+  const product = products.find(
+    (item) => item.counselorId === cheongnam && item.name === "타로 1셔플",
+  );
+  catalog.set(product.id, { ...product, price: 5000 });
+  const opened = phoneConsultPriceView(product.counselorId, {
+    name: product.name,
+    price: 5000,
+  });
+  assert.equal(opened.payable, 5000);
+  assert.equal(opened.payableLabel, "5,000원");
+  assert.equal(opened.offer, null);
+  catalog.set(product.id, { ...product, price: 8000 });
+  const first = await reserve(product, opened.payable);
+  assert.equal(inserts.length, 0);
+  assert.equal(first.success, undefined);
+  assert.equal(first.priceReview.productId, product.id);
+  assert.equal(first.priceReview.price, 8000);
+  assert.match(first.message, /8,000원/);
+  const confirmed = phoneConsultPriceView(product.counselorId, {
+    name: product.name,
+    price: first.priceReview.price,
+  });
+  assert.equal(confirmed.payable, 8000);
+  assert.equal(confirmed.payableLabel, "8,000원");
+  const second = await reserve(product, confirmed.payable);
+  assert.equal(inserts.length, 1);
+  assert.equal(inserts[0].price, 8000);
+  assert.notEqual(inserts[0].price, opened.payable);
+  assert.equal(second.success.price, 8000);
+  assert.equal(second.priceReview, undefined);
+  assert.equal(inserts[0].minutes, 30);
+  assert.equal(
+    Date.parse(inserts[0].ends_at) - Date.parse(inserts[0].starts_at),
+    30 * 60 * 1000,
+  );
+  assert.equal(Object.hasOwn(second.success, "bank"), true);
+
+  inserts.length = 0;
+  const missing = form(product, opened.payable);
+  missing.delete("displayedPrice");
+  const unverified = await createReservation({}, missing);
+  assert.equal(inserts.length, 0);
+  assert.equal(unverified.success, undefined);
+  assert.equal(unverified.priceReview.price, 8000);
+  const messy = form(product, opened.payable);
+  messy.set("displayedPrice", "5,000");
+  const textPrice = await createReservation({}, messy);
+  assert.equal(inserts.length, 0);
+  assert.equal(textPrice.success, undefined);
+  assert.equal(textPrice.priceReview.price, 8000);
+});
+
+test("0원 상품은 화면에 보인 0원과 같으면 저장하고 빈 금액은 확인 뒤에만 저장한다", async () => {
+  inserts.length = 0;
+  const product = products.find(
+    (item) => item.counselorId === cheongnam && item.name === "타로 1셔플",
+  );
+  catalog.set(product.id, { ...product, price: 0 });
+  const opened = phoneConsultPriceView(product.counselorId, {
+    name: product.name,
+    price: 0,
+  });
+  assert.equal(opened.payable, 0);
+  assert.equal(opened.payableLabel, "0원");
+  const saved = await reserve(product, opened.payable);
+  assert.equal(inserts.length, 1);
+  assert.equal(inserts[0].price, 0);
+  assert.equal(saved.success.price, 0);
+  assert.equal(saved.priceReview, undefined);
+
+  inserts.length = 0;
+  const blank = form(product, 0);
+  blank.set("displayedPrice", "");
+  const first = await createReservation({}, blank);
+  assert.equal(inserts.length, 0);
+  assert.equal(first.success, undefined);
+  assert.equal(first.priceReview.price, 0);
+  assert.match(first.message, /0원/);
+  const second = await reserve(product, first.priceReview.price);
+  assert.equal(inserts.length, 1);
+  assert.equal(inserts[0].price, 0);
+  assert.equal(second.success.price, 0);
+});
+
 test("상품 카드의 고정 시간만 빠지고 예약 시간과 입금 안내는 남는다", () => {
   const menu = read("../components/counselor/counselor-menu.tsx");
   const booking = read("../components/booking/booking-form.tsx");
@@ -442,6 +533,14 @@ test("상품 카드의 고정 시간만 빠지고 예약 시간과 입금 안내
   assert.equal(menu.includes("product.minutes"), false);
   assert.match(booking, /phoneConsultTimeNote/);
   assert.match(booking, /summary\.payableLabel/);
+  assert.match(booking, /name="displayedPrice"/);
+  assert.match(booking, /value=\{summary\.payable\}/);
+  assert.equal(booking.includes("requestSubmit"), false);
+  assert.equal(booking.split("createReservation(").length - 1, 1);
+  const effects = booking.slice(booking.indexOf("useEffect(() => {"));
+  assert.equal(effects.includes("createReservation"), false);
+  assert.equal(effects.includes("priceReview"), false);
+  assert.match(booking, /result\.priceReview/);
   assert.match(booking, /상담 시간을 선택해 주세요/);
   assert.match(
     booking,
@@ -449,6 +548,10 @@ test("상품 카드의 고정 시간만 빠지고 예약 시간과 입금 안내
   );
   assert.match(actions, /context\.product\.minutes/);
   assert.match(actions, /price: context\.product\.price/);
+  assert.match(actions, /formData\.get\("displayedPrice"\)/);
+  assert.match(actions, /shownPrice !== currentPrice/);
+  assert.equal(actions.includes("price: shownPrice"), false);
+  assert.equal(actions.includes("price: displayedPrice"), false);
   assert.match(result, /\{result\.minutes\}분/);
   assert.equal(phoneConsultTimeNote.includes("상담 시간은 선생님과"), true);
   assert.equal(storePrices.includes("phoneConsultOffer"), false);
