@@ -26,6 +26,38 @@ function exportedFunction(source, name) {
   return commonjs.exports[name];
 }
 
+function loadSetSharedSiteHeaderHidden(source) {
+  const start = source.indexOf("let sharedSiteHeaderRestore");
+  const end = source.indexOf("\nfunction SharedSiteHeaderHidden");
+  assert.ok(start >= 0, "sharedSiteHeaderRestore");
+  assert.ok(end > start, "SharedSiteHeaderHidden");
+  const compiled = ts.transpileModule(source.slice(start, end), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const commonjs = { exports: {} };
+  new Function("exports", compiled)(commonjs.exports);
+  assert.equal(typeof commonjs.exports.setSharedSiteHeaderHidden, "function");
+  return commonjs.exports.setSharedSiteHeaderHidden;
+}
+
+function headerElement(display) {
+  return { style: { display } };
+}
+
+function withSiteHeaderDocument(querySelector, run) {
+  const previous = globalThis.document;
+  globalThis.document = { querySelector };
+  try {
+    run();
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+}
+
 function loadModule(path) {
   const compiled = ts.transpileModule(read(path), {
     compilerOptions: {
@@ -168,53 +200,106 @@ test("PC 결제 대기는 공통 헤더만 숨기고 같은 주소의 결제 폼
     /router\.replace\(`\/ai-saju\/report\/\$\{saved\.orderId\}`\)/,
   );
 
-  const setHidden = exportedFunction(pay, "setSharedSiteHeaderHidden");
-  const header = {
-    attrs: new Map(),
-    style: { display: "block" },
-    hasAttribute(name) {
-      return this.attrs.has(name);
-    },
-    getAttribute(name) {
-      return this.attrs.has(name) ? this.attrs.get(name) : null;
-    },
-    setAttribute(name, value) {
-      this.attrs.set(name, value);
-    },
-    removeAttribute(name) {
-      this.attrs.delete(name);
-    },
-  };
-  const previous = globalThis.document;
-  globalThis.document = {
-    querySelector(selector) {
+  assert.equal(pay.includes("data-shared-header-display"), false);
+  const hideFn = pay.slice(
+    pay.indexOf("let sharedSiteHeaderRestore"),
+    pay.indexOf("\nfunction SharedSiteHeaderHidden"),
+  );
+  const restoreFn = hideFn.slice(
+    hideFn.indexOf("const restore = sharedSiteHeaderRestore"),
+  );
+  assert.ok(restoreFn.length > 0);
+  assert.equal(restoreFn.includes("querySelector"), false);
+  assert.equal(restoreFn.includes("document"), false);
+  assert.match(
+    restoreFn,
+    /restore\.element\.style\.display = restore\.display/,
+  );
+
+  const setHidden = loadSetSharedSiteHeaderHidden(pay);
+  const header = headerElement("block");
+  let queries = 0;
+  withSiteHeaderDocument(
+    (selector) => {
+      queries += 1;
       assert.equal(selector, "[data-site-header]");
       return header;
     },
-  };
-  try {
-    setHidden(true);
-    assert.equal(header.style.display, "none");
-    assert.equal(header.getAttribute("data-shared-header-display"), "block");
-    setHidden(true);
-    assert.equal(header.getAttribute("data-shared-header-display"), "block");
-    setHidden(false);
-    assert.equal(header.style.display, "block");
-    assert.equal(header.hasAttribute("data-shared-header-display"), false);
-    globalThis.document = {
-      querySelector() {
-        return null;
-      },
-    };
-    setHidden(true);
-    assert.equal(header.style.display, "block");
-    delete globalThis.document;
-    setHidden(true);
-    assert.equal(header.style.display, "block");
-  } finally {
-    if (previous === undefined) delete globalThis.document;
-    else globalThis.document = previous;
-  }
+    () => {
+      setHidden(true);
+      assert.equal(queries, 1);
+      assert.equal(header.style.display, "none");
+      setHidden(true);
+      assert.equal(queries, 1);
+      assert.equal(header.style.display, "none");
+      setHidden(false);
+      assert.equal(queries, 1, "기존 요소 원복");
+      assert.equal(header.style.display, "block", "기존 요소 원복");
+
+      header.style.display = "";
+      setHidden(true);
+      assert.equal(header.style.display, "none");
+      setHidden(false);
+      assert.equal(header.style.display, "", "기존 요소 원복");
+      const queriesAfterRestore = queries;
+
+      globalThis.document = {
+        querySelector() {
+          queries += 1;
+          return null;
+        },
+      };
+      setHidden(true);
+      assert.equal(header.style.display, "");
+      delete globalThis.document;
+      setHidden(true);
+      assert.equal(queries, queriesAfterRestore + 1);
+      assert.equal(header.style.display, "");
+    },
+  );
+
+  const absent = loadSetSharedSiteHeaderHidden(pay);
+  const later = headerElement("flex");
+  let current = null;
+  let absentQueries = 0;
+  withSiteHeaderDocument(
+    (selector) => {
+      absentQueries += 1;
+      assert.equal(selector, "[data-site-header]");
+      return current;
+    },
+    () => {
+      absent(true);
+      assert.equal(absentQueries, 1);
+      current = later;
+      absent(false);
+      assert.equal(absentQueries, 1, "처음 헤더 없음");
+      assert.equal(later.style.display, "flex", "처음 헤더 없음");
+    },
+  );
+
+  const replaced = loadSetSharedSiteHeaderHidden(pay);
+  const original = headerElement("block");
+  const replacement = headerElement("flex");
+  let visible = original;
+  let replacedQueries = 0;
+  withSiteHeaderDocument(
+    (selector) => {
+      replacedQueries += 1;
+      assert.equal(selector, "[data-site-header]");
+      return visible;
+    },
+    () => {
+      replaced(true);
+      assert.equal(replacedQueries, 1);
+      assert.equal(original.style.display, "none");
+      visible = replacement;
+      replaced(false);
+      assert.equal(replacedQueries, 1, "헤더 교체");
+      assert.equal(original.style.display, "block", "헤더 교체");
+      assert.equal(replacement.style.display, "flex", "헤더 교체");
+    },
+  );
 
   const returnPage = read("components/ai-saju/pay/payment-return.tsx");
   const sitePath = read("lib/site-path.ts");

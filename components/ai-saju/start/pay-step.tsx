@@ -74,25 +74,36 @@ export function isElevenDigitPhone(digits: string) {
   return /^\d{11}$/.test(digits);
 }
 
+let sharedSiteHeaderRestore: {
+  element: HTMLElement;
+  display: string;
+} | null = null;
+
+// 숨길 때 찾은 헤더와 그때의 인라인 display만 기억한다.
+// 정리할 때는 그 요소만 되돌리고, document에서 헤더를 다시 찾지 않는다.
 export function setSharedSiteHeaderHidden(hidden: boolean) {
-  if (typeof document === "undefined") return;
-  const header = document.querySelector("[data-site-header]");
-  if (!header || !("style" in header)) return;
-  const element = header as HTMLElement;
   if (hidden) {
-    if (!element.hasAttribute("data-shared-header-display")) {
-      element.setAttribute("data-shared-header-display", element.style.display);
-    }
+    if (typeof document === "undefined") return;
+    if (sharedSiteHeaderRestore) return;
+    const header = document.querySelector("[data-site-header]");
+    if (!header || !("style" in header)) return;
+    const element = header as HTMLElement;
+    sharedSiteHeaderRestore = {
+      element,
+      display: element.style.display,
+    };
     element.style.display = "none";
     return;
   }
-  element.style.display =
-    element.getAttribute("data-shared-header-display") ?? "";
-  element.removeAttribute("data-shared-header-display");
+
+  const restore = sharedSiteHeaderRestore;
+  sharedSiteHeaderRestore = null;
+  if (!restore) return;
+  restore.element.style.display = restore.display;
 }
 
 // PC 결제 대기는 주소를 바꾸지 않고 결과지 머리줄을 쓴다.
-// 공통 헤더는 이 화면이 보일 때만 숨기고, 화면이 가려지면 되돌린다.
+// 공통 헤더는 이 화면이 보일 때만 숨기고, 숨긴 그 요소만 되돌린다.
 function SharedSiteHeaderHidden() {
   useLayoutEffect(() => {
     setSharedSiteHeaderHidden(true);
