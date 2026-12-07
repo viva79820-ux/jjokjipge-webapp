@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ChangeEvent,
   type FormEvent,
 } from "react";
 import Link from "next/link";
@@ -136,6 +137,22 @@ export function BookingForm({
     setDate(nextDate);
     setStartsAt("");
     setErrors((previous) => ({ ...previous, startsAt: undefined }));
+  }
+  function toggleConsent(
+    event: ChangeEvent<HTMLInputElement>,
+    field: "refundConsent" | "privacyConsent",
+  ) {
+    // 액션이 끝나면 폼이 처음 값으로 돌아간다. 누른 동의를 기본 체크에 남겨 둔다.
+    event.currentTarget.defaultChecked = event.currentTarget.checked;
+    setConsent({
+      ...consent,
+      [field]: event.currentTarget.checked,
+    });
+    if (event.currentTarget.checked)
+      setErrors((previous) => ({
+        ...previous,
+        [field]: undefined,
+      }));
   }
   function checkField(field: ContactField, values = contact) {
     const error = validateContact({
@@ -464,17 +481,7 @@ export function BookingForm({
                 aria-invalid={!!errors.refundConsent}
                 required
                 checked={consent.refundConsent}
-                onChange={(event) => {
-                  setConsent({
-                    ...consent,
-                    refundConsent: event.target.checked,
-                  });
-                  if (event.target.checked)
-                    setErrors((previous) => ({
-                      ...previous,
-                      refundConsent: undefined,
-                    }));
-                }}
+                onChange={(event) => toggleConsent(event, "refundConsent")}
                 aria-describedby={
                   errors.refundConsent ? "refundConsent-error" : undefined
                 }
@@ -503,17 +510,7 @@ export function BookingForm({
                 aria-invalid={!!errors.privacyConsent}
                 required
                 checked={consent.privacyConsent}
-                onChange={(event) => {
-                  setConsent({
-                    ...consent,
-                    privacyConsent: event.target.checked,
-                  });
-                  if (event.target.checked)
-                    setErrors((previous) => ({
-                      ...previous,
-                      privacyConsent: undefined,
-                    }));
-                }}
+                onChange={(event) => toggleConsent(event, "privacyConsent")}
                 aria-describedby={
                   errors.privacyConsent ? "privacyConsent-error" : undefined
                 }

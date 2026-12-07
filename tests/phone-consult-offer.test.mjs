@@ -541,6 +541,10 @@ test("상품 카드의 고정 시간만 빠지고 예약 시간과 입금 안내
   assert.equal(effects.includes("createReservation"), false);
   assert.equal(effects.includes("priceReview"), false);
   assert.match(booking, /result\.priceReview/);
+  assert.match(
+    booking,
+    /event\.currentTarget\.defaultChecked = event\.currentTarget\.checked/,
+  );
   assert.match(booking, /상담 시간을 선택해 주세요/);
   assert.match(
     booking,
