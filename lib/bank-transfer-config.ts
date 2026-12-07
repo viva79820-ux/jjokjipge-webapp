@@ -10,8 +10,8 @@ export type BankTransferConfig =
       holder: string;
     };
 
-// D-07 확정 전에는 실제처럼 보이는 예시 계좌도 넣지 않는다.
-export const bankTransferConfig: BankTransferConfig = {
+// 계좌번호는 이 파일에 두지 않는다. 서버가 배포 환경변수에서 읽는다.
+export const preparingBankTransfer: BankTransferConfig = {
   status: "preparing",
   notice: "[입금 계좌 준비 중]",
 };

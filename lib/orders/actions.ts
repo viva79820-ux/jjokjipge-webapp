@@ -3,6 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { orderConfig } from "@/lib/order-config";
+import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import {
   isOrderNumber,
   orderInputMessage,
@@ -133,7 +134,8 @@ export async function createOrder(
     if (!Array.isArray(data) || data.length !== 1) throw Error("ORDER_RESULT");
     const success = resultRow(data[0]);
     if (!success) throw Error("ORDER_RESULT");
-    return { success };
+    if (success.status !== "pending_payment") return { success };
+    return { success: { ...success, bank: readBankTransferAccount() } };
   } catch {
     return { message: failureMessage };
   }

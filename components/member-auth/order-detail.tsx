@@ -97,7 +97,7 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
         <h2 className="text-subtitle font-bold">입금 안내</h2>
         {order.status === "pending_payment" ? (
           <>
-            <BankTransferAccount />
+            <BankTransferAccount account={order.bank} />
             <p className="mt-3 text-caption text-muted">총 입금액</p>
             <p className="text-price font-extrabold text-pink">
               {formatWon(order.total)}

@@ -68,7 +68,7 @@ export function BookingComplete({
       </div>
       <div className="rounded-card bg-brand-soft p-3 @3xl/app:p-4">
         <h3 className="font-bold">입금 안내</h3>
-        <BankTransferAccount />
+        <BankTransferAccount account={reservation.bank} />
         <p className="mt-2 font-bold">
           {reservation.price.toLocaleString("ko-KR")}원
         </p>

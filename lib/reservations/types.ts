@@ -1,3 +1,5 @@
+import type { BankTransferConfig } from "@/lib/bank-transfer-config";
+
 export type BookingSuccess = {
   reservationNo: string;
   counselorName: string;
@@ -6,6 +8,7 @@ export type BookingSuccess = {
   endsAt: string;
   price: number;
   paymentMethod: "bank_transfer";
+  bank: BankTransferConfig;
 };
 export type BookingState = {
   errors?: Partial<

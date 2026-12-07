@@ -1,7 +1,9 @@
 import "server-only";
 
+import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createClient } from "@/lib/supabase/server";
 import { isOrderNumber } from "@/lib/orders/rules";
+import type { BankTransferConfig } from "@/lib/bank-transfer-config";
 import type { OrderStatus } from "@/lib/orders/types";
 
 export type MemberOrderItem = {
@@ -40,6 +42,7 @@ export type MemberOrderDetail = {
   addressLine1: string;
   addressLine2?: string;
   trackingNumber?: string;
+  bank?: BankTransferConfig;
 };
 
 const loadError = "주문 내역을 불러오지 못했어요.";
@@ -258,6 +261,13 @@ export function parseMemberOrderDetail(
   return detail;
 }
 
+function withPendingDepositAccount<T extends { status: OrderStatus }>(
+  value: T,
+) {
+  if (value.status !== "pending_payment") return value;
+  return { ...value, bank: readBankTransferAccount() };
+}
+
 function ownedRows(rows: unknown[], memberId: string) {
   return rows.every((row) => {
     if (!row || typeof row !== "object" || Array.isArray(row)) return false;
@@ -298,5 +308,5 @@ export async function getMemberOrder(memberId: string, orderNo: string) {
   if (!data || !ownedRows([data], id)) return null;
   const order = parseMemberOrderDetail(data, id);
   if (!order || order.orderNo !== orderNo) throw new Error(loadError);
-  return order;
+  return withPendingDepositAccount(order);
 }

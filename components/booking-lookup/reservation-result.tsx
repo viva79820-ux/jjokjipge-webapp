@@ -95,7 +95,7 @@ export function ReservationResult({ result }: { result: LookupResult }) {
           <p className="mt-2">입금이 확인되면 예약이 확정돼요.</p>
           {result.paymentMethod === "bank_transfer" && (
             <>
-              <BankTransferAccount />
+              <BankTransferAccount account={result.bank} />
               <p className="mt-2 font-bold">
                 {result.price.toLocaleString("ko-KR")}원
               </p>

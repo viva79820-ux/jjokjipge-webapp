@@ -312,9 +312,7 @@ const adminAuth = {
 };
 
 function reservationModules(state, session = null) {
-  const bookingConfig = load("lib/booking-config.ts", {
-    "@/lib/bank-transfer-config": load("lib/bank-transfer-config.ts"),
-  });
+  const bookingConfig = load("lib/booking-config.ts");
   const bookingTime = load("lib/booking-time.ts", {
     "@/lib/booking-config": bookingConfig,
   });
@@ -371,6 +369,14 @@ function reservationModules(state, session = null) {
     "./validation": validation,
     "./types": {},
     "./rules": reservationRules,
+    "@/lib/payments/bank-account": {
+      readBankTransferAccount() {
+        return {
+          status: "preparing",
+          notice: "[입금 계좌 준비 중]",
+        };
+      },
+    },
   });
   return { ...availability, ...actions, bookingTime };
 }
