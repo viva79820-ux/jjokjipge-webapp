@@ -52,6 +52,7 @@ export async function requestOpenAi(
 ): Promise<ProviderResult> {
   const body: Record<string, unknown> = {
     model: options.model,
+    store: false,
     input: request.messages.map((message) => ({
       role: message.role,
       content: message.content,

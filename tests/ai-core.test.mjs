@@ -251,6 +251,7 @@ test("가짜 fetch로 OpenAI 응답과 사용량을 읽는다", async () => {
       assert.equal(seen.init.headers.Authorization, "Bearer test-key");
       const body = JSON.parse(seen.init.body);
       assert.equal(body.model, "gpt-4o-mini");
+      assert.equal(body.store, false);
       assert.equal(body.max_output_tokens, 128);
       assert.equal(body.temperature, 0);
       assert.deepEqual(
