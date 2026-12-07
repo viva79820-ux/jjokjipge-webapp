@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 
 function exportedFunction(source, name) {
   const match = source.match(
@@ -23,6 +24,38 @@ function exportedFunction(source, name) {
   const commonjs = { exports: {} };
   new Function("exports", compiled)(commonjs.exports);
   return commonjs.exports[name];
+}
+
+function loadSetSharedSiteHeaderHidden(source) {
+  const start = source.indexOf("let sharedSiteHeaderRestore");
+  const end = source.indexOf("\nfunction SharedSiteHeaderHidden");
+  assert.ok(start >= 0, "sharedSiteHeaderRestore");
+  assert.ok(end > start, "SharedSiteHeaderHidden");
+  const compiled = ts.transpileModule(source.slice(start, end), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const commonjs = { exports: {} };
+  new Function("exports", compiled)(commonjs.exports);
+  assert.equal(typeof commonjs.exports.setSharedSiteHeaderHidden, "function");
+  return commonjs.exports.setSharedSiteHeaderHidden;
+}
+
+function headerElement(display) {
+  return { style: { display } };
+}
+
+function withSiteHeaderDocument(querySelector, run) {
+  const previous = globalThis.document;
+  globalThis.document = { querySelector };
+  try {
+    run();
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
 }
 
 function loadModule(path) {
@@ -144,6 +177,144 @@ test("결제 복귀 페이지는 스위치가 꺼지면 풀이로 보낸다", ()
   const flow = read("components/ai-saju/start/start-flow.tsx");
   assert.match(flow, /from "\.\/pay-step"/);
   assert.equal(flow.includes("pay-step-placeholder"), false);
+});
+
+test("PC 결제 대기는 공통 헤더만 숨기고 같은 주소의 결제 폼은 유지한다", () => {
+  const savedStart = pay.indexOf("if (saved)");
+  const formStart = pay.indexOf("<form", savedStart);
+  assert.ok(savedStart > 0);
+  assert.ok(formStart > savedStart);
+  const saved = pay.slice(savedStart, formStart);
+  const form = pay.slice(formStart);
+  assert.match(saved, /<SharedSiteHeaderHidden \/>/);
+  assert.match(saved, /<PaymentWaiting/);
+  assert.match(saved, /다시 확인하기/);
+  assert.equal(form.includes("SharedSiteHeaderHidden"), false);
+  assert.equal(form.includes("setSharedSiteHeaderHidden"), false);
+  assert.match(
+    pay,
+    /useLayoutEffect\(\(\) => \{\n\s*setSharedSiteHeaderHidden\(true\);\n\s*return \(\) => \{\n\s*setSharedSiteHeaderHidden\(false\);/,
+  );
+  assert.match(
+    pay,
+    /router\.replace\(`\/ai-saju\/report\/\$\{saved\.orderId\}`\)/,
+  );
+
+  assert.equal(pay.includes("data-shared-header-display"), false);
+  const hideFn = pay.slice(
+    pay.indexOf("let sharedSiteHeaderRestore"),
+    pay.indexOf("\nfunction SharedSiteHeaderHidden"),
+  );
+  const restoreFn = hideFn.slice(
+    hideFn.indexOf("const restore = sharedSiteHeaderRestore"),
+  );
+  assert.ok(restoreFn.length > 0);
+  assert.equal(restoreFn.includes("querySelector"), false);
+  assert.equal(restoreFn.includes("document"), false);
+  assert.match(
+    restoreFn,
+    /restore\.element\.style\.display = restore\.display/,
+  );
+
+  const setHidden = loadSetSharedSiteHeaderHidden(pay);
+  const header = headerElement("block");
+  let queries = 0;
+  withSiteHeaderDocument(
+    (selector) => {
+      queries += 1;
+      assert.equal(selector, "[data-site-header]");
+      return header;
+    },
+    () => {
+      setHidden(true);
+      assert.equal(queries, 1);
+      assert.equal(header.style.display, "none");
+      setHidden(true);
+      assert.equal(queries, 1);
+      assert.equal(header.style.display, "none");
+      setHidden(false);
+      assert.equal(queries, 1, "기존 요소 원복");
+      assert.equal(header.style.display, "block", "기존 요소 원복");
+
+      header.style.display = "";
+      setHidden(true);
+      assert.equal(header.style.display, "none");
+      setHidden(false);
+      assert.equal(header.style.display, "", "기존 요소 원복");
+      const queriesAfterRestore = queries;
+
+      globalThis.document = {
+        querySelector() {
+          queries += 1;
+          return null;
+        },
+      };
+      setHidden(true);
+      assert.equal(header.style.display, "");
+      delete globalThis.document;
+      setHidden(true);
+      assert.equal(queries, queriesAfterRestore + 1);
+      assert.equal(header.style.display, "");
+    },
+  );
+
+  const absent = loadSetSharedSiteHeaderHidden(pay);
+  const later = headerElement("flex");
+  let current = null;
+  let absentQueries = 0;
+  withSiteHeaderDocument(
+    (selector) => {
+      absentQueries += 1;
+      assert.equal(selector, "[data-site-header]");
+      return current;
+    },
+    () => {
+      absent(true);
+      assert.equal(absentQueries, 1);
+      current = later;
+      absent(false);
+      assert.equal(absentQueries, 1, "처음 헤더 없음");
+      assert.equal(later.style.display, "flex", "처음 헤더 없음");
+    },
+  );
+
+  const replaced = loadSetSharedSiteHeaderHidden(pay);
+  const original = headerElement("block");
+  const replacement = headerElement("flex");
+  let visible = original;
+  let replacedQueries = 0;
+  withSiteHeaderDocument(
+    (selector) => {
+      replacedQueries += 1;
+      assert.equal(selector, "[data-site-header]");
+      return visible;
+    },
+    () => {
+      replaced(true);
+      assert.equal(replacedQueries, 1);
+      assert.equal(original.style.display, "none");
+      visible = replacement;
+      replaced(false);
+      assert.equal(replacedQueries, 1, "헤더 교체");
+      assert.equal(original.style.display, "block", "헤더 교체");
+      assert.equal(replacement.style.display, "flex", "헤더 교체");
+    },
+  );
+
+  const returnPage = read("components/ai-saju/pay/payment-return.tsx");
+  const sitePath = read("lib/site-path.ts");
+  const chrome = read("components/site-chrome.tsx");
+  assert.equal(returnPage.includes("SharedSiteHeaderHidden"), false);
+  assert.equal(returnPage.includes("setSharedSiteHeaderHidden"), false);
+  assert.match(sitePath, /export function isAiSajuPayReturnPath/);
+  assert.equal(sitePath.includes("/ai-saju/start"), false);
+  assert.match(chrome, /isAiSajuPayReturnPath\(pathname\)/);
+  assert.equal(chrome.includes("setSharedSiteHeaderHidden"), false);
+  const headerGate = chrome.slice(
+    chrome.indexOf("function SiteHeaderGate"),
+    chrome.indexOf("function BottomTabsGate"),
+  );
+  assert.equal(headerGate.includes("/ai-saju/start"), false);
 });
 
 test("결제 자리표시 파일은 없다", () => {

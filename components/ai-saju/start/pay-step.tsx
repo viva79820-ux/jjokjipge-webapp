@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   formatMobileInput,
@@ -66,6 +72,46 @@ export function phoneDigits(value: string) {
 
 export function isElevenDigitPhone(digits: string) {
   return /^\d{11}$/.test(digits);
+}
+
+let sharedSiteHeaderRestore: {
+  element: HTMLElement;
+  display: string;
+} | null = null;
+
+// 숨길 때 찾은 헤더와 그때의 인라인 display만 기억한다.
+// 정리할 때는 그 요소만 되돌리고, document에서 헤더를 다시 찾지 않는다.
+export function setSharedSiteHeaderHidden(hidden: boolean) {
+  if (hidden) {
+    if (typeof document === "undefined") return;
+    if (sharedSiteHeaderRestore) return;
+    const header = document.querySelector("[data-site-header]");
+    if (!header || !("style" in header)) return;
+    const element = header as HTMLElement;
+    sharedSiteHeaderRestore = {
+      element,
+      display: element.style.display,
+    };
+    element.style.display = "none";
+    return;
+  }
+
+  const restore = sharedSiteHeaderRestore;
+  sharedSiteHeaderRestore = null;
+  if (!restore) return;
+  restore.element.style.display = restore.display;
+}
+
+// PC 결제 대기는 주소를 바꾸지 않고 결과지 머리줄을 쓴다.
+// 공통 헤더는 이 화면이 보일 때만 숨기고, 숨긴 그 요소만 되돌린다.
+function SharedSiteHeaderHidden() {
+  useLayoutEffect(() => {
+    setSharedSiteHeaderHidden(true);
+    return () => {
+      setSharedSiteHeaderHidden(false);
+    };
+  }, []);
+  return null;
 }
 
 export function shortBirthLabel(birthLabel: string) {
@@ -207,30 +253,33 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
 
   if (saved) {
     return (
-      <PaymentWaiting
-        productName={product.displayName}
-        orderNo={saved.orderNo}
-        characterKey={product.characterKey}
-      >
-        {confirmMessage ? (
-          <div className="mt-4 flex flex-col gap-3">
-            <p role="alert" className="text-caption text-error">
-              {confirmMessage}
-            </p>
-            <Button
-              type="button"
-              onClick={() => {
-                setConfirming(true);
-                setAttempt((current) => current + 1);
-              }}
-              disabled={confirming}
-              className="h-12 w-full disabled:opacity-60"
-            >
-              다시 확인하기
-            </Button>
-          </div>
-        ) : null}
-      </PaymentWaiting>
+      <>
+        <SharedSiteHeaderHidden />
+        <PaymentWaiting
+          productName={product.displayName}
+          orderNo={saved.orderNo}
+          characterKey={product.characterKey}
+        >
+          {confirmMessage ? (
+            <div className="mt-4 flex flex-col gap-3">
+              <p role="alert" className="text-caption text-error">
+                {confirmMessage}
+              </p>
+              <Button
+                type="button"
+                onClick={() => {
+                  setConfirming(true);
+                  setAttempt((current) => current + 1);
+                }}
+                disabled={confirming}
+                className="h-12 w-full disabled:opacity-60"
+              >
+                다시 확인하기
+              </Button>
+            </div>
+          ) : null}
+        </PaymentWaiting>
+      </>
     );
   }
 
