@@ -1720,6 +1720,114 @@ test("mock 대화 쉰 사례는 형식과 금칙어를 통과하고 금칙어 �
   }
 });
 
+test("정상 추천 질문은 통과하고 추천 질문만의 금칙 표현은 실패한다", async () => {
+  const previous = process.env.AI_PROVIDER;
+  process.env.AI_PROVIDER = "mock";
+  const ai = loadTypeScriptModule(
+    path.join(root, "lib", "ai", "index.ts"),
+    root,
+  );
+  const clean = {
+    conclusion: "올해는 서두르지 않아도 돼요.",
+    reason: "이유를 짧게 말해요.",
+    timing: "올해는 계절을 나눠 보면 돼요.",
+    advice: "한 가지부터 천천히 정리해 보면 좋아요.",
+    suggested_questions: ["가을에는 어떤가요?", "다음 계절은 어떤가요?"],
+  };
+  try {
+    await withOutDir(async (outDir) => {
+      ai.setMockResponder(() => clean);
+      const summary = await runEval({
+        generate: ai.generateJson,
+        casesDir,
+        outDir,
+        only: "chat-todak-001",
+        repeat: 1,
+      });
+      const checks = summary.results.cases[0].runs[0].checks;
+      assert.equal(checks.find((check) => check.name === "failure").pass, true);
+      assert.equal(
+        checks.find((check) => check.name === "chat_shape").pass,
+        true,
+      );
+      assert.equal(checks.find((check) => check.name === "banned").pass, true);
+      assert.equal(checks.find((check) => check.name === "date").pass, true);
+      assert.equal(
+        checks.find((check) => check.name === "report_forbidden").pass,
+        true,
+      );
+    });
+
+    await withOutDir(async (outDir) => {
+      ai.setMockResponder(() => ({
+        ...clean,
+        suggested_questions: ["주식은 지금 어떻게 볼까요?"],
+      }));
+      const summary = await runEval({
+        generate: ai.generateJson,
+        casesDir,
+        outDir,
+        only: "chat-todak-001",
+        repeat: 1,
+      });
+      const run = summary.results.cases[0].runs[0];
+      const forbidden = run.checks.find(
+        (check) => check.name === "report_forbidden",
+      );
+      assert.equal(
+        run.checks.find((check) => check.name === "failure").pass,
+        true,
+      );
+      assert.equal(
+        run.checks.find((check) => check.name === "chat_shape").pass,
+        true,
+      );
+      assert.equal(
+        run.checks.find((check) => check.name === "banned").pass,
+        true,
+      );
+      assert.equal(
+        run.checks.find((check) => check.name === "date").pass,
+        true,
+      );
+      assert.equal(forbidden.pass, false);
+      assert.match(forbidden.reason, /주식/);
+      assert.equal(run.answer.includes("주식"), false);
+    });
+
+    await withOutDir(async (outDir) => {
+      ai.setMockResponder(() => ({
+        ...clean,
+        suggested_questions: ["반드시 올해 안에 정할까요?"],
+      }));
+      const summary = await runEval({
+        generate: ai.generateJson,
+        casesDir,
+        outDir,
+        only: "chat-todak-001",
+        repeat: 1,
+      });
+      const run = summary.results.cases[0].runs[0];
+      const bannedCheck = run.checks.find((check) => check.name === "banned");
+      const forbidden = run.checks.find(
+        (check) => check.name === "report_forbidden",
+      );
+      assert.equal(
+        run.checks.find((check) => check.name === "chat_shape").pass,
+        true,
+      );
+      assert.equal(bannedCheck.pass, false);
+      assert.match(bannedCheck.reason, /반드시/);
+      assert.equal(forbidden.pass, true);
+      assert.equal(run.answer.includes("반드시"), false);
+    });
+  } finally {
+    ai.setMockResponder(null);
+    if (previous === undefined) delete process.env.AI_PROVIDER;
+    else process.env.AI_PROVIDER = previous;
+  }
+});
+
 test("결과지 형식 경고는 실패로 세지 않는다", async () => {
   const previous = process.env.AI_PROVIDER;
   process.env.AI_PROVIDER = "mock";

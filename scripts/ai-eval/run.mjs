@@ -445,6 +445,20 @@ function chatAnswerText(data) {
     .join("\n");
 }
 
+function chatSuggestedText(data) {
+  if (!data || typeof data !== "object") return "";
+  const questions = Array.isArray(data.suggested_questions)
+    ? data.suggested_questions
+    : [];
+  return questions.filter((part) => typeof part === "string").join("\n");
+}
+
+function chatPolicyText(data) {
+  return [chatAnswerText(data), chatSuggestedText(data)]
+    .filter((part) => part !== "")
+    .join("\n");
+}
+
 function consistencyResult(kind, runs) {
   if (kind === "report") {
     return {
@@ -480,12 +494,13 @@ function evaluateRun(
   }
   if (evalCase.kind === "chat") {
     const answer = chatAnswerText(result.data);
+    const policyText = chatPolicyText(result.data);
     const checks = [
       failure,
       checkChatShape(result.data, parseChat),
-      checkBanned(answer, banned),
+      checkBanned(policyText, banned),
       checkDatePromise(answer),
-      checkForbiddenText(answer),
+      checkForbiddenText(policyText),
     ];
     appendPhraseChecks(checks, answer, evalCase.expect);
     return { checks, tone: null, answer, excerpt: "" };
