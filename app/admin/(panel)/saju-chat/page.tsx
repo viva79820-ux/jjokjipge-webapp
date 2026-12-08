@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import {
+  getSajuChatOrder,
   getSajuChatPassList,
   getSajuChatThreadSummary,
   parseSajuChatFilters,
@@ -18,6 +19,8 @@ import {
   sajuChatPaymentStatusLabel,
   sajuChatPaymentStatusLabels,
   sajuChatStatusFilters,
+  type SajuChatFilters,
+  type SajuChatOrderLookup,
   type SajuChatPassSummary,
   type SajuChatSearch,
   type SajuChatThreadCharacterSummary,
@@ -50,8 +53,23 @@ async function SajuChat({
   searchParams: Promise<SajuChatSearch>;
 }) {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
-  const filters = parseSajuChatFilters(await searchParams);
+  const { order, ...listSearch } = await searchParams;
+  const filters = parseSajuChatFilters(listSearch);
   if (!filters) return <InvalidFilters />;
+  if (order !== undefined) {
+    const result = await getSajuChatOrder(order);
+    if (!result) return <AdminAccessDenied />;
+    return (
+      <div className="min-w-0 space-y-4">
+        <h1 className="text-title font-bold">AI 대화</h1>
+        <OrderLookup filters={filters} result={result} />
+        <Button href={sajuChatListUrl(filters)} variant="secondary">
+          상담권 목록으로
+        </Button>
+      </div>
+    );
+  }
+
   const passes = await getSajuChatPassList(filters);
   if (!passes) return <AdminAccessDenied />;
   const summary = await getSajuChatThreadSummary();
@@ -61,10 +79,11 @@ async function SajuChat({
   const listUrl = sajuChatListUrl(filters);
   return (
     <div className="min-w-0 space-y-7">
+      <h1 className="text-title font-bold">AI 대화</h1>
+      <OrderLookup filters={filters} />
       <div className="space-y-4">
-        <h1 className="text-title font-bold">AI 대화</h1>
-        <p className="text-sm text-muted">{description}</p>
         <h2 className="text-title font-bold">상담권</h2>
+        <p className="text-sm text-muted">{description}</p>
         <form
           key={listUrl}
           action="/admin/saju-chat"
@@ -95,7 +114,7 @@ async function SajuChat({
         <p className="text-sm text-muted">
           총 {passes.count}건 · 페이지당 {SAJU_CHAT_PAGE_SIZE}건
         </p>
-        <PassCards rows={passes.data} />
+        <PassCards rows={passes.data} filters={filters} />
         <nav
           aria-label="AI 대화 상담권 목록 페이지"
           className="flex flex-wrap items-center justify-center gap-3"
@@ -138,7 +157,96 @@ async function SajuChat({
   );
 }
 
-function PassCards({ rows }: { rows: SajuChatPassSummary[] }) {
+function OrderLookup({
+  filters,
+  result,
+}: {
+  filters: SajuChatFilters;
+  result?: SajuChatOrderLookup;
+}) {
+  const query = result && result.status !== "invalid" ? result.query : "";
+  return (
+    <section className="min-w-0 space-y-3">
+      <h2 className="text-title font-bold">상담권 주문 조회</h2>
+      <form
+        key={query}
+        action="/admin/saju-chat"
+        className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end"
+      >
+        {filters.status && (
+          <input type="hidden" name="status" value={filters.status} />
+        )}
+        {filters.page > 1 && (
+          <input type="hidden" name="page" value={filters.page} />
+        )}
+        <label className="min-w-0 flex-1 space-y-1 text-sm">
+          주문 UUID 또는 포트원 결제 ID
+          <input
+            name="order"
+            defaultValue={query}
+            required
+            autoCapitalize="none"
+            spellCheck={false}
+            className="block min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3"
+          />
+        </label>
+        <Button type="submit" className="self-start @3xl/app:self-auto">
+          주문 조회
+        </Button>
+      </form>
+      {result?.status === "invalid" && (
+        <p role="alert" className="text-sm text-error">
+          주문 UUID 또는 포트원 결제 ID 전체를 입력해 주세요.
+        </p>
+      )}
+      {result?.status === "not_found" && (
+        <p className="text-sm text-muted">일치하는 상담권 주문이 없습니다.</p>
+      )}
+      {result?.status === "found" && <OrderDetails order={result.order} />}
+    </section>
+  );
+}
+
+function OrderDetails({
+  order,
+}: {
+  order: Extract<SajuChatOrderLookup, { status: "found" }>["order"];
+}) {
+  const pass = order.saju_chat_passes;
+  return (
+    <dl className="grid min-w-0 gap-2 rounded-card border border-border bg-surface p-3 text-sm @3xl/app:p-4">
+      <Fact label="주문 UUID">{order.id}</Fact>
+      <Fact label="포트원 결제 ID">{order.payment_id}</Fact>
+      <Fact label="결제 상태">
+        <Badge>{sajuChatPaymentStatusLabel(order.payment_status)}</Badge>
+      </Fact>
+      <Fact label="금액">
+        <span className="font-extrabold text-pink">
+          {order.currency === "KRW"
+            ? formatWon(order.amount)
+            : `${order.amount.toLocaleString("ko-KR")} ${order.currency}`}
+        </span>
+      </Fact>
+      <Fact label="승인 시각 (한국 시간)">{formatTime(order.paid_at)}</Fact>
+      <Fact label="상담권 발급">
+        <Badge>{pass ? "발급 완료" : "미발급"}</Badge>
+      </Fact>
+      {pass && (
+        <Fact label="사용/전체 질문">
+          {pass.questions_used}/{pass.questions_total}
+        </Fact>
+      )}
+    </dl>
+  );
+}
+
+function PassCards({
+  rows,
+  filters,
+}: {
+  rows: SajuChatPassSummary[];
+  filters: SajuChatFilters;
+}) {
   if (!rows.length)
     return (
       <p className="rounded-card border border-border bg-surface p-4 text-muted">
@@ -179,6 +287,18 @@ function PassCards({ rows }: { rows: SajuChatPassSummary[] }) {
                 <Badge>{sajuChatAvailabilityLabels[row.availability]}</Badge>
               </dd>
             </div>
+            <Fact label="주문">
+              {row.orderId ? (
+                <Button
+                  href={sajuChatListUrl(filters, filters.page, row.orderId)}
+                  variant="secondary"
+                >
+                  연결 주문 열기
+                </Button>
+              ) : (
+                "연결 주문 없음"
+              )}
+            </Fact>
           </dl>
         </li>
       ))}

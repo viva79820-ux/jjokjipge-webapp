@@ -3,7 +3,7 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
-import { SAJU_ORDER_PAGE_SIZE } from "./saju-order-rules";
+import { isSajuOrderId, SAJU_ORDER_PAGE_SIZE } from "./saju-order-rules";
 
 export const SAJU_CHAT_PAGE_SIZE = SAJU_ORDER_PAGE_SIZE;
 export const SAJU_CHAT_RECENT_DAYS = 7;
@@ -49,6 +49,7 @@ export type SajuChatMember = {
 
 export type SajuChatPassSummary = {
   id: string;
+  orderId: string | null;
   passNo: string;
   memberLabel: string;
   amount: number;
@@ -75,6 +76,7 @@ export type SajuChatThreadSummary = {
 
 type PassRow = {
   id: string;
+  order_id: string | null;
   user_id: string | null;
   amount: number;
   questions_total: number;
@@ -90,8 +92,30 @@ type ProfileName = {
   name: string | null;
 };
 
+type ChatOrderRow = {
+  id: string;
+  payment_id: string;
+  payment_status: string;
+  amount: number;
+  currency: string;
+  paid_at: string | null;
+  saju_chat_passes: {
+    questions_used: number;
+    questions_total: number;
+  } | null;
+};
+
+export type SajuChatOrderLookup =
+  | { status: "invalid" }
+  | { status: "not_found"; query: string }
+  | { status: "found"; query: string; order: ChatOrderRow };
+
 const passColumns =
-  "id,user_id,amount,questions_total,questions_used,payment_status,paid_at,expires_at,created_at";
+  "id,order_id,user_id,amount,questions_total,questions_used,payment_status,paid_at,expires_at,created_at";
+
+// order_id의 고유 외래 키로 상담권을 연결한다. 미발급 주문의 상담권은 null이다.
+const chatOrderColumns =
+  "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(questions_used,questions_total)";
 
 const passReadError = "AI 대화 상담권 목록을 불러오지 못했습니다.";
 const summaryReadError = "AI 대화 요약을 불러오지 못했습니다.";
@@ -161,12 +185,46 @@ export function parseSajuChatFilters(
   };
 }
 
-export function sajuChatListUrl(filters: SajuChatFilters, page = filters.page) {
+export function sajuChatListUrl(
+  filters: SajuChatFilters,
+  page = filters.page,
+  orderId?: string,
+) {
   const params = new URLSearchParams();
   if (filters.status) params.set("status", filters.status);
   if (page > 1) params.set("page", String(page));
+  if (orderId) params.set("order", orderId);
   const query = params.toString();
   return query ? `/admin/saju-chat?${query}` : "/admin/saju-chat";
+}
+
+export async function getSajuChatOrder(
+  value: SajuChatSearch[string],
+): Promise<SajuChatOrderLookup | null> {
+  if (!(await requireAdmin())) return null;
+  const query = typeof value === "string" ? value.trim() : "";
+  const paymentIdPrefix = "saju-chat-";
+  const isOrderId = isSajuOrderId(query);
+  if (
+    !isOrderId &&
+    !(
+      query.startsWith(paymentIdPrefix) &&
+      isSajuOrderId(query.slice(paymentIdPrefix.length))
+    )
+  ) {
+    return { status: "invalid" };
+  }
+
+  // 상담권 주문은 기존 DB 권한상 서비스 역할로만 읽을 수 있다.
+  const { data, error } = await createAdminClient()
+    .from("saju_chat_orders")
+    .select(chatOrderColumns)
+    .eq(isOrderId ? "id" : "payment_id", query)
+    .maybeSingle<ChatOrderRow>();
+  if (error) throw new Error("AI 대화 상담권 주문을 불러오지 못했습니다.");
+  return data
+    ? { status: "found", query, order: data }
+    : { status: "not_found", query };
 }
 
 export async function getSajuChatPassList(filters: SajuChatFilters) {
@@ -192,6 +250,7 @@ export async function getSajuChatPassList(filters: SajuChatFilters) {
   return {
     data: data.map((row) => ({
       id: row.id,
+      orderId: row.order_id,
       passNo: sajuChatPassNo(row.id),
       memberLabel: sajuChatMemberLabel(
         row.user_id,

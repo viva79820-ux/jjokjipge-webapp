@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { createClient } from "@supabase/supabase-js";
 
 const ts = createRequire(import.meta.url)("typescript");
 const root = new URL("../", import.meta.url);
@@ -65,7 +66,7 @@ function pass(overrides) {
   };
 }
 
-test("관리자가 아니면 상담권 목록과 대화방 요약을 막는다", async () => {
+test("관리자가 아니면 상담권 주문, 상담권 목록과 대화방 요약을 읽지 않는다", async () => {
   const calls = [];
   const guarded = load("lib/admin/saju-chat.ts", {
     "server-only": {},
@@ -97,7 +98,121 @@ test("관리자가 아니면 상담권 목록과 대화방 요약을 막는다",
     null,
   );
   assert.equal(await guarded.getSajuChatThreadSummary(now), null);
-  assert.deepEqual(calls, ["admin", "admin"]);
+  assert.equal(
+    await guarded.getSajuChatOrder("10000000-0000-4000-8000-000000000001"),
+    null,
+  );
+  assert.deepEqual(calls, ["admin", "admin", "admin"]);
+});
+
+test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾고 발급 여부를 구분한다", async () => {
+  const id = "abcdef00-0000-4000-8000-000000000001";
+  const paymentId = `saju-chat-${id}`;
+  const order = {
+    id,
+    payment_id: paymentId,
+    payment_status: "paid",
+    amount: 9900,
+    currency: "KRW",
+    paid_at: "2026-12-08T13:00:00+09:00",
+    saju_chat_passes: null,
+  };
+  const dbUrl = "https://admin-chat.example.test";
+  const calls = [];
+  const db = createClient(dbUrl, "fixture-key", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      async fetch(input, init) {
+        const url = new URL(input);
+        assert.equal(url.origin, dbUrl);
+        assert.equal(url.pathname, "/rest/v1/saju_chat_orders");
+        assert.equal(init.method, "GET");
+        assert.equal(
+          url.searchParams.get("select"),
+          "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(questions_used,questions_total)",
+        );
+        const filters = [...url.searchParams].filter(
+          ([key]) => key !== "select",
+        );
+        assert.equal(filters.length, 1);
+        const [[column, expression]] = filters;
+        calls.push([column, expression]);
+        const expected =
+          column === "id" ? `eq.${id.toUpperCase()}` : `eq.${paymentId}`;
+        return Response.json(expression === expected ? [order] : []);
+      },
+    },
+  });
+  const { getSajuChatOrder } = load("lib/admin/saju-chat.ts", {
+    "server-only": {},
+    "@/lib/supabase/server": {
+      createClient() {
+        assert.fail("주문 조회에서 회원용 클라이언트를 호출했습니다.");
+      },
+    },
+    "@/lib/supabase/admin": {
+      createAdminClient() {
+        calls.push("service");
+        return db;
+      },
+    },
+    "./auth": {
+      async requireAdmin() {
+        calls.push("admin");
+        return { userId: "admin" };
+      },
+    },
+    "./saju-order-rules": orderRules,
+  });
+  assert.deepEqual(await getSajuChatOrder(` ${id.toUpperCase()} `), {
+    status: "found",
+    query: id.toUpperCase(),
+    order: { ...order, saju_chat_passes: null },
+  });
+  order.saju_chat_passes = { questions_used: 3, questions_total: 10 };
+  assert.deepEqual(await getSajuChatOrder(paymentId), {
+    status: "found",
+    query: paymentId,
+    order,
+  });
+  const unmatched = `saju-chat-${id.toUpperCase()}`;
+  assert.deepEqual(await getSajuChatOrder(unmatched), {
+    status: "not_found",
+    query: unmatched,
+  });
+  assert.deepEqual(await getSajuChatOrder([id, paymentId]), {
+    status: "invalid",
+  });
+  assert.deepEqual(await getSajuChatOrder(paymentId.slice(0, -1)), {
+    status: "invalid",
+  });
+  assert.deepEqual(calls, [
+    "admin",
+    "service",
+    ["id", `eq.${id.toUpperCase()}`],
+    "admin",
+    "service",
+    ["payment_id", `eq.${paymentId}`],
+    "admin",
+    "service",
+    ["payment_id", `eq.${unmatched}`],
+    "admin",
+    "admin",
+  ]);
+});
+
+test("상담권 목록의 연결 주문 링크는 필터와 페이지를 유지한다", () => {
+  const id = "abcdef00-0000-4000-8000-000000000001";
+  assert.equal(
+    chat.sajuChatListUrl({ status: "paid", page: 2 }, 2, id),
+    `/admin/saju-chat?status=paid&page=2&order=${id}`,
+  );
+  const page = read("app/admin/(panel)/saju-chat/page.tsx");
+  assert.match(
+    page,
+    /row\.orderId \? \([\s\S]*연결 주문 열기[\s\S]*연결 주문 없음/,
+  );
+  assert.match(page, /pass \? "발급 완료" : "미발급"/);
 });
 
 test("상담권 상태 이름표는 결제 대기·결제 완료·취소·환불이다", () => {
