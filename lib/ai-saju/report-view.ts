@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { branchInfo, stemInfo } from "@/lib/saju/characters";
 import { hasSajuAccess } from "./access";
+import type { AiSajuProductCharacterKey } from "./product-detail";
 import type { SajuReportMonth, SajuReportSection } from "./report/schema";
 
 const orderColumns =
@@ -32,7 +33,6 @@ const pillarFields = [
 ] as const;
 
 type SajuReportStatus = "none" | "generating" | "ready" | "failed";
-type CharacterKey = "mago" | "seonnyeo" | "todak";
 type PillarPosition = (typeof pillarFields)[number][0];
 type ViewError = "invalid" | "no_access" | "not_found" | "not_paid" | "expired";
 
@@ -66,7 +66,7 @@ export type SajuReportView = {
   orderNo: string;
   productSlug: string;
   productName: string;
-  characterKey: CharacterKey;
+  characterKey: AiSajuProductCharacterKey;
   targetYear: number;
   customerName: string;
   paidAt: string;
@@ -243,6 +243,14 @@ function readToc(value: unknown) {
   if (!Array.isArray(value) || value.length > 10) return null;
   if (!value.every((item) => typeof item === "string")) return null;
   return value as string[];
+}
+
+function isReportCharacterKey(
+  slug: string,
+  key: unknown,
+): key is AiSajuProductCharacterKey {
+  if (slug === "traditional-saju") return key === "dosa";
+  return typeof key === "string" && characterKeys.has(key);
 }
 
 const monthLabels = [
@@ -528,8 +536,7 @@ export async function getSajuReportView(
     if (
       typeof slug !== "string" ||
       !slugPattern.test(slug) ||
-      typeof characterKey !== "string" ||
-      !characterKeys.has(characterKey) ||
+      !isReportCharacterKey(slug, characterKey) ||
       !toc
     ) {
       return fail(id, "invalid");
@@ -546,7 +553,7 @@ export async function getSajuReportView(
         orderNo,
         productSlug: slug,
         productName,
-        characterKey: characterKey as CharacterKey,
+        characterKey,
         targetYear,
         customerName,
         paidAt,

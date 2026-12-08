@@ -420,6 +420,59 @@ test("로그인한 회원 본인이면 쿠키 없이도 허용한다", async () 
   });
 });
 
+test("정통 종합사주 주문은 권한을 확인한 뒤 도사의 저장 결과지를 읽는다", async () => {
+  await withSecret(async () => {
+    resetMemory();
+    memory.order = orderRow({ product_name: "정통 종합사주", user_id: null });
+    const toc = [
+      "기질과 강점",
+      "직업·사업",
+      "재물과 소비",
+      "계약·문서",
+      "올해 흐름과 실천 조언",
+    ];
+    memory.product = {
+      ...productRow(),
+      slug: "traditional-saju",
+      character_key: "dosa",
+      toc,
+    };
+    const sections = toc.map((heading) => v2Section({ heading }));
+    const content = v2Content({ title: "정통 종합사주", sections });
+    memory.report = { order_id: orderId, content };
+
+    const denied = await captureErrors(() =>
+      viewApi.getSajuReportView(orderId),
+    );
+    assert.deepEqual(denied.result, { ok: false, error: "no_access" });
+    assert.deepEqual(
+      memory.calls.map(({ table }) => table),
+      ["saju_orders"],
+    );
+
+    allowCookie();
+    const opened = await viewApi.getSajuReportView(orderId);
+    assert.equal(opened.ok, true);
+    assert.equal(opened.view.characterKey, "dosa");
+    assert.equal(opened.view.report.summary, content.summary);
+    assert.deepEqual(opened.view.report.sections, sections);
+    assert.equal(opened.view.monthCells, null);
+    assert.equal(opened.view.quarterCells, null);
+
+    memory.product.character_key = "mago";
+    const wrongCharacter = await captureErrors(() =>
+      viewApi.getSajuReportView(orderId),
+    );
+    assert.deepEqual(wrongCharacter.result, { ok: false, error: "invalid" });
+
+    memory.product = { ...productRow(), character_key: "dosa" };
+    const wrongProduct = await captureErrors(() =>
+      viewApi.getSajuReportView(orderId),
+    );
+    assert.deepEqual(wrongProduct.result, { ok: false, error: "invalid" });
+  });
+});
+
 test("쿠키도 없고 회원 본인도 아니면 no_access다", async () => {
   await withSecret(async () => {
     resetMemory();

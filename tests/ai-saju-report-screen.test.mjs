@@ -100,6 +100,10 @@ test("제목과 상품 이름과 날짜는 화면 규칙으로 만든다", () =>
     text.reportScreenTitle("love-marriage", "홍길동", 2027),
     "홍길동님의 애정·결혼운",
   );
+  assert.equal(
+    text.reportScreenTitle("traditional-saju", "홍길동", 2027),
+    "홍길동님의 정통 종합사주",
+  );
   assert.equal(text.reportHeadlineLabel("newyear", 2027), "2027년 한 줄 풀이");
   assert.equal(text.reportHeadlineLabel("love-marriage", 2027), "한 줄 풀이");
   assert.equal(
