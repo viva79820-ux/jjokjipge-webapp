@@ -54,12 +54,17 @@ function loadTree(specifier) {
 
 const { calculateSaju, yearFlow } = loadTree("../lib/saju/index.ts");
 const { mockJson } = loadTree("../lib/ai/mock.ts");
+const { aiSajuCharacters, isAiSajuCharacterKey } = loadTree(
+  "../components/ai-saju/shell/characters.ts",
+);
 const {
   CHAT_ANSWER_SCHEMA,
+  CHAT_CHARACTER_KEYS,
   CHAT_PROMPT_VERSION,
   CHAT_SCHEMA_NAME,
   CHAT_SUGGESTED_QUESTIONS,
   buildChatRequest,
+  isSajuChatCharacterKey,
   parseChatAnswer,
   toChatMessageView,
 } = loadTree("../lib/ai-saju/chat/index.ts");
@@ -311,12 +316,21 @@ test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () =>
 
   const seonnyeo = requestOf(ask({ characterKey: "seonnyeo" })).messages[0]
     .content;
-  assert.match(seonnyeo, /선녀보살/);
-  assert.match(seonnyeo, /물과 나무처럼/);
-  assert.match(seonnyeo, /연애와 결혼/);
+  const [commonRules] = mago.split("\n\n");
+  assert.equal(
+    seonnyeo,
+    [
+      commonRules,
+      "",
+      "캐릭터 이름: 선녀보살.",
+      "말투: 두 분은 물과 나무처럼 서로를 키우는 사이예요.",
+      "이 말투를 답 전체에 유지한다.",
+      "맡은 주제는 연애와 결혼이다. 인연, 궁합, 재회를 차분한 존댓말로 말한다.",
+      "역할: 연애·결혼 결과지 · 대화.",
+    ].join("\n"),
+  );
 
   const todak = requestOf(ask({ characterKey: "todak" })).messages[0].content;
-  const [commonRules] = mago.split("\n\n");
   assert.equal(
     todak,
     [
@@ -329,6 +343,93 @@ test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () =>
       "역할: 대화 전용.",
     ].join("\n"),
   );
+});
+
+const internalCounselors = [
+  {
+    key: "cheongnam",
+    name: "청남보살",
+    role: "종합상담",
+    voice:
+      "차분한 해요체. 일·가족·관계가 얽혀 있으면 무엇부터 살필지 함께 정한다.",
+    greeting: "안녕하세요. AI 상담사 청남보살이에요.",
+    question: "일과 집안일이 겹칠 때 뭘 먼저 챙길까요?",
+  },
+  {
+    key: "dosa",
+    name: "쪽집게도사",
+    role: "직업·사업·재물·문서",
+    voice:
+      "간결한 합니다체. 판단에 필요한 조건을 먼저 짚고 확인할 항목을 구체적으로 말한다.",
+    greeting: "안녕하세요. AI 상담사 쪽집게도사입니다.",
+    question: "가게 계약 전에 비용과 문서는 뭘 확인할까요?",
+  },
+  {
+    key: "dasibom",
+    name: "다시봄(재회천사)",
+    role: "관계·이별·재회",
+    voice:
+      "다정한 해요체. 내담자의 마음을 먼저 받아 주고, 실제로 오간 말과 서로 지킬 선을 살핀다.",
+    greeting: "안녕하세요. AI 상담사 다시봄이에요.",
+    question: "헤어진 사람에게 다시 연락해도 괜찮을까요?",
+  },
+];
+
+for (const {
+  key,
+  name,
+  role,
+  voice,
+  greeting,
+  question,
+} of internalCounselors) {
+  test(`${name} 가상 요청에 이름과 역할, 말투, 공통 안전 규칙이 들어간다`, () => {
+    const [system, user] = requestOf(
+      ask({ characterKey: key, question }),
+    ).messages;
+    const [commonRules] = requestOf(ask()).messages[0].content.split("\n\n");
+    const [shared, safety, character] = system.content.split("\n\n");
+
+    assert.equal(system.role, "system");
+    assert.equal(shared, commonRules);
+    assert.match(shared, /해와 계절 단위의 흐름/);
+    assert.match(safety, /첫인사에서 AI 상담사임을 밝힌다/);
+    assert.match(safety, /결론을 짧게 먼저 말하고/);
+    assert.match(safety, /주어진 명식과 올해 세운을 근거로 삼는다/);
+    assert.match(safety, /카드 결과를 지어내지 않는다/);
+    assert.match(safety, /상대의 속마음과 연락·재회 여부는 단정하지 않는다/);
+    assert.match(safety, /특정 날짜를 제시하지 않는다/);
+    assert.match(
+      safety,
+      /투자 상품을 권하거나 수익·계약 성사를 장담하지 않는다/,
+    );
+    assert.match(safety, /연락을 원하지 않는다고 했다면 그 뜻을 존중한다/);
+    assert.ok(character.includes(`캐릭터 이름: ${name}.`));
+    assert.ok(character.includes(`역할: ${role}.`));
+    assert.ok(character.includes(`말투: ${voice}`));
+    assert.ok(character.includes(`첫인사 예시: ${greeting}`));
+    assert.equal(user.role, "user");
+    assert.ok(user.content.endsWith(`[질문]\n${question}`));
+  });
+}
+
+test("고객용 대화 목록과 대화방 허용 키는 기존 세 상담사를 유지한다", () => {
+  const publicKeys = ["mago", "seonnyeo", "todak"];
+  assert.deepEqual(CHAT_CHARACTER_KEYS, publicKeys);
+  assert.deepEqual(
+    aiSajuCharacters.map(({ key }) => key),
+    publicKeys,
+  );
+  for (const { key } of internalCounselors) {
+    assert.equal(isAiSajuCharacterKey(key), false);
+    assert.equal(isSajuChatCharacterKey(key), false);
+  }
+  for (const key of ["unknown", "constructor", "__proto__"]) {
+    assert.deepEqual(ask({ characterKey: key }), {
+      ok: false,
+      error: "invalid_character",
+    });
+  }
 });
 
 test("마고 추천 질문은 시안 문구 네 개다", () => {
