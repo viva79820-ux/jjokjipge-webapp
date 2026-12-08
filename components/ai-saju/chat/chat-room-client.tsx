@@ -7,9 +7,12 @@ import {
   sendChatQuestionAction,
   startChatThreadAction,
 } from "@/lib/ai-saju/chat/actions";
+import { createSajuChatPassOrder } from "@/lib/ai-saju/chat/pass-order-actions";
 import { suggestedQuestions } from "@/lib/ai-saju/chat/suggested";
 import type { ChatRoomData } from "@/lib/ai-saju/chat/service";
 import type { SajuInput } from "@/lib/saju/types";
+
+const checkoutFailed = "결제창을 열지 못했어요. 다시 시도해 주세요.";
 
 export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
   const [room, setRoom] = useState(initial);
@@ -19,6 +22,65 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
   const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const inflight = useRef(false);
+  const checkoutInFlight = useRef(false);
+  const checkoutRequestKey = useRef<string>(null);
+  const [checkoutPending, setCheckoutPending] = useState(false);
+  const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+
+  async function purchasePass() {
+    if (!room.isMember || checkoutInFlight.current) return;
+    checkoutInFlight.current = true;
+    setCheckoutPending(true);
+    setCheckoutMessage(null);
+
+    try {
+      // 주문 응답을 잃거나 결제창을 닫아도 같은 요청 키로 조회한다.
+      const requestKey = (checkoutRequestKey.current ??= crypto.randomUUID());
+      const order = await createSajuChatPassOrder(requestKey);
+      if (!order.ok) {
+        setCheckoutMessage(
+          order.error === "login_required"
+            ? "로그인 상태를 확인한 뒤 다시 시도해 주세요."
+            : "상담권 주문을 준비하지 못했어요. 다시 시도해 주세요.",
+        );
+        return;
+      }
+
+      const returnUrl = new URL(
+        "/ai-saju/chat/pay/return",
+        window.location.origin,
+      );
+      returnUrl.searchParams.set("character", room.characterKey);
+      const { requestSajuChatPassPayment } =
+        await import("@/lib/payments/portone-client");
+      const result = await requestSajuChatPassPayment({
+        paymentId: order.paymentId,
+        orderName: "AI 사주 대화 상담권",
+        amount: order.amount,
+        redirectUrl: returnUrl.toString(),
+      });
+      if (!result.ok) {
+        setCheckoutMessage(
+          result.reason === "cancelled" ? "결제를 취소했어요." : checkoutFailed,
+        );
+        return;
+      }
+      if (result.paymentId !== order.paymentId) {
+        setCheckoutMessage(
+          "결제 정보를 확인하지 못했어요. 다시 시도해 주세요.",
+        );
+        return;
+      }
+
+      returnUrl.searchParams.set("paymentId", result.paymentId);
+      window.location.assign(returnUrl);
+    } catch {
+      setCheckoutMessage(checkoutFailed);
+    } finally {
+      checkoutInFlight.current = false;
+      setCheckoutPending(false);
+    }
+  }
 
   function ask(question: string) {
     const value = question.trim();
@@ -121,6 +183,11 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
       onDraftChange={setDraft}
       onSubmit={ask}
       onSuggestedQuestion={ask}
+      purchase={{
+        start: purchasePass,
+        pending: checkoutPending,
+        message: checkoutMessage,
+      }}
       onBirthSubmit={submitBirth}
       birthPending={isPending}
       birthError={birthError}

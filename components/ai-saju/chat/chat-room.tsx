@@ -29,8 +29,13 @@ export type ChatAlert =
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
-const passButtonClass =
-  "inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-border px-5 text-body font-extrabold text-muted disabled:cursor-not-allowed disabled:bg-border disabled:text-muted disabled:opacity-100";
+const passButtonClass = `inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-brand px-5 text-body font-extrabold text-on-brand disabled:cursor-not-allowed disabled:bg-border disabled:text-muted disabled:opacity-100 ${focus}`;
+
+type PassPurchase = {
+  start: () => void;
+  pending: boolean;
+  message: string | null;
+};
 
 const refundCopy =
   "질문 10개 · 결제 후 14일 · 질문을 하나도 안 쓰면 14일 안에 전액 환불";
@@ -59,18 +64,20 @@ function showsLowPass(state: ChatRoomState, passRemaining: number | undefined) {
   );
 }
 
-function PassButton({ onPurchase }: { onPurchase?: () => void }) {
+function PassButton({ purchase }: { purchase?: PassPurchase }) {
   return (
     <button
       type="button"
-      disabled
-      onClick={onPurchase}
+      disabled={!purchase || purchase.pending}
+      onClick={purchase?.start}
       className={passButtonClass}
     >
-      상담권 9,900원
-      <span className="inline-flex h-6 items-center rounded-full bg-surface px-2 text-fine font-semibold text-muted">
-        곧 열려요
-      </span>
+      {purchase?.pending ? "결제창 여는 중…" : "상담권 9,900원"}
+      {!purchase ? (
+        <span className="inline-flex h-6 items-center rounded-full bg-surface px-2 text-fine font-semibold text-muted">
+          곧 열려요
+        </span>
+      ) : null}
     </button>
   );
 }
@@ -88,11 +95,11 @@ function LoginLink({ href }: { href: string }) {
 function FollowUpLock({
   isMember,
   loginHref,
-  onPurchase,
+  purchase,
 }: {
   isMember: boolean;
   loginHref: string;
-  onPurchase?: () => void;
+  purchase?: PassPurchase;
 }) {
   return (
     <section className="ml-10 flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5">
@@ -101,7 +108,7 @@ function FollowUpLock({
         왜 그런지, 언제 움직이면 좋은지는 상담권으로 이어서 들을 수 있어요.
       </p>
       {isMember ? (
-        <PassButton onPurchase={onPurchase} />
+        <PassButton purchase={purchase} />
       ) : (
         <LoginLink href={loginHref} />
       )}
@@ -114,14 +121,14 @@ function ChatAlertCard({
   alert,
   isMember,
   loginHref,
-  onPurchase,
+  purchase,
   onReopen,
   sending,
 }: {
   alert: ChatAlert;
   isMember: boolean;
   loginHref: string;
-  onPurchase?: () => void;
+  purchase?: PassPurchase;
   onReopen?: () => void;
   sending: boolean;
 }) {
@@ -164,7 +171,7 @@ function ChatAlertCard({
         <p className="text-label leading-[21px]">
           상담권으로 이어서 물어볼 수 있어요.
         </p>
-        <PassButton onPurchase={onPurchase} />
+        <PassButton purchase={purchase} />
       </section>
     );
   }
@@ -179,7 +186,7 @@ function ChatAlertCard({
           상담권으로 이어서 물어볼 수 있어요.
         </p>
         {isMember ? (
-          <PassButton onPurchase={onPurchase} />
+          <PassButton purchase={purchase} />
         ) : (
           <LoginLink href={loginHref} />
         )}
@@ -193,7 +200,11 @@ function ChatAlertCard({
         className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5"
       >
         <p className="text-label leading-[21px]">상담권 질문을 모두 썼어요.</p>
-        <PassButton onPurchase={onPurchase} />
+        {isMember ? (
+          <PassButton purchase={purchase} />
+        ) : (
+          <LoginLink href={loginHref} />
+        )}
         <Link
           href="/consult"
           className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
@@ -219,11 +230,11 @@ function ChatAlertCard({
 function FreeUsedNotice({
   isMember,
   loginHref,
-  onPurchase,
+  purchase,
 }: {
   isMember: boolean;
   loginHref: string;
-  onPurchase?: () => void;
+  purchase?: PassPurchase;
 }) {
   if (!isMember) {
     return (
@@ -240,19 +251,31 @@ function FreeUsedNotice({
       <p className="text-label leading-[21px]">
         상담권으로 이어서 물어볼 수 있어요.
       </p>
-      <PassButton onPurchase={onPurchase} />
+      <PassButton purchase={purchase} />
     </div>
   );
 }
 
-function PassEmpty({ onPurchase }: { onPurchase?: () => void }) {
+function PassEmpty({
+  purchase,
+  isMember,
+  loginHref,
+}: {
+  purchase?: PassPurchase;
+  isMember: boolean;
+  loginHref: string;
+}) {
   return (
     <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5">
       <h2 className="text-body font-extrabold">상담권이 끝났어요</h2>
       <p className="text-label leading-[21px]">
         다시 사면 질문 10개를 결제 후 14일 동안 쓸 수 있어요.
       </p>
-      <PassButton onPurchase={onPurchase} />
+      {isMember ? (
+        <PassButton purchase={purchase} />
+      ) : (
+        <LoginLink href={loginHref} />
+      )}
       <Link
         href="/consult"
         className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
@@ -279,7 +302,7 @@ export function ChatRoom({
   onDraftChange,
   onSubmit,
   onSuggestedQuestion,
-  onPurchase,
+  purchase: passPurchase,
   onBirthSubmit,
   onReopen,
   birthPending = false,
@@ -300,7 +323,7 @@ export function ChatRoom({
   onDraftChange?: (value: string) => void;
   onSubmit?: (text: string) => void;
   onSuggestedQuestion?: (question: string) => void;
-  onPurchase?: () => void;
+  purchase?: PassPurchase;
   onBirthSubmit?: (gender: "female" | "male", birth: SajuInput) => void;
   onReopen?: () => void;
   birthPending?: boolean;
@@ -314,6 +337,7 @@ export function ChatRoom({
   const loginHref = `/login?next=/ai-saju/chat/${character}`;
   const backHref = readOnly ? "/ai-saju/chat/history" : "/ai-saju/chat";
   const backLabel = readOnly ? "대화 목록" : "뒤로";
+  const purchase = isMember && !readOnly ? passPurchase : undefined;
   const asking =
     !readOnly &&
     (state === "ready" || state === "pass_active") &&
@@ -436,7 +460,7 @@ export function ChatRoom({
           messages={messages}
           isMember={isMember}
           loginHref={loginHref}
-          onPurchase={onPurchase}
+          purchase={purchase}
         />
         {pendingQuestion ? (
           <PendingExchange character={character} question={pendingQuestion} />
@@ -446,16 +470,22 @@ export function ChatRoom({
           <FollowUpLock
             isMember={isMember}
             loginHref={loginHref}
-            onPurchase={onPurchase}
+            purchase={purchase}
           />
         ) : null}
-        {state === "pass_empty" ? <PassEmpty onPurchase={onPurchase} /> : null}
+        {state === "pass_empty" ? (
+          <PassEmpty
+            purchase={purchase}
+            isMember={isMember}
+            loginHref={loginHref}
+          />
+        ) : null}
         {alert ? (
           <ChatAlertCard
             alert={alert}
             isMember={isMember}
             loginHref={loginHref}
-            onPurchase={onPurchase}
+            purchase={purchase}
             onReopen={onReopen}
             sending={sending}
           />
@@ -472,7 +502,7 @@ export function ChatRoom({
           inputDisabled={inputDisabled}
           isMember={isMember}
           loginHref={loginHref}
-          onPurchase={onPurchase}
+          purchase={purchase}
           onDraft={updateDraft}
           onSend={send}
         />
@@ -486,13 +516,13 @@ function Messages({
   messages,
   isMember,
   loginHref,
-  onPurchase,
+  purchase,
 }: {
   character: AiSajuCharacterKey;
   messages: ChatMessageView[];
   isMember: boolean;
   loginHref: string;
-  onPurchase?: () => void;
+  purchase?: PassPurchase;
 }) {
   return (
     <>
@@ -503,7 +533,7 @@ function Messages({
           message={message}
           isMember={isMember}
           loginHref={loginHref}
-          onPurchase={onPurchase}
+          purchase={purchase}
         />
       ))}
     </>
@@ -540,13 +570,13 @@ function MessageBubble({
   message,
   isMember,
   loginHref,
-  onPurchase,
+  purchase,
 }: {
   character: AiSajuCharacterKey;
   message: ChatMessageView;
   isMember: boolean;
   loginHref: string;
-  onPurchase?: () => void;
+  purchase?: PassPurchase;
 }) {
   if (message.role === "user") {
     const text = filled(message.text);
@@ -577,7 +607,7 @@ function MessageBubble({
         <FollowUpLock
           isMember={isMember}
           loginHref={loginHref}
-          onPurchase={onPurchase}
+          purchase={purchase}
         />
       </div>
     );
@@ -639,7 +669,7 @@ function Composer({
   inputDisabled,
   isMember,
   loginHref,
-  onPurchase,
+  purchase,
   onDraft,
   onSend,
 }: {
@@ -649,7 +679,7 @@ function Composer({
   inputDisabled: boolean;
   isMember: boolean;
   loginHref: string;
-  onPurchase?: () => void;
+  purchase?: PassPurchase;
   onDraft: (value: string) => void;
   onSend: (text: string) => void;
 }) {
@@ -662,11 +692,16 @@ function Composer({
 
   return (
     <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-auto border-t border-border bg-surface px-4 pt-3 pb-4">
+      {purchase?.message ? (
+        <p role="status" className="mb-2 text-label text-muted">
+          {purchase.message}
+        </p>
+      ) : null}
       {state === "free_used" ? (
         <FreeUsedNotice
           isMember={isMember}
           loginHref={loginHref}
-          onPurchase={onPurchase}
+          purchase={purchase}
         />
       ) : state === "pass_empty" ? (
         <p className="flex h-12 items-center gap-2 rounded-full border border-border bg-background px-4 text-label text-muted">

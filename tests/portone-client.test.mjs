@@ -139,6 +139,53 @@ test("requestSajuPayment sends the documented card request", async () => {
   assert.equal(Object.hasOwn(calls[0], "forceRedirect"), false);
 });
 
+test("상담권 카드 결제 요청에는 구매자 정보가 없고 복귀 주소가 있다", async () => {
+  const calls = [];
+  const { requestSajuChatPassPayment } = loadModule(async (request) => {
+    calls.push(request);
+    return { paymentId: request.paymentId };
+  });
+  const request = {
+    paymentId: "saju-chat-order-1",
+    orderName: "AI 사주 대화 상담권",
+    amount: 9900,
+    redirectUrl: "https://example.test/ai-saju/chat/pay/return?character=mago",
+  };
+  const result = await withEnv(readyEnv(), () =>
+    requestSajuChatPassPayment(request),
+  );
+  assert.deepEqual(result, { ok: true, paymentId: request.paymentId });
+  assert.deepEqual(calls, [
+    {
+      storeId,
+      channelKey,
+      paymentId: request.paymentId,
+      orderName: request.orderName,
+      totalAmount: request.amount,
+      currency: "KRW",
+      payMethod: "CARD",
+      redirectUrl: request.redirectUrl,
+    },
+  ]);
+});
+
+test("결제 ID가 없는 응답은 결과지에서만 주문 ID로 보완한다", async () => {
+  const { requestSajuPayment, requestSajuChatPassPayment } = loadModule(
+    async () => ({}),
+  );
+  const request = input();
+  await withEnv(readyEnv(), async () => {
+    assert.deepEqual(await requestSajuChatPassPayment(request), {
+      ok: false,
+      reason: "failed",
+    });
+    assert.deepEqual(await requestSajuPayment(request), {
+      ok: true,
+      paymentId: request.paymentId,
+    });
+  });
+});
+
 test("a missing config does not call the sdk", async () => {
   let calls = 0;
   const { requestSajuPayment } = loadModule(async () => {
