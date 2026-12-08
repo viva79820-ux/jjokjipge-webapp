@@ -10,13 +10,16 @@ export type PortoneClientConfig = {
   channelKey: string;
 };
 
-export type SajuPaymentWindowInput = {
+type SajuChatPassPaymentWindowInput = {
   paymentId: string;
   orderName: string;
   amount: number;
+  redirectUrl: string;
+};
+
+export type SajuPaymentWindowInput = SajuChatPassPaymentWindowInput & {
   customerName: string;
   customerPhone: string;
-  redirectUrl: string;
 };
 
 export type SajuPaymentWindowResult =
@@ -72,6 +75,22 @@ function failedResult(message: string | undefined): SajuPaymentWindowResult {
 export async function requestSajuPayment(
   input: SajuPaymentWindowInput,
 ): Promise<SajuPaymentWindowResult> {
+  return requestCardPayment(input, {
+    fullName: input.customerName,
+    phoneNumber: input.customerPhone,
+  });
+}
+
+export async function requestSajuChatPassPayment(
+  input: SajuChatPassPaymentWindowInput,
+): Promise<SajuPaymentWindowResult> {
+  return requestCardPayment(input);
+}
+
+async function requestCardPayment(
+  input: SajuChatPassPaymentWindowInput,
+  customer?: { fullName: string; phoneNumber: string },
+): Promise<SajuPaymentWindowResult> {
   const config = portoneClientConfig();
   if (!config) return { ok: false, reason: "config_missing" };
 
@@ -86,31 +105,31 @@ export async function requestSajuPayment(
       currency: "KRW",
       payMethod: "CARD",
       redirectUrl: input.redirectUrl,
-      customer: {
-        fullName: input.customerName,
-        phoneNumber: input.customerPhone,
-      },
+      ...(customer ? { customer } : {}),
     });
   } catch (error) {
     const message =
       typeof error === "object" && error !== null && "message" in error
-        ? textWithoutPhone(error.message, input.customerPhone)
+        ? textWithoutPhone(error.message, customer?.phoneNumber ?? "")
         : undefined;
     return failedResult(message);
   }
 
   if (!response || response.code === undefined) {
     if (!response) return { ok: false, reason: "failed" };
-    // 결제창이 오류 코드 없이 닫힌 것은 결제 완료가 아니다.
-    // 서버의 finalizeSajuPayment가 포트원 API로 다시 확인한다.
-    const paymentId =
-      typeof response.paymentId === "string" && response.paymentId !== ""
-        ? response.paymentId
-        : input.paymentId;
-    return { ok: true, paymentId };
+    // 결제창 응답은 서버 검증으로 넘긴다.
+    if (typeof response.paymentId === "string" && response.paymentId !== "") {
+      return { ok: true, paymentId: response.paymentId };
+    }
+    // 결과지 결제는 기존 finalizeSajuPayment 흐름에서 주문 ID를 확인한다.
+    if (customer) return { ok: true, paymentId: input.paymentId };
+    return { ok: false, reason: "failed" };
   }
 
-  const message = textWithoutPhone(response.message, input.customerPhone);
+  const message = textWithoutPhone(
+    response.message,
+    customer?.phoneNumber ?? "",
+  );
   if (message === userClosedMessage) {
     return { ok: false, reason: "cancelled", message };
   }

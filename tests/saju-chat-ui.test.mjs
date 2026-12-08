@@ -238,6 +238,48 @@ test("상담권이 두 개 이하면 알리고 없으면 선생님 상담으로 
   assert.match(empty, /곧 열려요/);
 });
 
+test("회원 상담권 버튼은 함께 잠기고 비회원에게는 로그인을 안내한다", () => {
+  const props = {
+    character: "mago",
+    state: "free_used",
+    suggestedQuestions: [],
+    messages: [],
+  };
+  const purchase = { start() {}, pending: false, message: null };
+  const ready = renderRoom({ ...props, purchase });
+  const buttons = [
+    ...ready.matchAll(/<button\b([^>]*)>상담권 9,900원<\/button>/g),
+  ];
+  assert.equal(buttons.length, 2);
+  for (const [, attributes] of buttons) {
+    assert.doesNotMatch(attributes, /\sdisabled=""/);
+  }
+
+  const pending = renderRoom({
+    ...props,
+    purchase: { ...purchase, pending: true },
+  });
+  assert.equal(
+    [
+      ...pending.matchAll(
+        /<button\b[^>]*\sdisabled=""[^>]*>결제창 여는 중…<\/button>/g,
+      ),
+    ].length,
+    2,
+  );
+
+  const cancelled = renderRoom({
+    ...props,
+    purchase: { ...purchase, message: "결제를 취소했어요." },
+  });
+  assert.match(cancelled, /role="status"[^>]*>결제를 취소했어요\.<\/p>/);
+  for (const state of ["free_used", "pass_empty"]) {
+    const guest = renderRoom({ ...props, state, isMember: false, purchase });
+    assert.doesNotMatch(guest, /상담권 9,900원/);
+    assert.match(guest, /href="\/login\?next=\/ai-saju\/chat\/mago"/);
+  }
+});
+
 test("사주 정보가 없으면 입력 자리를 두고 질문은 열지 않는다", () => {
   const html = renderRoom({
     character: "mago",

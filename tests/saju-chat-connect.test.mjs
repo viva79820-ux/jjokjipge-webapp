@@ -103,6 +103,8 @@ const harness = {
   sendResult: { ok: false, error: "invalid" },
   startResult: { ok: false, error: "invalid" },
   reopenResult: null,
+  checkoutRequests: [],
+  paymentWindows: [],
 };
 
 const actions = {
@@ -124,7 +126,22 @@ const actions = {
 
 const { ChatRoomClient } = load(
   "../components/ai-saju/chat/chat-room-client.tsx",
-  { "@/lib/ai-saju/chat/actions": actions },
+  {
+    "@/lib/ai-saju/chat/actions": actions,
+    "@/lib/ai-saju/chat/pass-order-actions": {
+      async createSajuChatPassOrder(key) {
+        harness.checkoutRequests.push(key);
+        return { ok: true, paymentId: `mock-${key}`, amount: 9876 };
+      },
+    },
+    "@/lib/payments/portone-client": {
+      requestSajuChatPassPayment(input) {
+        return new Promise((respond) => {
+          harness.paymentWindows.push({ input, respond });
+        });
+      },
+    },
+  },
 );
 
 function room(patch = {}) {
@@ -225,7 +242,7 @@ test("잠긴 말풍선은 이유를 숨기고 회원 여부에 따라 버튼을 
   assert.equal(guest.includes(hiddenReason), false);
   assert.equal(guest.includes("가을은 아직 이르다."), false);
   assert.equal(guest.includes("지금 자리에서 실력을 쌓아라."), false);
-  assert.equal(guest.includes("곧 열려요"), false);
+  assert.equal(guest.includes("상담권 9,900원"), false);
 
   const member = markup(
     room({
@@ -235,7 +252,7 @@ test("잠긴 말풍선은 이유를 숨기고 회원 여부에 따라 버튼을 
     }),
   );
   assert.match(member, /이어서 답변 받기/);
-  assert.match(member, /곧 열려요/);
+  assert.match(member, /상담권 9,900원/);
   assert.equal(member.includes('href="/login?next=/ai-saju/chat/mago"'), false);
   assert.equal(member.includes(hiddenReason), false);
 });
@@ -260,7 +277,7 @@ test("무료 질문을 쓴 뒤 맨 아래 안내는 회원 여부에 따라 갈�
     new URL(loginHref, "https://angelsaju.com").searchParams.get("next"),
     "/ai-saju/chat/mago",
   );
-  assert.equal(guestBottom.includes("곧 열려요"), false);
+  assert.equal(guestBottom.includes("상담권 9,900원"), false);
 
   const member = markup(
     room({
@@ -271,8 +288,8 @@ test("무료 질문을 쓴 뒤 맨 아래 안내는 회원 여부에 따라 갈�
   );
   const memberBottom = composerOf(member);
   assert.match(memberBottom, /상담권으로 이어서 물어볼 수 있어요\./);
-  assert.match(memberBottom, /곧 열려요/);
-  assert.match(memberBottom, /disabled/);
+  assert.match(memberBottom, /상담권 9,900원/);
+  assert.doesNotMatch(memberBottom, /\sdisabled=""/);
   assert.equal(memberBottom.includes(loginHref), false);
   assert.equal(memberBottom.includes(">로그인<"), false);
 });
@@ -296,6 +313,8 @@ test("사주 폼은 제출을 받으면 대화 버튼을 켜고 글자 수를 �
 
 function resetHarness() {
   harness.calls.length = 0;
+  harness.checkoutRequests.length = 0;
+  harness.paymentWindows.length = 0;
   harness.sendGate = null;
   harness.startGate = null;
   harness.sendResult = { ok: false, error: "invalid" };
@@ -456,8 +475,8 @@ test("질문 오류 코드는 문구와 버튼을 보여주고 실패하면 질�
       );
     }
     if (item.pass) {
-      const pass = view.buttonText("곧 열려요");
-      assert.equal(pass.disabled, true, item.error);
+      const pass = view.buttonText("상담권 9,900원");
+      assert.equal(pass.disabled, false, item.error);
     }
     if (item.consult) {
       const consult = find(
@@ -510,6 +529,75 @@ test("방을 다시 열어도 작성한 질문은 남고 새로 눌러야 전송
   await view.unmount();
 });
 
+test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는 ID로 복귀한다", async () => {
+  const view = await mount(room({ state: "free_used" }));
+  const navigations = [];
+  const originalLocation = window.location;
+  window.location = {
+    origin: "https://example.test",
+    assign: (url) => navigations.push(url.toString()),
+  };
+  try {
+    const buttons = [];
+    walk(view.container, (node) => {
+      if (
+        node.tagName === "BUTTON" &&
+        textOf(node).includes("상담권 9,900원")
+      ) {
+        buttons.push(node);
+      }
+    });
+    assert.equal(buttons.length, 2);
+    await view.act(async () => {
+      for (const button of buttons) {
+        button.dispatchEvent({ type: "click", bubbles: true });
+      }
+    });
+    assert.equal(harness.checkoutRequests.length, 1);
+    assert.equal(harness.paymentWindows.length, 1);
+    assert.ok(buttons.every((button) => button.disabled));
+
+    const [first] = harness.paymentWindows;
+    const redirectUrl =
+      "https://example.test/ai-saju/chat/pay/return?character=mago";
+    assert.deepEqual(first.input, {
+      paymentId: `mock-${harness.checkoutRequests[0]}`,
+      orderName: "AI 사주 대화 상담권",
+      amount: 9876,
+      redirectUrl,
+    });
+    await view.act(async () =>
+      first.respond({ ok: false, reason: "cancelled" }),
+    );
+    assert.match(view.text(), /결제를 취소했어요/);
+    assert.ok(buttons.every((button) => !button.disabled));
+
+    await view.click(buttons[1]);
+    const second = harness.paymentWindows[1];
+    assert.deepEqual(second.input, first.input);
+    assert.equal(harness.checkoutRequests[1], harness.checkoutRequests[0]);
+    await view.act(async () =>
+      second.respond({ ok: true, paymentId: "other" }),
+    );
+    assert.deepEqual(navigations, []);
+    assert.match(view.text(), /결제 정보를 확인하지 못했어요/);
+
+    await view.click(buttons[0]);
+    await view.act(async () =>
+      harness.paymentWindows[2].respond({
+        ok: true,
+        paymentId: first.input.paymentId,
+      }),
+    );
+    assert.deepEqual(navigations, [
+      `${redirectUrl}&paymentId=${first.input.paymentId}`,
+    ]);
+  } finally {
+    window.location = originalLocation;
+    await view.unmount();
+  }
+});
+
 test("무료 질문 하루 제한은 안내와 버튼을 보여주고 질문을 입력창에 남긴다", async () => {
   const copy =
     "오늘 쓸 수 있는 무료 질문을 모두 썼어요. 내일 다시 물어보시거나, 상담권으로 이어서 물어볼 수 있어요.";
@@ -532,7 +620,7 @@ test("무료 질문 하루 제한은 안내와 버튼을 보여주고 질문을 
     "/ai-saju/chat/mago",
   );
   assert.equal(guest.labeled("질문 입력").value, question);
-  assert.equal(guestText.includes("곧 열려요"), false);
+  assert.equal(guestText.includes("상담권 9,900원"), false);
   assert.equal(guestText.includes("생각하는 중"), false);
   await guest.unmount();
 
@@ -541,8 +629,8 @@ test("무료 질문 하루 제한은 안내와 버튼을 보여주고 질문을 
   await member.click(member.buttonText(question));
   const memberText = member.text();
   assert.ok(collapsed(memberText).includes(copy), memberText);
-  const pass = member.buttonText("곧 열려요");
-  assert.equal(pass.disabled, true);
+  const pass = member.buttonText("상담권 9,900원");
+  assert.equal(pass.disabled, false);
   assert.equal(member.labeled("질문 입력").value, question);
   const memberLink = find(
     member.container,
