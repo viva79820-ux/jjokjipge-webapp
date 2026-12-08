@@ -61,7 +61,14 @@ export function SajuProductEditor({ product }: { product: SajuProduct }) {
   }, [state]);
 
   return (
-    <form action={formAction} className="space-y-4 wrap-anywhere">
+    <form
+      action={formAction}
+      onReset={(event) => {
+        // The native reset restores the checkbox's initial defaultChecked.
+        event.preventDefault();
+      }}
+      className="space-y-4 wrap-anywhere"
+    >
       <Link
         href="/admin/saju-products"
         className="inline-flex min-h-11 cursor-pointer items-center text-brand"
