@@ -30,7 +30,7 @@ function ChatTicket() {
     <section className="flex items-center justify-between gap-3 rounded-card border border-dashed border-border bg-surface px-4 py-3.5">
       <p className="min-w-0 text-body font-bold text-muted">대화 상담권</p>
       <span className="shrink-0">
-        <Chip>1/31 열려요</Chip>
+        <Chip>준비 중</Chip>
       </span>
     </section>
   );

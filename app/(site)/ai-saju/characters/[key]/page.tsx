@@ -7,7 +7,7 @@ import {
   isAiSajuCharacterKey,
   type AiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
-import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getAiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
@@ -37,7 +37,13 @@ async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {
   if (!isAiSajuCharacterKey(key)) notFound();
   const slug = previewSlug[key];
   const product = slug ? await getAiSajuProduct(slug) : null;
-  return <CharacterIntro characterKey={key} product={product} />;
+  return (
+    <CharacterIntro
+      characterKey={key}
+      product={product}
+      chatOpen={isAiSajuChatEnabled()}
+    />
+  );
 }
 
 export default function Page(props: { params: Promise<{ key: string }> }) {

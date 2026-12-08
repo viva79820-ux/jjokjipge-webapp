@@ -242,7 +242,7 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   );
   const loadAt = route.indexOf("loadChatRoom(key)");
   assert.ok(chatGate >= 0 && chatGate < loadAt);
-  assert.match(picker, /대화 · 1\/31 열려요/);
+  assert.match(picker, /대화 · 준비 중/);
   assert.match(picker, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   for (const name of ["startChatThreadAction", "sendChatQuestionAction"]) {
     const body = actions.slice(actions.indexOf(`function ${name}`));
@@ -260,7 +260,9 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
     assert.deepEqual(renderChat(), { redirect: "/ai-saju" });
   });
   const reportOnly = await withFlags("1", undefined, () => renderChat());
-  assert.match(reportOnly.html, />대화 · 1\/31 열려요</);
+  assert.match(reportOnly.html, />대화 · 준비 중</);
+  assert.match(reportOnly.html, />준비 중</);
+  assert.doesNotMatch(reportOnly.html, /1\/31/);
   assert.equal(/>대화</.test(reportOnly.html), false);
   assert.equal(reportOnly.html.includes("/ai-saju/chat/mago"), false);
   assert.equal(reportOnly.html.includes(">대화하기<"), false);
@@ -268,7 +270,7 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   assert.equal(reportOnly.html.includes("이전 대화"), false);
   for (const value of ["", "0", "true"]) {
     const html = await withFlags("1", value, () => renderChat().html);
-    assert.match(html, />대화 · 1\/31 열려요</);
+    assert.match(html, />대화 · 준비 중</);
     assert.equal(/>대화</.test(html), false, value);
     assert.equal(html.includes("/ai-saju/chat/seonnyeo"), false, value);
     assert.equal(html.includes(">대화하기<"), false, value);
@@ -281,7 +283,7 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   assert.match(both.html, /href="\/ai-saju\/chat\/seonnyeo"/);
   assert.match(both.html, /href="\/ai-saju\/chat\/todak"/);
   assert.match(both.html, />대화</);
-  assert.equal(both.html.includes("대화 · 1/31 열려요"), false);
+  assert.doesNotMatch(both.html, /준비 중|1\/31/);
   assert.match(both.html, />대화하기</);
   assert.match(both.html, /href="\/ai-saju\/chat\/history"/);
   assert.match(both.html, />이전 대화</);

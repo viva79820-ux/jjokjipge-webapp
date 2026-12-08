@@ -300,7 +300,10 @@ test("사주 정보가 없으면 입력 자리를 두고 질문은 열지 않는
   assert.match(html, /href="\/privacy"/);
   assert.match(html, /이 대화방에서만 쓰고/);
   assert.match(html, /1년 뒤에 삭제돼요/);
-  assert.match(html, /<button\b[^>]*\bdisabled\b[^>]*>1\/31 열려요<\/button>/);
+  assert.match(
+    html,
+    /<button\b[^>]*\bdisabled\b[^>]*>대화 준비 중<\/button>/,
+  );
   assert.equal(html.includes('name="name"'), false);
   assert.equal(html.includes('name="phone"'), false);
   assert.equal(html.includes("이름"), false);

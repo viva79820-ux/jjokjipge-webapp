@@ -3,6 +3,7 @@ import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import { Chip } from "@/components/ui/chip";
+import { isAiSajuChatEnabled } from "@/lib/ai-saju/feature";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -11,6 +12,7 @@ const chatLink = `inline-flex h-12 cursor-pointer items-center justify-center ro
 
 export function TodakCard() {
   const character = aiSajuCharacterByKey.todak;
+  const chatOpen = isAiSajuChatEnabled();
   return (
     <>
       <article className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 pc:hidden">
@@ -30,11 +32,11 @@ export function TodakCard() {
               </span>
             </span>
           </Link>
-          <span className="shrink-0">
-            <Chip>
-              <span className="whitespace-nowrap">1/31 열려요</span>
-            </Chip>
-          </span>
+          {chatOpen ? null : (
+            <span className="shrink-0">
+              <Chip>준비 중</Chip>
+            </span>
+          )}
         </div>
         <p className="text-caption text-brand-deep">{character.productNote}</p>
         <Link href="/ai-saju/chat" className={`${chatLink} w-full`}>
@@ -58,7 +60,7 @@ export function TodakCard() {
             <AiBadge />
           </Link>
           <p className="text-caption text-muted">
-            대화 전용 · 첫 답 한 줄 무료 · 1/31 열려요
+            대화 전용 · 첫 답 한 줄 무료{chatOpen ? "" : " · 준비 중"}
           </p>
         </div>
         <Link href="/ai-saju/chat" className={chatLink}>

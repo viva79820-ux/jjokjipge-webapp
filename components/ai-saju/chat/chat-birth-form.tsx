@@ -318,7 +318,7 @@ export function ChatBirthForm({
         disabled={closed || pending}
         className="h-13 w-full disabled:cursor-not-allowed disabled:bg-border disabled:text-muted disabled:opacity-100"
       >
-        {closed ? "1/31 열려요" : "이 사주로 대화하기"}
+        {closed ? "대화 준비 중" : "이 사주로 대화하기"}
       </Button>
     </form>
   );

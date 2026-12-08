@@ -214,7 +214,7 @@ export function PreviewStep({
         >
           {character.name}에게 질문하기
           <span className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2 text-fine font-semibold text-brand-deep">
-            1/31 열려요
+            준비 중
           </span>
         </button>
       </section>
