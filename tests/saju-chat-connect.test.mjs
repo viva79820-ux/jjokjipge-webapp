@@ -18,6 +18,8 @@ const { installClassDom, textOf } = require("./classes-dom.mjs");
 const root = new URL("..", import.meta.url);
 const hiddenReason = "숨은이유고유문장";
 const question = "올해 이직해도 될까요?";
+const threadId = "10000000-0000-4000-8000-000000000001";
+const reopenedThreadId = "10000000-0000-4000-8000-000000000002";
 
 function read(path) {
   return readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
@@ -100,11 +102,12 @@ const harness = {
   startGate: null,
   sendResult: { ok: false, error: "invalid" },
   startResult: { ok: false, error: "invalid" },
+  reopenResult: null,
 };
 
 const actions = {
-  async sendChatQuestionAction(characterKey, text) {
-    harness.calls.push({ type: "send", characterKey, text });
+  async sendChatQuestionAction(characterKey, threadId, text) {
+    harness.calls.push({ type: "send", characterKey, threadId, text });
     if (harness.sendGate) await harness.sendGate;
     return harness.sendResult;
   },
@@ -112,6 +115,10 @@ const actions = {
     harness.calls.push({ type: "start", characterKey, gender, birth });
     if (harness.startGate) await harness.startGate;
     return harness.startResult;
+  },
+  async reopenChatRoomAction(characterKey) {
+    harness.calls.push({ type: "reopen", characterKey });
+    return harness.reopenResult;
   },
 };
 
@@ -123,7 +130,7 @@ const { ChatRoomClient } = load(
 function room(patch = {}) {
   return {
     characterKey: "mago",
-    threadId: null,
+    threadId,
     state: "ready",
     messages: [],
     passRemaining: null,
@@ -293,6 +300,7 @@ function resetHarness() {
   harness.startGate = null;
   harness.sendResult = { ok: false, error: "invalid" };
   harness.startResult = { ok: false, error: "invalid" };
+  harness.reopenResult = null;
 }
 
 async function mount(initial) {
@@ -412,9 +420,10 @@ test("질문 오류 코드는 문구와 버튼을 보여주고 실패하면 질�
       restore: true,
     },
     {
-      error: "need_birth",
+      error: "thread_unavailable",
       isMember: true,
-      form: true,
+      text: "이 대화방에 질문을 보낼 수 없어요. 대화방을 다시 열어 주세요.",
+      restore: true,
     },
   ];
 
@@ -431,13 +440,9 @@ test("질문 오류 코드는 문구와 버튼을 보여주고 실패하면 질�
     assert.equal(harness.calls.length, 1, item.error);
     assert.equal(harness.calls[0].text, typed, item.error);
     assert.equal(harness.calls[0].characterKey, "mago");
+    assert.equal(harness.calls[0].threadId, threadId);
     const html = view.text();
-    if (item.form) {
-      assert.match(html, /사주 정보를 먼저 입력해 주세요/);
-      assert.match(html, /이 사주로 대화하기/);
-    } else {
-      assert.ok(html.includes(item.text), `${item.error} :: ${html}`);
-    }
+    assert.ok(html.includes(item.text), `${item.error} :: ${html}`);
     if (item.login) {
       const link = find(
         view.container,
@@ -468,6 +473,41 @@ test("질문 오류 코드는 문구와 버튼을 보여주고 실패하면 질�
     assert.equal(html.includes("생각하는 중"), false, item.error);
     await view.unmount();
   }
+});
+
+test("방을 다시 열어도 작성한 질문은 남고 새로 눌러야 전송한다", async () => {
+  const view = await mount(room());
+  const draft = `  ${question}  `;
+  harness.sendResult = { ok: false, error: "thread_unavailable" };
+  await view.typeInto(view.labeled("질문 입력"), draft);
+  await view.submitQuestion();
+  assert.equal(view.labeled("질문 입력").value, draft);
+  assert.equal(view.labeled("보내기").disabled, true);
+  await view.submitQuestion();
+  assert.equal(harness.calls.length, 1);
+
+  harness.reopenResult = {
+    ok: true,
+    room: room({ threadId: reopenedThreadId }),
+  };
+  await view.click(view.buttonText("대화방 다시 열기"));
+  assert.equal(view.labeled("질문 입력").value, draft);
+  assert.equal(view.labeled("보내기").disabled, false);
+  assert.deepEqual(harness.calls, [
+    { type: "send", characterKey: "mago", threadId, text: question },
+    { type: "reopen", characterKey: "mago" },
+  ]);
+
+  harness.sendResult = { ok: true, room: room({ threadId: reopenedThreadId }) };
+  await view.submitQuestion();
+  assert.deepEqual(harness.calls[2], {
+    type: "send",
+    characterKey: "mago",
+    threadId: reopenedThreadId,
+    text: question,
+  });
+  assert.equal(view.labeled("질문 입력").value, "");
+  await view.unmount();
 });
 
 test("무료 질문 하루 제한은 안내와 버튼을 보여주고 질문을 입력창에 남긴다", async () => {

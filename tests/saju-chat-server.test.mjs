@@ -655,7 +655,12 @@ test("무료 질문 다음 비회원 질문은 로그인이 필요하다", async
     assert.equal(started.room.state, "ready");
     assert.equal(started.room.isMember, false);
 
-    const first = await sendChatQuestionAction("mago", `  ${questionText}  `);
+    const threadId = started.room.threadId;
+    const first = await sendChatQuestionAction(
+      "mago",
+      threadId,
+      `  ${questionText}  `,
+    );
     assert.equal(first.ok, true);
     if (!first.ok) return;
     assert.equal(first.room.state, "free_used");
@@ -674,7 +679,11 @@ test("무료 질문 다음 비회원 질문은 로그인이 필요하다", async
     assert.deepEqual(state.messages[1].content, successResult().data);
     assert.equal(state.messages[1].pass_id, null);
 
-    const second = await sendChatQuestionAction("mago", "이어서 물을게요");
+    const second = await sendChatQuestionAction(
+      "mago",
+      threadId,
+      "이어서 물을게요",
+    );
     assert.deepEqual(second, { ok: false, error: "need_login" });
     assert.equal(state.messages.length, 2);
     assert.equal(state.generates, 1);
@@ -689,7 +698,12 @@ test("AI가 실패하면 무료 질문을 되돌리고 상담권을 돌려준다
     generateImpl = async () => failureResult();
     const started = await startChatThreadAction("seonnyeo", "male", birth);
     assert.equal(started.ok, true);
-    const failed = await sendChatQuestionAction("seonnyeo", questionText);
+    const threadId = started.room.threadId;
+    const failed = await sendChatQuestionAction(
+      "seonnyeo",
+      threadId,
+      questionText,
+    );
     assert.deepEqual(failed, { ok: false, error: "ai_failed" });
     assert.equal(state.threads[0].free_question_used, false);
     assert.equal(state.messages.length, 0);
@@ -702,7 +716,11 @@ test("AI가 실패하면 무료 질문을 되돌리고 상담권을 돌려준다
     state.threads[0].user_id = memberId;
     state.threads[0].free_question_used = true;
     const pass = seedPass({ questions_used: 4 });
-    const paid = await sendChatQuestionAction("seonnyeo", questionText);
+    const paid = await sendChatQuestionAction(
+      "seonnyeo",
+      threadId,
+      questionText,
+    );
     assert.deepEqual(paid, { ok: false, error: "ai_failed" });
     assert.equal(pass.questions_used, 4);
     assert.deepEqual(
@@ -789,10 +807,11 @@ test("대화는 두 스위치가 모두 1일 때만 방과 질문을 만든다",
       ok: false,
       error: "disabled",
     });
-    assert.deepEqual(await sendChatQuestionAction("mago", questionText), {
-      ok: false,
-      error: "disabled",
-    });
+    const threadId = randomUUID();
+    assert.deepEqual(
+      await sendChatQuestionAction("mago", threadId, questionText),
+      { ok: false, error: "disabled" },
+    );
 
     process.env.AI_SAJU_ENABLED = "1";
     for (const value of [undefined, "", "0", "true"]) {
@@ -803,10 +822,10 @@ test("대화는 두 스위치가 모두 1일 때만 방과 질문을 만든다",
         { ok: false, error: "disabled" },
         String(value),
       );
-      assert.deepEqual(await sendChatQuestionAction("mago", questionText), {
-        ok: false,
-        error: "disabled",
-      });
+      assert.deepEqual(
+        await sendChatQuestionAction("mago", threadId, questionText),
+        { ok: false, error: "disabled" },
+      );
     }
 
     process.env.AI_SAJU_CHAT_ENABLED = "1";
@@ -823,7 +842,11 @@ test("대화는 두 스위치가 모두 1일 때만 방과 질문을 만든다",
     const started = await startChatThreadAction("mago", "female", birth);
     assert.equal(started.ok, true);
     assert.equal(state.generates, 0);
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const sent = await sendChatQuestionAction(
+      "mago",
+      started.room.threadId,
+      questionText,
+    );
     assert.equal(sent.ok, true);
     assert.equal(state.generates, 1);
   } finally {
@@ -834,17 +857,20 @@ test("대화는 두 스위치가 모두 1일 때만 방과 질문을 만든다",
 test("스위치가 꺼지면 disabled다", async () => {
   reset();
   try {
+    signIn();
+    const thread = seedThread({ user_id: memberId, free_question_used: true });
+    seedPass();
+    const before = historyFingerprint();
     delete process.env.AI_SAJU_ENABLED;
     const started = await startChatThreadAction("mago", "female", birth);
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const sent = await sendChatQuestionAction("mago", thread.id, questionText);
     assert.deepEqual(started, { ok: false, error: "disabled" });
     assert.deepEqual(sent, { ok: false, error: "disabled" });
     process.env.AI_SAJU_ENABLED = "0";
     const zero = await startChatThreadAction("mago", "female", birth);
     assert.deepEqual(zero, { ok: false, error: "disabled" });
     assert.equal(state.queries, 0);
-    assert.equal(state.generates, 0);
-    assert.equal(jar.sets.length, 0);
+    assertHistoryReadOnly(before);
   } finally {
     restore();
   }
@@ -853,13 +879,21 @@ test("스위치가 꺼지면 disabled다", async () => {
 test("300자를 넘긴 질문은 invalid다", async () => {
   reset();
   try {
-    await startChatThreadAction("mago", "female", birth);
-    const blank = await sendChatQuestionAction("mago", "   ");
-    const long = await sendChatQuestionAction("mago", "가".repeat(301));
+    const { room } = await startChatThreadAction("mago", "female", birth);
+    const blank = await sendChatQuestionAction("mago", room.threadId, "   ");
+    const long = await sendChatQuestionAction(
+      "mago",
+      room.threadId,
+      "가".repeat(301),
+    );
     assert.deepEqual(blank, { ok: false, error: "invalid" });
     assert.deepEqual(long, { ok: false, error: "invalid" });
     assert.equal(state.generates, 0);
-    const edge = await sendChatQuestionAction("mago", "가".repeat(300));
+    const edge = await sendChatQuestionAction(
+      "mago",
+      room.threadId,
+      "가".repeat(300),
+    );
     assert.equal(edge.ok, true);
     if (!edge.ok) return;
     assert.equal(state.messages[0].content.text.length, 300);
@@ -871,8 +905,12 @@ test("300자를 넘긴 질문은 invalid다", async () => {
 test("사용량 기록은 kind chat이고 질문 본문을 넣지 않는다", async () => {
   reset();
   try {
-    await startChatThreadAction("mago", "female", birth);
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const { room } = await startChatThreadAction("mago", "female", birth);
+    const sent = await sendChatQuestionAction(
+      "mago",
+      room.threadId,
+      questionText,
+    );
     assert.equal(sent.ok, true);
     assert.equal(state.usage.length, 1);
     const row = state.usage[0];
@@ -902,7 +940,11 @@ test("무료 질문이 남아 있으면 상담권보다 먼저 쓴다", async ()
     const pass = seedPass({ questions_used: 2 });
     const started = await startChatThreadAction("mago", "female", birth);
     assert.equal(started.ok, true);
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const sent = await sendChatQuestionAction(
+      "mago",
+      started.room.threadId,
+      questionText,
+    );
     assert.equal(sent.ok, true);
     if (!sent.ok) return;
     assert.equal(state.threads[0].free_question_used, true);
@@ -921,9 +963,9 @@ test("차감된 상담권 답은 잠그지 않고 pass_id를 남긴다", async (
   reset();
   try {
     signIn();
-    seedThread({ user_id: memberId, free_question_used: true });
+    const thread = seedThread({ user_id: memberId, free_question_used: true });
     const pass = seedPass({ questions_used: 1 });
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const sent = await sendChatQuestionAction("mago", thread.id, questionText);
     assert.equal(sent.ok, true);
     if (!sent.ok) return;
     assert.equal(sent.room.state, "pass_active");
@@ -956,14 +998,18 @@ test("상담권을 쓸 수 없으면 pass_empty, 산 적이 없으면 free_used�
   reset();
   try {
     signIn();
-    seedThread({ user_id: memberId, free_question_used: true });
-    const none = await sendChatQuestionAction("mago", questionText);
+    const thread = seedThread({ user_id: memberId, free_question_used: true });
+    const none = await sendChatQuestionAction("mago", thread.id, questionText);
     assert.deepEqual(none, { ok: false, error: "free_used" });
     seedPass({ payment_status: "pending", expires_at: null, paid_at: null });
-    const pending = await sendChatQuestionAction("mago", questionText);
+    const pending = await sendChatQuestionAction(
+      "mago",
+      thread.id,
+      questionText,
+    );
     assert.deepEqual(pending, { ok: false, error: "free_used" });
     seedPass({ questions_total: 10, questions_used: 10 });
-    const empty = await sendChatQuestionAction("mago", questionText);
+    const empty = await sendChatQuestionAction("mago", thread.id, questionText);
     assert.deepEqual(empty, { ok: false, error: "pass_empty" });
     assert.equal(state.generates, 0);
   } finally {
@@ -1015,6 +1061,7 @@ function historyFingerprint() {
       payment_status: row.payment_status,
     })),
     sets: jar.sets.length,
+    usage: state.usage.length,
     rpcs: state.rpcs.length,
     generates: state.generates,
   });
@@ -1054,6 +1101,121 @@ function seedUserMessage(threadId, text, createdAt) {
   state.messages.push(row);
   return row;
 }
+
+test("같은 상담사의 더 최근 방이 있어도 화면의 방에서만 이어서 답한다", async () => {
+  reset();
+  try {
+    signIn();
+    const selected = seedThread({
+      user_id: memberId,
+      free_question_used: true,
+    });
+    const latest = seedThread({
+      user_id: memberId,
+      last_used_at: "2099-01-01T00:00:00.000Z",
+    });
+    const previous = seedUserMessage(
+      selected.id,
+      "화면에 열려 있는 방의 이전 질문",
+      selected.created_at,
+    );
+    const unrelated = seedUserMessage(
+      latest.id,
+      "최근 방의 질문",
+      latest.created_at,
+    );
+    const pass = seedPass({ questions_used: 2 });
+    assert.equal((await loadChatRoom("mago")).threadId, latest.id);
+
+    const sent = await sendChatQuestionAction(
+      "mago",
+      selected.id,
+      questionText,
+    );
+    assert.equal(sent.ok, true);
+    assert.equal(sent.room.threadId, selected.id);
+    assert.equal(state.generates, 1);
+    assert.equal(pass.questions_used, 3);
+    assert.deepEqual(
+      state.messages.slice(2).map((message) => message.thread_id),
+      [selected.id, selected.id],
+    );
+    assert.deepEqual(
+      sent.room.messages.map((message) => message.id),
+      [previous.id, ...state.messages.slice(2).map((message) => message.id)],
+    );
+    const prompt = JSON.stringify(state.lastRequest);
+    assert.ok(prompt.includes(previous.content.text));
+    assert.ok(!prompt.includes(unrelated.content.text));
+    assert.equal(latest.free_question_used, false);
+    assert.equal(latest.last_used_at, "2099-01-01T00:00:00.000Z");
+  } finally {
+    restore();
+  }
+});
+
+test("삭제됐거나 조건이 맞지 않는 방은 같은 안내로 거절하고 아무것도 쓰지 않는다", async () => {
+  reset();
+  try {
+    signIn();
+    const deleted = seedThread({ user_id: memberId, free_question_used: true });
+    const replacement = seedThread({
+      user_id: memberId,
+      free_question_used: true,
+    });
+    const otherMember = seedThread({ user_id: otherMemberId });
+    const oldGuestToken = "a".repeat(43);
+    const oldGuestHash = guestHash(oldGuestToken);
+    const guest = seedThread({
+      character_key: "todak",
+      guest_key_hash: oldGuestHash,
+    });
+    const claimed = seedThread({
+      user_id: memberId,
+      guest_key_hash: oldGuestHash,
+    });
+    seedPass();
+    state.threads = state.threads.filter((thread) => thread.id !== deleted.id);
+
+    const rejected = { ok: false, error: "thread_unavailable" };
+    async function expectRejected(key, id) {
+      const before = historyFingerprint();
+      state.calls = [];
+      assert.deepEqual(
+        await sendChatQuestionAction(key, id, questionText),
+        rejected,
+      );
+      assertHistoryReadOnly(before);
+    }
+
+    await expectRejected("mago", deleted.id);
+    await expectRejected("mago", "not-a-uuid");
+    await expectRejected("unknown", replacement.id);
+    await expectRejected("seonnyeo", replacement.id);
+    await expectRejected("mago", otherMember.id);
+    await expectRejected("todak", guest.id);
+
+    session.data = { user: null };
+    session.error = { name: "AuthSessionMissingError" };
+    await expectRejected("mago", claimed.id);
+    seedThread({
+      character_key: "todak",
+      guest_key_hash: guestHash("b".repeat(43)),
+    });
+    await expectRejected("todak", guest.id);
+    jar.value = null;
+    await expectRejected("todak", guest.id);
+
+    jar.value = oldGuestToken;
+    session.error = { name: "AuthRetryableFetchError" };
+    await expectRejected("todak", guest.id);
+    assert.equal(state.rpcs.length, 0);
+    assert.equal(state.generates, 0);
+    assert.equal(state.usage.length, 0);
+  } finally {
+    restore();
+  }
+});
 
 test("이전 대화는 회원 소유와 같은 상담사의 이전 방만 읽고 쓰지 않는다", async () => {
   reset();

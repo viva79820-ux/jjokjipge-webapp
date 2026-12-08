@@ -17,6 +17,7 @@ import type {
 import type { SajuInput } from "@/lib/saju/types";
 
 export type ChatAlert =
+  | "thread_unavailable"
   | "need_login"
   | "free_used"
   | "free_limit"
@@ -114,12 +115,33 @@ function ChatAlertCard({
   isMember,
   loginHref,
   onPurchase,
+  onReopen,
+  sending,
 }: {
   alert: ChatAlert;
   isMember: boolean;
   loginHref: string;
   onPurchase?: () => void;
+  onReopen?: () => void;
+  sending: boolean;
 }) {
+  if (alert === "thread_unavailable") {
+    return (
+      <div className="flex flex-col items-start gap-1">
+        <p role="alert" className="text-label text-error">
+          이 대화방에 질문을 보낼 수 없어요. 대화방을 다시 열어 주세요.
+        </p>
+        <button
+          type="button"
+          onClick={onReopen}
+          disabled={sending}
+          className={`min-h-11 cursor-pointer rounded-full border border-brand bg-surface px-4 text-label font-bold text-brand disabled:cursor-not-allowed ${focus}`}
+        >
+          대화방 다시 열기
+        </button>
+      </div>
+    );
+  }
   if (alert === "need_login" || (alert === "free_used" && !isMember)) {
     return (
       <section
@@ -259,6 +281,7 @@ export function ChatRoom({
   onSuggestedQuestion,
   onPurchase,
   onBirthSubmit,
+  onReopen,
   birthPending = false,
   birthError = null,
   readOnly = false,
@@ -279,6 +302,7 @@ export function ChatRoom({
   onSuggestedQuestion?: (question: string) => void;
   onPurchase?: () => void;
   onBirthSubmit?: (gender: "female" | "male", birth: SajuInput) => void;
+  onReopen?: () => void;
   birthPending?: boolean;
   birthError?: string | null;
   readOnly?: boolean;
@@ -293,6 +317,7 @@ export function ChatRoom({
   const asking =
     !readOnly &&
     (state === "ready" || state === "pass_active") &&
+    alert !== "thread_unavailable" &&
     !inputDisabled &&
     !sending;
   const showGreeting =
@@ -311,10 +336,8 @@ export function ChatRoom({
   }
 
   function send(text: string) {
-    if (!asking || !onSubmit) return;
-    const value = text.trim();
-    if (!value) return;
-    onSubmit(value);
+    if (!asking || !onSubmit || !text.trim()) return;
+    onSubmit(text);
   }
 
   useEffect(() => {
@@ -433,6 +456,8 @@ export function ChatRoom({
             isMember={isMember}
             loginHref={loginHref}
             onPurchase={onPurchase}
+            onReopen={onReopen}
+            sending={sending}
           />
         ) : null}
         <p className="mt-auto pt-2 text-center text-label text-muted">
