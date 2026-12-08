@@ -5,6 +5,7 @@ import { Webhook } from "@portone/server-sdk";
 // 본문, 시크릿, 이름, 전화, 생년월일은 로그와 실패 사유에 넣지 않는다.
 
 const paymentIdPrefix = "saju-";
+const chatPaymentIdPrefix = "saju-chat-";
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -76,16 +77,17 @@ export async function verifyPortoneWebhook(
   }
 }
 
-function orderIdFromPaymentId(paymentId: string): string | null {
-  if (!paymentId.startsWith(paymentIdPrefix)) return null;
-  const orderId = paymentId.slice(paymentIdPrefix.length).toLowerCase();
-  if (!uuidPattern.test(orderId)) return null;
+function orderIdFromPaymentId(
+  paymentId: string,
+  prefix: string,
+): string | null {
+  if (!paymentId.startsWith(prefix)) return null;
+  const orderId = paymentId.slice(prefix.length).toLowerCase();
+  if (orderId.length !== 36 || !uuidPattern.test(orderId)) return null;
   return orderId;
 }
 
-export function sajuOrderIdFromPaidEvent(
-  event: PortoneWebhookEvent,
-): string | null {
+function paymentIdFromPaidEvent(event: PortoneWebhookEvent): string | null {
   if (typeof event !== "object" || event === null) return null;
   if (!("type" in event) || event.type !== "Transaction.Paid") return null;
   if (
@@ -97,5 +99,22 @@ export function sajuOrderIdFromPaidEvent(
   ) {
     return null;
   }
-  return orderIdFromPaymentId(event.data.paymentId);
+  return event.data.paymentId;
+}
+
+export function sajuOrderIdFromPaidEvent(
+  event: PortoneWebhookEvent,
+): string | null {
+  const paymentId = paymentIdFromPaidEvent(event);
+  return paymentId === null
+    ? null
+    : orderIdFromPaymentId(paymentId, paymentIdPrefix);
+}
+
+export function sajuChatPaymentFromPaidEvent(event: PortoneWebhookEvent) {
+  const paymentId = paymentIdFromPaidEvent(event);
+  if (paymentId === null) return null;
+
+  const orderId = orderIdFromPaymentId(paymentId, chatPaymentIdPrefix);
+  return orderId === null ? null : { orderId, paymentId };
 }
