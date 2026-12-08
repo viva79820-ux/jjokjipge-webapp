@@ -19,11 +19,12 @@ import { PaymentWaiting } from "@/components/ai-saju/pay/payment-waiting";
 import { Button } from "@/components/ui/button";
 import { createSajuOrder } from "@/lib/ai-saju/order-actions";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
+import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { finalizeSajuPayment } from "@/lib/ai-saju/report-actions";
 import { requestSajuPayment } from "@/lib/payments/portone-client";
 import { siteConfig } from "@/lib/site-config";
 import { listPriceLabel, salePriceLabel } from "./preview-step";
-import type { AiSajuBirthForm, StartProduct } from "./start-flow";
+import type { AiSajuBirthForm } from "./start-flow";
 
 const actionBarClass =
   "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6";
@@ -53,7 +54,7 @@ type SavedOrder = {
 };
 
 export type PayStepProps = {
-  product: StartProduct;
+  product: AiSajuProduct;
   birthForm: AiSajuBirthForm;
   preview: SajuPreview;
   onBack: () => void;
@@ -258,7 +259,9 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
         <PaymentWaiting
           productName={product.displayName}
           orderNo={saved.orderNo}
-          characterKey={product.characterKey}
+          characterKey={
+            product.characterKey === "dosa" ? undefined : product.characterKey
+          }
         >
           {confirmMessage ? (
             <div className="mt-4 flex flex-col gap-3">
@@ -290,7 +293,7 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
       className="flex flex-col gap-4"
     >
       <input type="hidden" name="requestKey" value={requestKey} />
-      <input type="hidden" name="productSlug" value={birthForm.productSlug} />
+      <input type="hidden" name="productSlug" value={product.slug} />
       <input type="hidden" name="gender" value={birthForm.gender} />
       <input type="hidden" name="calendar" value={birthForm.calendar} />
       <input type="hidden" name="year" value={birthForm.year} />

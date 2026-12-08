@@ -16,6 +16,11 @@ import {
   SAJU_CONSENT_VERSION,
   type SajuOrderErrors,
 } from "./order-rules";
+import {
+  isSajuStartProductSlug,
+  SAJU_START_CHARACTERS,
+  type SajuStartProductSlug,
+} from "./start-products";
 
 const requestMessage =
   "주문 요청을 확인하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.";
@@ -226,12 +231,13 @@ async function sessionUserId() {
   return id;
 }
 
-async function loadProduct(db: AdminDb, slug: string) {
+async function loadProduct(db: AdminDb, slug: SajuStartProductSlug) {
   const { data, error } = await db
     .from("saju_products")
     .select("id, slug, name, price")
     .eq("slug", slug)
     .eq("is_visible", true)
+    .eq("character_key", SAJU_START_CHARACTERS[slug])
     .maybeSingle();
   if (error) return { status: "error" as const, error };
   const product = readProduct(data);
@@ -339,10 +345,14 @@ export async function createSajuOrder(
   if (!parsed.ok) {
     return { ok: false, message: inputMessage, errors: parsed.errors };
   }
+  const { productSlug } = parsed.value;
+  if (!isSajuStartProductSlug(productSlug)) {
+    return { ok: false, message: productMessage };
+  }
 
   try {
     const db = adminDb();
-    const product = await loadProduct(db, parsed.value.productSlug);
+    const product = await loadProduct(db, productSlug);
     if (product.status === "missing")
       return { ok: false, message: productMessage };
     if (product.status === "error") {
