@@ -12,10 +12,10 @@ import {
 import {
   chartSummaryText,
   chatSystemPrompt,
-  isSajuChatCharacterKey,
   isSajuChatGender,
-  type SajuChatCharacterKey,
+  isSajuChatRequestCharacterKey,
   type SajuChatGender,
+  type SajuChatRequestCharacterKey,
 } from "./prompt";
 
 const HISTORY_TURN_LIMIT = 10;
@@ -25,7 +25,7 @@ export type SajuChatHistoryTurn =
   { role: "user"; text: string } | ({ role: "assistant" } & SajuChatAnswer);
 
 export type ChatRequestInput = {
-  characterKey: SajuChatCharacterKey;
+  characterKey: SajuChatRequestCharacterKey;
   chart: SajuChart;
   gender: SajuChatGender;
   history: SajuChatHistoryTurn[];
@@ -105,7 +105,7 @@ export function buildChatRequest(input: ChatRequestInput): ChatRequestResult {
   if (!isRecord(input)) return reject("invalid_character");
   if (
     typeof input.characterKey !== "string" ||
-    !isSajuChatCharacterKey(input.characterKey)
+    !isSajuChatRequestCharacterKey(input.characterKey)
   ) {
     return reject("invalid_character");
   }
