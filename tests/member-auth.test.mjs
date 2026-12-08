@@ -1747,6 +1747,39 @@ test("email confirmation keeps ordinary and PKCE tokens until the confirm button
   }
 });
 
+test("member redirects allow only exact paths for registered chat rooms", () => {
+  const { safeNext } = load("../lib/member-auth/redirect.ts", {});
+  const { CHAT_CHARACTER_KEYS } = load(
+    "../lib/ai-saju/chat/character-key.ts",
+    {},
+  );
+  const fallback = "/mypage";
+  for (const key of CHAT_CHARACTER_KEYS) {
+    const room = `/ai-saju/chat/${key}`;
+    assert.equal(safeNext(room, fallback), room);
+  }
+
+  for (const path of [
+    "/ai-saju/chat",
+    "/ai-saju/chat/unknown",
+    "/ai-saju/chat/history",
+    "/ai-saju/chat/pay/return",
+    "/ai-saju/chat/MAGO",
+    "/ai-saju/chat/%6dago",
+    "/ai-saju/chat/mago/",
+    "/ai-saju/chat/mago/history",
+    "/ai-saju/chat/mago?next=/mypage",
+    "/ai-saju/chat/mago#answer",
+    "/ai-saju/chat/mago?",
+    "/ai-saju/chat/mago#",
+    "https://angelsaju.com/ai-saju/chat/mago",
+    "//evil.example/ai-saju/chat/mago",
+    "/admin/ai-saju/chat/mago",
+  ]) {
+    assert.equal(safeNext(path, fallback), fallback, path);
+  }
+});
+
 function signupForm() {
   return form([
     ["name", "테스트회원"],
