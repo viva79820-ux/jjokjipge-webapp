@@ -527,7 +527,7 @@ function MessageBubble({
     const text = filled(message.text);
     if (!text) return null;
     return (
-      <p className="max-w-[76%] self-end rounded-[18px_18px_4px_18px] bg-brand px-3.5 py-2.5 text-body text-on-brand">
+      <p className="max-w-[76%] self-end rounded-[18px_18px_4px_18px] bg-brand px-3.5 py-2.5 text-body wrap-anywhere text-on-brand">
         {text}
       </p>
     );
