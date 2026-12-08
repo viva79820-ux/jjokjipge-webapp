@@ -8,7 +8,7 @@ const read = (path) =>
   readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
-function load(file) {
+function load(file, imports = {}) {
   const exports = {};
   new Function(
     "require",
@@ -20,6 +20,7 @@ function load(file) {
       },
     }).outputText,
   )((name) => {
+    if (Object.hasOwn(imports, name)) return imports[name];
     throw new Error(`unexpected import: ${name}`);
   }, exports);
   return exports;
@@ -34,6 +35,11 @@ const {
 } = load("components/ai-saju/shell/characters.ts");
 const { characterPreviewButton } = load(
   "components/ai-saju/characters/preview-button.ts",
+);
+const phoneOffers = load("lib/phone-consult-offer.ts");
+const { introOnlyCharacters, isIntroOnlyCharacterKey } = load(
+  "components/ai-saju/characters/intro-only-characters.ts",
+  { "@/lib/phone-consult-offer": phoneOffers },
 );
 
 const page = read("app/(site)/ai-saju/characters/[key]/page.tsx");
@@ -80,6 +86,46 @@ test("쪽집게도사는 결과지용이고 대화 상담사에 들어가지 않
   );
 });
 
+test("청남보살과 다시봄은 미리보기와 대화 없이 소개만 연다", () => {
+  assert.deepEqual(Object.keys(introOnlyCharacters), ["cheongnam", "dasibom"]);
+  assert.equal(introOnlyCharacters.cheongnam.name, "청남보살");
+  assert.equal(introOnlyCharacters.dasibom.name, "다시봄(재회천사)");
+  assert.deepEqual(introOnlyCharacters.cheongnam.fieldTags, [
+    "종합사주",
+    "타로",
+    "궁합",
+    "사업운",
+  ]);
+  assert.deepEqual(introOnlyCharacters.dasibom.fieldTags, [
+    "연애",
+    "이별",
+    "재회",
+    "짝사랑",
+    "속마음",
+  ]);
+  assert.equal(
+    introOnlyCharacters.cheongnam.phoneConsultHref,
+    `/consult/${phoneOffers.phoneConsultCounselorIds.cheongnam}`,
+  );
+  assert.equal("phoneConsultHref" in introOnlyCharacters.dasibom, false);
+
+  for (const [key, character] of Object.entries(introOnlyCharacters)) {
+    assert.equal(isIntroOnlyCharacterKey(key), true);
+    assert.equal(isAiSajuCharacterKey(key), false);
+    assert.equal(character.portrait, `/images/ai-saju/${key}.png`);
+    assert.ok(
+      readFileSync(new URL(`public${character.portrait}`, root)).length,
+    );
+  }
+  for (const key of ["mago", "seonnyeo", "todak", "dosa", "constructor", ""]) {
+    assert.equal(isIntroOnlyCharacterKey(key), false);
+  }
+  const introOnly = page.indexOf("product={null} chatOpen={false}");
+  assert.ok(
+    introOnly > 0 && introOnly < page.indexOf("getAiSajuProduct(slug)"),
+  );
+});
+
 test("스위치가 꺼지면 풀이 첫 화면으로 보낸다", () => {
   const gate = page.indexOf('if (!isAiSajuEnabled()) redirect("/ai-saju")');
   const loadCall = page.indexOf("getAiSajuProduct(slug)");
@@ -119,7 +165,7 @@ test("상품이 없으면 미리보기 버튼을 만들지 않는다", () => {
 });
 
 test("대화하기는 그 상담사 채팅방으로 연결된다", () => {
-  assert.match(intro, /\{characterKey !== "dosa" \? \(/);
+  assert.match(intro, /\{isAiSajuCharacterKey\(characterKey\) \? \(/);
   assert.match(intro, /href=\{`\/ai-saju\/chat\/\$\{characterKey\}`\}/);
   assert.match(intro, /chatOpen \? "대화하기" : "대화 준비 중"/);
   assert.match(page, /chatOpen=\{isAiSajuChatEnabled\(\)\}/);
