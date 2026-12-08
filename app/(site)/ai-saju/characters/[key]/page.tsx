@@ -3,6 +3,10 @@ import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { CharacterIntro } from "@/components/ai-saju/characters/character-intro";
 import {
+  introOnlyCharacters,
+  isIntroOnlyCharacterKey,
+} from "@/components/ai-saju/characters/intro-only-characters";
+import {
   aiSajuCharacterByKey,
   isAiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
@@ -29,6 +33,9 @@ export async function generateMetadata({
   await connection();
   if (!isAiSajuEnabled()) return { title: `AI 사주 | ${siteConfig.name}` };
   const key = (await params).key;
+  if (isIntroOnlyCharacterKey(key)) {
+    return { title: `${introOnlyCharacters[key].name} | ${siteConfig.name}` };
+  }
   if (key !== "dosa" && !isAiSajuCharacterKey(key)) notFound();
   return { title: `${aiSajuCharacterByKey[key].name} | ${siteConfig.name}` };
 }
@@ -37,6 +44,11 @@ async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {
   await connection();
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const key = (await params).key;
+  if (isIntroOnlyCharacterKey(key)) {
+    return (
+      <CharacterIntro characterKey={key} product={null} chatOpen={false} />
+    );
+  }
   if (key !== "dosa" && !isAiSajuCharacterKey(key)) notFound();
   const slug = previewSlug[key];
   const product = slug ? await getAiSajuProduct(slug) : null;
