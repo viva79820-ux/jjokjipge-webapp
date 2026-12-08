@@ -62,10 +62,10 @@ function Glyph({
   const element = previewElements.find(({ key }) => key === glyph.element);
   return (
     <span
-      className={`flex h-14 flex-col items-center justify-center rounded-input border font-extrabold ${elementColors[glyph.element].tile} ${isDayMaster ? "outline-2 -outline-offset-1 outline-current" : ""}`}
+      className={`flex min-h-14 flex-col items-center justify-center rounded-input border py-1 font-extrabold ${elementColors[glyph.element].tile} ${isDayMaster ? "outline-2 -outline-offset-1 outline-current" : ""}`}
     >
       <span className="text-display leading-none">{glyph.hanja}</span>
-      <span className="mt-0.5 text-caption font-semibold">
+      <span className="mt-0.5 max-w-full text-caption font-semibold wrap-anywhere">
         {glyph.hangul} · {element?.label}
       </span>
     </span>
@@ -89,7 +89,7 @@ function UnknownHour() {
 
 function Pillars({ pillars }: { pillars: PreviewPillar[] }) {
   return (
-    <div className="grid grid-cols-4 gap-2 text-center">
+    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4em),1fr))] gap-2 text-center text-caption">
       {pillars.map(({ position, glyphs }) => {
         const isDay = position === "일주";
         return (
@@ -290,8 +290,14 @@ export function PreviewStep({
             </div>
           </section>
           <div className={`${actionBarClass} flex flex-col gap-1.5`}>
-            <Button type="button" onClick={onPay} className="h-13 w-full">
-              {salePrice} 결과지 · 테스트 결제로 이동
+            <Button
+              type="button"
+              onClick={onPay}
+              className="min-h-13 w-full py-2"
+            >
+              <span className="min-w-0 text-center wrap-anywhere break-keep">
+                {salePrice} 결과지 · 테스트 결제로 이동
+              </span>
             </Button>
             <p className="text-center text-fine font-bold text-muted">
               <span className="rounded-md bg-halo px-1.5 text-foreground">
