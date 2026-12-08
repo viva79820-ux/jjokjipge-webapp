@@ -9,7 +9,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { sajuErrorMessage } from "@/lib/ai-saju/order-rules";
 import { calculateSaju } from "@/lib/saju/calculate";
-import type { SajuInput } from "@/lib/saju/types";
+import type { SajuError, SajuInput } from "@/lib/saju/types";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -33,7 +33,8 @@ type BirthDraft = {
 
 type FieldErrors = {
   gender?: string;
-  birth?: string;
+  date?: string;
+  time?: string;
 };
 
 function emptyDraft(): BirthDraft {
@@ -59,7 +60,7 @@ function wholeNumber(value: string) {
 
 function birthInputFrom(
   draft: BirthDraft,
-): { ok: true; value: SajuInput } | { ok: false; message: string } {
+): { ok: true; value: SajuInput } | { ok: false; error: SajuError } {
   const year = wholeNumber(draft.year);
   const month = wholeNumber(draft.month);
   const day = wholeNumber(draft.day);
@@ -75,7 +76,7 @@ function birthInputFrom(
     hour: draft.timeUnknown ? null : hour === null ? Number.NaN : hour,
     minute: draft.timeUnknown ? null : minute === null ? Number.NaN : minute,
   });
-  if (!result.ok) return { ok: false, message: sajuErrorMessage(result.error) };
+  if (!result.ok) return result;
   return {
     ok: true,
     value: {
@@ -130,7 +131,13 @@ export function ChatBirthForm({
     const nextErrors: FieldErrors = {};
     const gender = draft.gender;
     const birth = birthInputFrom(draft);
-    if (!birth.ok) nextErrors.birth = birth.message;
+    if (!birth.ok) {
+      const field =
+        birth.error === "invalid_time" || birth.error === "nonexistent_time"
+          ? "time"
+          : "date";
+      nextErrors[field] = sajuErrorMessage(birth.error);
+    }
     if (gender !== "female" && gender !== "male") {
       nextErrors.gender = GENDER_REQUIRED;
     }
@@ -228,6 +235,7 @@ export function ChatBirthForm({
               음력을 고르면 ‘윤달’ 선택이 나타나요.
             </p>
           )}
+          <FieldError message={errors.date} />
         </fieldset>
         <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
           <legend className="p-0 text-label font-bold">태어난 시간</legend>
@@ -270,7 +278,7 @@ export function ChatBirthForm({
           <p className="text-caption text-muted">
             시간을 모르면 시주를 빼고 풀이해요.
           </p>
-          <FieldError message={errors.birth} />
+          <FieldError message={errors.time} />
         </fieldset>
         <fieldset className="m-0 border-0 p-0">
           <legend className="p-0 text-label font-bold">성별</legend>
