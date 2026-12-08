@@ -60,53 +60,19 @@ const { previewSaju } = loadTree("../lib/ai-saju/preview-actions.ts");
 const { calculateSaju } = loadTree("../lib/saju/index.ts");
 const { sajuErrorMessage } = loadTree("../lib/ai-saju/order-rules.ts");
 
-const MAGO_EXAMPLE =
-  "니는 넓은 땅(무토)이다. 입력한 정보로 보면 불과 쇠 기운이 두드러지고 물 기운은 적다. 바쁠 땐 쉬는 시간도 미리 챙겨 두래이.";
-const SEONNYEO_EXAMPLE =
-  "당신은 넓은 땅(무토)의 기운을 타고났어요. 입력한 정보로 보면 불과 쇠 기운이 넉넉하고 물 기운은 조금 아쉬워요. 가끔은 혼자 쉬며 마음을 고요히 하는 시간이 필요해요.";
-const DAY_MASTER =
-  "나를 뜻하는 글자(일간)는 무토(戊土), 큰 산이나 넓은 땅 같은 흙의 기운이에요.";
 const DATE_MESSAGE = "없는 날짜예요. 생년월일을 다시 확인해 주세요.";
 const CONSENT_MESSAGE = "개인정보 수집·이용에 동의해 주세요.";
 
-function counts(wood, fire, earth, metal, water) {
-  return { wood, fire, earth, metal, water };
-}
-
-function chartOf(stem, elements) {
-  return {
-    year: { stem: "庚", branch: "午" },
-    month: { stem: "辛", branch: "巳" },
-    day: { stem, branch: "寅" },
-    hour: null,
-    elements,
-    elementTotal: 6,
-    solar: { year: 1990, month: 5, day: 13 },
-    standardTime: {
-      year: 1990,
-      month: 5,
-      day: 13,
-      hour: null,
-      minute: null,
-    },
-    flags: {
-      dstAdjusted: false,
-      lateNightNextDay: false,
-      termDayUnknownTime: false,
-    },
-    version: "saju-calc-v1",
-  };
-}
-
 function fields(overrides = {}) {
   return {
-    productSlug: "newyear",
+    productSlug: "traditional-saju",
     calendar: "solar",
-    year: "1990",
-    month: "5",
-    day: "13",
-    timeUnknown: "on",
-    gender: "male",
+    year: "2024",
+    month: "2",
+    day: "4",
+    hour: "10",
+    minute: "30",
+    gender: "female",
     consent: "on",
     ...overrides,
   };
@@ -127,271 +93,228 @@ async function preview(overrides = {}) {
   return result.preview;
 }
 
-test("양력 1990-05-13 시간 모름 남은 마고 문장과 같다", async () => {
+test("8글자의 실제 오행과 단독 최다 및 0개를 보여 준다", async () => {
   const result = await preview();
-  assert.equal(result.productSlug, "newyear");
-  assert.equal(result.characterKey, "mago");
-  assert.equal(result.characterText, MAGO_EXAMPLE);
-  assert.equal(result.closing, "궁금한 거 있으면 물어봐라.");
-  assert.equal(result.dayMasterExplain, DAY_MASTER);
-  assert.deepEqual(result.elements, { 목: 1, 화: 2, 토: 1, 금: 2, 수: 0 });
-  assert.equal(result.elementTotal, 6);
-  const chart = calculateSaju({
-    calendar: "solar",
-    year: 1990,
-    month: 5,
-    day: 13,
-    hour: null,
-    minute: null,
+  assert.equal(result.elementTotal, 8);
+  assert.deepEqual(result.elements, {
+    wood: 2,
+    fire: 2,
+    earth: 3,
+    metal: 0,
+    water: 1,
   });
-  assert.equal(chart.ok, true);
-  assert.equal(result.termDayNotice, chart.chart.flags.termDayUnknownTime);
-});
-
-test("같은 명식의 선녀 문장", async () => {
-  const result = await preview({ productSlug: "love-marriage" });
-  assert.equal(result.characterKey, "seonnyeo");
-  assert.equal(result.characterText, SEONNYEO_EXAMPLE);
-  assert.equal(result.closing, "궁금한 게 있으면 편하게 물어보세요.");
-  assert.equal(result.dayMasterExplain, DAY_MASTER);
-});
-
-test("정통 종합사주는 기존 명식과 오행을 쪽집게도사 풀이에 쓴다", async () => {
-  for (const time of [
-    { timeUnknown: "on", hour: "10", minute: "30" },
-    { timeUnknown: undefined, hour: "10", minute: "30" },
-  ]) {
-    const result = await preview({ ...time, productSlug: "traditional-saju" });
-    const original = await preview(time);
-    assert.equal(result.productSlug, "traditional-saju");
-    assert.equal(result.characterKey, "dosa");
-    assert.equal(result.pillars[0].position, "시주");
-    assert.equal(result.pillars[0].hanja === null, Boolean(time.timeUnknown));
-    assert.equal(result.elementTotal, time.timeUnknown ? 6 : 8);
-    assert.deepEqual(result.pillars, original.pillars);
-    assert.deepEqual(result.elements, original.elements);
-    assert.match(result.characterText, /이 명식에서는/);
-    assert.notEqual(result.characterText, original.characterText);
-  }
-});
-
-test("다섯 기운이 같으면 강약을 말하지 않는다", () => {
-  const even = chartOf("戊", counts(1, 1, 1, 1, 1));
-  const doubled = chartOf("戊", counts(2, 2, 2, 2, 2));
-  const mago = buildPreviewText(even, "mago");
-  const seonnyeo = buildPreviewText(even, "seonnyeo");
+  assert.deepEqual(result.pillars, [
+    {
+      position: "시주",
+      glyphs: {
+        stem: { hanja: "丁", hangul: "정", element: "fire" },
+        branch: { hanja: "巳", hangul: "사", element: "fire" },
+      },
+    },
+    {
+      position: "일주",
+      glyphs: {
+        stem: { hanja: "戊", hangul: "무", element: "earth" },
+        branch: { hanja: "戌", hangul: "술", element: "earth" },
+      },
+    },
+    {
+      position: "월주",
+      glyphs: {
+        stem: { hanja: "乙", hangul: "을", element: "wood" },
+        branch: { hanja: "丑", hangul: "축", element: "earth" },
+      },
+    },
+    {
+      position: "연주",
+      glyphs: {
+        stem: { hanja: "癸", hangul: "계", element: "water" },
+        branch: { hanja: "卯", hangul: "묘", element: "wood" },
+      },
+    },
+  ]);
+  assert.equal(result.termDayNotice, false);
   assert.equal(
-    mago.characterText,
-    "니는 넓은 땅(무토)이다. 입력한 정보로 보면 다섯 기운이 고루 있다. 지금처럼 꾸준하면 된다.",
+    result.text.distribution,
+    "여덟 글자에서 토(土)가 세 글자로 가장 많습니다.",
   );
-  assert.equal(
-    seonnyeo.characterText,
-    "당신은 넓은 땅(무토)의 기운을 타고났어요. 입력한 정보로 보면 다섯 기운이 고루 어울려 있어요. 지금의 흐름을 믿고 천천히 가도 좋아요.",
-  );
-  assert.equal(
-    buildPreviewText(doubled, "mago").characterText,
-    mago.characterText,
-  );
-});
-
-test("강한 오행만 있으면 약한 조언을 붙이지 않는다", () => {
-  const text = buildPreviewText(chartOf("戊", counts(3, 1, 1, 1, 1)), "mago");
-  assert.equal(
-    text.characterText,
-    "니는 넓은 땅(무토)이다. 입력한 정보로 보면 나무 기운이 두드러진다. 지금처럼 꾸준하면 된다.",
-  );
-  const soft = buildPreviewText(
-    chartOf("戊", counts(3, 1, 1, 1, 1)),
-    "seonnyeo",
-  );
-  assert.equal(
-    soft.characterText,
-    "당신은 넓은 땅(무토)의 기운을 타고났어요. 입력한 정보로 보면 나무 기운이 넉넉해요. 지금의 흐름을 믿고 천천히 가도 좋아요.",
-  );
-});
-
-test("약한 오행만 있으면 첫 약한 기운의 조언을 쓴다", () => {
-  const text = buildPreviewText(chartOf("戊", counts(1, 1, 1, 0, 0)), "mago");
-  assert.equal(
-    text.characterText,
-    "니는 넓은 땅(무토)이다. 입력한 정보로 보면 쇠와 물 기운은 적다. 끊을 건 끊고 정할 건 정해야 일이 풀린다.",
-  );
-  const water = buildPreviewText(chartOf("戊", counts(1, 1, 1, 1, 0)), "mago");
+  assert.match(result.text.dayMaster, /무토\(戊土\).*큰 산이나 넓은 땅/);
   assert.match(
-    water.characterText,
-    /물 기운은 적다\. 바쁠 땐 쉬는 시간도 미리 챙겨 두래이\.$/,
+    result.text.dailyAction,
+    /지금 시작할 일 하나와 나중에 할 일 하나/,
   );
-  const three = buildPreviewText(chartOf("戊", counts(0, 0, 0, 1, 1)), "mago");
-  assert.match(three.characterText, /나무와 불 기운은 적다/);
-  assert.equal(three.characterText.includes("흙"), false);
-  const soft = buildPreviewText(
-    chartOf("戊", counts(1, 1, 1, 0, 0)),
-    "seonnyeo",
+  assert.match(
+    result.text.zeroExplanation,
+    /표에 보이는 여덟 글자에서 금\(金\)/,
   );
+});
+
+test("승인 시안의 임수 명식은 목·화·토를 이어 쓰는 생활 예시를 보여 준다", async () => {
+  const result = await preview({ year: "1994", month: "5", day: "16" });
+  assert.equal(result.elementTotal, 8);
+  assert.deepEqual(result.elements, {
+    wood: 3,
+    fire: 2,
+    earth: 2,
+    metal: 0,
+    water: 1,
+  });
+  assert.match(result.text.dayMaster, /임수\(壬水\).*넓은 바다나 큰 강/);
+  assert.match(result.text.distribution, /목\(木\)이 세 글자로 가장 많습니다/);
+  assert.match(result.text.example, /목은 배움과 확장, 화는 실행, 토는 정리/);
+  assert.match(
+    result.text.example,
+    /방법 두세 가지를 메모하고, 방법 하나를 짧게 시험하고, 다음에 이어서 할 일을 달력에 기록/,
+  );
+  assert.match(
+    result.text.zeroExplanation,
+    /표에 보이는 여덟 글자에서 금\(金\)/,
+  );
+  assert.match(result.text.zeroExplanation, /글자의 자리와 태어난 계절/);
+});
+
+test("시각 미상은 시·분이 함께 와도 시주 없이 6글자만 세고 절기 경계를 알린다", async () => {
+  const result = await preview({ timeUnknown: "on" });
+  assert.equal(result.elementTotal, 6);
+  assert.deepEqual(result.elements, {
+    wood: 2,
+    fire: 0,
+    earth: 3,
+    metal: 0,
+    water: 1,
+  });
+  assert.deepEqual(result.pillars[0], { position: "시주", glyphs: null });
+  assert.equal(result.termDayNotice, true);
+  assert.match(result.birthLabel, /시간 모름/);
   assert.equal(
-    soft.characterText,
-    "당신은 넓은 땅(무토)의 기운을 타고났어요. 입력한 정보로 보면 쇠와 물 기운이 조금 아쉬워요. 아닌 것은 부드럽게 선을 그어도 괜찮아요.",
+    result.text.distribution,
+    "출생 시각을 몰라 날짜로 계산한 여섯 글자에서 토(土)가 세 글자로 가장 많습니다.",
   );
+  assert.match(
+    result.text.zeroExplanation,
+    /표에 보이는 여섯 글자에서 화\(火\), 금\(金\)/,
+  );
+  assert.match(
+    result.text.example,
+    /방법 두세 가지를 메모하고, 다음에 이어서 할 일을 달력에 기록/,
+  );
+  assert.doesNotMatch(result.text.example, /시험|걸린 시간/);
 });
 
-test("오행 이름은 받침에 따라 과와 와로 잇고 둘까지만 고른다", () => {
-  const pairs = [
-    [counts(2, 2, 1, 1, 1), "나무와 불 기운이 두드러진다."],
-    [counts(1, 2, 1, 2, 1), "불과 쇠 기운이 두드러진다."],
-    [counts(1, 1, 2, 2, 1), "흙과 쇠 기운이 두드러진다."],
-    [counts(1, 1, 1, 2, 2), "쇠와 물 기운이 두드러진다."],
-    [counts(2, 1, 2, 1, 2), "나무와 흙 기운이 두드러진다."],
-    [counts(1, 2, 1, 1, 2), "불과 물 기운이 두드러진다."],
-    [counts(1, 1, 2, 1, 2), "흙과 물 기운이 두드러진다."],
-  ];
-  for (const [elements, phrase] of pairs) {
-    const text = buildPreviewText(
-      chartOf("甲", elements),
-      "mago",
-    ).characterText;
-    assert.equal(text.includes(phrase), true, phrase);
+test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상담사 말투를 유지한다", async () => {
+  const date = { month: "6", day: "16" };
+  const traditional = await preview(date);
+  const newyear = await preview({ ...date, productSlug: "newyear" });
+  const love = await preview({ ...date, productSlug: "love-marriage" });
+  for (const result of [traditional, newyear, love]) {
+    assert.equal(result.elementTotal, 8);
+    assert.deepEqual(result.elements, {
+      wood: 1,
+      fire: 2,
+      earth: 1,
+      metal: 2,
+      water: 2,
+    });
+    assert.deepEqual(result.pillars, traditional.pillars);
+    assert.match(
+      result.text.distribution,
+      /화\(火\), 금\(金\), 수\(水\)가 각각 두 글자로 가장 많/,
+    );
+    assert.equal(result.text.zeroExplanation, null);
+    assert.match(
+      result.text.example,
+      /수는 관찰과 탐색, 화는 실행, 금은 기준 세우기/,
+    );
+    assert.match(
+      result.text.example,
+      /경험을 참고하고, 방법 하나를 짧게 시험하고, 연습에 걸린 시간을 기준으로 다음 연습 방법을 결정/,
+    );
+    assert.match(result.text.dayMaster, /신금\(辛金\).*다듬어진 보석/);
   }
-  const tied = buildPreviewText(
-    chartOf("甲", counts(2, 2, 2, 1, 1)),
-    "mago",
-  ).characterText;
-  assert.equal(tied.includes("나무와 불 기운이 두드러진다."), true);
-  assert.equal(tied.includes("흙"), false);
+  assert.equal(traditional.characterKey, "dosa");
+  assert.match(traditional.text.dayMaster, /비유합니다\.$/);
+  assert.equal(newyear.characterKey, "mago");
+  assert.match(newyear.text.dayMaster, /^니가/);
+  assert.match(newyear.text.example, /보래이\.$/);
+  assert.match(newyear.text.dailyAction, /보래이\.$/);
+  assert.equal(love.characterKey, "seonnyeo");
+  assert.match(love.text.dayMaster, /비유해요\.$/);
+  assert.match(love.text.example, /비유해요\./);
+  assert.match(love.text.dailyAction, /한 문장으로 적어 보세요\.$/);
 });
 
-test("일간 열 글자의 설명과 짧은 상징이 있다", () => {
-  const stems = [
-    [
-      "甲",
-      "나를 뜻하는 글자(일간)는 갑목(甲木), 큰 나무 같은 나무의 기운이에요.",
-      "니는 큰 나무(갑목)이다.",
-      "당신은 큰 나무(갑목)의 기운을 타고났어요.",
-    ],
-    [
-      "乙",
-      "나를 뜻하는 글자(일간)는 을목(乙木), 풀과 꽃 같은 나무의 기운이에요.",
-      "니는 풀꽃(을목)이다.",
-      "당신은 풀꽃(을목)의 기운을 타고났어요.",
-    ],
-    [
-      "丙",
-      "나를 뜻하는 글자(일간)는 병화(丙火), 하늘의 해 같은 불의 기운이에요.",
-      "니는 해(병화)이다.",
-      "당신은 해(병화)의 기운을 타고났어요.",
-    ],
-    [
-      "丁",
-      "나를 뜻하는 글자(일간)는 정화(丁火), 촛불이나 등불 같은 불의 기운이에요.",
-      "니는 등불(정화)이다.",
-      "당신은 등불(정화)의 기운을 타고났어요.",
-    ],
-    [
-      "戊",
-      "나를 뜻하는 글자(일간)는 무토(戊土), 큰 산이나 넓은 땅 같은 흙의 기운이에요.",
-      "니는 넓은 땅(무토)이다.",
-      "당신은 넓은 땅(무토)의 기운을 타고났어요.",
-    ],
-    [
-      "己",
-      "나를 뜻하는 글자(일간)는 기토(己土), 곡식을 키우는 밭 같은 흙의 기운이에요.",
-      "니는 밭흙(기토)이다.",
-      "당신은 밭흙(기토)의 기운을 타고났어요.",
-    ],
-    [
-      "庚",
-      "나를 뜻하는 글자(일간)는 경금(庚金), 단단한 바위나 쇠 같은 쇠의 기운이에요.",
-      "니는 바위(경금)이다.",
-      "당신은 바위(경금)의 기운을 타고났어요.",
-    ],
-    [
-      "辛",
-      "나를 뜻하는 글자(일간)는 신금(辛金), 다듬어진 보석 같은 쇠의 기운이에요.",
-      "니는 보석(신금)이다.",
-      "당신은 보석(신금)의 기운을 타고났어요.",
-    ],
-    [
-      "壬",
-      "나를 뜻하는 글자(일간)는 임수(壬水), 넓은 바다나 큰 강 같은 물의 기운이에요.",
-      "니는 큰 물(임수)이다.",
-      "당신은 큰 물(임수)의 기운을 타고났어요.",
-    ],
-    [
-      "癸",
-      "나를 뜻하는 글자(일간)는 계수(癸水), 비나 이슬 같은 물의 기운이에요.",
-      "니는 이슬비(계수)이다.",
-      "당신은 이슬비(계수)의 기운을 타고났어요.",
-    ],
+test("다섯 오행의 값과 실제 글자 수가 맞을 때만 문안을 만든다", () => {
+  const { chart } = calculateSaju({
+    calendar: "solar",
+    year: 2024,
+    month: 2,
+    day: 4,
+    hour: 10,
+    minute: 30,
+  });
+  assert.ok(buildPreviewText(chart, "dosa"));
+  for (const elementTotal of [0, 6, 7, 10]) {
+    assert.equal(buildPreviewText({ ...chart, elementTotal }, "dosa"), null);
+  }
+  for (const values of [
+    { wood: undefined },
+    { wood: 1 },
+    { wood: -1, earth: 6 },
+    { wood: 1.5, earth: 3.5 },
+  ]) {
+    const elements = { ...chart.elements, ...values };
+    assert.equal(buildPreviewText({ ...chart, elements }, "dosa"), null);
+  }
+});
+
+test("목이나 금이 최다 목록의 끝에 오면 받침에 맞는 조사를 쓴다", () => {
+  const { chart } = calculateSaju({
+    calendar: "solar",
+    year: 2024,
+    month: 2,
+    day: 4,
+    hour: 10,
+    minute: 30,
+  });
+  for (const [elements, expected] of [
+    [{ wood: 3, fire: 2, earth: 2, metal: 0, water: 1 }, "목(木)이 세 글자로"],
+    [{ wood: 2, fire: 1, earth: 0, metal: 3, water: 2 }, "금(金)이 세 글자로"],
+  ]) {
+    const text = buildPreviewText({ ...chart, elements }, "dosa");
+    assert.ok(text.distribution.includes(expected), expected);
+  }
+});
+
+test("열 가지 일간을 날짜로 계산해 전통적 비유를 보여 준다", async () => {
+  const expected = [
+    ["무토(戊土)", "큰 산이나 넓은 땅"],
+    ["기토(己土)", "곡식을 키우는 밭"],
+    ["경금(庚金)", "단단한 바위나 쇠"],
+    ["신금(辛金)", "다듬어진 보석"],
+    ["임수(壬水)", "넓은 바다나 큰 강"],
+    ["계수(癸水)", "비나 이슬"],
+    ["갑목(甲木)", "큰 나무"],
+    ["을목(乙木)", "풀과 꽃"],
+    ["병화(丙火)", "하늘의 해"],
+    ["정화(丁火)", "촛불이나 등불"],
   ];
-  const even = counts(1, 1, 1, 1, 1);
-  for (const [stem, explain, mago, seonnyeo] of stems) {
-    const magoText = buildPreviewText(chartOf(stem, even), "mago");
-    const seonnyeoText = buildPreviewText(chartOf(stem, even), "seonnyeo");
-    assert.equal(magoText.dayMasterExplain, explain, stem);
-    assert.equal(seonnyeoText.dayMasterExplain, explain, stem);
-    assert.equal(magoText.characterText.startsWith(`${mago} `), true, stem);
+  for (const [index, [name, metaphor]] of expected.entries()) {
+    const result = await preview({ day: String(4 + index) });
     assert.equal(
-      seonnyeoText.characterText.startsWith(`${seonnyeo} `),
-      true,
-      stem,
+      result.text.dayMaster,
+      `태어난 날의 첫 글자인 일간은 ${name}입니다. 사주에서는 ${metaphor}에 비유합니다.`,
     );
   }
 });
 
-test("기둥은 시주 일주 월주 연주 순이고 시간을 모르면 시주가 비어 있다", async () => {
-  const result = await preview();
-  assert.deepEqual(
-    result.pillars.map((pillar) => pillar.position),
-    ["시주", "일주", "월주", "연주"],
-  );
-  assert.deepEqual(result.pillars, [
-    { position: "시주", hanja: null, stemLabel: null, branchLabel: null },
-    {
-      position: "일주",
-      hanja: { stem: "戊", branch: "寅" },
-      stemLabel: "무 · 토",
-      branchLabel: "인 · 목",
-    },
-    {
-      position: "월주",
-      hanja: { stem: "辛", branch: "巳" },
-      stemLabel: "신 · 금",
-      branchLabel: "사 · 화",
-    },
-    {
-      position: "연주",
-      hanja: { stem: "庚", branch: "午" },
-      stemLabel: "경 · 금",
-      branchLabel: "오 · 화",
-    },
-  ]);
-
-  const timed = await preview({
-    year: "1992",
-    month: "8",
-    day: "15",
-    timeUnknown: "false",
-    hour: "14",
-    minute: "30",
-    gender: "female",
-  });
-  assert.equal(timed.elementTotal, 8);
-  assert.notEqual(timed.pillars[0].hanja, null);
-  assert.equal(typeof timed.pillars[0].hanja.stem, "string");
-  assert.equal(typeof timed.pillars[0].hanja.branch, "string");
-  assert.equal(timed.pillars[0].stemLabel.includes(" · "), true);
-
-  const term = await preview({
-    year: "2024",
-    month: "2",
-    day: "4",
-    timeUnknown: "on",
-  });
-  assert.equal(term.termDayNotice, true);
-  assert.equal(term.pillars[0].hanja, null);
-});
-
 test("태어난 표기는 디자인 03 형식이다", async () => {
-  const result = await preview();
+  const result = await preview({
+    year: "1990",
+    month: "5",
+    day: "13",
+    timeUnknown: "on",
+    gender: "male",
+  });
   assert.equal(result.birthLabel, "양력 1990년 5월 13일 · 시간 모름 · 남성");
   const timed = await preview({
     year: "1992",
@@ -426,10 +349,7 @@ test("동의가 없으면 미리보기를 만들지 않는다", async () => {
 });
 
 test("없는 날짜는 생년월일 오류 메시지를 돌려준다", async () => {
-  const result = await previewSaju(
-    null,
-    toForm(fields({ month: "2", day: "30" })),
-  );
+  const result = await previewSaju(null, toForm(fields({ day: "30" })));
   assert.equal(result.ok, false);
   assert.equal(sajuErrorMessage("invalid_date"), DATE_MESSAGE);
   assert.deepEqual(result.errors, { birth: DATE_MESSAGE });
@@ -441,10 +361,14 @@ test("미리보기 파일은 DB와 로그를 부르지 않는다", () => {
     "../lib/ai-saju/preview-actions.ts",
     "../lib/ai-saju/preview-text.ts",
   ]) {
-    const source = readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const source = readFileSync(new URL(path, import.meta.url), "utf8").replace(
+      /\r\n/g,
+      "\n",
+    );
     assert.equal(source.includes("createAdminClient"), false, path);
     assert.equal(source.includes("supabase"), false, path);
     assert.equal(source.includes("usage-log"), false, path);
+    assert.equal(source.includes("generateJson"), false, path);
     assert.equal(source.includes("console."), false, path);
   }
   const action = readFileSync(

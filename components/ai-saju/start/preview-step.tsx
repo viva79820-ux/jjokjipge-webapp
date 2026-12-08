@@ -5,27 +5,42 @@ import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import { Button } from "@/components/ui/button";
-import type { PreviewPillar, SajuPreview } from "@/lib/ai-saju/preview-actions";
+import type {
+  PreviewGlyph,
+  PreviewPillar,
+  SajuPreview,
+} from "@/lib/ai-saju/preview-actions";
+import { previewElements } from "@/lib/ai-saju/preview-elements";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 
 const actionBarClass =
   "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6";
 
-const elementRows = [
-  { key: "목", mark: "木" },
-  { key: "화", mark: "火" },
-  { key: "토", mark: "土" },
-  { key: "금", mark: "金" },
-  { key: "수", mark: "水" },
-] as const;
+const elementColors = {
+  wood: {
+    tile: "border-saju-wood/30 bg-saju-wood/15 text-saju-wood",
+    fill: "bg-saju-wood",
+  },
+  fire: {
+    tile: "border-saju-fire/30 bg-saju-fire/15 text-saju-fire",
+    fill: "bg-saju-fire",
+  },
+  earth: {
+    tile: "border-saju-earth/40 bg-saju-earth/15 text-saju-earth-ink",
+    fill: "bg-saju-earth",
+  },
+  metal: {
+    tile: "border-saju-metal bg-saju-metal/20 text-saju-metal-ink",
+    fill: "bg-saju-metal",
+  },
+  water: {
+    tile: "border-saju-water/30 bg-saju-water/15 text-saju-water",
+    fill: "bg-saju-water",
+  },
+};
 
 export function showsTermDayNotice(termDayNotice: boolean) {
   return termDayNotice;
-}
-
-export function elementSharePercent(count: number, elementTotal: number) {
-  if (elementTotal <= 0) return 0;
-  return Math.min(100, Math.round((count / (elementTotal / 2)) * 100));
 }
 
 export function salePriceLabel(price: number) {
@@ -39,21 +54,20 @@ export function listPriceLabel(listPrice: number | null) {
 
 function Glyph({
   glyph,
-  label,
-  tone,
-  highlight,
+  isDayMaster = false,
 }: {
-  glyph: string;
-  label: string | null;
-  tone: "stem" | "branch";
-  highlight: boolean;
+  glyph: PreviewGlyph;
+  isDayMaster?: boolean;
 }) {
+  const element = previewElements.find(({ key }) => key === glyph.element);
   return (
     <span
-      className={`flex h-15 flex-col items-center justify-center rounded-lg leading-none font-extrabold ${tone === "stem" ? "bg-brand text-display text-on-brand" : "bg-brand-soft text-display text-brand-deep"} ${highlight ? "outline outline-[3px] outline-halo" : ""}`}
+      className={`flex h-14 flex-col items-center justify-center rounded-input border font-extrabold ${elementColors[glyph.element].tile} ${isDayMaster ? "outline-2 -outline-offset-1 outline-current" : ""}`}
     >
-      {glyph}
-      <small className="mt-1 text-fine font-semibold">{label}</small>
+      <span className="text-display leading-none">{glyph.hanja}</span>
+      <span className="mt-0.5 text-caption font-semibold">
+        {glyph.hangul} · {element?.label}
+      </span>
     </span>
   );
 }
@@ -62,54 +76,40 @@ function UnknownHour() {
   return (
     <span
       aria-label="시간 미입력"
-      className="row-span-2 flex items-center justify-center rounded-lg border border-dashed border-brand px-1 text-center text-caption font-bold text-muted"
+      className="flex flex-1 items-center justify-center rounded-input border border-dashed border-border px-1 text-center text-caption font-bold text-muted"
     >
-      시간
-      <br />
-      미입력
+      <span>
+        시간
+        <br />
+        미입력
+      </span>
     </span>
   );
 }
 
 function Pillars({ pillars }: { pillars: PreviewPillar[] }) {
   return (
-    <div className="grid grid-cols-4 gap-1.5 text-center">
-      {pillars.map((pillar) => (
-        <span
-          key={pillar.position}
-          className={
-            pillar.position === "일주"
-              ? "text-caption font-extrabold text-brand"
-              : "text-caption font-semibold text-muted"
-          }
-        >
-          {pillar.position === "일주" ? "일주 · 나" : pillar.position}
-        </span>
-      ))}
-      {pillars.map((pillar) =>
-        pillar.hanja ? (
-          <Glyph
-            key={`${pillar.position}-stem`}
-            glyph={pillar.hanja.stem}
-            label={pillar.stemLabel}
-            tone="stem"
-            highlight={pillar.position === "일주"}
-          />
-        ) : (
-          <UnknownHour key={`${pillar.position}-unknown`} />
-        ),
-      )}
-      {pillars.map((pillar) =>
-        pillar.hanja ? (
-          <Glyph
-            key={`${pillar.position}-branch`}
-            glyph={pillar.hanja.branch}
-            label={pillar.branchLabel}
-            tone="branch"
-            highlight={false}
-          />
-        ) : null,
-      )}
+    <div className="grid grid-cols-4 gap-2 text-center">
+      {pillars.map(({ position, glyphs }) => {
+        const isDay = position === "일주";
+        return (
+          <div key={position} className="flex min-w-0 flex-col gap-1">
+            <span
+              className={`text-caption ${isDay ? "font-extrabold text-brand" : "font-semibold text-muted"}`}
+            >
+              {isDay ? "일주 · 나" : position}
+            </span>
+            {glyphs ? (
+              <>
+                <Glyph glyph={glyphs.stem} isDayMaster={isDay} />
+                <Glyph glyph={glyphs.branch} />
+              </>
+            ) : (
+              <UnknownHour />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -129,14 +129,17 @@ export function PreviewStep({
   return (
     <>
       <div className="flex flex-col gap-1.5">
-        <p className="text-caption font-extrabold text-brand">무료 미리보기</p>
         <h2 className="text-display font-extrabold">내 사주 한눈에 보기</h2>
         <p className="text-label text-muted">{preview.birthLabel}</p>
       </div>
       <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4">
-        <h3 className="text-subtitle">사주 네 기둥</h3>
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-subtitle font-bold">사주 네 기둥</h3>
+          <span className="text-caption text-muted">
+            {preview.elementTotal}글자
+          </span>
+        </div>
         <Pillars pillars={preview.pillars} />
-        <p className="text-label text-brand-deep">{preview.dayMasterExplain}</p>
       </section>
       {showsTermDayNotice(preview.termDayNotice) ? (
         <div
@@ -148,65 +151,91 @@ export function PreviewStep({
             aria-hidden="true"
             className="mt-px shrink-0 text-foreground"
           />
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 break-keep">
             <p className="text-body font-extrabold">
               태어난 시간에 따라 달라질 수 있어요
             </p>
             <p className="text-caption">
-              절기가 바뀌는 날에 태어나셨어요. 시간을 알게 되면 다시 입력해
-              주세요.
+              절기가 바뀌는 날에 태어나셨어요. 태어난 시각에 따라 연주나 월주,
+              오행 개수가 달라질 수 있어요. 시간을 알게 되면 다시 입력해 주세요.
             </p>
           </div>
         </div>
       ) : null}
       <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-4">
         <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-subtitle">오행</h3>
+          <h3 className="text-subtitle font-bold">내 오행 분포</h3>
           <span className="text-caption text-muted">
-            입력한 {preview.elementTotal}글자 기준
+            명식 {preview.elementTotal}글자 기준
           </span>
         </div>
-        <div className="grid grid-cols-[56px_1fr_24px] items-center gap-x-2 gap-y-2.5 text-label font-bold">
-          {elementRows.map((row) => {
-            const count = preview.elements[row.key];
-            const percent = elementSharePercent(count, preview.elementTotal);
+        <ul className="flex flex-col gap-2 text-label font-bold">
+          {previewElements.map(({ key, label, hanja }) => {
+            const count = preview.elements[key];
+            const colors = elementColors[key];
             return (
-              <div key={row.key} className="contents">
-                <span>
-                  {row.key} {row.mark}
+              <li
+                key={key}
+                className="grid grid-cols-[48px_minmax(0,1fr)_44px] items-center gap-2"
+              >
+                <span className="flex items-center gap-1">
+                  <span
+                    className={`grid size-6 place-items-center rounded-input border ${colors.tile}`}
+                  >
+                    {hanja}
+                  </span>
+                  {label}
                 </span>
-                <div className="h-2.5 overflow-hidden rounded-full bg-brand-soft">
-                  {percent > 0 ? (
-                    <div
-                      className="h-full bg-brand"
-                      style={{ width: `${percent}%` }}
-                    />
-                  ) : null}
-                </div>
                 <span
-                  className={`text-right ${count === 0 ? "text-muted" : ""}`}
+                  aria-hidden="true"
+                  className={`grid gap-0.5 ${preview.elementTotal === 8 ? "grid-cols-8" : "grid-cols-6"}`}
                 >
-                  {count}
+                  {Array.from({ length: preview.elementTotal }, (_, index) => (
+                    <span
+                      key={index}
+                      className={`h-2.5 rounded-sm ${index < count ? colors.fill : "bg-surface-muted"}`}
+                    />
+                  ))}
                 </span>
-              </div>
+                <span className="text-right">{count}글자</span>
+              </li>
             );
           })}
-        </div>
+        </ul>
+        <p className="text-caption text-muted">
+          막대의 한 칸은 명식의 글자 한 개예요.
+        </p>
       </section>
-      <section className="flex flex-col gap-3 rounded-card border border-brand-soft bg-brand-soft p-4">
+      <section className="flex flex-col gap-3 rounded-card border border-saju-preview-border bg-saju-preview-surface p-4 break-keep">
         <div className="flex items-center gap-2.5">
           <CharacterAvatar characterKey={preview.characterKey} size={48} />
           <div>
-            <p className="flex items-center gap-1.5 text-body font-extrabold">
-              {character.name} <AiBadge />
-            </p>
-            <p className="text-caption text-muted">무료 오행 풀이</p>
+            <h3 className="flex flex-wrap items-center gap-x-1.5 text-subtitle font-bold">
+              {character.name}의 무료 풀이 <AiBadge />
+            </h3>
           </div>
         </div>
-        <p className="text-body">“{preview.characterText}”</p>
-        <p className="text-body font-extrabold text-brand-deep">
-          “{preview.closing}”
-        </p>
+        <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
+          <h4 className="text-body font-bold">나를 뜻하는 글자</h4>
+          <p className="text-body">{preview.text.dayMaster}</p>
+        </div>
+        <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
+          <h4 className="text-body font-bold">오행을 생활에 빗대어 보면</h4>
+          <p className="text-body">{preview.text.distribution}</p>
+          <p className="text-body">{preview.text.example}</p>
+        </div>
+        {preview.text.zeroExplanation ? (
+          <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
+            <h4 className="text-body font-bold">0글자는 어떤 뜻인가요?</h4>
+            <p className="text-body">{preview.text.zeroExplanation}</p>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-1 rounded-input bg-saju-preview-action p-3">
+          <h4 className="text-body font-bold text-saju-preview-action-ink">
+            오늘 해볼 일
+          </h4>
+          <p className="text-body">{preview.text.dailyAction}</p>
+        </div>
         {preview.characterKey !== "dosa" ? (
           <button
             type="button"
