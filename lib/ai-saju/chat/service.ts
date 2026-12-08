@@ -28,10 +28,9 @@ import { buildChatRequest, type SajuChatHistoryTurn } from "./build-request";
 import { allowChatFreeQuestion, recordChatFreeAttempt } from "./free-limit";
 import {
   isSajuChatCharacterKey,
-  isSajuChatGender,
   type SajuChatCharacterKey,
-  type SajuChatGender,
-} from "./prompt";
+} from "./character-key";
+import { isSajuChatGender, type SajuChatGender } from "./prompt";
 
 export type ChatRoomData = {
   characterKey: SajuChatCharacterKey;

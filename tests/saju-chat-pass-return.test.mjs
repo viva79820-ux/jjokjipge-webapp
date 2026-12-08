@@ -34,7 +34,7 @@ function load(path, adapters = {}) {
   return exports;
 }
 
-const characters = load("../components/ai-saju/shell/characters.ts");
+const characterKeys = load("../lib/ai-saju/chat/character-key.ts");
 
 const react = require("react");
 const jsxRuntime = require("react/jsx-runtime");
@@ -197,7 +197,7 @@ function model(options = {}) {
   const { confirmSajuChatPassReturn: confirm } = load(
     "../lib/ai-saju/chat/pass-return-action.ts",
     {
-      "@/components/ai-saju/shell/characters": characters,
+      "./character-key": characterKeys,
       "@/lib/supabase/admin": admin,
       "@/lib/supabase/server": {
         createClient: () => ({
@@ -322,6 +322,16 @@ test("허용되지 않은 캐릭터 키와 누락된 키는 대화 목록으로 
     assert.deepEqual(await state.confirm(paymentId, character), {
       status: "confirmed",
       href: "/ai-saju/chat",
+    });
+  }
+});
+
+test("상담권 확인 뒤 사용하던 대화방으로 돌아간다", async () => {
+  const state = model({ order: { payment_status: "paid", paid_at: paidAt } });
+  for (const key of ["seonnyeo", "cheongnam", "dosa", "dasibom"]) {
+    assert.deepEqual(await state.confirm(paymentId, key), {
+      status: "confirmed",
+      href: `/ai-saju/chat/${key}`,
     });
   }
 });

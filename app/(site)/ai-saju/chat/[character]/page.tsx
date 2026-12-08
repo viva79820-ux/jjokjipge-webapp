@@ -1,11 +1,9 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
+import { chatCharacterProfile } from "@/components/ai-saju/chat/character-profile";
 import { ChatRoomClient } from "@/components/ai-saju/chat/chat-room-client";
-import {
-  aiSajuCharacterByKey,
-  isAiSajuCharacterKey,
-} from "@/components/ai-saju/shell/characters";
+import { isSajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 import { loadChatRoom } from "@/lib/ai-saju/chat/service";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
@@ -22,9 +20,9 @@ export async function generateMetadata({
     return { title: `AI 사주 대화 | ${siteConfig.name}` };
   }
   const key = (await params).character;
-  if (!isAiSajuCharacterKey(key)) notFound();
+  if (!isSajuChatCharacterKey(key)) notFound();
   return {
-    title: `${aiSajuCharacterByKey[key].name} 대화 | ${siteConfig.name}`,
+    title: `${chatCharacterProfile(key).name} 대화 | ${siteConfig.name}`,
   };
 }
 
@@ -37,9 +35,9 @@ async function ChatRoute({
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   if (!isAiSajuChatEnabled()) redirect("/ai-saju/chat");
   const key = (await params).character;
-  if (!isAiSajuCharacterKey(key)) notFound();
+  if (!isSajuChatCharacterKey(key)) notFound();
   const room = await loadChatRoom(key);
-  return <ChatRoomClient initial={room} />;
+  return <ChatRoomClient key={key} initial={room} />;
 }
 
 export default function Page(props: {

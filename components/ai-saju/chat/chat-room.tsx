@@ -5,16 +5,14 @@ import Link from "next/link";
 import { ChevronLeft, Lock, Send } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
-import {
-  aiSajuCharacterByKey,
-  type AiSajuCharacterKey,
-} from "@/components/ai-saju/shell/characters";
+import { chatCharacterProfile } from "@/components/ai-saju/chat/character-profile";
 import { ChatBirthForm } from "@/components/ai-saju/chat/chat-birth-form";
 import type {
   ChatMessageView,
   ChatRoomState,
 } from "@/components/ai-saju/chat/types";
 import type { SajuInput } from "@/lib/saju/types";
+import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 
 export type ChatAlert =
   | "thread_unavailable"
@@ -309,7 +307,7 @@ export function ChatRoom({
   birthError = null,
   readOnly = false,
 }: {
-  character: AiSajuCharacterKey;
+  character: SajuChatCharacterKey;
   messages: ChatMessageView[];
   state: ChatRoomState;
   suggestedQuestions: readonly string[];
@@ -330,7 +328,7 @@ export function ChatRoom({
   birthError?: string | null;
   readOnly?: boolean;
 }) {
-  const profile = aiSajuCharacterByKey[character];
+  const profile = chatCharacterProfile(character);
   const [storedDraft, setStoredDraft] = useState("");
   const draft = draftValue ?? storedDraft;
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -518,7 +516,7 @@ function Messages({
   loginHref,
   purchase,
 }: {
-  character: AiSajuCharacterKey;
+  character: SajuChatCharacterKey;
   messages: ChatMessageView[];
   isMember: boolean;
   loginHref: string;
@@ -544,7 +542,7 @@ function PendingExchange({
   character,
   question,
 }: {
-  character: AiSajuCharacterKey;
+  character: SajuChatCharacterKey;
   question: string;
 }) {
   return (
@@ -572,7 +570,7 @@ function MessageBubble({
   loginHref,
   purchase,
 }: {
-  character: AiSajuCharacterKey;
+  character: SajuChatCharacterKey;
   message: ChatMessageView;
   isMember: boolean;
   loginHref: string;

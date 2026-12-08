@@ -203,7 +203,7 @@ test("대화 페이지는 쿠키를 읽기 전에 연결을 끊고 세그먼트 
   assert.match(page, /<Suspense/);
   assert.match(page, /대화를 준비하고 있어요/);
   assert.match(page, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
-  assert.match(page, /if \(!isAiSajuCharacterKey\(key\)\) notFound\(\)/);
+  assert.match(page, /if \(!isSajuChatCharacterKey\(key\)\) notFound\(\)/);
   const route = page.slice(page.indexOf("async function ChatRoute"));
   const connectionAt = route.indexOf("await connection()");
   const loadAt = route.indexOf("loadChatRoom(key)");

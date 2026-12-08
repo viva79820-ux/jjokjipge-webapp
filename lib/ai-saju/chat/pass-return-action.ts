@@ -1,8 +1,8 @@
 "use server";
 
-import { isAiSajuCharacterKey } from "@/components/ai-saju/shell/characters";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { isSajuChatCharacterKey } from "./character-key";
 import { confirmSajuChatPassPayment } from "./pass-payment";
 
 const paymentIdPattern =
@@ -59,7 +59,7 @@ export async function confirmSajuChatPassReturn(
     }
 
     const href =
-      typeof character === "string" && isAiSajuCharacterKey(character)
+      typeof character === "string" && isSajuChatCharacterKey(character)
         ? `/ai-saju/chat/${character}`
         : "/ai-saju/chat";
     return { status: "confirmed", href };
