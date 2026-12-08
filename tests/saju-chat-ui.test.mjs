@@ -163,6 +163,47 @@ test("잠긴 답에는 이유 문장을 그리지 않는다", () => {
     ],
   });
   assert.match(open, new RegExp(reason));
+
+  const archive = renderRoom({
+    character: "mago",
+    state: "free_used",
+    suggestedQuestions: ["올해 이직해도 될까요?"],
+    readOnly: true,
+    isMember: false,
+    messages: [
+      {
+        id: "user-archive",
+        role: "user",
+        text: "이전 방 질문",
+        locked: false,
+        createdAt: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: "assistant-archive",
+        role: "assistant",
+        conclusion: "올해는 옮기는 것보다 실력 쌓는 쪽이 낫다.",
+        reason,
+        timing: "가을은 아직 이르다.",
+        advice: "지금 자리에서 실력을 쌓아라.",
+        locked: true,
+        createdAt: "2026-12-01T00:00:01.000Z",
+      },
+    ],
+  });
+  assert.match(archive, /이어서 답변 받기/);
+  assert.match(archive, /무료 답변 · 한 줄/);
+  assert.match(archive, /질문을 하나도 안 쓰면 14일 안에 전액 환불/);
+  assert.match(archive, /href="\/ai-saju\/chat\/history"/);
+  assert.match(archive, /aria-label="대화 목록"/);
+  assert.match(archive, /이전 방 질문/);
+  assert.equal(archive.includes(reason), false);
+  assert.equal(archive.includes("가을은 아직 이르다."), false);
+  assert.equal(archive.includes("지금 자리에서 실력을 쌓아라."), false);
+  assert.equal(archive.includes('aria-label="질문 입력"'), false);
+  assert.equal(archive.includes('aria-label="보내기"'), false);
+  assert.equal(archive.includes("삭제"), false);
+  assert.equal(archive.includes("사주 정보 입력"), false);
+  assert.equal(archive.includes("올해 이직해도 될까요?"), false);
 });
 
 test("상담권이 두 개 이하면 알리고 없으면 선생님 상담으로 보낸다", () => {
@@ -296,4 +337,141 @@ test("상담권 안내는 14일이고 질문 입력창에 개인정보 안내가
     assert.ok(html.includes(notice), state);
     assert.equal(html.includes("7일"), false, state);
   }
+});
+
+test("이전 대화 목록은 같은 상담사의 방을 따로 보여 준다", () => {
+  const { ChatHistoryView } = load(
+    "../components/ai-saju/chat/chat-history-view.tsx",
+  );
+  const html = renderToStaticMarkup(
+    React.createElement(ChatHistoryView, {
+      kind: "list",
+      reader: "guest",
+      items: [
+        {
+          id: "thread-new",
+          characterKey: "mago",
+          createdAt: "2026-12-03T00:00:00.000Z",
+          lastUsedAt: "2026-12-03T00:00:00.000Z",
+        },
+        {
+          id: "thread-old",
+          characterKey: "mago",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          lastUsedAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+      page: 1,
+      hasNext: false,
+    }),
+  );
+  assert.match(html, /이 브라우저에서 이용한 대화예요/);
+  assert.match(html, /href="\/ai-saju\/chat\/history\?thread=thread-new"/);
+  assert.match(html, /href="\/ai-saju\/chat\/history\?thread=thread-old"/);
+  assert.equal((html.match(/마고할머니/g) || []).length, 2);
+  assert.match(html, /href="\/ai-saju\/chat"/);
+  assert.equal(html.includes('aria-label="질문 입력"'), false);
+  assert.equal(html.includes('aria-label="보내기"'), false);
+  assert.equal(html.includes("삭제"), false);
+  assert.equal(html.includes(">다음<"), false);
+
+  const none = renderToStaticMarkup(
+    React.createElement(ChatHistoryView, { kind: "none" }),
+  );
+  assert.match(none, /이 브라우저에서 이용한 대화가 없어요/);
+  assert.equal(none.includes("삭제"), false);
+  assert.equal(none.includes('aria-label="질문 입력"'), false);
+});
+
+test("이전 대화 다음 페이지로 이어서 연다", () => {
+  const { ChatHistoryView } = load(
+    "../components/ai-saju/chat/chat-history-view.tsx",
+  );
+  const first = renderToStaticMarkup(
+    React.createElement(ChatHistoryView, {
+      kind: "list",
+      reader: "guest",
+      page: 1,
+      hasNext: true,
+      items: [
+        {
+          id: "thread-new",
+          characterKey: "mago",
+          createdAt: "2026-12-03T00:00:00.000Z",
+          lastUsedAt: "2026-12-03T00:00:00.000Z",
+        },
+      ],
+    }),
+  );
+  assert.match(first, /이 브라우저에서 이용한 대화예요/);
+  assert.match(first, /href="\/ai-saju\/chat\/history\?page=2"/);
+  assert.match(first, />다음</);
+  assert.equal(first.includes(">이전<"), false);
+  assert.match(first, /href="\/ai-saju\/chat\/history\?thread=thread-new"/);
+  assert.equal(first.includes('aria-label="질문 입력"'), false);
+  assert.equal(first.includes("삭제"), false);
+
+  const second = renderToStaticMarkup(
+    React.createElement(ChatHistoryView, {
+      kind: "list",
+      reader: "member",
+      page: 2,
+      hasNext: false,
+      items: [
+        {
+          id: "thread-old",
+          characterKey: "todak",
+          createdAt: "2026-12-01T00:00:00.000Z",
+          lastUsedAt: "2026-12-01T00:00:00.000Z",
+        },
+      ],
+    }),
+  );
+  assert.match(second, /로그인한 계정의 대화예요/);
+  assert.match(second, /href="\/ai-saju\/chat\/history"/);
+  assert.match(second, />이전</);
+  assert.equal(second.includes(">다음<"), false);
+  assert.match(second, /href="\/ai-saju\/chat\/history\?thread=thread-old"/);
+  assert.equal(second.includes("삭제"), false);
+
+  const room = {
+    characterKey: "mago",
+    state: "free_used",
+    messages: [],
+    passRemaining: null,
+    isMember: false,
+  };
+  const roomNext = renderToStaticMarkup(
+    React.createElement(ChatHistoryView, {
+      kind: "room",
+      threadId: "thread-1",
+      page: 1,
+      hasNext: true,
+      room,
+    }),
+  );
+  assert.match(
+    roomNext,
+    /href="\/ai-saju\/chat\/history\?thread=thread-1&amp;page=2"/,
+  );
+  assert.match(roomNext, />다음</);
+  assert.equal(roomNext.includes(">이전<"), false);
+  assert.equal(roomNext.includes('aria-label="질문 입력"'), false);
+  assert.equal(roomNext.includes('aria-label="보내기"'), false);
+  assert.equal(roomNext.includes("삭제"), false);
+
+  const roomBack = renderToStaticMarkup(
+    React.createElement(ChatHistoryView, {
+      kind: "room",
+      threadId: "thread-1",
+      page: 2,
+      hasNext: false,
+      room,
+    }),
+  );
+  assert.match(roomBack, /href="\/ai-saju\/chat\/history\?thread=thread-1"/);
+  assert.match(roomBack, />이전</);
+  assert.equal(roomBack.includes("page=2"), false);
+  assert.equal(roomBack.includes("삭제"), false);
+  assert.equal(roomBack.includes('aria-label="질문 입력"'), false);
 });

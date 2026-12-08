@@ -261,6 +261,7 @@ export function ChatRoom({
   onBirthSubmit,
   birthPending = false,
   birthError = null,
+  readOnly = false,
 }: {
   character: AiSajuCharacterKey;
   messages: ChatMessageView[];
@@ -280,20 +281,27 @@ export function ChatRoom({
   onBirthSubmit?: (gender: "female" | "male", birth: SajuInput) => void;
   birthPending?: boolean;
   birthError?: string | null;
+  readOnly?: boolean;
 }) {
   const profile = aiSajuCharacterByKey[character];
   const [storedDraft, setStoredDraft] = useState("");
   const draft = draftValue ?? storedDraft;
   const bottomRef = useRef<HTMLDivElement>(null);
   const loginHref = `/login?next=/ai-saju/chat/${character}`;
+  const backHref = readOnly ? "/ai-saju/chat/history" : "/ai-saju/chat";
+  const backLabel = readOnly ? "대화 목록" : "뒤로";
   const asking =
+    !readOnly &&
     (state === "ready" || state === "pass_active") &&
     !inputDisabled &&
     !sending;
   const showGreeting =
     state === "ready" && messages.length === 0 && !pendingQuestion;
   const showSuggestions =
-    state === "ready" && messages.length === 0 && suggestedQuestions.length > 0;
+    !readOnly &&
+    state === "ready" &&
+    messages.length === 0 &&
+    suggestedQuestions.length > 0;
   const lockedAnswer = messages.some((message) => message.locked);
   const lowPass = showsLowPass(state, passRemaining);
 
@@ -321,8 +329,8 @@ export function ChatRoom({
     >
       <header className="sticky top-[var(--spacing-site-header)] z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-2">
         <Link
-          href="/ai-saju/chat"
-          aria-label="뒤로"
+          href={backHref}
+          aria-label={backLabel}
           className={`flex size-11 cursor-pointer items-center justify-center text-foreground ${focus}`}
         >
           <ChevronLeft size={24} aria-hidden="true" />
@@ -342,7 +350,7 @@ export function ChatRoom({
             첫 답 한 줄 무료 · 이어지는 답은 상담권이 필요해요
           </p>
         ) : null}
-        {state === "need_birth" ? (
+        {state === "need_birth" && !readOnly ? (
           <section aria-label="사주 정보 입력">
             <ChatBirthForm
               onSubmit={onBirthSubmit}
@@ -431,17 +439,19 @@ export function ChatRoom({
           AI가 만든 참고용 답변이며 전화상담을 대체하지 않습니다.
         </p>
       </div>
-      <Composer
-        state={state}
-        draft={draft}
-        asking={asking}
-        inputDisabled={inputDisabled}
-        isMember={isMember}
-        loginHref={loginHref}
-        onPurchase={onPurchase}
-        onDraft={updateDraft}
-        onSend={send}
-      />
+      {readOnly ? null : (
+        <Composer
+          state={state}
+          draft={draft}
+          asking={asking}
+          inputDisabled={inputDisabled}
+          isMember={isMember}
+          loginHref={loginHref}
+          onPurchase={onPurchase}
+          onDraft={updateDraft}
+          onSend={send}
+        />
+      )}
     </div>
   );
 }
@@ -517,7 +527,7 @@ function MessageBubble({
     const text = filled(message.text);
     if (!text) return null;
     return (
-      <p className="max-w-[76%] self-end rounded-[18px_18px_4px_18px] bg-brand px-3.5 py-2.5 text-body text-on-brand">
+      <p className="max-w-[76%] self-end rounded-[18px_18px_4px_18px] bg-brand px-3.5 py-2.5 text-body wrap-anywhere text-on-brand">
         {text}
       </p>
     );

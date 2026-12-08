@@ -117,6 +117,31 @@ const characterPage = load("../app/(site)/ai-saju/chat/[character]/page.tsx", {
 });
 const chatPage = load("../app/(site)/ai-saju/chat/page.tsx", { navigation });
 
+let historyLoads = 0;
+let historyRoomLoads = 0;
+let historyArgs = [];
+const historyPage = load("../app/(site)/ai-saju/chat/history/page.tsx", {
+  navigation,
+  server: { connection: async () => {} },
+  modules: {
+    "@/components/ai-saju/chat/chat-history-view": {
+      ChatHistoryView: () => null,
+    },
+    "@/lib/ai-saju/chat/service": {
+      async loadChatHistory(page) {
+        historyLoads += 1;
+        historyArgs.push(page);
+        return { ok: true, reader: "none", items: [] };
+      },
+      async loadChatHistoryRoom(threadId, page) {
+        historyRoomLoads += 1;
+        historyArgs.push(threadId, page);
+        return { ok: true, reader: "none", room: null };
+      },
+    },
+  },
+});
+
 async function withFlags(enabled, chat, run) {
   const previous = process.env.AI_SAJU_ENABLED;
   const previousChat = process.env.AI_SAJU_CHAT_ENABLED;
@@ -166,6 +191,47 @@ async function openCharacter(character) {
   return { opened: true, loads: roomLoads };
 }
 
+async function openHistory(thread, page) {
+  historyLoads = 0;
+  historyRoomLoads = 0;
+  historyArgs = [];
+  const search = {};
+  if (thread) search.thread = thread;
+  if (page != null) search.page = page;
+  const searchParams = Promise.resolve(search);
+  let element;
+  try {
+    element = historyPage.default({ searchParams });
+  } catch (error) {
+    if (error.redirect) {
+      return {
+        redirect: error.redirect,
+        loads: historyLoads,
+        roomLoads: historyRoomLoads,
+      };
+    }
+    throw error;
+  }
+  const child = element.props.children;
+  try {
+    await child.type(child.props);
+  } catch (error) {
+    if (error.redirect) {
+      return {
+        redirect: error.redirect,
+        loads: historyLoads,
+        roomLoads: historyRoomLoads,
+      };
+    }
+    throw error;
+  }
+  return {
+    opened: true,
+    loads: historyLoads,
+    roomLoads: historyRoomLoads,
+  };
+}
+
 test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async () => {
   const picker = read("app/(site)/ai-saju/chat/page.tsx");
   const room = read("app/(site)/ai-saju/chat/[character]/page.tsx");
@@ -198,12 +264,16 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   assert.equal(/>대화</.test(reportOnly.html), false);
   assert.equal(reportOnly.html.includes("/ai-saju/chat/mago"), false);
   assert.equal(reportOnly.html.includes(">대화하기<"), false);
+  assert.equal(reportOnly.html.includes("/ai-saju/chat/history"), false);
+  assert.equal(reportOnly.html.includes("이전 대화"), false);
   for (const value of ["", "0", "true"]) {
     const html = await withFlags("1", value, () => renderChat().html);
     assert.match(html, />대화 · 1\/31 열려요</);
     assert.equal(/>대화</.test(html), false, value);
     assert.equal(html.includes("/ai-saju/chat/seonnyeo"), false, value);
     assert.equal(html.includes(">대화하기<"), false, value);
+    assert.equal(html.includes("/ai-saju/chat/history"), false, value);
+    assert.equal(html.includes("이전 대화"), false, value);
   }
 
   const both = await withFlags("1", "1", () => renderChat());
@@ -213,6 +283,8 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   assert.match(both.html, />대화</);
   assert.equal(both.html.includes("대화 · 1/31 열려요"), false);
   assert.match(both.html, />대화하기</);
+  assert.match(both.html, /href="\/ai-saju\/chat\/history"/);
+  assert.match(both.html, />이전 대화</);
 
   assert.deepEqual(
     await withFlags(undefined, "1", () => openCharacter("mago")),
@@ -240,4 +312,73 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
     notFound: true,
     loads: 0,
   });
+
+  const historySource = read("app/(site)/ai-saju/chat/history/page.tsx");
+  assert.equal(
+    /\bexport const (dynamic|revalidate|runtime|fetchCache)\b/.test(
+      historySource,
+    ),
+    false,
+  );
+  const historyRoute = historySource.slice(
+    historySource.indexOf("async function HistoryRoute"),
+  );
+  const historyGate = historyRoute.indexOf(
+    'if (!isAiSajuChatEnabled()) redirect("/ai-saju/chat")',
+  );
+  const historyLoad = historyRoute.indexOf("loadChatHistory");
+  assert.ok(historyGate >= 0 && historyGate < historyLoad);
+  assert.equal(historySource.includes("loadChatRoom"), false);
+  assert.equal(historySource.includes("findThread"), false);
+  const pickerLink = picker.indexOf('href="/ai-saju/chat/history"');
+  assert.ok(pickerLink > 0);
+  assert.match(picker.slice(pickerLink - 220, pickerLink), /chatOpen \?/);
+
+  assert.deepEqual(await withFlags(undefined, "1", () => openHistory()), {
+    redirect: "/ai-saju",
+    loads: 0,
+    roomLoads: 0,
+  });
+  assert.deepEqual(await withFlags("1", undefined, () => openHistory()), {
+    redirect: "/ai-saju/chat",
+    loads: 0,
+    roomLoads: 0,
+  });
+  assert.deepEqual(await withFlags("1", "0", () => openHistory("thread")), {
+    redirect: "/ai-saju/chat",
+    loads: 0,
+    roomLoads: 0,
+  });
+  assert.deepEqual(await withFlags("1", "1", () => openHistory()), {
+    opened: true,
+    loads: 1,
+    roomLoads: 0,
+  });
+  assert.deepEqual(await withFlags("1", "1", () => openHistory("thread-id")), {
+    opened: true,
+    loads: 0,
+    roomLoads: 1,
+  });
+  assert.deepEqual(historyArgs, ["thread-id", 1]);
+  assert.deepEqual(await withFlags("1", "1", () => openHistory(undefined, "2")), {
+    opened: true,
+    loads: 1,
+    roomLoads: 0,
+  });
+  assert.deepEqual(historyArgs, [2]);
+  assert.deepEqual(
+    await withFlags("1", "1", () => openHistory("thread-id", "3")),
+    {
+      opened: true,
+      loads: 0,
+      roomLoads: 1,
+    },
+  );
+  assert.deepEqual(historyArgs, ["thread-id", 3]);
+  assert.deepEqual(await withFlags("1", "1", () => openHistory(undefined, "0")), {
+    opened: true,
+    loads: 0,
+    roomLoads: 0,
+  });
+  assert.deepEqual(historyArgs, []);
 });

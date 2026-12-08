@@ -116,7 +116,7 @@ export function parseChatAnswer(data: unknown): ChatAnswerParseResult {
   };
 }
 
-// 저장은 답 전체를 두고, 화면에는 상담권이 있을 때만 이유·시기·조언을 보낸다.
+// 저장은 답 전체를 두고, 잠긴 응답의 답변 내용은 결론만 보낸다.
 export function toChatMessageView(
   answer: SajuChatAnswer,
   options: { unlocked: boolean; id?: string; createdAt?: string },
@@ -125,7 +125,6 @@ export function toChatMessageView(
     id: options.id ?? "",
     role: "assistant",
     conclusion: answer.conclusion,
-    suggestedQuestions: answer.suggested_questions.slice(),
     locked: !options.unlocked,
     createdAt: options.createdAt ?? "",
   };
@@ -135,5 +134,6 @@ export function toChatMessageView(
     reason: answer.reason,
     timing: answer.timing,
     advice: answer.advice,
+    suggestedQuestions: answer.suggested_questions.slice(),
   };
 }
