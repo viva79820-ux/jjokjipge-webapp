@@ -2,6 +2,7 @@ export const sajuCharacterLabels = {
   mago: "마고할머니",
   seonnyeo: "선녀보살",
   todak: "토닥이(마음천사)",
+  dosa: "쪽집게도사",
 } as const;
 
 export type SajuCharacterKey = keyof typeof sajuCharacterLabels;
@@ -40,10 +41,12 @@ export function isSajuProductId(value: string) {
   );
 }
 
+export function isSajuCharacterKey(key: unknown): key is SajuCharacterKey {
+  return typeof key === "string" && Object.hasOwn(sajuCharacterLabels, key);
+}
+
 export function sajuCharacterLabel(key: string) {
-  if (key === "mago" || key === "seonnyeo" || key === "todak")
-    return sajuCharacterLabels[key];
-  return key;
+  return isSajuCharacterKey(key) ? sajuCharacterLabels[key] : key;
 }
 
 function charLength(value: string) {

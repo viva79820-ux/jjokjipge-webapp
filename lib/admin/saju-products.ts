@@ -3,8 +3,8 @@ import "server-only";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
 import {
+  isSajuCharacterKey,
   isSajuProductId,
-  type SajuCharacterKey,
   type SajuProduct,
 } from "./saju-product-rules";
 
@@ -29,8 +29,7 @@ function readRow(row: unknown): SajuProduct {
     throw new Error(loadError);
   if (typeof slug !== "string" || slug.length === 0) throw new Error(loadError);
   if (typeof name !== "string") throw new Error(loadError);
-  if (character !== "mago" && character !== "seonnyeo" && character !== "todak")
-    throw new Error(loadError);
+  if (!isSajuCharacterKey(character)) throw new Error(loadError);
   if (typeof summary !== "string") throw new Error(loadError);
   if (
     listPrice !== null &&
@@ -48,12 +47,11 @@ function readRow(row: unknown): SajuProduct {
   if (typeof visible !== "boolean") throw new Error(loadError);
   if (typeof sortOrder !== "number" || !Number.isSafeInteger(sortOrder))
     throw new Error(loadError);
-  const characterKey: SajuCharacterKey = character;
   return {
     id,
     slug,
     name,
-    character_key: characterKey,
+    character_key: character,
     summary,
     list_price: listPrice,
     price,
