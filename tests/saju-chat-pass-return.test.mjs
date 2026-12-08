@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
@@ -21,6 +22,7 @@ function load(path, adapters = {}) {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
     },
   }).outputText;
   const exports = {};
@@ -33,6 +35,87 @@ function load(path, adapters = {}) {
 }
 
 const characters = load("../components/ai-saju/shell/characters.ts");
+
+const react = require("react");
+const jsxRuntime = require("react/jsx-runtime");
+const cancelMessage = "사용자가 결제를 취소하였습니다.";
+
+function renderReturn(query) {
+  const { ChatPassReturn } = load(
+    "../components/ai-saju/chat/chat-pass-return.tsx",
+    {
+      react,
+      "react/jsx-runtime": jsxRuntime,
+      "next/navigation": {
+        useSearchParams: () => new URLSearchParams(query),
+        useRouter: () => ({}),
+      },
+      "@/components/ui/button": {
+        Button: ({ href, children }) =>
+          react.createElement(href ? "a" : "button", { href }, children),
+      },
+      "@/lib/ai-saju/chat/pass-return-action": {
+        confirmSajuChatPassReturn: () => assert.fail("Unexpected server call"),
+      },
+    },
+  );
+  return renderToStaticMarkup(react.createElement(ChatPassReturn));
+}
+
+test("포트원 실패 응답의 명시적 취소 문구는 고정 안내와 재확인 버튼을 보여 준다", () => {
+  const query = new URLSearchParams({
+    paymentId,
+    character: "mago",
+    code: "fixture-failure",
+    message: cancelMessage,
+  });
+  const html = renderReturn(query);
+  assert.match(html, /결제를 취소했어요/);
+  assert.match(html, /다시 확인하기/);
+  assert.match(html, /대화 목록으로/);
+  assert.ok(!html.includes(cancelMessage));
+
+  query.delete("paymentId");
+  const withoutId = renderReturn(query);
+  assert.match(withoutId, /결제를 취소했어요/);
+  assert.doesNotMatch(withoutId, /다시 확인하기/);
+});
+
+test("추정 취소 코드, 모호한 메시지, 중복 쿼리는 기존 확인 화면을 사용한다", () => {
+  const cases = [
+    [{ code: "USER_CANCEL" }],
+    [{ message: cancelMessage }],
+    [{ code: " ", message: cancelMessage }],
+    [{ code: "fixture-failure", message: `${cancelMessage} 원문 예시` }],
+    [{ code: "fixture-failure", pgMessage: cancelMessage }],
+    ...["paymentId", "character", "code", "message", "pgCode"].map(
+      (duplicate) => [
+        { code: "fixture-failure", message: cancelMessage, pgCode: "fixture" },
+        duplicate,
+      ],
+    ),
+  ];
+
+  for (const [params, duplicate] of cases) {
+    const query = new URLSearchParams({
+      paymentId,
+      character: "mago",
+      ...params,
+    });
+    if (duplicate) query.append(duplicate, query.get(duplicate));
+    const html = renderReturn(query);
+    assert.match(
+      html,
+      duplicate === "paymentId"
+        ? /결제 정보를 확인할 수 없어요/
+        : /결제를 확인하고 있어요/,
+    );
+    assert.doesNotMatch(
+      html,
+      /결제를 취소했어요|사용자가 결제를 취소|원문 예시/,
+    );
+  }
+});
 
 function model(options = {}) {
   const order = {

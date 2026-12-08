@@ -11,11 +11,17 @@ export function ChatPassReturn() {
   const characters = searchParams.getAll("character");
   const paymentId = paymentIds.length === 1 ? paymentIds[0] : null;
   const character = characters.length === 1 ? characters[0] : null;
+  // 포트원 V2의 code는 실패 신호다. 취소는 기존 결제창과 같은 문구로 판별한다.
+  const cancelled =
+    new Set(searchParams.keys()).size === searchParams.size &&
+    Boolean(searchParams.get("code")?.trim()) &&
+    searchParams.get("message") === "사용자가 결제를 취소하였습니다.";
   return (
     <ChatPassConfirmation
-      key={JSON.stringify([paymentId, character])}
+      key={JSON.stringify([paymentId, character, cancelled])}
       paymentId={paymentId}
       character={character}
+      cancelled={cancelled}
     />
   );
 }
@@ -23,9 +29,11 @@ export function ChatPassReturn() {
 function ChatPassConfirmation({
   paymentId,
   character,
+  cancelled,
 }: {
   paymentId: string | null;
   character: string | null;
+  cancelled: boolean;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState<"checking" | "unavailable" | "retry">(
@@ -34,7 +42,7 @@ function ChatPassConfirmation({
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!paymentId) return;
+    if (!paymentId || (cancelled && attempt === 0)) return;
     let active = true;
     void confirmSajuChatPassReturn(paymentId, character).then(
       (result) => {
@@ -52,9 +60,10 @@ function ChatPassConfirmation({
     return () => {
       active = false;
     };
-  }, [attempt, character, paymentId, router]);
+  }, [attempt, cancelled, character, paymentId, router]);
 
-  if (!paymentId || status === "unavailable") {
+  const showCancellation = cancelled && attempt === 0;
+  if (!showCancellation && (!paymentId || status === "unavailable")) {
     return (
       <>
         <p role="alert" className="text-body">
@@ -67,22 +76,42 @@ function ChatPassConfirmation({
     );
   }
 
-  if (status === "retry") {
+  if (showCancellation || status === "retry") {
     return (
       <>
         <p role="alert" className="text-body">
-          결제 확인이 끝나지 않았어요. 잠시 후 다시 확인해 주세요.
+          {showCancellation
+            ? "결제를 취소했어요."
+            : "결제 확인이 끝나지 않았어요. 잠시 후 다시 확인해 주세요."}
         </p>
-        <Button
-          type="button"
-          className="self-start"
-          onClick={() => {
-            setStatus("checking");
-            setAttempt((current) => current + 1);
-          }}
-        >
-          다시 확인하기
-        </Button>
+        {paymentId && (
+          <>
+            {showCancellation && (
+              <p className="text-body text-muted">
+                이미 결제했다면 같은 주문을 다시 확인할 수 있어요.
+              </p>
+            )}
+            <Button
+              type="button"
+              className="self-start"
+              onClick={() => {
+                setStatus("checking");
+                setAttempt((current) => current + 1);
+              }}
+            >
+              다시 확인하기
+            </Button>
+          </>
+        )}
+        {showCancellation && (
+          <Button
+            href="/ai-saju/chat"
+            variant="secondary"
+            className="self-start"
+          >
+            대화 목록으로
+          </Button>
+        )}
       </>
     );
   }
