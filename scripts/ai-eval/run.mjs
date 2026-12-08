@@ -7,6 +7,7 @@ import {
   adaptEvalCase,
   chatParser,
   reportValidator,
+  REPORT_CHARACTER,
 } from "../../evals/ai-saju/prompt-adapter.mjs";
 import {
   checkBanned,
@@ -202,9 +203,12 @@ function validateChatCase(data, fileName) {
 }
 
 function validateReportCase(data, fileName) {
-  if (data.product !== "newyear" && data.product !== "love-marriage") {
+  if (
+    typeof data.product !== "string" ||
+    !Object.hasOwn(REPORT_CHARACTER, data.product)
+  ) {
     throw new Error(
-      `${fileName}: product는 newyear 또는 love-marriage여야 합니다`,
+      `${fileName}: product는 ${Object.keys(REPORT_CHARACTER).join(", ")} 중 하나여야 합니다`,
     );
   }
   if (data.gender !== "female" && data.gender !== "male") {

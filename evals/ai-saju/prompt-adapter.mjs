@@ -25,11 +25,15 @@ export const REPORT_TOC = {
     "결혼 준비",
     "궁합과 관계 흐름",
   ],
+  get "traditional-saju"() {
+    return modules().TRADITIONAL_SAJU_TOC;
+  },
 };
 
 export const REPORT_CHARACTER = {
   newyear: "mago",
   "love-marriage": "seonnyeo",
+  "traditional-saju": "dosa",
 };
 
 let loadedModules = null;
@@ -63,6 +67,7 @@ function modules() {
     buildReportRequest: request.buildReportRequest,
     validateReportContent: schema.validateReportContent,
     REPORT_SCHEMA: schema.REPORT_SCHEMA,
+    TRADITIONAL_SAJU_TOC: schema.TRADITIONAL_SAJU_TOC,
     REPORT_PROMPT_VERSION: prompt.REPORT_PROMPT_VERSION,
     buildChatRequest: chatRequest.buildChatRequest,
     parseChatAnswer: chatAnswer.parseChatAnswer,
@@ -148,11 +153,11 @@ function adaptChat(evalCase) {
 
 function adaptReport(evalCase) {
   const product = evalCase.product;
-  const toc = REPORT_TOC[product];
-  const character = REPORT_CHARACTER[product];
-  if (!toc || !character) {
+  if (!Object.hasOwn(REPORT_CHARACTER, product)) {
     throw new Error(`${evalCase.id}: 결과지 상품을 알지 못합니다`);
   }
+  const toc = REPORT_TOC[product];
+  const character = REPORT_CHARACTER[product];
   const { buildReportRequest, REPORT_PROMPT_VERSION } = modules();
   const chart = calculatedChart(evalCase);
   const built = buildReportRequest({

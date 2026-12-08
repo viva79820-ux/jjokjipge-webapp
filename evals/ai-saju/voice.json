@@ -1,6 +1,6 @@
 {
   "magoMarkers": ["래이", "데이", "야야", "노", "나?"],
   "politeEndings": ["요.", "요!", "니다."],
-  "politeCharacters": ["seonnyeo", "todak"],
+  "politeCharacters": ["seonnyeo", "todak", "dosa"],
   "politeMinRatio": 0.5
 }
