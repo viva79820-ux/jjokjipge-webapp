@@ -494,6 +494,41 @@ test("질문 오류 코드는 문구와 버튼을 보여주고 실패하면 질�
   }
 });
 
+test("열린 상담권 대화방에서 소진이나 환불 응답을 받으면 질문 입력을 닫는다", async () => {
+  const cases = [
+    ["pass_empty", "상담권이 끝났어요"],
+    ["free_used", "상담권으로 이어서 물어볼 수 있어요."],
+  ];
+  for (const [error, notice] of cases) {
+    const history = "기존 대화입니다.";
+    const view = await mount(
+      room({
+        state: "pass_active",
+        passRemaining: 2,
+        messages: [{ id: "previous", role: "user", text: history }],
+      }),
+    );
+    try {
+      const input = view.labeled("질문 입력");
+      assert.equal(input.disabled, false, error);
+      assert.ok(view.text().includes("남은 질문 2개"), error);
+
+      harness.sendResult = { ok: false, error };
+      await view.typeInto(input, question);
+      await view.submitQuestion();
+
+      const text = view.text();
+      assert.ok(text.includes(notice), error);
+      assert.ok(text.includes(history), error);
+      assert.ok(!text.includes("남은 질문"), error);
+      assert.ok(!view.labeled("질문 입력"), error);
+      assert.equal(harness.calls.length, 1, error);
+    } finally {
+      await view.unmount();
+    }
+  }
+});
+
 test("방을 다시 열어도 작성한 질문은 남고 새로 눌러야 전송한다", async () => {
   const view = await mount(room());
   const draft = `  ${question}  `;
