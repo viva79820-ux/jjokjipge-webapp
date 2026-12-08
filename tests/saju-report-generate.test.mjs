@@ -336,9 +336,14 @@ function isMonthlyLimitReached() {
 
 const { calculateSaju } = loadTree("../lib/saju/index.ts");
 const realAi = loadTree("../lib/ai/index.ts");
-const { REPORT_SCHEMA, validateReportContent } = loadTree(
+const { REPORT_SCHEMA, TRADITIONAL_SAJU_TOC, validateReportContent } = loadTree(
   "../lib/ai-saju/report/schema.ts",
 );
+const traditionalProduct = {
+  slug: "traditional-saju",
+  character_key: "dosa",
+  toc: [...TRADITIONAL_SAJU_TOC],
+};
 const { validateJsonSchema } = loadTree("../lib/ai/validate.ts");
 const { generateSajuReport } = loadTree("../lib/ai-saju/report/generate.ts", {
   "@/lib/supabase/admin": { createAdminClient },
@@ -521,6 +526,67 @@ test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => 
   assert.equal(state.inserts.length, 1);
   assert.equal(state.inserts[0].prompt_version, "report-v3");
 });
+
+test("결제된 정통 종합사주는 도사 결과지 5장을 저장하고 재시도해도 1건만 유지한다", async () => {
+  await withMockProvider(async () => {
+    seed({ product: traditionalProduct });
+    ai.useRealMock = true;
+
+    const result = await generateSajuReport(ORDER_ID);
+
+    assert.deepEqual(result, { ok: true, status: "ready" });
+    assert.equal(orderRow().report_status, "ready");
+    assert.equal(ai.calls.length, 1);
+    assert.match(ai.calls[0].messages[0].content, /캐릭터: 도사/);
+    assert.match(ai.calls[0].messages[0].content, /상품: 정통 종합사주/);
+    const row = state.reports.get(ORDER_ID);
+    assertStoredReport(row);
+    assert.deepEqual(
+      row.content.sections.map((section) => section.heading),
+      TRADITIONAL_SAJU_TOC,
+    );
+    assert.deepEqual(row.content.months, []);
+    assert.deepEqual(row.content.quarters, []);
+
+    const retried = await generateSajuReport(ORDER_ID);
+
+    assert.deepEqual(retried, { ok: true, status: "already_ready" });
+    assert.equal(orderRow().report_status, "ready");
+    assert.equal(ai.calls.length, 1);
+    assert.equal(state.inserts.length, 1);
+    assert.equal(state.reports.size, 1);
+  });
+});
+
+test("결제 전 정통 종합사주 주문은 AI를 호출하지 않는다", async () => {
+  seed({ product: traditionalProduct, order: { payment_status: "pending" } });
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: false, error: "not_paid" });
+  assert.equal(orderRow().report_status, "none");
+  assert.equal(ai.calls.length, 0);
+  assert.equal(state.inserts.length, 0);
+});
+
+for (const [slug, character_key, toc] of [
+  ["traditional-saju", "mago", TRADITIONAL_SAJU_TOC],
+  ["traditional-saju", "seonnyeo", TRADITIONAL_SAJU_TOC],
+  ["newyear", "dosa", NEWYEAR_TOC],
+  ["love-marriage", "dosa", LOVE_TOC],
+  ["unknown", "dosa", TRADITIONAL_SAJU_TOC],
+]) {
+  test(`잘못된 상품·캐릭터 조합(${slug}, ${character_key})은 AI를 호출하지 않는다`, async () => {
+    seed({ product: { slug, character_key, toc } });
+
+    const { result } = await captureErrors(() => generateSajuReport(ORDER_ID));
+
+    assert.deepEqual(result, { ok: false, error: "unsupported_product" });
+    assert.equal(orderRow().report_status, "failed");
+    assert.equal(ai.calls.length, 0);
+    assert.equal(state.inserts.length, 0);
+  });
+}
 
 test("강조 문구와 달 칸이 어긋나도 받은 JSON 그대로 저장한다", async () => {
   seed();

@@ -100,11 +100,15 @@ function tocOf(value: unknown): string[] {
 }
 
 function isSlug(value: string): value is ReportProductSlug {
-  return value === "love-marriage" || value === "newyear";
+  return (
+    value === "love-marriage" ||
+    value === "newyear" ||
+    value === "traditional-saju"
+  );
 }
 
 function isCharacter(value: string): value is ReportCharacterKey {
-  return value === "seonnyeo" || value === "mago";
+  return value === "seonnyeo" || value === "mago" || value === "dosa";
 }
 
 function isGender(value: string): value is ReportGender {
@@ -437,7 +441,11 @@ async function runGeneration(
   if (!claimed.ok) return failure(claimed.error);
   stage.current = "claimed";
 
-  if (!isSlug(product.slug) || !isCharacter(product.characterKey)) {
+  if (
+    !isSlug(product.slug) ||
+    !isCharacter(product.characterKey) ||
+    (product.slug === "traditional-saju") !== (product.characterKey === "dosa")
+  ) {
     logIssue(orderId, "unsupported_product");
     const marked = await setReportStatus(db, orderId, "failed");
     if (!marked) return failure("db_error");
