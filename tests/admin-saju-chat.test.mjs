@@ -239,7 +239,7 @@ test("관리자 메뉴에 AI 대화가 AI 사용량 옆에 있다", () => {
   const labelsSource = read("lib/admin/saju-product-rules.ts");
   assert.match(labelsSource, /mago: "마고할머니"/);
   assert.match(labelsSource, /seonnyeo: "선녀보살"/);
-  assert.match(labelsSource, /todak: "토닥토닥천사"/);
+  assert.match(labelsSource, /todak: "토닥이\(마음천사\)"/);
   assert.equal(page.includes("환불 처리"), false);
   assert.equal(page.includes("수정"), false);
 });
