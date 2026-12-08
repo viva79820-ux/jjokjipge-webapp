@@ -5,23 +5,26 @@ import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const ts = createRequire(import.meta.url)("typescript");
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+const { createClient } = require("@supabase/supabase-js");
 const root = fileURLToPath(new URL("..", import.meta.url));
 const read = (path) => readFileSync(join(root, path), "utf8").replace(/\r\n/g, "\n");
 
-function loadRules() {
+function loadModule(path, imports = {}) {
   const exports = {};
   new Function(
     "require",
     "exports",
-    ts.transpileModule(read("lib/admin/saju-product-rules.ts"), {
+    ts.transpileModule(read(path), {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2022,
       },
     }).outputText,
-  )(() => {
-    throw new Error("rules has no imports");
+  )((specifier) => {
+    assert.ok(Object.hasOwn(imports, specifier), specifier);
+    return imports[specifier];
   }, exports);
   return exports;
 }
@@ -46,7 +49,85 @@ function filesUnder(dir) {
   return found;
 }
 
-const { parseSajuProductForm, listPriceBelowPriceMessage } = loadRules();
+const rules = loadModule("lib/admin/saju-product-rules.ts");
+const { parseSajuProductForm, listPriceBelowPriceMessage, sajuCharacterLabel } =
+  rules;
+
+function loadProducts(admin, createClient) {
+  return loadModule("lib/admin/saju-products.ts", {
+    "server-only": {},
+    "@/lib/supabase/server": { createClient },
+    "./auth": { requireAdmin: async () => admin },
+    "./saju-product-rules": rules,
+  });
+}
+
+test("관리자는 숨긴 정통 종합사주와 기존 상품을 목록과 상세에서 읽는다", async () => {
+  const fixtures = [
+    ["traditional-saju", "정통 종합사주", "dosa", "쪽집게도사"],
+    ["love-marriage", "연애·결혼 사주", "seonnyeo", "선녀보살"],
+    ["newyear", "신년 종합운", "mago", "마고할머니"],
+    ["todak", "마음 상담", "todak", "토닥이(마음천사)"],
+  ];
+  const rows = fixtures.map(([slug, name, character_key], index) => ({
+    id: `00000000-0000-0000-0000-00000000000${index + 1}`,
+    slug,
+    name,
+    character_key,
+    summary: "",
+    list_price: null,
+    price: 1000,
+    toc: ["풀이"],
+    is_visible: index !== 0,
+    sort_order: index,
+  }));
+  const db = createClient("https://mock.invalid", "mock-key", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      async fetch(input) {
+        const url = new URL(input);
+        assert.equal(url.pathname, "/rest/v1/saju_products");
+        const { searchParams } = url;
+        assert.equal(searchParams.has("is_visible"), false);
+        assert.deepEqual(
+          searchParams.get("select").split(","),
+          Object.keys(rows[0]),
+        );
+        const id = searchParams.get("id");
+        if (id === null) {
+          assert.equal(searchParams.get("order"), "sort_order.asc,id.asc");
+          return Response.json(rows);
+        }
+        return Response.json(rows.filter((row) => id === `eq.${row.id}`));
+      },
+    },
+  });
+  const { listSajuProducts, getSajuProduct } = loadProducts(
+    { userId: "mock-admin" },
+    async () => db,
+  );
+
+  const products = await listSajuProducts();
+  assert.deepEqual(products, rows);
+  for (const [index, product] of products.entries()) {
+    const detail = await getSajuProduct(product.id);
+    assert.deepEqual(detail, product);
+    const expectedLabel = fixtures[index][3];
+    assert.equal(sajuCharacterLabel(product.character_key), expectedLabel);
+    assert.equal(sajuCharacterLabel(detail.character_key), expectedLabel);
+  }
+});
+
+test("관리자 권한이 없으면 상품 목록과 상세의 DB 조회를 차단한다", async () => {
+  const { listSajuProducts, getSajuProduct } = loadProducts(null, () => {
+    assert.fail("관리자 확인을 통과한 뒤에만 상품 DB에 접근해야 합니다.");
+  });
+  assert.equal(await listSajuProducts(), null);
+  assert.equal(
+    await getSajuProduct("00000000-0000-0000-0000-000000000001"),
+    null,
+  );
+});
 
 function form(extra = {}) {
   const data = new FormData();
