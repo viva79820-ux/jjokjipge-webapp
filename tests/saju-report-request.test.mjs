@@ -51,6 +51,7 @@ function loadTree(specifier) {
 }
 
 const { calculateSaju } = loadTree("../lib/saju/index.ts");
+const { mockJson } = loadTree("../lib/ai/mock.ts");
 const {
   CHARACTER_VOICE,
   COMMON_RULES,
@@ -76,6 +77,14 @@ const LOVE_TOC = [
   "반복되는 갈등과 해결",
   "결혼 준비",
   "궁합과 관계 흐름",
+];
+
+const TRADITIONAL_TOC = [
+  "기질과 강점",
+  "직업·사업",
+  "재물과 소비",
+  "계약·문서",
+  "올해 흐름과 실천 조언",
 ];
 
 function chartOf(input) {
@@ -116,6 +125,15 @@ function ask(overrides) {
     gender: "male",
     targetYear: 2027,
     birthYear: 2000,
+    ...overrides,
+  });
+}
+
+function askTraditional(overrides) {
+  return ask({
+    productSlug: "traditional-saju",
+    characterKey: "dosa",
+    toc: TRADITIONAL_TOC,
     ...overrides,
   });
 }
@@ -283,6 +301,113 @@ test("연애 요청은 선녀 말투와 3년 흐름을 담는다", () => {
   assert.equal(data.year_flows[0].hanja, "丁未");
   assert.equal(Object.hasOwn(data, "month_flows"), false);
   assert.equal(json.includes("month_flows"), false);
+});
+
+test("정통 종합사주 요청은 도사 말투와 원국, 올해 세운만 담는다", () => {
+  const request = requestOf(askTraditional());
+  const prompt = request.messages[0].content;
+  const guide = PRODUCT_GUIDE["traditional-saju"];
+  assert.equal(prompt, `${COMMON_RULES}\n\n${CHARACTER_VOICE.dosa}\n\n${guide}`);
+  assert.match(prompt, /캐릭터: 도사/);
+  assert.match(prompt, /차분한 존댓말/);
+  assert.match(prompt, /시주를 추측하지 않는다/);
+  assert.match(
+    guide,
+    /자료에 없는 간지나 날짜를 만들어 내지 않고, 수익이나 결과를 장담하지 않는다/,
+  );
+  assert.match(
+    guide,
+    /대운과 월별·분기별 풀이는 다루지 않으며 months와 quarters는 빈 배열로 둔다/,
+  );
+  assert.deepEqual(
+    Array.from(guide.matchAll(/^\d\. (.+?):/gm), (match) => match[1]),
+    TRADITIONAL_TOC,
+  );
+
+  const { data, json } = materialOf(request);
+  const { month_flows: months, ...yearOnly } = materialOf(
+    requestOf(ask({})),
+  ).data;
+  assert.equal(months.length, 12);
+  assert.deepEqual(data, {
+    ...yearOnly,
+    product: "정통 종합사주",
+    toc: TRADITIONAL_TOC,
+  });
+  assert.equal(json.includes("2000"), false);
+  assert.deepEqual(
+    data.year_flows.map((flow) => flow.year),
+    [2027],
+  );
+});
+
+test("정통 종합사주는 출생 시각을 모르면 시주를 자료에서 뺀다", () => {
+  const chart = solarChart(2000, 1, 1, null, null);
+  const { data } = materialOf(requestOf(askTraditional({ chart })));
+  assert.equal(data.flags.hour_unknown, true);
+  assert.equal(data.elements.total, 6);
+  assert.deepEqual(
+    data.pillars.map((pillar) => pillar.position),
+    ["연주", "월주", "일주"],
+  );
+});
+
+test("정통 종합사주 요청은 도사와 정해진 목차 순서를 요구한다", () => {
+  for (const characterKey of ["mago", "seonnyeo"]) {
+    assert.deepEqual(askTraditional({ characterKey }), {
+      ok: false,
+      error: "out_of_range",
+    });
+  }
+  for (const [productSlug, toc] of [
+    ["newyear", NEWYEAR_TOC],
+    ["love-marriage", LOVE_TOC],
+  ]) {
+    assert.deepEqual(ask({ productSlug, toc, characterKey: "dosa" }), {
+      ok: false,
+      error: "out_of_range",
+    });
+  }
+  assert.deepEqual(askTraditional({ toc: TRADITIONAL_TOC.slice(0, 4) }), {
+    ok: false,
+    error: "toc_count",
+  });
+  assert.deepEqual(askTraditional({ toc: [...TRADITIONAL_TOC].reverse() }), {
+    ok: false,
+    error: "heading_mismatch",
+  });
+});
+
+test("정통 종합사주 모형 응답의 목차와 빈 달·분기 카드를 검사한다", async () => {
+  const request = requestOf(askTraditional());
+  const { toc } = materialOf(request).data;
+  const response = await mockJson(request);
+  assert.deepEqual(validateReportContent(response, toc, "traditional-saju"), {
+    ok: true,
+    warnings: [],
+  });
+
+  const sections = [...response.sections].reverse();
+  const reordered = { ...response, sections };
+  const reorderedToc = sections.map((item) => item.heading);
+  for (const headings of [toc, reorderedToc]) {
+    assert.deepEqual(
+      validateReportContent(reordered, headings, "traditional-saju"),
+      { ok: false, reason: "heading_mismatch" },
+    );
+  }
+
+  for (const [extra, reason] of [
+    [{ months: monthRows(1) }, "months_count"],
+    [{ quarters: quarterRows(1) }, "quarters_count"],
+    [{ major_flows: [] }, "invalid_shape"],
+    [{ months: undefined }, "invalid_shape"],
+  ]) {
+    assert.deepEqual(
+      validateReportContent({ ...response, ...extra }, toc, "traditional-saju"),
+      { ok: false, reason },
+    );
+  }
 });
 
 test("시간을 모르면 시주를 빼고 모름 표시를 남긴다", () => {
