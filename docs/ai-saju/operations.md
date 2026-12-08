@@ -246,7 +246,7 @@ $env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
 
 요청의 `Authorization`은 `Bearer ` 뒤에 `CRON_SECRET`이다. 비교는 `authorizationMatches`(`lib/reservations/cron-auth.ts`)다. 비밀이 없거나 헤더가 다르면 401이고 본문은 없다. 이 주소로 직접 부르지 않는다. 운영 데이터베이스의 개인정보를 지운다. 확인은 Vercel → Settings → Cron Jobs 로그다.
 
-성공하면 서버가 두 함수를 차례로 부른다. 먼저 `purge_saju_retention`, 이어서 `purge_saju_chat_retention`이다. 둘 다 `createAdminClient().rpc`다. 응답 JSON과 정보 로그 `saju_retention_purge`는 0 이상 정수 7개다.
+성공하면 서버가 두 함수를 차례로 부른다. 먼저 `purge_saju_retention`, 이어서 `purge_saju_chat_retention`이다. 둘 다 `createAdminClient().rpc`다. 응답 JSON과 정보 로그 `saju_retention_purge`는 0 이상 정수 8개다.
 
 | 키 | 하는 일 |
 | --- | --- |
@@ -257,10 +257,13 @@ $env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
 | `chat_threads_deleted` | 대화. `last_used_at`이 1년이 지난 대화방을 지운다. 메시지는 대화방을 지우면 따라 지운다 |
 | `unpaid_passes_deleted` | 대화. `pending` 또는 `cancelled`이고 `paid_at`이 없으며 만든 지 30일이 지난 상담권을 지운다 |
 | `old_passes_deleted` | 대화. `paid_at`이 5년이 지난 상담권을 지운다 |
+| `free_attempts_deleted` | 대화. `created_at` 기준 24시간이 지난 무료 대화 시도 기록을 지운다 |
+
+상담권 주문(`saju_chat_orders`)도 정리한다. `paid_at`이 없고 `created_at` 기준 30일이 지났거나, `paid_at` 기준 5년이 지난 주문이 대상이다. 발급된 상담권이 없는 주문에도 같은 기준을 적용한다. 상담권 주문 삭제 건수는 별도 로그 항목으로 집계하지 않는다.
 
 결과지 함수가 실패하면 빈 500이고 대화 함수는 부르지 않는다. 대화 함수만 실패하면 500 JSON `{ "code": "chat_purge_failed" }`이고, 로그에는 결과지 건수 4개가 남는다. 결과지 파기는 이미 끝난 상태다. 두 함수는 서로 의존하지 않는다.
 
-근거: `vercel.json`, `app/api/cron/saju-retention/route.ts`, `lib/reservations/cron-auth.ts`, `supabase/migrations/20261204120000_saju_retention.sql`, `supabase/migrations/20261204150000_saju_chat.sql`
+근거: `vercel.json`, `app/api/cron/saju-retention/route.ts`, `lib/reservations/cron-auth.ts`, `supabase/migrations/20261204120000_saju_retention.sql`, `supabase/migrations/20261204150000_saju_chat.sql`, `supabase/migrations/20261208120000_saju_chat_pass_orders.sql`
 
 ## 11. 인도 때 바꿀 것
 
