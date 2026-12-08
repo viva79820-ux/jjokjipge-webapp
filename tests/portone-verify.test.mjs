@@ -9,6 +9,7 @@ const sourceUrl = new URL("../lib/payments/portone.ts", import.meta.url);
 const source = readFileSync(sourceUrl, "utf8").replace(/\r\n/g, "\n");
 const secret = "fixture-portone-secret";
 const paidAt = "2026-12-03T04:00:00.000Z";
+const chatPaymentId = "saju-chat-stored/order";
 
 function loadModule(file, adapters) {
   const compiled = ts.transpileModule(
@@ -28,10 +29,12 @@ function loadModule(file, adapters) {
   return exports;
 }
 
-const { sajuPaymentId, getPortonePayment, verifyPortonePaid } = loadModule(
-  "../lib/payments/portone.ts",
-  { "server-only": {} },
-);
+const {
+  sajuPaymentId,
+  getPortonePayment,
+  verifyPortonePaid,
+  verifySajuChatFullRefund,
+} = loadModule("../lib/payments/portone.ts", { "server-only": {} });
 
 function envWithSecret() {
   return { PORTONE_API_SECRET: secret };
@@ -43,6 +46,16 @@ function paymentBody(overrides = {}) {
     amount: { total: 39800, paid: 1 },
     currency: "KRW",
     paidAt,
+    ...overrides,
+  };
+}
+
+function refundBody(overrides = {}) {
+  return {
+    id: chatPaymentId,
+    status: "CANCELLED",
+    currency: "KRW",
+    amount: { total: 9_900, cancelled: 9_900 },
     ...overrides,
   };
 }
@@ -142,7 +155,7 @@ test("a different amount is never accepted", async () => {
 });
 
 test("a status other than PAID is not paid", async () => {
-  for (const status of ["READY", "PARTIAL_CANCELLED"]) {
+  for (const status of ["READY", "PARTIAL_CANCELLED", "CANCELLED"]) {
     const result = await verifyPortonePaid(
       "saju-order-1",
       39800,
@@ -239,4 +252,144 @@ test("a timeout does not include the secret", async () => {
   );
   assert.deepEqual(result, { ok: false, reason: "timeout" });
   assert.equal(JSON.stringify(result).includes(secret), false);
+});
+
+test("paid verification still ignores refund fields", async () => {
+  const result = await verifyPortonePaid(
+    chatPaymentId,
+    39800,
+    deps(async () =>
+      jsonResponse(
+        200,
+        paymentBody({
+          id: "different-payment",
+          amount: { total: 39800, cancelled: "invalid" },
+          paidAt: undefined,
+        }),
+      ),
+    ),
+  );
+  assert.deepEqual(result, { ok: true, paidAt: null });
+});
+
+test("a full refund is verified using the stored payment ID and GET", async () => {
+  const calls = [];
+  const result = await verifySajuChatFullRefund(
+    chatPaymentId,
+    deps(async (url, init) => {
+      calls.push({ url, method: init.method });
+      return jsonResponse(200, refundBody({ secret }));
+    }),
+  );
+  assert.deepEqual(calls, [
+    {
+      url: "https://api.portone.io/payments/saju-chat-stored%2Forder",
+      method: "GET",
+    },
+  ]);
+  assert.deepEqual(result, { ok: true });
+});
+
+test("a missing stored payment ID is rejected without a lookup", async () => {
+  let calls = 0;
+  const lookup = deps(async () => {
+    calls += 1;
+    return jsonResponse(200, refundBody());
+  });
+  for (const paymentId of [undefined, null, "", " "]) {
+    const result = await verifySajuChatFullRefund(paymentId, lookup);
+    assert.deepEqual(result, { ok: false, reason: "invalid_payment_id" });
+  }
+  assert.equal(calls, 0);
+});
+
+test("the refund must match all required fields", async (t) => {
+  const cases = {
+    "different payment ID": { id: "another-payment" },
+    "missing payment ID": { id: undefined },
+    "missing status": { status: undefined },
+    "partially cancelled status": { status: "PARTIAL_CANCELLED" },
+    "partial refund amount": { amount: { total: 9_900, cancelled: 4_950 } },
+    "different total": { amount: { total: 10_000, cancelled: 9_900 } },
+    "different currency": { currency: "USD" },
+    "missing currency": { currency: undefined },
+    "missing amount": { amount: undefined },
+    "missing total": { amount: { cancelled: 9_900 } },
+    "missing cancelled amount": { amount: { total: 9_900 } },
+  };
+
+  for (const [name, overrides] of Object.entries(cases)) {
+    await t.test(name, async () => {
+      const result = await verifySajuChatFullRefund(
+        chatPaymentId,
+        deps(async () => jsonResponse(200, refundBody(overrides))),
+      );
+      assert.deepEqual(result, { ok: false, reason: "not_full_refund" });
+    });
+  }
+});
+
+test("the refund rejects invalid numbers in either amount field", async () => {
+  for (const field of ["total", "cancelled"]) {
+    for (const value of [
+      "9900",
+      null,
+      NaN,
+      Infinity,
+      -9_900,
+      9_900.5,
+      2 ** 53,
+    ]) {
+      const amount = { total: 9_900, cancelled: 9_900, [field]: value };
+      const result = await verifySajuChatFullRefund(
+        chatPaymentId,
+        deps(async () => jsonResponse(200, refundBody({ amount }))),
+      );
+      assert.deepEqual(result, { ok: false, reason: "not_full_refund" });
+    }
+  }
+});
+
+test("refund lookup failures only return safe reasons", async (t) => {
+  const cases = [
+    ["missing configuration", "config_missing", deps(assert.fail, {})],
+    [
+      "missing payment",
+      "not_found",
+      deps(async () => jsonResponse(404, { secret })),
+    ],
+    [
+      "HTTP error",
+      "http_error",
+      deps(async () => jsonResponse(500, { secret })),
+    ],
+    [
+      "network error",
+      "http_error",
+      deps(async () => {
+        throw new Error(secret);
+      }),
+    ],
+    [
+      "invalid JSON",
+      "invalid_response",
+      deps(async () =>
+        jsonResponse(200, null, { jsonError: new SyntaxError(secret) }),
+      ),
+    ],
+    [
+      "timeout",
+      "timeout",
+      deps(async () => {
+        throw new DOMException(secret, "TimeoutError");
+      }),
+    ],
+  ];
+
+  for (const [name, reason, lookup] of cases) {
+    await t.test(name, async () => {
+      const result = await verifySajuChatFullRefund(chatPaymentId, lookup);
+      assert.deepEqual(result, { ok: false, reason });
+    });
+  }
 });
