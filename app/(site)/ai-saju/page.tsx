@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { AiSajuComingSoon } from "@/components/ai-saju/coming-soon";
+import { CounselorDirectory } from "@/components/ai-saju/home/counselor-directory";
 import { AiSajuFinePrint } from "@/components/ai-saju/home/fine-print";
 import { ProductCard } from "@/components/ai-saju/home/product-card";
 import { ReportLink } from "@/components/ai-saju/home/report-link";
@@ -71,6 +72,7 @@ export default async function AiSajuPage() {
         ))
       )}
       <TodakCard />
+      <CounselorDirectory />
       <ReportLink />
       <AiSajuFinePrint />
     </div>
