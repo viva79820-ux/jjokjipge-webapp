@@ -94,7 +94,9 @@ OpenAI 선불 잔액과 키 월 지출 한도의 숫자는 이 저장소에 없�
 
 ### 매일 파기 cron
 
-Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. 일정은 `vercel.json`의 `0 19 * * *`(한국 시간 04:00)이다. 성공 로그 이름은 `saju_retention_purge`이고, 0 이상 정수 7개(`lookup_attempts_deleted`, `unpaid_orders_deleted`, `personal_purged`, `old_orders_deleted`, `chat_threads_deleted`, `unpaid_passes_deleted`, `old_passes_deleted`)가 있다.
+Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. 일정은 `vercel.json`의 `0 19 * * *`(한국 시간 04:00)이다. 성공 로그 이름은 `saju_retention_purge`이고, 0 이상 정수 8개(`lookup_attempts_deleted`, `unpaid_orders_deleted`, `personal_purged`, `old_orders_deleted`, `chat_threads_deleted`, `unpaid_passes_deleted`, `old_passes_deleted`, `free_attempts_deleted`)가 있다.
+
+`free_attempts_deleted`는 기록을 만든 지 24시간이 지난 무료 대화 시도 삭제 건수다. 상담권 주문도 미결제면 생성 후 30일, 결제됐으면 결제 후 5년이 지나면 정리한다. 상담권 주문 삭제 건수는 별도 로그 항목으로 집계하지 않는다.
 
 이 주소로 직접 호출하지 않는다. 운영 데이터베이스의 개인정보를 지운다. 2026-12-07 04:00:26 KST 운영 실행의 성공 로그는 확인했다. 삭제 건수는 적지 않는다. 12/30에는 그때의 최근 실행을 다시 본다 (`vercel.json`, `app/api/cron/saju-retention/route.ts`, `docs/ai-saju/operations.md` 10절).
 
