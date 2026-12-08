@@ -1,3 +1,4 @@
+import { CHAT_CHARACTER_KEYS } from "@/lib/ai-saju/chat/character-key";
 import {
   httpsHost,
   legacyProductionHost,
@@ -17,6 +18,7 @@ const allowedNext = new Set([
   "/mypage/reviews/new",
   "/auth/update-password",
   "/auth/verify",
+  ...CHAT_CHARACTER_KEYS.map((key) => `/ai-saju/chat/${key}`),
 ]);
 
 export function trustedOrigins(env: NodeJS.ProcessEnv = process.env) {

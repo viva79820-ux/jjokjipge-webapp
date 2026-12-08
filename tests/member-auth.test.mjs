@@ -941,8 +941,9 @@ test("failed login keeps the typed email and omits the password", async () => {
         form([
           ["email", typed],
           ["password", password],
-          ["next", "/mypage/reviews/new"],
+          ["next", "/ai-saju/chat/mago"],
         ]),
+        true,
       ),
     );
     assert.equal(result.state.email, typed);
@@ -950,12 +951,53 @@ test("failed login keeps the typed email and omits the password", async () => {
     assert.equal(result.redirect, undefined);
     assert.equal(Object.hasOwn(result.state, "password"), false);
     assert.equal(Object.hasOwn(result.state, "next"), false);
+    assert.equal(Object.hasOwn(result.state, "chatRoomPath"), false);
     assert.equal(JSON.stringify(result.state).includes(password), false);
     const signIn = failed.calls.find((call) => call[0] === "signIn");
     assert.equal(signIn[1].email, "member@example.invalid");
     assert.equal(signIn[1].password, password);
   } finally {
     failed.restore();
+  }
+});
+
+test("login returns a document destination only for enhanced registered chat rooms", async () => {
+  const auth = harness();
+  try {
+    const room = "/ai-saju/chat/mago";
+    const chatLogin = await settle(
+      auth.login({}, form([...loginPairs(), ["next", room]]), true),
+    );
+    assert.equal(chatLogin.redirect, undefined);
+    assert.deepEqual(chatLogin.state, { chatRoomPath: room });
+    assert.equal(
+      auth.calls.some(([name]) => name === "getUser"),
+      true,
+    );
+    assert.equal(
+      auth.calls.some(([name]) => name === "revalidate"),
+      false,
+    );
+
+    const nativeLogin = await settle(
+      auth.login({}, form([...loginPairs(), ["next", room]])),
+    );
+    assert.equal(nativeLogin.redirect, room);
+
+    for (const [next, expected] of [
+      ["/mypage/reviews/new", "/mypage/reviews/new"],
+      ["/ai-saju/chat", "/mypage"],
+      ["/ai-saju/chat/unknown", "/mypage"],
+      ["/ai-saju/chat/mago?foo=1", "/mypage"],
+      ["https://example.invalid/ai-saju/chat/mago", "/mypage"],
+    ]) {
+      const result = await settle(
+        auth.login({}, form([...loginPairs(), ["next", next]]), true),
+      );
+      assert.equal(result.redirect, expected);
+    }
+  } finally {
+    auth.restore();
   }
 });
 
@@ -1744,6 +1786,39 @@ test("email confirmation keeps ordinary and PKCE tokens until the confirm button
     );
   } finally {
     unconfirmed.restore();
+  }
+});
+
+test("member redirects allow only exact paths for registered chat rooms", () => {
+  const { safeNext } = load("../lib/member-auth/redirect.ts", {});
+  const { CHAT_CHARACTER_KEYS } = load(
+    "../lib/ai-saju/chat/character-key.ts",
+    {},
+  );
+  const fallback = "/mypage";
+  for (const key of CHAT_CHARACTER_KEYS) {
+    const room = `/ai-saju/chat/${key}`;
+    assert.equal(safeNext(room, fallback), room);
+  }
+
+  for (const path of [
+    "/ai-saju/chat",
+    "/ai-saju/chat/unknown",
+    "/ai-saju/chat/history",
+    "/ai-saju/chat/pay/return",
+    "/ai-saju/chat/MAGO",
+    "/ai-saju/chat/%6dago",
+    "/ai-saju/chat/mago/",
+    "/ai-saju/chat/mago/history",
+    "/ai-saju/chat/mago?next=/mypage",
+    "/ai-saju/chat/mago#answer",
+    "/ai-saju/chat/mago?",
+    "/ai-saju/chat/mago#",
+    "https://angelsaju.com/ai-saju/chat/mago",
+    "//evil.example/ai-saju/chat/mago",
+    "/admin/ai-saju/chat/mago",
+  ]) {
+    assert.equal(safeNext(path, fallback), fallback, path);
   }
 });
 
