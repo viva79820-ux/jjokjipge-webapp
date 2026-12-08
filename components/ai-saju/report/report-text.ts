@@ -1,4 +1,6 @@
-export type ReportCharacterKey = "mago" | "seonnyeo" | "todak";
+import type { AiSajuProductCharacterKey } from "@/lib/ai-saju/product-detail";
+
+export type ReportCharacterKey = AiSajuProductCharacterKey;
 
 export type ReportPillar = {
   position: "시주" | "일주" | "월주" | "연주";
@@ -85,6 +87,9 @@ export function reportScreenTitle(
   if (productSlug === "newyear") return `${customerName}님의 ${targetYear}년`;
   if (productSlug === "love-marriage") {
     return `${customerName}님의 애정·결혼운`;
+  }
+  if (productSlug === "traditional-saju") {
+    return `${customerName}님의 정통 종합사주`;
   }
   return `${customerName}님의 사주`;
 }
