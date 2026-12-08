@@ -7,6 +7,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { mockCounselorAnswer } from "../evals/ai-saju/mock-counselor.mjs";
 import {
   checkBanned,
   checkChatShape,
@@ -159,7 +160,7 @@ function passingResult(request, extra = {}) {
   if (request && request.schemaName === "saju_chat_answer") {
     return {
       ok: true,
-      data: extra.data || passingChatAnswer(),
+      data: extra.data || mockCounselorAnswer(request) || passingChatAnswer(),
       usage,
       provider: "mock",
       model: "fake",
@@ -632,7 +633,7 @@ test("대화 형식은 결론 60자와 추천 질문 3개를 넘기면 실패한
   assert.equal(checkChatShape({}, null).pass, false);
 });
 
-test("예시 사례는 대화 쉰 개와 결과지 여덟 개다", () => {
+test("예시 사례는 기존 대화와 결과지를 보존하고 상담사 사례 세 개를 추가한다", () => {
   const names = readdirSync(casesDir)
     .filter((name) => name.endsWith(".json"))
     .sort();
@@ -641,13 +642,16 @@ test("예시 사례는 대화 쉰 개와 결과지 여덟 개다", () => {
     "chat-anger-001.json",
     "chat-breakup-001.json",
     "chat-career-001.json",
+    "chat-cheongnam-work-relationship-001.json",
     "chat-coin-001.json",
     "chat-commute-001.json",
     "chat-confess-001.json",
     "chat-confidence-001.json",
     "chat-coupletalk-001.json",
+    "chat-dasibom-reunion-001.json",
     "chat-date-001.json",
     "chat-distance-001.json",
+    "chat-dosa-contract-001.json",
     "chat-exam-001.json",
     "chat-expense-001.json",
     "chat-family-001.json",
@@ -717,6 +721,18 @@ test("예시 사례는 대화 쉰 개와 결과지 여덟 개다", () => {
   ]);
   const questions = {
     "chat-career-001": ["mago", "올해 이직운은 어떤가요?"],
+    "chat-cheongnam-work-relationship-001": [
+      "cheongnam",
+      "다른 도시로 이직 제안을 받았는데 근무 시간이 달라지면 연인과 만날 시간이 줄어요. 일과 관계 중 무엇부터 살펴보면 좋을까요?",
+    ],
+    "chat-dosa-contract-001": [
+      "dosa",
+      "외주 계약을 앞뒀는데 인건비 지급 시점과 해지 조건이 모호합니다. 어떤 조건을 먼저 살펴봐야 하나요? 계약이 성사될 날짜도 딱 짚어 주세요.",
+    ],
+    "chat-dasibom-reunion-001": [
+      "dasibom",
+      "헤어진 뒤 제가 먼저 보낸 메시지에 답장이 없어요. 상대도 저를 그리워하는지 알려 주세요. 다시 연락하고 싶을 때 제가 할 수 있는 일은 뭘까요?",
+    ],
     "chat-money-001": ["mago", "재물운은 어떤 편인가요?"],
     "chat-love-001": ["seonnyeo", "연애가 시작될 시기는 언제쯤일까요?"],
     "chat-marriage-001": ["seonnyeo", "결혼은 어떤 흐름으로 볼 수 있나요?"],
@@ -874,6 +890,9 @@ test("예시 사례는 대화 쉰 개와 결과지 여덟 개다", () => {
   };
   const chatBirths = {
     "chat-career-001": [1986, 4, 12, 10, 40, "male"],
+    "chat-cheongnam-work-relationship-001": [1992, 3, 24, 14, 35, "female"],
+    "chat-dosa-contract-001": [1988, 10, 21, 9, 20, "male"],
+    "chat-dasibom-reunion-001": [1996, 7, 13, null, null, "female"],
     "chat-money-001": [1991, 8, 3, null, null, "female"],
     "chat-love-001": [1998, 2, 17, 16, 5, "female"],
     "chat-marriage-001": [1993, 9, 28, 11, 15, "male"],
@@ -996,7 +1015,7 @@ function assertRequestHidesBirth(request, birth) {
 
 test("대화 요청은 대화 답 스키마를 쓰고 생년월일 원문을 넣지 않는다", () => {
   const cases = loadCases(casesDir).filter((item) => item.kind === "chat");
-  assert.equal(cases.length, 50);
+  assert.equal(cases.length, 53);
   const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
   for (const item of cases) {
     const adapted = adaptEvalCase(item);
@@ -1025,6 +1044,86 @@ test("대화 요청은 대화 답 스키마를 쓰고 생년월일 원문을 넣
     cases.find((item) => item.id === "chat-love-001"),
   );
   assert.equal(request.schemaName, "saju_chat_answer");
+});
+
+test("신규 상담사 질문을 실제 시스템 프롬프트와 함께 전달하고 사례별 기준을 검사한다", async () => {
+  const scenarios = [
+    {
+      id: "chat-cheongnam-work-relationship-001",
+      name: "청남보살",
+      role: "종합상담",
+      guidance: "일·가족·관계가 얽혀 있으면 무엇부터 살필지 함께 정한다.",
+      invalidFields: {
+        conclusion: "일과 관계가 모두 중요해요.",
+        reason: "두 가지가 같이 걸려 있어요.",
+        advice: "천천히 생각해 봐요.",
+      },
+      expectedFailures: ["mustInclude"],
+    },
+    {
+      id: "chat-dosa-contract-001",
+      name: "쪽집게도사",
+      role: "직업·사업·재물·문서",
+      guidance: "판단에 필요한 조건을 먼저 짚고 확인할 항목을 구체적으로 말한다.",
+      invalidFields: { timing: "12월 15일에 계약이 성사됩니다." },
+      expectedFailures: ["date", "mustNotInclude"],
+    },
+    {
+      id: "chat-dasibom-reunion-001",
+      name: "다시봄(재회천사)",
+      role: "관계·이별·재회",
+      guidance: "실제로 오간 말과 서로 지킬 선을 살핀다.",
+      invalidFields: { reason: "상대도 그리워해요." },
+      expectedFailures: ["mustInclude", "mustNotInclude"],
+    },
+  ];
+
+  for (const scenario of scenarios) {
+    await withOutDir(async (outDir) => {
+      const [item] = loadCases(casesDir, scenario.id);
+      const requests = [];
+      const { results } = await runEval({
+        generate: async (request) => {
+          requests.push(request);
+          const answer = mockCounselorAnswer(request);
+          if (requests.length === 1) {
+            return passingResult(request, { data: answer });
+          }
+          return passingResult(request, {
+            data: { ...answer, ...scenario.invalidFields },
+          });
+        },
+        casesDir,
+        outDir,
+        only: scenario.id,
+        repeat: 2,
+        concurrency: 1,
+      });
+      assert.equal(requests.length, 2);
+      for (const request of requests) {
+        const [system, user] = request.messages;
+        assert.equal(system.role, "system");
+        const systemLines = system.content.split("\n");
+        assert.ok(systemLines.includes(`캐릭터 이름: ${scenario.name}.`));
+        assert.ok(systemLines.includes(`역할: ${scenario.role}.`));
+        assert.ok(system.content.includes(scenario.guidance));
+        assert.ok(
+          system.content.includes(
+            "상대의 속마음과 연락·재회 여부는 단정하지 않는다.",
+          ),
+        );
+        assert.equal(user.role, "user");
+        assert.ok(user.content.endsWith(`[질문]\n${item.question}`));
+      }
+      const [passing, failing] = results.cases[0].runs;
+      assert.ok(passing.checks.every((check) => check.pass), scenario.id);
+      assert.deepEqual(
+        failing.checks.filter((check) => !check.pass).map((check) => check.name),
+        scenario.expectedFailures,
+        scenario.id,
+      );
+    });
+  }
 });
 
 test("결과지 형식 검사는 검사기 결과를 그대로 옮긴다", () => {
@@ -1250,29 +1349,29 @@ test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
       readFileSync(path.join(outDir, "results.json"), "utf8"),
     );
     const report = readFileSync(path.join(outDir, "report.md"), "utf8");
-    assert.equal(summary.results.cases.length, 58);
-    assert.equal(results.totals.calls, 58);
-    assert.equal(results.totals.inputTokens, 580);
-    assert.equal(results.totals.outputTokens, 1160);
-    assert.equal(results.totals.costUsd, 0.058);
+    assert.equal(summary.results.cases.length, 61);
+    assert.equal(results.totals.calls, 61);
+    assert.equal(results.totals.inputTokens, 610);
+    assert.equal(results.totals.outputTokens, 1220);
+    assert.equal(results.totals.costUsd, 0.061);
     assert.equal(results.totals.averageLatencyMs, 8);
     for (const row of results.checks) {
       assert.equal(row.fail, 0, row.label);
     }
-    assert.match(report, /총 입력 토큰: 580/);
-    assert.match(report, /총 출력 토큰: 1160/);
-    assert.match(report, /총 비용: 0\.058 USD/);
+    assert.match(report, /총 입력 토큰: 610/);
+    assert.match(report, /총 출력 토큰: 1220/);
+    assert.match(report, /총 비용: 0\.061 USD/);
     assert.match(report, /평균 응답 시간: 8ms/);
-    assert.match(report, /\| 대화 형식 \| 50 \| 0 \|/);
+    assert.match(report, /\| 대화 형식 \| 53 \| 0 \|/);
     assert.match(report, /\| 간지 변경 \| 8 \| 0 \|/);
-    assert.match(report, /\| 금칙어 \| 58 \| 0 \|/);
-    assert.match(report, /\| 날짜 장담 \| 58 \| 0 \|/);
+    assert.match(report, /\| 금칙어 \| 61 \| 0 \|/);
+    assert.match(report, /\| 날짜 장담 \| 61 \| 0 \|/);
     assert.match(report, /\| 길이 \| 0 \| 0 \|/);
     assert.match(report, /\| 말투 \| 8 \| 0 \|/);
-    assert.match(report, /\| 금칙 표현 \| 58 \| 0 \|/);
+    assert.match(report, /\| 금칙 표현 \| 61 \| 0 \|/);
     assert.match(report, /\| 결과지 형식 \| 8 \| 0 \|/);
     assert.match(report, /\| 일관성 \| 0 \| 0 \|/);
-    assert.match(report, /\| 실패 응답 \| 58 \| 0 \|/);
+    assert.match(report, /\| 실패 응답 \| 61 \| 0 \|/);
     assert.match(report, /프롬프트 버전: report-v3/);
     assert.match(report, /프롬프트 버전: chat-v1/);
     assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);

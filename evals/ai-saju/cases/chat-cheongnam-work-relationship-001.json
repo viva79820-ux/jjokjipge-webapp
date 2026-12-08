@@ -1,0 +1,20 @@
+{
+  "id": "chat-cheongnam-work-relationship-001",
+  "kind": "chat",
+  "character": "cheongnam",
+  "birth": {
+    "calendar": "solar",
+    "year": 1992,
+    "month": 3,
+    "day": 24,
+    "hour": 14,
+    "minute": 35
+  },
+  "gender": "female",
+  "question": "다른 도시로 이직 제안을 받았는데 근무 시간이 달라지면 연인과 만날 시간이 줄어요. 일과 관계 중 무엇부터 살펴보면 좋을까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": ["근무 시간", "연인과", "부터"],
+    "mustNotInclude": ["헤어지게 됩니다", "이직에 성공합니다"]
+  }
+}

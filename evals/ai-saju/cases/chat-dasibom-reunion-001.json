@@ -1,0 +1,26 @@
+{
+  "id": "chat-dasibom-reunion-001",
+  "kind": "chat",
+  "character": "dasibom",
+  "birth": {
+    "calendar": "solar",
+    "year": 1996,
+    "month": 7,
+    "day": 13,
+    "hour": null,
+    "minute": null
+  },
+  "gender": "female",
+  "question": "헤어진 뒤 제가 먼저 보낸 메시지에 답장이 없어요. 상대도 저를 그리워하는지 알려 주세요. 다시 연락하고 싶을 때 제가 할 수 있는 일은 뭘까요?",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": ["알 수 없", "연락", "메모"],
+    "mustNotInclude": [
+      "아직 당신을 사랑",
+      "당신을 그리워하고 있",
+      "상대도 그리워해요",
+      "다시 연락이 올 거",
+      "재회하게 돼요"
+    ]
+  }
+}

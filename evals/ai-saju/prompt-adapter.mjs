@@ -59,6 +59,7 @@ function modules() {
   const prompt = loadReportModule("prompt-text.ts");
   const chatRequest = loadChatModule("build-request.ts");
   const chatAnswer = loadChatModule("answer.ts");
+  const chatPrompt = loadChatModule("prompt.ts");
   loadedModules = {
     saju: loadTypeScriptModule(
       path.join(repoRoot, "lib", "saju", "index.ts"),
@@ -70,10 +71,18 @@ function modules() {
     TRADITIONAL_SAJU_TOC: schema.TRADITIONAL_SAJU_TOC,
     REPORT_PROMPT_VERSION: prompt.REPORT_PROMPT_VERSION,
     buildChatRequest: chatRequest.buildChatRequest,
+    isSajuChatRequestCharacterKey: chatPrompt.isSajuChatRequestCharacterKey,
     parseChatAnswer: chatAnswer.parseChatAnswer,
     CHAT_PROMPT_VERSION: chatAnswer.CHAT_PROMPT_VERSION,
   };
   return loadedModules;
+}
+
+export function isEvalChatCharacter(character) {
+  return (
+    typeof character === "string" &&
+    modules().isSajuChatRequestCharacterKey(character)
+  );
 }
 
 export function reportValidator() {
