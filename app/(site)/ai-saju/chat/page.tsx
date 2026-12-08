@@ -105,12 +105,12 @@ export default function AiSajuChatPage() {
               {chatOpen ? (
                 <Link
                   href={`/ai-saju/chat/${character.key}`}
-                  className={`mt-1 inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-brand text-body font-extrabold text-on-brand ${focus}`}
+                  className={`mt-1 inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-full bg-brand py-1 text-body font-extrabold wrap-anywhere text-on-brand ${focus}`}
                 >
                   대화하기
                 </Link>
               ) : (
-                <p className="mt-1 inline-flex h-12 w-full items-center justify-center rounded-full bg-surface-muted text-label font-bold text-muted">
+                <p className="mt-1 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-surface-muted py-1 text-label font-bold wrap-anywhere text-muted">
                   준비 중
                 </p>
               )}
