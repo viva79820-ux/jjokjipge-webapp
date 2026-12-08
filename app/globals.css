@@ -46,6 +46,13 @@
   --color-on-brand-muted: #e4d3ec;
   --color-halo: #ffe780;
   --color-pink: #c2255c;
+  --color-saju-wood: #276a57;
+  --color-saju-fire: #a44436;
+  --color-saju-earth: #ad8331;
+  --color-saju-earth-ink: #725019;
+  --color-saju-metal: #bac4ce;
+  --color-saju-metal-ink: #394958;
+  --color-saju-water: #34496b;
   --radius-card: 16px;
   --radius-input: 8px;
 }
