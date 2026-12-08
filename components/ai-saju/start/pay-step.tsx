@@ -165,6 +165,8 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
   const [attempt, setAttempt] = useState(0);
   const lock = useRef(false);
   const mounted = useRef(true);
+  const formRef = useRef<HTMLFormElement>(null);
+  const actionBarRef = useRef<HTMLDivElement>(null);
   const ready = canStartSajuPayment(withdrawalAgreed, privacyAgreed);
   const allAgreed = withdrawalAgreed && privacyAgreed;
   const character = aiSajuCharacterByKey[product.characterKey];
@@ -181,6 +183,25 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
       mounted.current = false;
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (saved) return;
+    const form = formRef.current;
+    const actionBar = actionBarRef.current;
+    if (!form || !actionBar) return;
+
+    const updateActionBarHeight = () => {
+      form.style.setProperty(
+        "--saju-pay-bar-height",
+        `${actionBar.getBoundingClientRect().height}px`,
+      );
+    };
+
+    updateActionBarHeight();
+    const observer = new ResizeObserver(updateActionBarHeight);
+    observer.observe(actionBar);
+    return () => observer.disconnect();
+  }, [saved]);
 
   useEffect(() => {
     if (!saved) return;
@@ -286,11 +307,13 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
     );
   }
 
+  // The start flow already reserves 8rem below the form.
   return (
     <form
+      ref={formRef}
       onSubmit={onSubmit}
       autoComplete="off"
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-4 pb-[max(0px,calc(var(--saju-pay-bar-height,0px)-8rem))] [&_section_:is(input,a,button)]:scroll-mb-[var(--saju-pay-bar-height,0px)]"
     >
       <input type="hidden" name="requestKey" value={requestKey} />
       <input type="hidden" name="productSlug" value={product.slug} />
@@ -336,7 +359,7 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
           </span>
         </div>
         <p className="flex items-center gap-2 rounded-input bg-halo/40 px-3 py-2.5 text-label">
-          <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-halo px-2 text-fine font-extrabold">
+          <span className="inline-flex min-h-6 shrink-0 items-center rounded-full bg-halo px-2 text-fine font-extrabold">
             테스트 결제
           </span>
           실제로 청구되지 않아요.
@@ -466,11 +489,11 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
               setPrivacyAgreed(event.target.checked);
               clearError("consent");
             }}
-            className="size-5 accent-brand"
+            className="size-5 shrink-0 accent-brand"
           />
           모두 동의해요
         </label>
-        <label className="flex min-h-12 cursor-pointer items-center gap-2.5 text-label">
+        <label className="flex min-h-12 cursor-pointer items-center gap-2.5 text-label break-keep">
           <input
             type="checkbox"
             checked={withdrawalAgreed}
@@ -479,11 +502,11 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
               setWithdrawalAgreed(event.target.checked);
               clearError("consent");
             }}
-            className="size-5 accent-brand"
+            className="size-5 shrink-0 accent-brand"
           />
           (필수) 청약철회 제한 내용을 확인했어요
         </label>
-        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-label">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 text-label break-keep">
           <input
             type="checkbox"
             checked={privacyAgreed}
@@ -492,11 +515,11 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
               setPrivacyAgreed(event.target.checked);
               clearError("consent");
             }}
-            className="size-5 accent-brand"
+            className="size-5 shrink-0 accent-brand"
           />
           (필수) 개인정보 수집·이용 동의
         </label>
-        <dl className="mt-1 ml-8 grid grid-cols-[44px_1fr] gap-x-2 gap-y-1.5 rounded-input bg-background p-3 text-caption">
+        <dl className="mt-1 ml-8 grid grid-cols-[minmax(44px,max-content)_1fr] gap-x-2 gap-y-1.5 rounded-input bg-background p-3 text-caption">
           <dt className="font-bold">항목</dt>
           <dd>이름, 휴대폰 번호 (02의 생년월일·시간·성별 포함)</dd>
           <dt className="font-bold">목적</dt>
@@ -510,13 +533,16 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
         <FieldError message={errors.consent} />
       </section>
       <p className="px-1 text-fine text-muted">{sellerLine()}</p>
-      <div className={`${actionBarClass} flex flex-col gap-1.5`}>
+      <div
+        ref={actionBarRef}
+        className={`${actionBarClass} flex flex-col gap-1.5`}
+      >
         {formMessage ? (
           <p role="alert" className="text-center text-caption text-error">
             {formMessage}
           </p>
         ) : null}
-        <p className="text-center text-fine font-bold text-muted">
+        <p className="text-center text-fine font-bold break-keep text-muted">
           <span className="rounded-md bg-halo px-1.5 text-foreground">
             테스트 결제
           </span>{" "}
@@ -525,7 +551,7 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
         <Button
           type="submit"
           disabled={!ready || pending}
-          className="h-13 w-full disabled:opacity-60"
+          className="min-h-13 w-full py-2 text-center break-keep disabled:opacity-60"
         >
           {salePrice} 테스트 결제하기
         </Button>
