@@ -1,3 +1,5 @@
+import type { AiSajuProductCharacterKey } from "@/lib/ai-saju/product-detail";
+
 export type AiSajuCharacterKey = "mago" | "seonnyeo" | "todak";
 
 const characterKeys = ["mago", "seonnyeo", "todak"] as const;
@@ -8,7 +10,7 @@ export function isAiSajuCharacterKey(
   return characterKeys.some((key) => key === value);
 }
 
-export function characterAvatarScale(key: AiSajuCharacterKey) {
+export function characterAvatarScale(key: AiSajuProductCharacterKey) {
   return key === "seonnyeo" ? "scale(1.15)" : undefined;
 }
 
@@ -29,7 +31,9 @@ export type AiSajuCharacter = {
 };
 
 // 01 풀이, 08 대화, 캐릭터 소개 HTML의 글자를 그대로 둔다.
-export const aiSajuCharacterByKey: Record<AiSajuCharacterKey, AiSajuCharacter> =
+export const aiSajuCharacterByKey: Record<AiSajuCharacterKey, AiSajuCharacter> & {
+  dosa: Pick<AiSajuCharacter, "name" | "alt" | "cardRole">;
+} =
   {
     mago: {
       key: "mago",
@@ -78,6 +82,11 @@ export const aiSajuCharacterByKey: Record<AiSajuCharacterKey, AiSajuCharacter> =
       fieldTags: ["고민 상담", "마음 위로"],
       signature: "“많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.”",
     },
+    dosa: {
+      name: "쪽집게도사",
+      alt: "쪽집게도사 이미지",
+      cardRole: "정통 종합사주 · AI 가상 상담사",
+    },
   };
 
 export const aiSajuCharacters = [
@@ -87,8 +96,9 @@ export const aiSajuCharacters = [
 ];
 
 export function characterImageSrc(
-  key: AiSajuCharacterKey,
+  key: AiSajuProductCharacterKey,
   shape: "square" | "tall",
 ) {
+  if (key === "dosa") return "/images/ai-saju/dosa.webp";
   return `/images/ai-saju/${key}-${shape}.webp`;
 }

@@ -6,7 +6,7 @@ import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import { Button } from "@/components/ui/button";
 import type { PreviewPillar, SajuPreview } from "@/lib/ai-saju/preview-actions";
-import type { StartProduct } from "./start-flow";
+import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 
 const actionBarClass =
   "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6";
@@ -119,9 +119,9 @@ export function PreviewStep({
   preview,
   onPay,
 }: {
-  product: StartProduct;
+  product: AiSajuProduct;
   preview: SajuPreview;
-  onPay: () => void;
+  onPay?: () => void;
 }) {
   const character = aiSajuCharacterByKey[preview.characterKey];
   const listPrice = listPriceLabel(product.listPrice);
@@ -207,16 +207,18 @@ export function PreviewStep({
         <p className="text-body font-extrabold text-brand-deep">
           “{preview.closing}”
         </p>
-        <button
-          type="button"
-          disabled
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-surface px-3 text-label font-bold text-muted"
-        >
-          {character.name}에게 질문하기
-          <span className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2 text-fine font-semibold text-brand-deep">
-            준비 중
-          </span>
-        </button>
+        {preview.characterKey !== "dosa" ? (
+          <button
+            type="button"
+            disabled
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-surface px-3 text-label font-bold text-muted"
+          >
+            {character.name}에게 질문하기
+            <span className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2 text-fine font-semibold text-brand-deep">
+              준비 중
+            </span>
+          </button>
+        ) : null}
       </section>
       <section className="flex flex-col rounded-card border border-border bg-surface px-4 pt-4 pb-1">
         <h3 className="text-subtitle">결과지에서 읽을 수 있어요</h3>
@@ -240,33 +242,37 @@ export function PreviewStep({
           </div>
         ))}
       </section>
-      <section className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface p-4">
-        <div className="min-w-0">
-          <p className="text-body font-extrabold">
-            {product.displayName} 결과지
-          </p>
-          <p className="text-caption text-muted">
-            결제 후 1년 동안 다시 볼 수 있어요
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          {listPrice ? (
-            <s className="text-caption text-muted">{listPrice}</s>
-          ) : null}
-          <p className="text-price font-extrabold text-pink">{salePrice}</p>
-        </div>
-      </section>
-      <div className={`${actionBarClass} flex flex-col gap-1.5`}>
-        <Button type="button" onClick={onPay} className="h-13 w-full">
-          {salePrice} 결과지 · 테스트 결제로 이동
-        </Button>
-        <p className="text-center text-fine font-bold text-muted">
-          <span className="rounded-md bg-halo px-1.5 text-foreground">
-            테스트 결제
-          </span>{" "}
-          실제 청구 없음
-        </p>
-      </div>
+      {onPay ? (
+        <>
+          <section className="flex items-center justify-between gap-3 rounded-card border border-border bg-surface p-4">
+            <div className="min-w-0">
+              <p className="text-body font-extrabold">
+                {product.displayName} 결과지
+              </p>
+              <p className="text-caption text-muted">
+                결제 후 1년 동안 다시 볼 수 있어요
+              </p>
+            </div>
+            <div className="shrink-0 text-right">
+              {listPrice ? (
+                <s className="text-caption text-muted">{listPrice}</s>
+              ) : null}
+              <p className="text-price font-extrabold text-pink">{salePrice}</p>
+            </div>
+          </section>
+          <div className={`${actionBarClass} flex flex-col gap-1.5`}>
+            <Button type="button" onClick={onPay} className="h-13 w-full">
+              {salePrice} 결과지 · 테스트 결제로 이동
+            </Button>
+            <p className="text-center text-fine font-bold text-muted">
+              <span className="rounded-md bg-halo px-1.5 text-foreground">
+                테스트 결제
+              </span>{" "}
+              실제 청구 없음
+            </p>
+          </div>
+        </>
+      ) : null}
     </>
   );
 }

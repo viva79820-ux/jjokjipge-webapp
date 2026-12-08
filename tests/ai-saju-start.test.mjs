@@ -231,6 +231,24 @@ test("보이는 상품만 읽고 숨기거나 없으면 null이다", async () =>
   assert.match(source, /\.eq\("is_visible", true\)/);
 });
 
+test("공개 정통 종합사주를 쪽집게도사 결과지 상품으로 읽는다", async () => {
+  const row = visibleRow({
+    slug: "traditional-saju",
+    name: "정통 종합사주",
+    character_key: "dosa",
+    list_price: null,
+    price: 1000,
+  });
+  rows = [row];
+  const product = await getAiSajuProduct(row.slug);
+  assert.equal(product.slug, row.slug);
+  assert.equal(product.displayName, row.name);
+  assert.equal(product.characterKey, "dosa");
+  assert.equal(product.price, row.price);
+  rows = [{ ...row, is_visible: false }];
+  assert.equal(await getAiSajuProduct(row.slug), null);
+});
+
 test("시작 페이지는 스위치와 상품 유무로 이동한다", () => {
   const page = read("app/(site)/ai-saju/start/[slug]/page.tsx");
   assert.match(page, /params: Promise<\{ slug: string \}>/);

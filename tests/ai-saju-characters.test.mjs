@@ -24,8 +24,13 @@ function load(file) {
   return exports;
 }
 
-const { aiSajuCharacterByKey, characterAvatarScale, isAiSajuCharacterKey } =
-  load("components/ai-saju/shell/characters.ts");
+const {
+  aiSajuCharacterByKey,
+  aiSajuCharacters,
+  characterAvatarScale,
+  characterImageSrc,
+  isAiSajuCharacterKey,
+} = load("components/ai-saju/shell/characters.ts");
 const { characterPreviewButton } = load(
   "components/ai-saju/characters/preview-button.ts",
 );
@@ -48,6 +53,16 @@ test("세 캐릭터 키만 소개 화면으로 받고 그 밖은 찾지 않는�
   assert.equal(
     /\bexport const (dynamic|revalidate|runtime)\b/.test(page),
     false,
+  );
+});
+
+test("쪽집게도사는 결과지용이고 대화 상담사에 들어가지 않는다", () => {
+  assert.equal(aiSajuCharacterByKey.dosa.name, "쪽집게도사");
+  assert.equal(characterImageSrc("dosa", "square"), "/images/ai-saju/dosa.webp");
+  assert.equal(isAiSajuCharacterKey("dosa"), false);
+  assert.deepEqual(
+    aiSajuCharacters.map(({ key }) => key),
+    ["mago", "seonnyeo", "todak"],
   );
 });
 
@@ -105,11 +120,12 @@ test("원형 사진 확대는 선녀에게만 있다", () => {
   assert.match(avatar, /todak: "50% 30%"/);
 });
 
-test("홈 카드 사진은 캐릭터 소개로 연결된다", () => {
+test("홈 카드 사진은 도사의 무료 미리보기와 기존 캐릭터 소개로 연결된다", () => {
   assert.match(
     card,
-    /href=\{`\/ai-saju\/characters\/\$\{product\.characterKey\}`\}/,
+    /product\.characterKey === "dosa"\s*\? `\/ai-saju\/start\/\$\{product\.slug\}`\s*:\s*`\/ai-saju\/characters\/\$\{product\.characterKey\}`/,
   );
+  assert.match(card, /href=\{characterHref\}/);
   assert.match(todak, /href=\{`\/ai-saju\/characters\/\$\{character\.key\}`\}/);
   assert.match(card, /min-h-11/);
   assert.match(todak, /min-h-11/);

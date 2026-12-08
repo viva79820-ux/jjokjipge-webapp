@@ -13,6 +13,7 @@ const PRODUCT_INVALID = "상품을 다시 골라 주세요.";
 const PRODUCT_CHARACTER = {
   newyear: "mago",
   "love-marriage": "seonnyeo",
+  "traditional-saju": "dosa",
 } as const satisfies Record<string, PreviewCharacterKey>;
 
 const formFields = [
@@ -87,7 +88,9 @@ function readGender(value: unknown) {
 }
 
 function readProduct(value: unknown): PreviewProductSlug | null {
-  if (value === "newyear" || value === "love-marriage") return value;
+  if (typeof value === "string" && Object.hasOwn(PRODUCT_CHARACTER, value)) {
+    return value as PreviewProductSlug;
+  }
   return null;
 }
 

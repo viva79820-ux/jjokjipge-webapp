@@ -17,14 +17,14 @@ export function aiSajuProductCacheTag(slug: string) {
   return `saju-product:${slug}`;
 }
 
-export type AiSajuCharacterKey = "mago" | "seonnyeo" | "todak";
+export type AiSajuProductCharacterKey = "mago" | "seonnyeo" | "todak" | "dosa";
 
 export type AiSajuProduct = {
   id: string;
   slug: string;
   name: string;
   displayName: string;
-  characterKey: AiSajuCharacterKey;
+  characterKey: AiSajuProductCharacterKey;
   summary: string;
   listPrice: number | null;
   price: number;
@@ -43,8 +43,13 @@ export function aiSajuDisplayName(
   return name;
 }
 
-function isCharacter(value: unknown): value is AiSajuCharacterKey {
-  return value === "mago" || value === "seonnyeo" || value === "todak";
+function isCharacter(value: unknown): value is AiSajuProductCharacterKey {
+  return (
+    value === "mago" ||
+    value === "seonnyeo" ||
+    value === "todak" ||
+    value === "dosa"
+  );
 }
 
 export function readRow(row: unknown, slug: string): ProductRow {

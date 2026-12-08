@@ -156,6 +156,25 @@ test("같은 명식의 선녀 문장", async () => {
   assert.equal(result.dayMasterExplain, DAY_MASTER);
 });
 
+test("정통 종합사주는 기존 명식과 오행을 쪽집게도사 풀이에 쓴다", async () => {
+  for (const time of [
+    { timeUnknown: "on", hour: "10", minute: "30" },
+    { timeUnknown: undefined, hour: "10", minute: "30" },
+  ]) {
+    const result = await preview({ ...time, productSlug: "traditional-saju" });
+    const original = await preview(time);
+    assert.equal(result.productSlug, "traditional-saju");
+    assert.equal(result.characterKey, "dosa");
+    assert.equal(result.pillars[0].position, "시주");
+    assert.equal(result.pillars[0].hanja === null, Boolean(time.timeUnknown));
+    assert.equal(result.elementTotal, time.timeUnknown ? 6 : 8);
+    assert.deepEqual(result.pillars, original.pillars);
+    assert.deepEqual(result.elements, original.elements);
+    assert.match(result.characterText, /이 명식에서는/);
+    assert.notEqual(result.characterText, original.characterText);
+  }
+});
+
 test("다섯 기운이 같으면 강약을 말하지 않는다", () => {
   const even = chartOf("戊", counts(1, 1, 1, 1, 1));
   const doubled = chartOf("戊", counts(2, 2, 2, 2, 2));

@@ -57,11 +57,17 @@ export async function ProductCard({
   const priceLabel = formatSajuWon(product.price);
   const listPriceLabel = sajuListPriceLabel(product.listPrice);
   const area = character.cardRole.split(" · ")[0] ?? character.cardRole;
+  const characterHref =
+    product.characterKey === "dosa"
+      ? `/ai-saju/start/${product.slug}`
+      : `/ai-saju/characters/${product.characterKey}`;
+  const characterLinkLabel =
+    product.characterKey === "dosa" ? "무료 미리보기" : "소개";
 
   return (
     <article className="flex min-w-0 flex-col gap-3.5 rounded-card border border-border bg-surface px-4 pt-4.5 pb-4 pc:px-5 pc:py-5">
       <Link
-        href={`/ai-saju/characters/${product.characterKey}`}
+        href={characterHref}
         className={`flex min-h-11 items-center gap-3 rounded-lg pc:hidden ${focus}`}
       >
         <CharacterAvatar
@@ -113,8 +119,8 @@ export async function ProductCard({
 
       <div className="hidden items-center gap-3.5 pc:flex">
         <Link
-          href={`/ai-saju/characters/${product.characterKey}`}
-          aria-label={`${character.name} 소개`}
+          href={characterHref}
+          aria-label={`${character.name} ${characterLinkLabel}`}
           className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer rounded-full ${focus}`}
         >
           <CharacterAvatar
@@ -127,7 +133,7 @@ export async function ProductCard({
           <h3 className="text-title font-extrabold">{product.displayName}</h3>
           <p className="flex flex-wrap items-center gap-1.5 text-label text-muted">
             <Link
-              href={`/ai-saju/characters/${product.characterKey}`}
+              href={characterHref}
               className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg text-foreground ${focus}`}
             >
               {character.name}

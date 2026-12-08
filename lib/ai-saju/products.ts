@@ -10,7 +10,7 @@ import {
 } from "./product-detail";
 
 export { AI_SAJU_PRODUCTS_TAG, aiSajuDisplayName };
-export type { AiSajuCharacterKey } from "./product-detail";
+export type { AiSajuProductCharacterKey } from "./product-detail";
 
 export type AiSajuHomeProduct = AiSajuProduct;
 
