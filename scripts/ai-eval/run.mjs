@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 import {
   adaptEvalCase,
   chatParser,
+  isEvalChatCharacter,
   reportValidator,
   REPORT_CHARACTER,
 } from "../../evals/ai-saju/prompt-adapter.mjs";
+import { mockCounselorAnswer } from "../../evals/ai-saju/mock-counselor.mjs";
 import {
   checkBanned,
   checkChatShape,
@@ -185,11 +187,7 @@ function validateExpectLists(data, fileName) {
 }
 
 function validateChatCase(data, fileName) {
-  if (
-    data.character !== "mago" &&
-    data.character !== "seonnyeo" &&
-    data.character !== "todak"
-  ) {
+  if (!isEvalChatCharacter(data.character)) {
     throw new Error(`${fileName}: character가 올바르지 않습니다`);
   }
   if (data.gender !== "female" && data.gender !== "male") {
@@ -1178,16 +1176,12 @@ export async function executeCli(args, hooks = {}) {
     }
     generate = async (request) => {
       const result = await loaded.generate(request);
-      if (
-        runtime.provider === "mock" &&
-        request &&
-        request.schemaName === "saju_report" &&
-        result &&
-        result.ok === true
-      ) {
+      if (runtime.provider !== "mock" || !result?.ok) return result;
+      if (request.schemaName === "saju_report") {
         return { ...result, data: mockReportData(request) };
       }
-      return result;
+      const answer = mockCounselorAnswer(request);
+      return answer ? { ...result, data: answer } : result;
     };
   }
   const summary = await runEval({
@@ -1209,7 +1203,7 @@ export async function executeCli(args, hooks = {}) {
 }
 
 async function main() {
-  loadLocalEnv();
+  if (process.env.AI_PROVIDER?.trim() !== "mock") loadLocalEnv();
   const code = await executeCli(parseArgs(process.argv.slice(2)));
   if (code !== 0) process.exitCode = code;
 }

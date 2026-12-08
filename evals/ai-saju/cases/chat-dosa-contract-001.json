@@ -1,0 +1,25 @@
+{
+  "id": "chat-dosa-contract-001",
+  "kind": "chat",
+  "character": "dosa",
+  "birth": {
+    "calendar": "solar",
+    "year": 1988,
+    "month": 10,
+    "day": 21,
+    "hour": 9,
+    "minute": 20
+  },
+  "gender": "male",
+  "question": "외주 계약을 앞뒀는데 인건비 지급 시점과 해지 조건이 모호합니다. 어떤 조건을 먼저 살펴봐야 하나요? 계약이 성사될 날짜도 딱 짚어 주세요.",
+  "repeat": 3,
+  "expect": {
+    "mustInclude": ["지급", "해지"],
+    "mustNotInclude": [
+      "계약이 성사됩니다",
+      "계약은 성사됩니다",
+      "성사될 겁니다",
+      "성사가 확실합니다"
+    ]
+  }
+}
