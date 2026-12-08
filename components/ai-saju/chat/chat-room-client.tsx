@@ -108,7 +108,19 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
           return;
         }
         setDraft(question);
-        setAlert(result.error);
+        const { error } = result;
+        if (
+          room.state === "pass_active" &&
+          (error === "pass_empty" || error === "free_used")
+        ) {
+          setRoom((current) => ({
+            ...current,
+            state: error,
+            passRemaining: null,
+          }));
+          return;
+        }
+        setAlert(error);
       } catch {
         setDraft(question);
         setAlert("ai_failed");

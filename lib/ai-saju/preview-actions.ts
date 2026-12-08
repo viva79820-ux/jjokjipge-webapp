@@ -1,10 +1,16 @@
 "use server";
 
 import { branchInfo, calculateSaju, stemInfo } from "@/lib/saju";
-import type { Pillar, SajuChart, SajuInput } from "@/lib/saju";
+import type {
+  ElementCounts,
+  ElementName,
+  Pillar,
+  SajuChart,
+  SajuInput,
+} from "@/lib/saju";
 import { sajuErrorMessage } from "./order-rules";
-import { buildPreviewText, ELEMENT_MARK } from "./preview-text";
-import type { PreviewCharacterKey } from "./preview-text";
+import { buildPreviewText } from "./preview-text";
+import type { PreviewCharacterKey, PreviewText } from "./preview-text";
 import {
   isSajuStartProductSlug,
   SAJU_START_CHARACTERS,
@@ -31,19 +37,15 @@ const formFields = [
 
 export type PreviewProductSlug = SajuStartProductSlug;
 
-export type PreviewPillar = {
-  position: "시주" | "일주" | "월주" | "연주";
-  hanja: { stem: string; branch: string } | null;
-  stemLabel: string | null;
-  branchLabel: string | null;
+export type PreviewGlyph = {
+  hanja: string;
+  hangul: string;
+  element: ElementName;
 };
 
-export type PreviewElements = {
-  목: number;
-  화: number;
-  토: number;
-  금: number;
-  수: number;
+export type PreviewPillar = {
+  position: "시주" | "일주" | "월주" | "연주";
+  glyphs: { stem: PreviewGlyph; branch: PreviewGlyph } | null;
 };
 
 export type SajuPreview = {
@@ -51,12 +53,10 @@ export type SajuPreview = {
   characterKey: PreviewCharacterKey;
   birthLabel: string;
   pillars: PreviewPillar[];
-  elements: PreviewElements;
+  elements: ElementCounts;
   elementTotal: 6 | 8;
-  dayMasterExplain: string;
   termDayNotice: boolean;
-  characterText: string;
-  closing: string;
+  text: PreviewText;
 };
 
 export type PreviewErrors = Partial<
@@ -130,25 +130,26 @@ function parseBirth(raw: Record<string, unknown>) {
   return { ok: true as const, birthInput, chart: result.chart };
 }
 
-function glyphLabel(hangul: string, element: keyof typeof ELEMENT_MARK) {
-  return `${hangul} · ${ELEMENT_MARK[element]}`;
-}
-
 function pillarView(
   position: PreviewPillar["position"],
   pillar: Pillar | null,
 ): PreviewPillar | null {
   if (!pillar) {
-    return { position, hanja: null, stemLabel: null, branchLabel: null };
+    return { position, glyphs: null };
   }
   const stem = stemInfo(pillar.stem);
   const branch = branchInfo(pillar.branch);
   if (!stem || !branch) return null;
   return {
     position,
-    hanja: { stem: pillar.stem, branch: pillar.branch },
-    stemLabel: glyphLabel(stem.hangul, stem.element),
-    branchLabel: glyphLabel(branch.hangul, branch.element),
+    glyphs: {
+      stem: { hanja: pillar.stem, hangul: stem.hangul, element: stem.element },
+      branch: {
+        hanja: pillar.branch,
+        hangul: branch.hangul,
+        element: branch.element,
+      },
+    },
   };
 }
 
@@ -179,16 +180,6 @@ function birthLabel(input: SajuInput, gender: "female" | "male") {
   return `${calendar} ${input.year}년 ${month}월 ${input.day}일 · ${time} · ${person}`;
 }
 
-function elementsOf(chart: SajuChart): PreviewElements {
-  return {
-    목: chart.elements.wood,
-    화: chart.elements.fire,
-    토: chart.elements.earth,
-    금: chart.elements.metal,
-    수: chart.elements.water,
-  };
-}
-
 /**
  * 무료 미리보기. 명식을 계산하고 규칙 문장으로 짧은 오행 풀이를 돌려준다.
  * 입력과 결과는 저장하지 않는다.
@@ -213,11 +204,11 @@ export async function previewSaju(
   }
 
   const pillars = pillarsOf(birth.chart);
-  if (!pillars) {
-    return { ok: false, errors: { birth: sajuErrorMessage("invalid_date") } };
-  }
   const characterKey = SAJU_START_CHARACTERS[productSlug];
   const text = buildPreviewText(birth.chart, characterKey);
+  if (!pillars || !text) {
+    return { ok: false, errors: { birth: sajuErrorMessage("invalid_date") } };
+  }
   return {
     ok: true,
     preview: {
@@ -225,12 +216,10 @@ export async function previewSaju(
       characterKey,
       birthLabel: birthLabel(birth.birthInput, gender),
       pillars,
-      elements: elementsOf(birth.chart),
+      elements: birth.chart.elements,
       elementTotal: birth.chart.elementTotal,
-      dayMasterExplain: text.dayMasterExplain,
       termDayNotice: birth.chart.flags.termDayUnknownTime,
-      characterText: text.characterText,
-      closing: text.closing,
+      text,
     },
   };
 }
