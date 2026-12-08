@@ -1,7 +1,7 @@
 export const sajuCharacterLabels = {
   mago: "마고할머니",
   seonnyeo: "선녀보살",
-  todak: "토닥토닥천사",
+  todak: "토닥이(마음천사)",
 } as const;
 
 export type SajuCharacterKey = keyof typeof sajuCharacterLabels;

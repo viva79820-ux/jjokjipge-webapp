@@ -210,7 +210,8 @@ test("캐릭터 글자와 아바타 경로는 디자인 원문과 같다", () =>
     seonnyeo.productVoice,
     "인연은 물길처럼 때가 있어요. 어떤 사람과, 언제 이어지는지 차분히 살펴 드릴게요.",
   );
-  assert.equal(todak.name, "토닥토닥천사");
+  assert.equal(todak.name, "토닥이(마음천사)");
+  assert.equal(todak.alt, "토닥이(마음천사) 이미지");
   assert.equal(todak.cardRole, "대화 전용 · 고민 상담과 마음 위로");
   assert.equal(
     todak.role,

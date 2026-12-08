@@ -316,10 +316,19 @@ test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () =>
   assert.match(seonnyeo, /연애와 결혼/);
 
   const todak = requestOf(ask({ characterKey: "todak" })).messages[0].content;
-  assert.match(todak, /토닥토닥천사/);
-  assert.match(todak, /들어 드릴게요/);
-  assert.match(todak, /고민 상담과 마음 위로/);
-  assert.match(todak, /명식 해석을 깊게 하지 않고 공감과 위로를 중심/);
+  const [commonRules] = mago.split("\n\n");
+  assert.equal(
+    todak,
+    [
+      commonRules,
+      "",
+      "캐릭터 이름: 토닥이(마음천사).",
+      "말투: 많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.",
+      "이 말투를 답 전체에 유지한다.",
+      "맡은 주제는 고민 상담과 마음 위로입니다. 명식 해석을 깊게 하지 않고 공감과 위로를 중심으로 말한다. 사주 용어를 길게 풀지 않는다.",
+      "역할: 대화 전용.",
+    ].join("\n"),
+  );
 });
 
 test("마고 추천 질문은 시안 문구 네 개다", () => {

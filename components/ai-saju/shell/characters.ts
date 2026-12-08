@@ -65,8 +65,8 @@ export const aiSajuCharacterByKey: Record<AiSajuCharacterKey, AiSajuCharacter> =
     },
     todak: {
       key: "todak",
-      name: "토닥토닥천사",
-      alt: "토닥토닥천사 이미지",
+      name: "토닥이(마음천사)",
+      alt: "토닥이(마음천사) 이미지",
       role: "대화 전용 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
       cardRole: "대화 전용 · 고민 상담과 마음 위로",
       tags: ["고민 상담", "마음 위로"],
