@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { isSajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 import { createClient } from "@/lib/supabase/server";
 import { readConfirmSubmission } from "./confirm";
 import { recordSignupConsent } from "./consents";
@@ -30,6 +31,8 @@ export type FieldState = {
   email?: string;
   name?: string;
 };
+
+export type LoginState = FieldState & { chatRoomPath?: string };
 
 function signupData(name: string): { name: string } {
   return { name: name.trim() };
@@ -120,9 +123,10 @@ export async function signUp(
 }
 
 export async function login(
-  _previous: FieldState,
+  _previous: LoginState,
   formData: FormData,
-): Promise<FieldState> {
+  openChatDocument = false,
+): Promise<LoginState> {
   if (!(formData instanceof FormData))
     return { message: messages.invalidInput };
   const parsed = readLogin(formData);
@@ -164,6 +168,15 @@ export async function login(
     unstable_rethrow(error);
     logAuthFailure("member login failed", error);
     return fail({ message: messages.unavailable });
+  }
+  const chatPrefix = "/ai-saju/chat/";
+  if (
+    openChatDocument === true &&
+    next.startsWith(chatPrefix) &&
+    isSajuChatCharacterKey(next.slice(chatPrefix.length))
+  ) {
+    // 방을 브라우저에서 직접 요청해야 /ai-saju 범위의 비회원 쿠키가 전달된다.
+    return { chatRoomPath: next };
   }
   revalidatePath("/", "layout");
   redirect(next);

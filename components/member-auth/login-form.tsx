@@ -9,7 +9,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { login } from "@/lib/member-auth/actions";
-import type { FieldState } from "@/lib/member-auth/actions";
+import type { LoginState } from "@/lib/member-auth/actions";
 import { validateLogin } from "@/lib/member-auth/validation";
 import { EmailField } from "./email-field";
 import { HardNavigation, useFormResetRef } from "./navigation-reset";
@@ -24,14 +24,20 @@ const textLink = `inline-flex min-h-11 cursor-pointer items-center text-label fo
 
 const submitClass = `inline-flex h-13 w-full cursor-pointer items-center justify-center rounded-full bg-brand px-4 text-base font-bold text-on-brand disabled:cursor-not-allowed disabled:opacity-50 ${focus}`;
 
+async function loginFromChat(previous: LoginState, data: FormData) {
+  const result = await login(previous, data, true);
+  if (result.chatRoomPath) window.location.assign(result.chatRoomPath);
+  return result;
+}
+
 export function LoginForm({ next }: { next: string }) {
   const [formRef, formResetRef] = useFormResetRef();
   const feedbackRef = useRef<HTMLParagraphElement>(null);
   const [localErrors, setLocalErrors] = useState<
     Record<string, string | undefined>
   >({});
-  const [state, action, pending] = useActionState<FieldState, FormData>(
-    login,
+  const [state, action, pending] = useActionState<LoginState, FormData>(
+    next.startsWith("/ai-saju/chat/") ? loginFromChat : login,
     {},
   );
   const errors =
