@@ -129,6 +129,18 @@ function CounselorLink() {
   );
 }
 
+function PassHistoryLink() {
+  return (
+    <Link
+      href="/ai-saju/chat/history/passes"
+      prefetch={false}
+      className={`self-start ${pagerClass}`}
+    >
+      내 상담권
+    </Link>
+  );
+}
+
 function HistoryNotice({ children }: { children: string }) {
   return (
     <p className="rounded-card border border-border bg-surface px-3.5 py-3 text-body">
@@ -192,6 +204,7 @@ export function ChatHistoryView(props: ChatHistoryViewProps) {
     return (
       <HistoryFrame>
         <h1 className="text-display font-extrabold">이전 대화</h1>
+        <PassHistoryLink />
         <HistoryNotice>이 브라우저에서 이용한 대화가 없어요.</HistoryNotice>
         <CounselorLink />
       </HistoryFrame>
@@ -216,6 +229,7 @@ export function ChatHistoryView(props: ChatHistoryViewProps) {
   return (
     <HistoryFrame>
       <h1 className="text-display font-extrabold">이전 대화</h1>
+      <PassHistoryLink />
       <p className="text-caption text-muted">
         {props.reader === "member"
           ? "로그인한 계정의 대화예요."
