@@ -1,8 +1,10 @@
 -- 20261204180000까지 적용된 DB에서 관리자 역할로 전체를 한 번에 실행한다.
 -- 마지막 SAJU_CHAT_PASS_ORDERS_PREFLIGHT_OK 예외가 성공이며 모든 변경을 되돌린다.
 -- 오류를 확인한 뒤 saju_chat_pass_orders_rollback_check.sql을 별도로 실행한다.
--- 정리 함수가 고른 기존 행도 같은 트랜잭션에서 되돌아온다.
+-- 실제 파기 동작은 격리 DB 전용 saju_chat_pass_orders_retention_check.sql에서 확인한다.
 begin;
+-- 운영 요청과 잠금이 겹치면 오래 기다리지 않고 검사를 중단한다.
+set local lock_timeout = '2s';
 
 insert into public.saju_chat_passes (amount, questions_used, payment_status, payment_id, paid_at, expires_at)
 values (9100, 3, 'paid', 'saju-chat-pass-db-preflight-legacy', now(), now() + interval '7 days');
@@ -210,11 +212,9 @@ declare
   unpaid_id uuid;
   withdrawn_id uuid;
   bad_id uuid;
-  old_id uuid;
   paid_at timestamptz := now() - interval '1 hour';
   first_pass public.saju_chat_passes%rowtype;
   retried_pass public.saju_chat_passes%rowtype;
-  purge_result jsonb;
 begin
   perform pg_temp.assert_saju_chat_pass(
     (select relrowsecurity from pg_class where oid = 'public.saju_chat_orders'::regclass),
@@ -336,36 +336,6 @@ begin
     retried_pass.id = first_pass.id and retried_pass.questions_used = 1
       and retried_pass.expires_at = first_pass.expires_at,
     '재호출 시 상담권·사용량·만료 보존'
-  );
-
-  update public.saju_chat_orders set created_at = now() - interval '31 days' where id = unpaid_id;
-  insert into public.saju_chat_orders (user_id, request_key, payment_id, amount, currency, payment_status, paid_at)
-  values (member_id, 'saju-chat-pass-db-preflight-old', 'saju-chat-pass-db-preflight-old', 9900, 'KRW', 'paid', now() - interval '5 years 1 day')
-  returning id into old_id;
-  perform public.issue_saju_chat_pass(old_id);
-  insert into public.saju_chat_orders (request_key, payment_id, amount, currency, payment_status, paid_at)
-  values ('saju-chat-pass-db-preflight-old-unissued', 'saju-chat-pass-db-preflight-old-unissued', 9900, 'KRW', 'refunded', now() - interval '5 years 1 day');
-
-  purge_result := public.purge_saju_chat_retention();
-  perform pg_temp.assert_saju_chat_pass(
-    (select count(*) = 4 from jsonb_object_keys(purge_result))
-      and jsonb_typeof(purge_result -> 'chat_threads_deleted') = 'number'
-      and jsonb_typeof(purge_result -> 'unpaid_passes_deleted') = 'number'
-      and jsonb_typeof(purge_result -> 'old_passes_deleted') = 'number'
-      and jsonb_typeof(purge_result -> 'free_attempts_deleted') = 'number'
-      and (purge_result ->> 'old_passes_deleted')::integer >= 1,
-    '정리 함수 반환 키와 상담권 건수'
-  );
-  perform pg_temp.assert_saju_chat_pass(
-    not exists (
-      select 1 from public.saju_chat_orders
-      where id in (unpaid_id, old_id) or payment_id = 'saju-chat-pass-db-preflight-old-unissued'
-    ) and not exists (
-      select 1 from public.saju_chat_passes as pass where pass.order_id = old_id
-    ) and (
-      select count(*) = 2 from public.saju_chat_orders where id in (withdrawn_id, paid_order_id)
-    ),
-    '미결제 30일 및 결제 5년 정리, 최근 결제 보존'
   );
   reset role;
 end;
