@@ -292,7 +292,7 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
     ["dosa", "쪽집게도사"],
     ["dasibom", "다시봄(재회천사)"],
   ]) {
-    assert.equal(both.html.includes(`/ai-saju/chat/${key}`), false);
+    assert.equal(both.html.includes(`href="/ai-saju/chat/${key}"`), true);
     assert.deepEqual(await withFlags("1", "1", () => openCharacter(key)), {
       opened: true,
       loads: 1,
