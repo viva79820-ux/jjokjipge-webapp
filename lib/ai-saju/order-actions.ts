@@ -26,6 +26,10 @@ const requestMessage =
   "주문 요청을 확인하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.";
 const inputMessage = "입력한 내용을 확인해 주세요.";
 const productMessage = "상품을 다시 골라 주세요.";
+const priceChangedMessage =
+  "결제 금액이 바뀌었어요. 새 금액을 확인한 뒤 다시 눌러 주세요.";
+const savedAmountMessage =
+  "저장된 주문 금액이 달라요. 화면을 새로고침한 뒤 다시 시도해 주세요.";
 const failureMessage = "주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.";
 const loginMessage =
   "로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.";
@@ -65,6 +69,12 @@ export type SajuOrderState =
       paymentId: string;
       amount: number;
       orderName: string;
+    }
+  | {
+      ok: false;
+      code: "price_changed";
+      currentAmount: number;
+      message: string;
     }
   | {
       ok: false;
@@ -163,6 +173,13 @@ function readRequestKey(form: FormData) {
   return readUuid(values[0]);
 }
 
+function readExpectedAmount(form: FormData) {
+  const values = form.getAll("expectedAmount");
+  if (values.length !== 1 || typeof values[0] !== "string") return null;
+  const amount = readAmount(Number(values[0]));
+  return String(amount) === values[0] ? amount : null;
+}
+
 function readProduct(data: unknown) {
   if (data === null) return null;
   if (!data || typeof data !== "object" || Array.isArray(data))
@@ -202,7 +219,13 @@ function readSavedOrder(data: unknown, requestKey: string) {
   } satisfies SavedOrder;
 }
 
-function successResult(order: SavedOrder): SajuOrderState {
+function checkoutResult(
+  order: SavedOrder,
+  expectedAmount: number,
+): SajuOrderState {
+  if (order.amount !== expectedAmount) {
+    return { ok: false, message: savedAmountMessage };
+  }
   return {
     ok: true,
     orderId: order.id,
@@ -339,7 +362,9 @@ export async function createSajuOrder(
   if (!(form instanceof FormData))
     return { ok: false, message: requestMessage };
   const requestKey = readRequestKey(form);
-  if (!requestKey) return { ok: false, message: requestMessage };
+  const expectedAmount = readExpectedAmount(form);
+  if (!requestKey || expectedAmount === null)
+    return { ok: false, message: requestMessage };
 
   const parsed = parseSajuOrderForm(formRecord(form));
   if (!parsed.ok) {
@@ -358,6 +383,14 @@ export async function createSajuOrder(
     if (product.status === "error") {
       console.error("saju-order-product", errorCode(product.error));
       return { ok: false, message: failureMessage };
+    }
+    if (product.product.price !== expectedAmount) {
+      return {
+        ok: false,
+        code: "price_changed",
+        currentAmount: product.product.price,
+        message: priceChangedMessage,
+      };
     }
 
     const userId = await sessionUserId();
@@ -403,7 +436,7 @@ export async function createSajuOrder(
         console.error("saju-order-insert", errorCode(existing.error));
         return { ok: false, message: failureMessage };
       }
-      return successResult(existing.order);
+      return checkoutResult(existing.order, expectedAmount);
     }
     if (error) {
       console.error("saju-order-insert", errorCode(error));
@@ -414,7 +447,7 @@ export async function createSajuOrder(
       console.error("saju-order-insert", "unknown");
       return { ok: false, message: failureMessage };
     }
-    return successResult(saved);
+    return checkoutResult(saved, expectedAmount);
   } catch {
     console.error("saju-order", "unknown");
     return { ok: false, message: failureMessage };

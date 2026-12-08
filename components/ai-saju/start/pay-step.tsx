@@ -151,7 +151,8 @@ function FieldError({ message }: { message?: string }) {
 
 export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
   const router = useRouter();
-  const [requestKey] = useState(() => crypto.randomUUID());
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const [amount, setAmount] = useState(product.price);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [withdrawalAgreed, setWithdrawalAgreed] = useState(false);
@@ -171,7 +172,7 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
   const allAgreed = withdrawalAgreed && privacyAgreed;
   const character = aiSajuCharacterByKey[product.characterKey];
   const listPrice = listPriceLabel(product.listPrice);
-  const salePrice = salePriceLabel(product.price);
+  const salePrice = salePriceLabel(amount);
   const typedPhoneError =
     phone.length > 0 && !isElevenDigitPhone(phone)
       ? phoneLengthMessage
@@ -236,8 +237,19 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
       const created = await createSajuOrder(null, form);
       if (!mounted.current) return;
       if (!created.ok) {
-        setErrors(created.errors ?? {});
+        if ("code" in created) {
+          setRequestKey(crypto.randomUUID());
+          setAmount(created.currentAmount);
+        } else {
+          setErrors(created.errors ?? {});
+        }
         setFormMessage(created.message);
+        lock.current = false;
+        setPending(false);
+        return;
+      }
+      if (created.amount !== amount) {
+        setFormMessage(unexpectedMessage);
         lock.current = false;
         setPending(false);
         return;
@@ -316,6 +328,7 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
       className="flex flex-col gap-4 pb-[max(0px,calc(var(--saju-pay-bar-height,0px)-8rem))] [&_section_:is(input,a,button)]:scroll-mb-[var(--saju-pay-bar-height,0px)]"
     >
       <input type="hidden" name="requestKey" value={requestKey} />
+      <input type="hidden" name="expectedAmount" value={amount} />
       <input type="hidden" name="productSlug" value={product.slug} />
       <input type="hidden" name="gender" value={birthForm.gender} />
       <input type="hidden" name="calendar" value={birthForm.calendar} />

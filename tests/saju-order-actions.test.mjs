@@ -145,7 +145,11 @@ function toForm(values, extra = {}) {
 }
 
 function orderForm(overrides = {}, extra = {}) {
-  return toForm(fields(overrides), { requestKey, ...extra });
+  return toForm(fields(overrides), {
+    requestKey,
+    expectedAmount: 39800,
+    ...extra,
+  });
 }
 
 function filterValue(call, column) {
@@ -405,13 +409,57 @@ test("입력 검사 실패는 errors를 그대로 돌려준다", async () => {
   const calls = fakeDb(() => {
     throw new Error("db should not run");
   });
-  const result = await createSajuOrder(null, toForm(values, { requestKey }));
+  const result = await createSajuOrder(null, orderForm(values));
   assert.equal(parsed.ok, false);
   assert.equal(result.ok, false);
   assert.deepEqual(result.errors, parsed.errors);
   assert.equal(result.errors.phone, "휴대폰 번호 11자리를 입력해 주세요.");
   assert.equal(result.errors.consent, "개인정보 수집·이용에 동의해 주세요.");
   assert.equal(calls.calls.length, 0);
+});
+
+test("확인 금액은 유효한 원 단위 정수 하나만 받는다", async () => {
+  const fake = fakeDb(() => {
+    throw new Error("db should not run");
+  });
+  const missing = orderForm();
+  missing.delete("expectedAmount");
+  const duplicate = orderForm();
+  duplicate.append("expectedAmount", "39800");
+  const file = orderForm();
+  file.set("expectedAmount", new Blob(["39800"]));
+
+  for (const form of [
+    missing,
+    duplicate,
+    file,
+    ...["", "0", "-1", "10000.5", "1e4", "39800\n", "10,000", "10000001"].map(
+      (expectedAmount) => orderForm({}, { expectedAmount }),
+    ),
+  ]) {
+    const result = await createSajuOrder(null, form);
+    assert.equal(result.ok, false);
+    assert.equal("code" in result, false);
+  }
+  assert.deepEqual(fake.calls, []);
+});
+
+test("판매가가 바뀌면 주문을 쓰기 전에 현재 금액을 돌려준다", async () => {
+  const fake = fakeDb((call) =>
+    visibleProduct(call, [productRow({ price: 12000 })]),
+  );
+  const result = await createSajuOrder(
+    null,
+    orderForm({}, { expectedAmount: 10000 }),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "price_changed");
+  assert.equal(result.currentAmount, 12000);
+  assert.equal("paymentId" in result, false);
+  assert.deepEqual(
+    fake.calls.map(({ table, op }) => [table, op]),
+    [["saju_products", "select"]],
+  );
 });
 
 test("숨긴 상품과 없는 상품은 다시 고르라고 한다", async () => {
@@ -499,7 +547,10 @@ test("정통 종합사주와 신년 상품은 저장된 금액과 기존 결제 
     });
     const result = await createSajuOrder(
       null,
-      orderForm({ productSlug: slug }, { amount: "1", product_id: "ignored" }),
+      orderForm(
+        { productSlug: slug },
+        { expectedAmount: price, amount: "1", product_id: "ignored" },
+      ),
     );
     const [product, insert] = fake.calls;
     assert.deepEqual(product.filters, [
@@ -616,6 +667,31 @@ test("같은 요청 키가 이미 있으면 기존 주문을 돌려준다", asyn
     amount: 39800,
     orderName: productName,
   });
+});
+
+test("저장된 주문 금액이 확인 금액과 다르면 결제 정보를 돌려주지 않는다", async () => {
+  useSession(null);
+  const existing = savedRow({ amount: 10000 });
+  for (const duplicate of [false, true]) {
+    const fake = fakeDb((call) => {
+      if (call.table === "saju_products")
+        return visibleProduct(call, [productRow({ price: 12000 })]);
+      if (duplicate && call.op === "insert")
+        return { data: null, error: { code: "23505" } };
+      return { data: existing, error: null };
+    });
+    const result = await createSajuOrder(
+      null,
+      orderForm({}, { expectedAmount: 12000 }),
+    );
+    assert.equal(result.ok, false);
+    assert.match(result.message, /저장된 주문 금액이 달라요/);
+    assert.equal("paymentId" in result, false);
+    assert.deepEqual(
+      fake.calls.map((call) => call.op),
+      duplicate ? ["select", "insert", "select"] : ["select", "insert"],
+    );
+  }
 });
 
 test("로그에 이름, 전화번호, 생년월일을 남기지 않는다", async () => {
