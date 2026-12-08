@@ -2,8 +2,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { redirect } from "next/navigation";
+import { introOnlyCharacters } from "@/components/ai-saju/characters/intro-only-characters";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import {
+  aiSajuCharacterByKey,
   aiSajuCharacters,
   characterImageSrc,
 } from "@/components/ai-saju/shell/characters";
@@ -13,6 +15,33 @@ import type { Metadata } from "next";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+const chatCharacters = [
+  ...aiSajuCharacters.map((character) => ({
+    ...character,
+    portrait: characterImageSrc(character.key, "tall"),
+  })),
+  ...(
+    [
+      { key: "cheongnam", ...introOnlyCharacters.cheongnam },
+      {
+        key: "dosa",
+        ...aiSajuCharacterByKey.dosa,
+        portrait: characterImageSrc("dosa", "tall"),
+      },
+      { key: "dasibom", ...introOnlyCharacters.dasibom },
+    ] as const
+  ).map(({ key, name, portrait, fieldTags }) => ({
+    key,
+    name,
+    portrait,
+    alt: `${name} 이미지`,
+    chatTopics: [
+      fieldTags.slice(0, 2).join("·"),
+      fieldTags.slice(2, 4).join("·"),
+    ],
+  })),
+];
 
 export const metadata: Metadata = {
   title: `AI 사주 대화 | ${siteConfig.name}`,
@@ -48,14 +77,14 @@ export default function AiSajuChatPage() {
         </span>
       </p>
       <div className="grid grid-cols-3 gap-2">
-        {aiSajuCharacters.map((character) => (
+        {chatCharacters.map((character) => (
           <article
             key={character.key}
             className="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface"
           >
             <div className="relative h-[150px] bg-brand-soft">
               <Image
-                src={characterImageSrc(character.key, "tall")}
+                src={character.portrait}
                 alt={character.alt}
                 fill
                 sizes="180px"
@@ -64,7 +93,7 @@ export default function AiSajuChatPage() {
               />
             </div>
             <div className="flex flex-col items-center gap-1 px-2 pt-2.5 pb-3 text-center">
-              <p className="text-label font-extrabold whitespace-nowrap">
+              <p className="min-h-10 w-full content-center text-label font-extrabold text-balance wrap-anywhere">
                 {character.name}
               </p>
               <AiBadge />
