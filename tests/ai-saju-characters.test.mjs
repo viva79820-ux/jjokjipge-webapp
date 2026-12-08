@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
 function load(file) {
@@ -41,13 +42,16 @@ const avatar = read("components/ai-saju/shell/character-avatar.tsx");
 const card = read("components/ai-saju/home/product-card.tsx");
 const todak = read("components/ai-saju/home/todak-card.tsx");
 
-test("세 캐릭터 키만 소개 화면으로 받고 그 밖은 찾지 않는다", () => {
+test("소개 화면은 기존 세 상담사와 쪽집게도사를 받는다", () => {
   for (const key of ["mago", "seonnyeo", "todak"]) {
     assert.equal(isAiSajuCharacterKey(key), true, key);
   }
   assert.equal(isAiSajuCharacterKey("xyz"), false);
   assert.equal(isAiSajuCharacterKey(""), false);
-  assert.match(page, /if \(!isAiSajuCharacterKey\(key\)\) notFound\(\)/);
+  assert.match(
+    page,
+    /if \(key !== "dosa" && !isAiSajuCharacterKey\(key\)\) notFound\(\)/,
+  );
   assert.match(page, /params: Promise<\{ key: string \}>/);
   assert.match(page, /<Suspense/);
   assert.equal(
@@ -58,8 +62,18 @@ test("세 캐릭터 키만 소개 화면으로 받고 그 밖은 찾지 않는�
 
 test("쪽집게도사는 결과지용이고 대화 상담사에 들어가지 않는다", () => {
   assert.equal(aiSajuCharacterByKey.dosa.name, "쪽집게도사");
-  assert.equal(characterImageSrc("dosa", "square"), "/images/ai-saju/dosa.webp");
+  assert.equal(
+    characterImageSrc("dosa", "square"),
+    "/images/ai-saju/dosa.webp",
+  );
   assert.equal(isAiSajuCharacterKey("dosa"), false);
+  assert.deepEqual(aiSajuCharacterByKey.dosa.fieldTags, [
+    "정통사주",
+    "사업",
+    "재물",
+    "직업",
+    "문서",
+  ]);
   assert.deepEqual(
     aiSajuCharacters.map(({ key }) => key),
     ["mago", "seonnyeo", "todak"],
@@ -99,11 +113,13 @@ test("상품이 없으면 미리보기 버튼을 만들지 않는다", () => {
   assert.match(page, /mago: "newyear"/);
   assert.match(page, /seonnyeo: "love-marriage"/);
   assert.match(page, /todak: null/);
+  assert.match(page, /dosa: "traditional-saju"/);
   assert.equal(page.includes("2027"), false);
   assert.equal(intro.includes("2027"), false);
 });
 
 test("대화하기는 그 상담사 채팅방으로 연결된다", () => {
+  assert.match(intro, /\{characterKey !== "dosa" \? \(/);
   assert.match(intro, /href=\{`\/ai-saju\/chat\/\$\{characterKey\}`\}/);
   assert.match(intro, /chatOpen \? "대화하기" : "대화 준비 중"/);
   assert.match(page, /chatOpen=\{isAiSajuChatEnabled\(\)\}/);
@@ -120,12 +136,13 @@ test("원형 사진 확대는 선녀에게만 있다", () => {
   assert.match(avatar, /todak: "50% 30%"/);
 });
 
-test("홈 카드 사진은 도사의 무료 미리보기와 기존 캐릭터 소개로 연결된다", () => {
+test("홈 카드 사진은 상담사 소개로, 무료 버튼은 미리보기로 연결된다", () => {
   assert.match(
     card,
-    /product\.characterKey === "dosa"\s*\? `\/ai-saju\/start\/\$\{product\.slug\}`\s*:\s*`\/ai-saju\/characters\/\$\{product\.characterKey\}`/,
+    /const characterHref = `\/ai-saju\/characters\/\$\{product\.characterKey\}`/,
   );
   assert.match(card, /href=\{characterHref\}/);
+  assert.match(card, /<StartLink slug=\{product.slug\}/);
   assert.match(todak, /href=\{`\/ai-saju\/characters\/\$\{character\.key\}`\}/);
   assert.match(card, /min-h-11/);
   assert.match(todak, /min-h-11/);
