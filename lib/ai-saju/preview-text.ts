@@ -1,7 +1,7 @@
 import { stemInfo } from "@/lib/saju";
 import type { ElementCounts, ElementName, SajuChart } from "@/lib/saju";
 
-export type PreviewCharacterKey = "mago" | "seonnyeo";
+export type PreviewCharacterKey = "mago" | "seonnyeo" | "dosa";
 
 export type PreviewText = {
   dayMasterExplain: string;
@@ -117,6 +117,23 @@ const VOICE: Record<PreviewCharacterKey, Voice> = {
     advice: SEONNYEO_ADVICE,
     steady: "지금의 흐름을 믿고 천천히 가도 좋아요.",
     closing: "궁금한 게 있으면 편하게 물어보세요.",
+  },
+  dosa: {
+    day: (symbol, name) => `일간은 ${symbol}(${name})의 기운을 나타냅니다.`,
+    both: (strong, weak) =>
+      `이 명식에서는 ${strong} 기운이 두드러지고 ${weak} 기운은 적습니다.`,
+    strongOnly: (strong) => `이 명식에서는 ${strong} 기운이 두드러집니다.`,
+    weakOnly: (weak) => `이 명식에서는 ${weak} 기운이 적습니다.`,
+    balanced: "이 명식에는 다섯 기운이 고루 나타납니다.",
+    advice: {
+      wood: "새롭게 배우고 시작하고 싶은 일이 있는지 살펴보세요.",
+      fire: "마음에 담아 둔 이야기를 어떻게 표현할지 생각해 보세요.",
+      earth: "일상에서 꾸준히 지키고 싶은 습관을 돌아보세요.",
+      metal: "지금 지키고 싶은 기준과 내려놓을 일을 정리해 보세요.",
+      water: "바쁜 일상에서 쉬어 갈 여유가 있는지 살펴보세요.",
+    },
+    steady: "요즘 어느 쪽에 마음과 시간을 쓰고 있는지 돌아보세요.",
+    closing: "오행의 분포는 명식을 이해하는 단서로 삼으세요.",
   },
 };
 

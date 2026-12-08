@@ -63,10 +63,12 @@ function FieldError({ message }: { message?: string }) {
 
 export function InputStep({
   birthForm,
+  canPay,
   onBirthForm,
   onPreview,
 }: {
   birthForm: AiSajuBirthForm;
+  canPay: boolean;
   onBirthForm: (value: AiSajuBirthForm) => void;
   onPreview: (preview: SajuPreview) => void;
 }) {
@@ -93,7 +95,8 @@ export function InputStep({
       <div>
         <h2 className="text-display font-extrabold">태어난 날을 알려 주세요</h2>
         <p className="mt-1 text-label font-normal text-muted">
-          무료 풀이에 필요한 것만 받아요. 이름과 연락처는 결제할 때 받아요.
+          무료 풀이에 필요한 것만 받아요.
+          {canPay ? " 이름과 연락처는 결제할 때 받아요." : null}
         </p>
       </div>
       <form
@@ -276,7 +279,9 @@ export function InputStep({
             <dd>사주 계산과 무료 풀이</dd>
             <dt className="font-bold">보관</dt>
             <dd>
-              결제 전에는 저장하지 않아요. 결제하면 결과지와 함께 1년 보관
+              {canPay
+                ? "결제 전에는 저장하지 않아요. 결제하면 결과지와 함께 1년 보관"
+                : "무료 풀이에 입력한 정보는 저장하지 않아요."}
             </dd>
           </dl>
           <p className="text-caption text-muted">

@@ -10,6 +10,7 @@ import {
   type AiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
+import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { InputStep } from "./input-step";
 import { PayStep } from "./pay-step";
 import { PreviewStep } from "./preview-step";
@@ -19,17 +20,8 @@ const focus =
 
 export type StartStep = "input" | "preview" | "pay";
 
-export type StartProduct = {
-  id: string;
-  slug: string;
-  name: string;
-  displayName: string;
+export type StartProduct = Omit<AiSajuProduct, "characterKey"> & {
   characterKey: AiSajuCharacterKey;
-  summary: string;
-  listPrice: number | null;
-  price: number;
-  toc: string[];
-  sortOrder: number;
 };
 
 export type AiSajuBirthForm = {
@@ -72,14 +64,15 @@ function stepIndex(step: StartStep) {
   return steps.findIndex((item) => item.id === step);
 }
 
-function StepList({ step }: { step: StartStep }) {
+function StepList({ step, canPay }: { step: StartStep; canPay: boolean }) {
   const current = stepIndex(step);
+  const visibleSteps = canPay ? steps : steps.slice(0, 2);
   return (
     <ol
       aria-label="진행 단계"
-      className="grid flex-1 grid-cols-3 gap-1.5 text-fine font-bold text-muted"
+      className={`grid flex-1 gap-1.5 text-fine font-bold text-muted ${canPay ? "grid-cols-3" : "grid-cols-2"}`}
     >
-      {steps.map((item, index) => {
+      {visibleSteps.map((item, index) => {
         const active = index === current;
         const done = index <= current;
         return (
@@ -99,7 +92,7 @@ function StepList({ step }: { step: StartStep }) {
   );
 }
 
-function ProductLine({ product }: { product: StartProduct }) {
+function ProductLine({ product }: { product: AiSajuProduct }) {
   const character = aiSajuCharacterByKey[product.characterKey];
   return (
     <div className="flex items-center gap-2.5">
@@ -150,12 +143,14 @@ function FlowHeader({
   );
 }
 
-export function StartFlow({ product }: { product: StartProduct }) {
+export function StartFlow({ product }: { product: AiSajuProduct }) {
   const [step, setStep] = useState<StartStep>("input");
   const [birthForm, setBirthForm] = useState<AiSajuBirthForm>(() =>
     emptyBirthForm(product.slug),
   );
   const [preview, setPreview] = useState<SajuPreview | null>(null);
+  const { characterKey } = product;
+  const canPay = product.slug !== "traditional-saju" && characterKey !== "dosa";
   const title =
     step === "input"
       ? "정보 입력"
@@ -179,7 +174,7 @@ export function StartFlow({ product }: { product: StartProduct }) {
       />
       <div className="flex flex-col gap-4 px-4 pt-4 pb-32 @3xl/app:px-6">
         <div className="flex items-start gap-2">
-          <StepList step={step} />
+          <StepList step={step} canPay={canPay} />
           {step === "preview" ? (
             <button
               type="button"
@@ -194,6 +189,7 @@ export function StartFlow({ product }: { product: StartProduct }) {
         {step === "input" ? (
           <InputStep
             birthForm={birthForm}
+            canPay={canPay}
             onBirthForm={setBirthForm}
             onPreview={(next) => {
               setPreview(next);
@@ -205,12 +201,12 @@ export function StartFlow({ product }: { product: StartProduct }) {
           <PreviewStep
             product={product}
             preview={preview}
-            onPay={() => setStep("pay")}
+            onPay={canPay ? () => setStep("pay") : undefined}
           />
         ) : null}
-        {step === "pay" && preview ? (
+        {canPay && step === "pay" && preview ? (
           <PayStep
-            product={product}
+            product={{ ...product, characterKey }}
             birthForm={birthForm}
             preview={preview}
             onBack={() => setStep("preview")}
