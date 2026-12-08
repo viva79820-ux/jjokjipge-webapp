@@ -44,9 +44,10 @@ async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {
   await connection();
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const key = (await params).key;
+  const chatOpen = isAiSajuChatEnabled();
   if (isIntroOnlyCharacterKey(key)) {
     return (
-      <CharacterIntro characterKey={key} product={null} chatOpen={false} />
+      <CharacterIntro characterKey={key} product={null} chatOpen={chatOpen} />
     );
   }
   if (key !== "dosa" && !isAiSajuCharacterKey(key)) notFound();
@@ -56,7 +57,7 @@ async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {
     <CharacterIntro
       characterKey={key}
       product={product}
-      chatOpen={isAiSajuChatEnabled()}
+      chatOpen={chatOpen}
     />
   );
 }

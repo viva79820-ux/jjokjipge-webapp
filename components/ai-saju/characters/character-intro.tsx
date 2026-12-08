@@ -13,6 +13,7 @@ import {
   isAiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
 import { Chip } from "@/components/ui/chip";
+import { isSajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 import type { AiSajuProductCharacterKey } from "@/lib/ai-saju/product-detail";
 
 const focus =
@@ -46,6 +47,9 @@ export function CharacterIntro({
     ? introOnlyCharacters[characterKey].portrait
     : characterImageSrc(characterKey, "tall");
   const preview = characterPreviewButton(product);
+  const showChatLink =
+    isAiSajuCharacterKey(characterKey) ||
+    (chatOpen && isSajuChatCharacterKey(characterKey));
 
   return (
     <article className="relative min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))]">
@@ -98,7 +102,7 @@ export function CharacterIntro({
               {preview.label}
             </Link>
           ) : null}
-          {isAiSajuCharacterKey(characterKey) ? (
+          {showChatLink ? (
             <Link
               href={`/ai-saju/chat/${characterKey}`}
               className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
