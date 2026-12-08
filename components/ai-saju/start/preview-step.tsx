@@ -206,7 +206,7 @@ export function PreviewStep({
           막대의 한 칸은 명식의 글자 한 개예요.
         </p>
       </section>
-      <section className="flex flex-col gap-3 rounded-card border border-border bg-surface p-4 break-keep">
+      <section className="flex flex-col gap-3 rounded-card border border-saju-preview-border bg-saju-preview-surface p-4 break-keep">
         <div className="flex items-center gap-2.5">
           <CharacterAvatar characterKey={preview.characterKey} size={48} />
           <div>
@@ -215,16 +215,25 @@ export function PreviewStep({
             </h3>
           </div>
         </div>
-        <div className="flex flex-col gap-1 border-t border-border pt-3">
+        <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
           <h4 className="text-body font-bold">나를 뜻하는 글자</h4>
           <p className="text-body">{preview.text.dayMaster}</p>
         </div>
-        <div className="flex flex-col gap-1 border-t border-border pt-3">
-          <h4 className="text-body font-bold">오행에서 눈에 띄는 점</h4>
+        <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
+          <h4 className="text-body font-bold">오행을 생활에 빗대어 보면</h4>
           <p className="text-body">{preview.text.distribution}</p>
+          <p className="text-body">{preview.text.example}</p>
         </div>
-        <div className="flex flex-col gap-1 rounded-input bg-brand-soft p-3">
-          <h4 className="text-body font-bold text-brand-deep">오늘 해볼 일</h4>
+        {preview.text.zeroExplanation ? (
+          <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
+            <h4 className="text-body font-bold">0글자는 어떤 뜻인가요?</h4>
+            <p className="text-body">{preview.text.zeroExplanation}</p>
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-1 rounded-input bg-saju-preview-action p-3">
+          <h4 className="text-body font-bold text-saju-preview-action-ink">
+            오늘 해볼 일
+          </h4>
           <p className="text-body">{preview.text.dailyAction}</p>
         </div>
         {preview.characterKey !== "dosa" ? (

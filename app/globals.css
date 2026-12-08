@@ -53,6 +53,11 @@
   --color-saju-metal: #bac4ce;
   --color-saju-metal-ink: #394958;
   --color-saju-water: #34496b;
+  --color-saju-preview-background: #f4f6f1;
+  --color-saju-preview-surface: #fcfdfa;
+  --color-saju-preview-border: #e1e6dd;
+  --color-saju-preview-action: #eaf0e3;
+  --color-saju-preview-action-ink: #263d35;
   --radius-card: 16px;
   --radius-input: 8px;
 }

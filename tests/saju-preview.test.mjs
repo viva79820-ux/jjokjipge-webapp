@@ -136,10 +136,41 @@ test("8글자의 실제 오행과 단독 최다 및 0개를 보여 준다", asyn
   assert.equal(result.termDayNotice, false);
   assert.equal(
     result.text.distribution,
-    "여덟 글자에서 토(土)가 세 글자로 가장 많습니다. 이 글자들에서는 금(金)에 해당하는 글자가 보이지 않습니다.",
+    "여덟 글자에서 토(土)가 세 글자로 가장 많습니다.",
   );
   assert.match(result.text.dayMaster, /무토\(戊土\).*큰 산이나 넓은 땅/);
-  assert.match(result.text.dailyAction, /먼저 마칠 일 하나를 골라 보세요/);
+  assert.match(
+    result.text.dailyAction,
+    /지금 시작할 일 하나와 나중에 할 일 하나/,
+  );
+  assert.match(
+    result.text.zeroExplanation,
+    /표에 보이는 여덟 글자에서 금\(金\)/,
+  );
+});
+
+test("승인 시안의 임수 명식은 목·화·토를 이어 쓰는 생활 예시를 보여 준다", async () => {
+  const result = await preview({ year: "1994", month: "5", day: "16" });
+  assert.equal(result.elementTotal, 8);
+  assert.deepEqual(result.elements, {
+    wood: 3,
+    fire: 2,
+    earth: 2,
+    metal: 0,
+    water: 1,
+  });
+  assert.match(result.text.dayMaster, /임수\(壬水\).*넓은 바다나 큰 강/);
+  assert.match(result.text.distribution, /목\(木\)이 세 글자로 가장 많습니다/);
+  assert.match(result.text.example, /목은 배움과 확장, 화는 실행, 토는 정리/);
+  assert.match(
+    result.text.example,
+    /방법 두세 가지를 메모하고, 방법 하나를 짧게 시험하고, 다음에 이어서 할 일을 달력에 기록/,
+  );
+  assert.match(
+    result.text.zeroExplanation,
+    /표에 보이는 여덟 글자에서 금\(金\)/,
+  );
+  assert.match(result.text.zeroExplanation, /글자의 자리와 태어난 계절/);
 });
 
 test("시각 미상은 시·분이 함께 와도 시주 없이 6글자만 세고 절기 경계를 알린다", async () => {
@@ -157,8 +188,17 @@ test("시각 미상은 시·분이 함께 와도 시주 없이 6글자만 세고
   assert.match(result.birthLabel, /시간 모름/);
   assert.equal(
     result.text.distribution,
-    "출생 시각을 몰라 날짜로 계산한 여섯 글자에서 토(土)가 세 글자로 가장 많습니다. 이 글자들에서는 화(火), 금(金)에 해당하는 글자가 보이지 않습니다.",
+    "출생 시각을 몰라 날짜로 계산한 여섯 글자에서 토(土)가 세 글자로 가장 많습니다.",
   );
+  assert.match(
+    result.text.zeroExplanation,
+    /표에 보이는 여섯 글자에서 화\(火\), 금\(金\)/,
+  );
+  assert.match(
+    result.text.example,
+    /방법 두세 가지를 메모하고, 다음에 이어서 할 일을 달력에 기록/,
+  );
+  assert.doesNotMatch(result.text.example, /시험|걸린 시간/);
 });
 
 test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상담사 말투를 유지한다", async () => {
@@ -180,16 +220,26 @@ test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상�
       result.text.distribution,
       /화\(火\), 금\(金\), 수\(水\)가 각각 두 글자로 가장 많/,
     );
-    assert.doesNotMatch(result.text.distribution, /보이지|균형|부족/);
+    assert.equal(result.text.zeroExplanation, null);
+    assert.match(
+      result.text.example,
+      /수는 관찰과 탐색, 화는 실행, 금은 기준 세우기/,
+    );
+    assert.match(
+      result.text.example,
+      /경험을 참고하고, 방법 하나를 짧게 시험하고, 연습에 걸린 시간을 기준으로 다음 연습 방법을 결정/,
+    );
     assert.match(result.text.dayMaster, /신금\(辛金\).*다듬어진 보석/);
   }
   assert.equal(traditional.characterKey, "dosa");
   assert.match(traditional.text.dayMaster, /비유합니다\.$/);
   assert.equal(newyear.characterKey, "mago");
   assert.match(newyear.text.dayMaster, /^니가/);
+  assert.match(newyear.text.example, /보래이\.$/);
   assert.match(newyear.text.dailyAction, /보래이\.$/);
   assert.equal(love.characterKey, "seonnyeo");
   assert.match(love.text.dayMaster, /비유해요\.$/);
+  assert.match(love.text.example, /비유해요\./);
   assert.match(love.text.dailyAction, /한 문장으로 적어 보세요\.$/);
 });
 
