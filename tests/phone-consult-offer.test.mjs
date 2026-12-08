@@ -532,6 +532,7 @@ test("상품 카드의 고정 시간만 빠지고 예약 시간과 입금 안내
   assert.equal(menu.includes("{product.minutes}분"), false);
   assert.equal(menu.includes("product.minutes"), false);
   assert.match(booking, /phoneConsultTimeNote/);
+  assert.equal(booking.includes("item.minutes"), false);
   assert.match(booking, /summary\.payableLabel/);
   assert.match(booking, /name="displayedPrice"/);
   assert.match(booking, /value=\{summary\.payable\}/);
@@ -557,7 +558,7 @@ test("상품 카드의 고정 시간만 빠지고 예약 시간과 입금 안내
   assert.equal(actions.includes("price: shownPrice"), false);
   assert.equal(actions.includes("price: displayedPrice"), false);
   assert.match(result, /\{result\.minutes\}분/);
-  assert.equal(phoneConsultTimeNote.includes("상담 시간은 선생님과"), true);
+  assert.equal(phoneConsultTimeNote, "※개인상담샘에 따라 시간은 달라집니다");
   assert.equal(storePrices.includes("phoneConsultOffer"), false);
   assert.equal(
     read("../lib/phone-consult-offer.ts").includes("store-price"),

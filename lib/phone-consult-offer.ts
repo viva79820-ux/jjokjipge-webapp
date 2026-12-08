@@ -5,8 +5,7 @@ export const phoneConsultCounselorIds = {
   gayeon: "25d711a6-c911-463a-ae71-fb9e389fd471",
 } as const;
 
-export const phoneConsultTimeNote =
-  "※ 상담 시간은 선생님과 상담 내용에 따라 달라집니다.";
+export const phoneConsultTimeNote = "※개인상담샘에 따라 시간은 달라집니다";
 
 export const tarotOpeningLabel = "예정 정상가 10,000원 · 오픈가 8,000원";
 
