@@ -5,12 +5,13 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
-import {
-  aiSajuCharacterByKey,
-  type AiSajuCharacterKey,
-} from "@/components/ai-saju/shell/characters";
+import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
+import {
+  isSajuStartProductSlug,
+  SAJU_START_CHARACTERS,
+} from "@/lib/ai-saju/start-products";
 import { InputStep } from "./input-step";
 import { PayStep } from "./pay-step";
 import { PreviewStep } from "./preview-step";
@@ -19,10 +20,6 @@ const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 export type StartStep = "input" | "preview" | "pay";
-
-export type StartProduct = Omit<AiSajuProduct, "characterKey"> & {
-  characterKey: AiSajuCharacterKey;
-};
 
 export type AiSajuBirthForm = {
   productSlug: string;
@@ -149,8 +146,9 @@ export function StartFlow({ product }: { product: AiSajuProduct }) {
     emptyBirthForm(product.slug),
   );
   const [preview, setPreview] = useState<SajuPreview | null>(null);
-  const { characterKey } = product;
-  const canPay = product.slug !== "traditional-saju" && characterKey !== "dosa";
+  const canPay =
+    isSajuStartProductSlug(product.slug) &&
+    SAJU_START_CHARACTERS[product.slug] === product.characterKey;
   const title =
     step === "input"
       ? "정보 입력"
@@ -206,7 +204,7 @@ export function StartFlow({ product }: { product: AiSajuProduct }) {
         ) : null}
         {canPay && step === "pay" && preview ? (
           <PayStep
-            product={{ ...product, characterKey }}
+            product={product}
             birthForm={birthForm}
             preview={preview}
             onBack={() => setStep("preview")}

@@ -5,16 +5,15 @@ import type { Pillar, SajuChart, SajuInput } from "@/lib/saju";
 import { sajuErrorMessage } from "./order-rules";
 import { buildPreviewText, ELEMENT_MARK } from "./preview-text";
 import type { PreviewCharacterKey } from "./preview-text";
+import {
+  isSajuStartProductSlug,
+  SAJU_START_CHARACTERS,
+  type SajuStartProductSlug,
+} from "./start-products";
 
 const CONSENT_REQUIRED = "개인정보 수집·이용에 동의해 주세요.";
 const GENDER_REQUIRED = "성별을 골라 주세요.";
 const PRODUCT_INVALID = "상품을 다시 골라 주세요.";
-
-const PRODUCT_CHARACTER = {
-  newyear: "mago",
-  "love-marriage": "seonnyeo",
-  "traditional-saju": "dosa",
-} as const satisfies Record<string, PreviewCharacterKey>;
 
 const formFields = [
   "productSlug",
@@ -30,7 +29,7 @@ const formFields = [
   "consent",
 ] as const;
 
-export type PreviewProductSlug = keyof typeof PRODUCT_CHARACTER;
+export type PreviewProductSlug = SajuStartProductSlug;
 
 export type PreviewPillar = {
   position: "시주" | "일주" | "월주" | "연주";
@@ -84,13 +83,6 @@ function wholeNumber(value: unknown) {
 
 function readGender(value: unknown) {
   if (value === "female" || value === "male") return value;
-  return null;
-}
-
-function readProduct(value: unknown): PreviewProductSlug | null {
-  if (typeof value === "string" && Object.hasOwn(PRODUCT_CHARACTER, value)) {
-    return value as PreviewProductSlug;
-  }
   return null;
 }
 
@@ -207,7 +199,9 @@ export async function previewSaju(
 ): Promise<PreviewState> {
   const raw = form instanceof FormData ? formRecord(form) : {};
   const errors: PreviewErrors = {};
-  const productSlug = readProduct(raw.productSlug);
+  const productSlug = isSajuStartProductSlug(raw.productSlug)
+    ? raw.productSlug
+    : null;
   if (!productSlug) errors.productSlug = PRODUCT_INVALID;
   const gender = readGender(raw.gender);
   if (!gender) errors.gender = GENDER_REQUIRED;
@@ -222,12 +216,13 @@ export async function previewSaju(
   if (!pillars) {
     return { ok: false, errors: { birth: sajuErrorMessage("invalid_date") } };
   }
-  const text = buildPreviewText(birth.chart, PRODUCT_CHARACTER[productSlug]);
+  const characterKey = SAJU_START_CHARACTERS[productSlug];
+  const text = buildPreviewText(birth.chart, characterKey);
   return {
     ok: true,
     preview: {
       productSlug,
-      characterKey: PRODUCT_CHARACTER[productSlug],
+      characterKey,
       birthLabel: birthLabel(birth.birthInput, gender),
       pillars,
       elements: elementsOf(birth.chart),

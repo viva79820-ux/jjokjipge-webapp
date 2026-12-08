@@ -233,8 +233,11 @@ function fakeDb(handler) {
 function visibleProduct(call, products) {
   const slug = filterValue(call, "slug");
   const visible = filterValue(call, "is_visible");
+  const character = filterValue(call, "character_key");
   const product = products.find((item) => {
     if (item.slug !== slug) return false;
+    if (character !== undefined && item.character_key !== character)
+      return false;
     if (visible === true) return item.is_visible === true;
     if (visible === false) return item.is_visible === false;
     return true;
@@ -256,6 +259,7 @@ function productRow(overrides = {}) {
     id: productId,
     slug: "love-marriage",
     name: productName,
+    character_key: "seonnyeo",
     price: 39800,
     is_visible: true,
     ...overrides,
@@ -371,11 +375,20 @@ test("입력 검사 실패는 errors를 그대로 돌려준다", async () => {
 test("숨긴 상품과 없는 상품은 다시 고르라고 한다", async () => {
   const hidden = fakeDb((call) => {
     if (call.table === "saju_products") {
-      return visibleProduct(call, [productRow({ is_visible: false })]);
+      return visibleProduct(call, [
+        productRow({
+          slug: "traditional-saju",
+          character_key: "dosa",
+          is_visible: false,
+        }),
+      ]);
     }
     throw new Error("insert should not run");
   });
-  const hiddenResult = await createSajuOrder(null, orderForm());
+  const hiddenResult = await createSajuOrder(
+    null,
+    orderForm({ productSlug: "traditional-saju" }),
+  );
   assert.deepEqual(hiddenResult, { ok: false, message: productMessage });
   assert.equal(
     hidden.calls.some((call) => call.op === "insert"),
@@ -392,6 +405,81 @@ test("숨긴 상품과 없는 상품은 다시 고르라고 한다", async () =>
     missing.calls.some((call) => call.op === "insert"),
     false,
   );
+});
+
+test("상품과 담당 캐릭터가 맞지 않으면 주문을 만들지 않는다", async () => {
+  for (const [slug, character_key] of [
+    ["traditional-saju", "mago"],
+    ["newyear", "dosa"],
+    ["love-marriage", "todak"],
+  ]) {
+    const fake = fakeDb((call) => {
+      if (call.table === "saju_products") {
+        return visibleProduct(call, [productRow({ slug, character_key })]);
+      }
+      throw new Error("insert should not run");
+    });
+    assert.deepEqual(
+      await createSajuOrder(null, orderForm({ productSlug: slug })),
+      { ok: false, message: productMessage },
+      slug,
+    );
+    assert.deepEqual(fake.calls.map((call) => call.op), ["select"], slug);
+  }
+});
+
+test("결과지 상품으로 등록하지 않은 주소는 상품을 읽지 않는다", async () => {
+  const fake = fakeDb(() => {
+    throw new Error("db should not run");
+  });
+  assert.deepEqual(
+    await createSajuOrder(null, orderForm({ productSlug: "chat-pass" })),
+    { ok: false, message: productMessage },
+  );
+  assert.equal(fake.calls.length, 0);
+});
+
+test("정통 종합사주와 신년 상품은 저장된 금액과 기존 결제 ID를 돌려준다", async () => {
+  useSession(null);
+  for (const [slug, character_key, name, price] of [
+    ["traditional-saju", "dosa", "정통 종합사주", 12345],
+    ["newyear", "mago", "신년 종합운", 23456],
+  ]) {
+    const fake = fakeDb((call) => {
+      if (call.table === "saju_products") {
+        return visibleProduct(call, [
+          productRow({ slug, character_key, name, price }),
+        ]);
+      }
+      if (call.op === "insert")
+        return { data: savedRow(call.payload), error: null };
+      throw new Error(`unexpected ${call.op}`);
+    });
+    const result = await createSajuOrder(
+      null,
+      orderForm({ productSlug: slug }, { amount: "1", product_id: "ignored" }),
+    );
+    const [product, insert] = fake.calls;
+    assert.deepEqual(product.filters, [
+      ["slug", slug],
+      ["is_visible", true],
+      ["character_key", character_key],
+    ]);
+    assert.equal(insert.payload.product_id, productId);
+    assert.equal(insert.payload.product_name, name);
+    assert.equal(insert.payload.amount, price);
+    assert.equal(insert.payload.target_year, targetYearFor(slug));
+    assert.equal(insert.payload.user_id, null);
+    assert.equal(insert.payload.payment_method, "portone_test");
+    assert.deepEqual(result, {
+      ok: true,
+      orderId,
+      orderNo,
+      paymentId: `saju-${orderId}`,
+      amount: price,
+      orderName: name,
+    });
+  }
 });
 
 test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한다", async () => {
@@ -437,6 +525,7 @@ test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한
     [
       ["slug", "love-marriage"],
       ["is_visible", true],
+      ["character_key", "seonnyeo"],
     ],
   );
   assert.deepEqual(result, {
