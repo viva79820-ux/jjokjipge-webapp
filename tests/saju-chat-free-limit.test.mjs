@@ -170,7 +170,13 @@ function restore() {
 
 function match(row, filters) {
   return filters.every((filter) => {
-    const value = row[filter.column];
+    const prefix = "saju_chat_threads.";
+    const joined = filter.column.startsWith(prefix);
+    const source = joined
+      ? state.threads.find((thread) => thread.id === row.thread_id)
+      : row;
+    const column = joined ? filter.column.slice(prefix.length) : filter.column;
+    const value = source?.[column];
     if (filter.op === "is") return value == null;
     if (filter.op === "eq") return value === filter.value;
     if (typeof value !== "string" || typeof filter.value !== "string") {
@@ -468,7 +474,7 @@ function seedPass() {
 async function openRoom() {
   const started = await startChatThreadAction("mago", "female", birth);
   assert.equal(started.ok, true);
-  return started;
+  return started.room.threadId;
 }
 
 function loggedText() {
@@ -566,10 +572,10 @@ test("비밀값이 없으면 대화 무료 제한을 건너뛰고 코드만 남�
 test("무료 질문은 다섯 번째까지 허용하고 여섯 번째는 free_limit이다", async () => {
   reset();
   try {
-    await openRoom();
+    const threadId = await openRoom();
     for (let index = 1; index <= 5; index += 1) {
       state.threads[0].free_question_used = false;
-      const sent = await sendChatQuestionAction("mago", questionText);
+      const sent = await sendChatQuestionAction("mago", threadId, questionText);
       assert.equal(sent.ok, true, `question ${index}`);
       assert.equal(state.threads[0].free_question_used, true);
       assert.equal(state.attempts.length, index);
@@ -578,7 +584,11 @@ test("무료 질문은 다섯 번째까지 허용하고 여섯 번째는 free_li
     assert.equal(state.generates, 5);
     const messages = state.messages.length;
     state.threads[0].free_question_used = false;
-    const blocked = await sendChatQuestionAction("mago", questionText);
+    const blocked = await sendChatQuestionAction(
+      "mago",
+      threadId,
+      questionText,
+    );
     assert.deepEqual(blocked, { ok: false, error: "free_limit" });
     assert.equal(state.threads[0].free_question_used, false);
     assert.equal(state.attempts.length, 5);
@@ -587,8 +597,9 @@ test("무료 질문은 다섯 번째까지 허용하고 여섯 번째는 free_li
     assertNoSecret(JSON.stringify(state.attempts));
 
     signIn();
+    assert.equal(await openRoom(), threadId);
     state.threads[0].free_question_used = false;
-    const member = await sendChatQuestionAction("mago", questionText);
+    const member = await sendChatQuestionAction("mago", threadId, questionText);
     assert.deepEqual(member, { ok: false, error: "free_limit" });
     assert.equal(state.threads[0].free_question_used, false);
     assert.equal(state.attempts.length, 5);
@@ -622,13 +633,17 @@ test("24시간이 지난 무료 질문 기록은 세지 않는다", async () => 
     for (let index = 0; index < 4; index += 1) {
       seedAttempt(hash, new Date(Date.now() - 60 * 60 * 1000).toISOString());
     }
-    await openRoom();
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const threadId = await openRoom();
+    const sent = await sendChatQuestionAction("mago", threadId, questionText);
     assert.equal(sent.ok, true);
     assert.equal(state.threads[0].free_question_used, true);
     assert.equal(state.attempts.length, 10);
     state.threads[0].free_question_used = false;
-    const blocked = await sendChatQuestionAction("mago", questionText);
+    const blocked = await sendChatQuestionAction(
+      "mago",
+      threadId,
+      questionText,
+    );
     assert.deepEqual(blocked, { ok: false, error: "free_limit" });
     assert.equal(state.attempts.length, 10);
     assert.equal(state.threads[0].free_question_used, false);
@@ -648,14 +663,14 @@ test("AI가 실패하면 무료 질문 기록을 남기지 않는다", async () 
       model: "mock",
       latencyMs: 4,
     });
-    await openRoom();
-    const failed = await sendChatQuestionAction("mago", questionText);
+    const threadId = await openRoom();
+    const failed = await sendChatQuestionAction("mago", threadId, questionText);
     assert.deepEqual(failed, { ok: false, error: "ai_failed" });
     assert.equal(state.threads[0].free_question_used, false);
     assert.equal(state.attempts.length, 0);
     assert.equal(state.messages.length, 0);
     generateImpl = async () => successResult();
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const sent = await sendChatQuestionAction("mago", threadId, questionText);
     assert.equal(sent.ok, true);
     assert.equal(state.attempts.length, 1);
     assert.equal(state.attempts[0].client_key_hash, chatHash());
@@ -668,16 +683,17 @@ test("상담권 질문은 무료 질문 기록에 넣지 않는다", async () =>
   reset();
   try {
     signIn();
-    await openRoom();
+    const threadId = await openRoom();
     state.threads[0].free_question_used = true;
     const pass = seedPass();
     const hash = chatHash();
     for (let index = 0; index < 5; index += 1) {
       seedAttempt(hash, new Date().toISOString());
     }
-    const sent = await sendChatQuestionAction("mago", questionText);
+    const sent = await sendChatQuestionAction("mago", threadId, questionText);
     assert.equal(sent.ok, true);
     assert.equal(state.attempts.length, 5);
+    assert.equal(sent.room.messages.length, 2);
     assert.equal(
       state.attempts.every((row) => row.client_key_hash === hash),
       true,
@@ -693,14 +709,14 @@ test("상담권 질문은 무료 질문 기록에 넣지 않는다", async () =>
 test("접속 키를 만들 수 없으면 막지 않고 코드만 남긴다", async () => {
   reset();
   try {
-    await openRoom();
+    const threadId = await openRoom();
     const unknownHash = chatHash("unknown");
     for (let index = 0; index < 5; index += 1) {
       seedAttempt(unknownHash, new Date().toISOString());
     }
     headerState.value = new Headers();
     logs.length = 0;
-    const empty = await sendChatQuestionAction("mago", questionText);
+    const empty = await sendChatQuestionAction("mago", threadId, questionText);
     assert.equal(empty.ok, true);
     assert.equal(state.attempts.length, 5);
     assert.deepEqual(logs, [["error", "chat_free_limit_no_key"]]);
@@ -709,7 +725,7 @@ test("접속 키를 만들 수 없으면 막지 않고 코드만 남긴다", asy
     state.threads[0].free_question_used = false;
     headerState.explode = new Error("header-store-down 203.0.113.10");
     logs.length = 0;
-    const thrown = await sendChatQuestionAction("mago", questionText);
+    const thrown = await sendChatQuestionAction("mago", threadId, questionText);
     assert.equal(thrown.ok, true);
     assert.equal(state.attempts.length, 5);
     assert.deepEqual(logs, [["error", "chat_free_limit_no_key"]]);
@@ -722,12 +738,12 @@ test("접속 키를 만들 수 없으면 막지 않고 코드만 남긴다", asy
 test("횟수를 읽지 못하면 무료 질문을 확정하지 않는다", async () => {
   reset();
   try {
-    await openRoom();
+    const threadId = await openRoom();
     state.attemptSelectError = {
       code: "42P01",
       message: `${clientIp} ${questionText} 1992-08-15`,
     };
-    const failed = await sendChatQuestionAction("mago", questionText);
+    const failed = await sendChatQuestionAction("mago", threadId, questionText);
     assert.deepEqual(failed, { ok: false, error: "ai_failed" });
     assert.equal(state.threads[0].free_question_used, false);
     assert.equal(state.attempts.length, 0);
@@ -746,12 +762,12 @@ test("무료 제한 코드는 질문보다 먼저 보고 성공 뒤에만 기록
   const gate = body.indexOf("allowChatFreeQuestion");
   const blocked = body.indexOf('gate.error === "free_limit"');
   const claim = body.indexOf("claimFree(");
-  const saved = body.indexOf("if (!saved)");
+  const saved = body.indexOf("if (saveError)");
   const record = body.indexOf("recordChatFreeAttempt");
   assert.equal(gate >= 0 && blocked > gate && claim > blocked, true);
   assert.equal(saved >= 0 && record > saved, true);
   const actions = readSource("lib/ai-saju/chat/actions.ts");
-  assert.match(actions, /"disabled" \| "free_limit"/);
+  assert.match(ask, /\| "free_limit"/);
   assert.equal(
     /export const (dynamic|revalidate|runtime|maxDuration)/.test(
       `${ask}\n${actions}\n${readSource("lib/ai-saju/chat/free-limit.ts")}`,

@@ -50,7 +50,7 @@ export type SendChatResult =
   | {
       ok: false;
       error:
-        | "need_birth"
+        | "thread_unavailable"
         | "free_used"
         | "need_login"
         | "pass_empty"
@@ -586,12 +586,20 @@ function messageView(row: MessageRow, reveal: boolean): ChatMessageView | null {
   });
 }
 
-async function loadMessageViews(db: ChatDb, threadId: string, reveal: boolean) {
-  const { data, error } = await db
+async function loadMessageViews(
+  db: ChatDb,
+  threadId: string,
+  reveal: boolean,
+  owner?: OwnedReader,
+) {
+  const query = db
     .from("saju_chat_messages")
-    .select("*")
+    .select(owner ? ownedMessageColumns : "*")
     .eq("thread_id", threadId)
     .order("created_at", { ascending: true });
+  const { data, error } = await (owner
+    ? whereMessageOwner(query, owner)
+    : query);
   if (error) failDb(error);
   if (!Array.isArray(data)) return [];
   const views: ChatMessageView[] = [];
@@ -609,11 +617,12 @@ async function buildRoom(
   characterKey: SajuChatCharacterKey,
   userId: string | null,
   thread: ThreadRow | null,
+  owner?: OwnedReader,
 ) {
   const passes = userId ? await loadPasses(db, userId) : [];
   const facts = describeRoom(thread, userId !== null, passes, Date.now());
   const messages = thread
-    ? await loadMessageViews(db, thread.id, facts.reveal)
+    ? await loadMessageViews(db, thread.id, facts.reveal, owner)
     : [];
   return {
     characterKey: thread?.characterKey ?? characterKey,
@@ -724,11 +733,46 @@ export async function openChatThread(
   }
 }
 
-async function claimFree(db: ChatDb, threadId: string) {
-  const { data, error } = await db
-    .from("saju_chat_threads")
-    .update({ free_question_used: true })
-    .eq("id", threadId)
+function whereSendThread(
+  query: Query,
+  threadId: string,
+  characterKey: SajuChatCharacterKey,
+  owner: OwnedReader,
+) {
+  return whereOwner(
+    query.eq("id", threadId).eq("character_key", characterKey),
+    owner,
+  );
+}
+
+async function findSendThread(
+  db: ChatDb,
+  threadId: string,
+  characterKey: SajuChatCharacterKey,
+  owner: OwnedReader,
+) {
+  const { data, error } = await whereSendThread(
+    db.from("saju_chat_threads").select("*"),
+    threadId,
+    characterKey,
+    owner,
+  ).maybeSingle();
+  if (error) failDb(error);
+  const thread = readThread(data);
+  if (thread?.id !== threadId || thread.characterKey !== characterKey) {
+    return null;
+  }
+  const rowOwner = readOwnerFields(data as Record<string, unknown>);
+  return rowOwner && sameOwner(rowOwner, owner) ? thread : null;
+}
+
+async function claimFree(db: ChatDb, thread: ThreadRow, owner: OwnedReader) {
+  const { data, error } = await whereSendThread(
+    db.from("saju_chat_threads").update({ free_question_used: true }),
+    thread.id,
+    thread.characterKey,
+    owner,
+  )
     .eq("free_question_used", false)
     .select("id");
   if (error) failDb(error);
@@ -833,7 +877,7 @@ async function composeAnswer(
   db: ChatDb,
   thread: ThreadRow,
   question: string,
-  saving: { locked: boolean; passId: string | null },
+  saving: { locked: boolean; passId: string | null; owner: OwnedReader },
 ) {
   const history = await loadHistory(db, thread.id);
   const built = buildChatRequest({
@@ -843,12 +887,20 @@ async function composeAnswer(
     history,
     question,
   });
-  if (!built.ok) return false;
+  if (!built.ok) return "ai_failed";
   const result = await callModel(built.request);
   await rememberUsage(result);
-  if (!result.ok) return false;
+  if (!result.ok) return "ai_failed";
   const parsed = parseChatAnswer(result.data);
-  if (!parsed.ok) return false;
+  if (!parsed.ok) return "ai_failed";
+  // AI 응답을 기다리는 동안 방이 삭제되거나 소유자가 바뀔 수 있다.
+  const current = await findSendThread(
+    db,
+    thread.id,
+    thread.characterKey,
+    saving.owner,
+  );
+  if (!current) return "thread_unavailable";
   const now = new Date();
   const { error } = await db
     .from("saju_chat_messages")
@@ -875,37 +927,43 @@ async function composeAnswer(
     .select("id");
   if (error) {
     logCode(errorCode(error));
-    return false;
+    return "ai_failed";
   }
-  const touched = await db
-    .from("saju_chat_threads")
-    .update({ last_used_at: new Date(now.getTime() + 1).toISOString() })
-    .eq("id", thread.id)
-    .select("id");
+  const touched = await whereSendThread(
+    db
+      .from("saju_chat_threads")
+      .update({ last_used_at: new Date(now.getTime() + 1).toISOString() }),
+    thread.id,
+    thread.characterKey,
+    saving.owner,
+  ).select("id");
   if (touched.error) logCode(errorCode(touched.error));
-  return true;
+  return null;
 }
 
 export async function askChatQuestion(
   characterKey: unknown,
+  requestedThreadId: unknown,
   question: unknown,
 ): Promise<SendChatResult> {
   const key = readCharacter(characterKey);
+  const threadId = readUuid(requestedThreadId);
+  if (!key || !threadId) return { ok: false, error: "thread_unavailable" };
   const text = readQuestion(question);
-  if (!key || !text) return { ok: false, error: "invalid" };
-  const user = await sessionUserId();
-  if (user === "unavailable") return { ok: false, error: "invalid" };
-  const guestHash = await currentGuestHash();
+  if (!text) return { ok: false, error: "invalid" };
+  const owner = await readChatOwner();
+  if (owner.kind !== "member" && owner.kind !== "guest") {
+    return { ok: false, error: "thread_unavailable" };
+  }
+  const user = owner.kind === "member" ? owner.userId : null;
   const db = adminDb();
-  let threadId: string | null = null;
   let claimed = false;
   let passId: string | null = null;
   let committed = false;
   let freeAttemptHash: string | null = null;
   try {
-    const thread = await findThread(db, key, user, guestHash);
-    if (!thread) return { ok: false, error: "need_birth" };
-    threadId = thread.id;
+    let thread = await findSendThread(db, threadId, key, owner);
+    if (!thread) return { ok: false, error: "thread_unavailable" };
     if (!thread.freeQuestionUsed) {
       const gate = await allowChatFreeQuestion();
       if (!gate.ok) {
@@ -915,41 +973,50 @@ export async function askChatQuestion(
         return { ok: false, error: "ai_failed" };
       }
       freeAttemptHash = gate.clientKeyHash;
-    }
-    claimed = await claimFree(db, thread.id);
-    if (claimed) {
-      const saved = await composeAnswer(db, thread, text, {
-        locked: true,
-        passId: null,
-      });
-      if (!saved) {
-        await clearFree(db, thread.id);
-        return { ok: false, error: "ai_failed" };
+      claimed = await claimFree(db, thread, owner);
+      if (!claimed) {
+        thread = await findSendThread(db, threadId, key, owner);
+        if (!thread) return { ok: false, error: "thread_unavailable" };
       }
-      if (freeAttemptHash) await recordChatFreeAttempt(freeAttemptHash);
-      committed = true;
-      return { ok: true, room: await roomFor(key) };
     }
-    if (!user) return { ok: false, error: "need_login" };
-    passId = await consumePass(db, user);
-    if (!passId) {
-      const bought = await everPaid(db, user);
-      return { ok: false, error: bought ? "pass_empty" : "free_used" };
+
+    if (!claimed) {
+      if (!user) return { ok: false, error: "need_login" };
+      passId = await consumePass(db, user);
+      if (!passId) {
+        const bought = await everPaid(db, user);
+        return { ok: false, error: bought ? "pass_empty" : "free_used" };
+      }
     }
-    const saved = await composeAnswer(db, thread, text, {
-      locked: false,
+
+    const saveError = await composeAnswer(db, thread, text, {
+      locked: claimed,
       passId,
+      owner,
     });
-    if (!saved) {
-      await releasePass(db, passId);
-      return { ok: false, error: "ai_failed" };
+    if (saveError) {
+      if (claimed) await clearFree(db, threadId);
+      if (passId) await releasePass(db, passId);
+      return { ok: false, error: saveError };
     }
     committed = true;
-    return { ok: true, room: await roomFor(key) };
+    if (claimed && freeAttemptHash) {
+      await recordChatFreeAttempt(freeAttemptHash);
+    }
+    return {
+      ok: true,
+      room: await buildRoom(
+        db,
+        key,
+        user,
+        claimed ? { ...thread, freeQuestionUsed: true } : thread,
+        owner,
+      ),
+    };
   } catch (error) {
     logCaught(error);
     if (!committed) {
-      if (claimed && threadId) await clearFree(db, threadId);
+      if (claimed) await clearFree(db, threadId);
       if (passId) await releasePass(db, passId);
     }
     return { ok: false, error: "ai_failed" };
@@ -1017,7 +1084,7 @@ const historyListColumns =
   "id, character_key, created_at, last_used_at, user_id, guest_key_hash";
 const historyRoomColumns =
   "id, character_key, free_question_used, created_at, last_used_at, user_id, guest_key_hash";
-const historyMessageColumns =
+const ownedMessageColumns =
   "id, role, content, locked, created_at, saju_chat_threads!inner(user_id, guest_key_hash)";
 
 export const chatHistoryPageSize = 20;
@@ -1175,7 +1242,7 @@ async function loadOwnedMessageViews(
   const query = whereMessageOwner(
     db
       .from("saju_chat_messages")
-      .select(historyMessageColumns)
+      .select(ownedMessageColumns)
       .eq("thread_id", threadId)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })

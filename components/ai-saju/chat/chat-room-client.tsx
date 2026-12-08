@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { ChatRoom, type ChatAlert } from "@/components/ai-saju/chat/chat-room";
 import {
+  reopenChatRoomAction,
   sendChatQuestionAction,
   startChatThreadAction,
 } from "@/lib/ai-saju/chat/actions";
@@ -21,7 +22,13 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
 
   function ask(question: string) {
     const value = question.trim();
-    if (!value || inflight.current) return;
+    const { characterKey, threadId } = room;
+    if (!value || inflight.current || alert === "thread_unavailable") return;
+    if (!threadId) {
+      setDraft(question);
+      setAlert("thread_unavailable");
+      return;
+    }
     inflight.current = true;
     setAlert(null);
     setBirthError(null);
@@ -29,25 +36,42 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
     setPendingQuestion(value);
     startTransition(async () => {
       try {
-        const result = await sendChatQuestionAction(room.characterKey, value);
+        const result = await sendChatQuestionAction(
+          characterKey,
+          threadId,
+          value,
+        );
         if (result.ok) {
           setRoom(result.room);
-          setDraft("");
           return;
         }
-        if (result.error === "need_birth") {
-          setRoom((current) => ({ ...current, state: "need_birth" }));
-          return;
-        }
-        if (result.error === "free_limit") {
-          setDraft(value);
-          setAlert("free_limit");
-          return;
-        }
-        if (result.error === "ai_failed") setDraft(value);
+        setDraft(question);
         setAlert(result.error);
+      } catch {
+        setDraft(question);
+        setAlert("ai_failed");
       } finally {
         setPendingQuestion(null);
+        inflight.current = false;
+      }
+    });
+  }
+
+  function reopen() {
+    if (inflight.current) return;
+    inflight.current = true;
+    startTransition(async () => {
+      try {
+        const result = await reopenChatRoomAction(room.characterKey);
+        if (result.ok) {
+          setRoom(result.room);
+          setAlert(null);
+        } else {
+          setAlert(result.error);
+        }
+      } catch {
+        setAlert("thread_unavailable");
+      } finally {
         inflight.current = false;
       }
     });
@@ -67,7 +91,6 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
         );
         if (result.ok) {
           setRoom(result.room);
-          setDraft("");
           setAlert(null);
           return;
         }
@@ -91,6 +114,7 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
       passRemaining={room.passRemaining ?? undefined}
       isMember={room.isMember}
       alert={alert}
+      onReopen={reopen}
       pendingQuestion={pendingQuestion}
       sending={isPending || pendingQuestion !== null}
       draftValue={draft}

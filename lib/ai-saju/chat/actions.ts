@@ -6,7 +6,9 @@ import type { SajuInput } from "@/lib/saju";
 import type { SajuChatCharacterKey, SajuChatGender } from "./prompt";
 import {
   askChatQuestion,
+  loadChatRoom,
   openChatThread,
+  type ChatRoomData,
   type SendChatResult,
   type StartChatResult,
 } from "./service";
@@ -22,8 +24,18 @@ export async function startChatThreadAction(
 
 export async function sendChatQuestionAction(
   characterKey: SajuChatCharacterKey,
+  threadId: string,
   question: string,
-): Promise<SendChatResult | { ok: false; error: "disabled" | "free_limit" }> {
+): Promise<SendChatResult | { ok: false; error: "disabled" }> {
   if (!isAiSajuChatEnabled()) return { ok: false, error: "disabled" };
-  return askChatQuestion(characterKey, question);
+  return askChatQuestion(characterKey, threadId, question);
+}
+
+export async function reopenChatRoomAction(
+  characterKey: SajuChatCharacterKey,
+): Promise<
+  { ok: true; room: ChatRoomData } | { ok: false; error: "disabled" }
+> {
+  if (!isAiSajuChatEnabled()) return { ok: false, error: "disabled" };
+  return { ok: true, room: await loadChatRoom(characterKey) };
 }
