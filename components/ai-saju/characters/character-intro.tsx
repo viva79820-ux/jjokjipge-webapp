@@ -18,9 +18,11 @@ const virtualCounselorNote =
 export function CharacterIntro({
   characterKey,
   product,
+  chatOpen,
 }: {
   characterKey: AiSajuCharacterKey;
   product: { slug: string; displayName: string } | null;
+  chatOpen: boolean;
 }) {
   const character = aiSajuCharacterByKey[characterKey];
   const preview = characterPreviewButton(product);
@@ -78,7 +80,7 @@ export function CharacterIntro({
             href={`/ai-saju/chat/${characterKey}`}
             className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
           >
-            대화하기 · 1/31 열려요
+            {chatOpen ? "대화하기" : "대화 준비 중"}
           </Link>
         </div>
       </div>

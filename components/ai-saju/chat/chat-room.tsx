@@ -687,7 +687,7 @@ function Composer({
     state === "need_birth"
       ? "사주 정보를 먼저 입력해 주세요"
       : inputDisabled
-        ? "1/31 열려요"
+        ? "대화 준비 중"
         : "질문을 입력해 주세요";
 
   return (

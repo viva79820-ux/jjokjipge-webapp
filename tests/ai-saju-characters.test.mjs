@@ -90,8 +90,8 @@ test("상품이 없으면 미리보기 버튼을 만들지 않는다", () => {
 
 test("대화하기는 그 상담사 채팅방으로 연결된다", () => {
   assert.match(intro, /href=\{`\/ai-saju\/chat\/\$\{characterKey\}`\}/);
-  assert.match(intro, /대화하기 · 1\/31 열려요/);
-  assert.equal(/<button[\s\S]*대화하기 · 1\/31 열려요/.test(intro), false);
+  assert.match(intro, /chatOpen \? "대화하기" : "대화 준비 중"/);
+  assert.match(page, /chatOpen=\{isAiSajuChatEnabled\(\)\}/);
 });
 
 test("원형 사진 확대는 선녀에게만 있다", () => {
