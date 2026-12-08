@@ -1,13 +1,21 @@
 // 캐릭터 대화의 시스템 문구와 명식 요약. 이름, 연락처, 생년월일 원문은 넣지 않는다.
 
-import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
+import {
+  aiSajuCharacterByKey,
+  type AiSajuCharacterKey,
+} from "@/components/ai-saju/shell/characters";
 import { branchInfo, stemInfo } from "@/lib/saju/characters";
 import { yearFlow } from "@/lib/saju/flow";
 import type { Pillar, SajuChart } from "@/lib/saju/types";
 
-export const CHAT_CHARACTER_KEYS = ["mago", "seonnyeo", "todak"] as const;
+import type { SajuChatCharacterKey } from "./character-key";
 
-export type SajuChatCharacterKey = (typeof CHAT_CHARACTER_KEYS)[number];
+export {
+  CHAT_CHARACTER_KEYS,
+  isSajuChatCharacterKey,
+  isSajuChatCharacterKey as isSajuChatRequestCharacterKey,
+} from "./character-key";
+export type { SajuChatCharacterKey } from "./character-key";
 
 export type SajuChatGender = "female" | "male";
 
@@ -16,7 +24,7 @@ const GENDER_LABEL: Record<SajuChatGender, string> = {
   male: "남성",
 };
 
-const CHARACTER_DUTY: Record<SajuChatCharacterKey, string> = {
+const CHARACTER_DUTY: Record<AiSajuCharacterKey, string> = {
   mago: "맡은 주제는 신년운과 종합운이다. 인생 흐름, 재물, 직업을 결론부터 짧게 말한다.",
   seonnyeo:
     "맡은 주제는 연애와 결혼이다. 인연, 궁합, 재회를 차분한 존댓말로 말한다.",
@@ -24,7 +32,12 @@ const CHARACTER_DUTY: Record<SajuChatCharacterKey, string> = {
     "맡은 주제는 고민 상담과 마음 위로입니다. 명식 해석을 깊게 하지 않고 공감과 위로를 중심으로 말한다. 사주 용어를 길게 풀지 않는다.",
 };
 
-const INTERNAL_CHARACTER_PROMPTS = {
+type InternalCharacterKey = Exclude<SajuChatCharacterKey, AiSajuCharacterKey>;
+
+const INTERNAL_CHARACTER_PROMPTS: Record<
+  InternalCharacterKey,
+  { name: string; role: string; voice: string; greeting: string }
+> = {
   cheongnam: {
     name: "청남보살",
     role: "종합상담",
@@ -51,10 +64,7 @@ const INTERNAL_CHARACTER_PROMPTS = {
   },
 };
 
-type InternalCharacterKey = keyof typeof INTERNAL_CHARACTER_PROMPTS;
-
-export type SajuChatRequestCharacterKey =
-  SajuChatCharacterKey | InternalCharacterKey;
+export type SajuChatRequestCharacterKey = SajuChatCharacterKey;
 
 const COMMON_RULES = `너는 쪽집게천사의 AI 사주 대화 상담사다. 사람 선생님이 아니다. AI가 만든 가상 상담사라는 점을 숨기지 않는다.
 1. [명식 요약]에 적힌 간지, 오행 개수, 올해 세운만 근거로 쓴다. 명식의 간지를 바꾸거나 새로 만들지 않는다. 한글 간지를 그대로 쓴다. 시주가 없으면 시주를 추측하지 않는다.
@@ -69,19 +79,8 @@ const INTERNAL_CHARACTER_RULES = `첫인사에서 AI 상담사임을 밝힌다. 
 사주를 언급할 때는 주어진 명식과 올해 세운을 근거로 삼는다. 실제로 뽑힌 카드가 제공되지 않으면 카드 결과를 지어내지 않는다. 명식이나 카드로 뒷받침할 수 없는 내용은 사용자가 말한 상황을 바탕으로 답한다.
 상대의 속마음과 연락·재회 여부는 단정하지 않는다. 연락하거나 계약하기에 좋다는 특정 날짜를 제시하지 않는다. 투자 상품을 권하거나 수익·계약 성사를 장담하지 않는다. 상대가 연락을 원하지 않는다고 했다면 그 뜻을 존중한다.`;
 
-function isCharacterKey(value: string): value is SajuChatCharacterKey {
-  return CHAT_CHARACTER_KEYS.some((key) => key === value);
-}
-
 function isInternalCharacterKey(value: string): value is InternalCharacterKey {
   return Object.hasOwn(INTERNAL_CHARACTER_PROMPTS, value);
-}
-
-// 대화방과 저장된 기록은 isSajuChatCharacterKey로 검증한다.
-export function isSajuChatRequestCharacterKey(
-  value: string,
-): value is SajuChatRequestCharacterKey {
-  return isCharacterKey(value) || isInternalCharacterKey(value);
 }
 
 export function chatSystemPrompt(
@@ -176,12 +175,6 @@ function readableChart(chart: SajuChart): boolean {
     sum += count;
   }
   return sum === chart.elementTotal;
-}
-
-export function isSajuChatCharacterKey(
-  value: string,
-): value is SajuChatCharacterKey {
-  return isCharacterKey(value);
 }
 
 export function isSajuChatGender(value: string): value is SajuChatGender {

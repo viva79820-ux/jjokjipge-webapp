@@ -5,10 +5,8 @@ import type {
   ChatMessageView,
   ChatRoomState,
 } from "@/components/ai-saju/chat/types";
-import {
-  aiSajuCharacterByKey,
-  type AiSajuCharacterKey,
-} from "@/components/ai-saju/shell/characters";
+import { chatCharacterProfile } from "@/components/ai-saju/chat/character-profile";
+import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -25,13 +23,13 @@ const seoulTime = new Intl.DateTimeFormat("ko-KR", {
 
 export type ChatHistoryListItem = {
   id: string;
-  characterKey: AiSajuCharacterKey;
+  characterKey: SajuChatCharacterKey;
   createdAt: string;
   lastUsedAt: string;
 };
 
 export type ChatHistoryRoomView = {
-  characterKey: AiSajuCharacterKey;
+  characterKey: SajuChatCharacterKey;
   state: ChatRoomState;
   messages: ChatMessageView[];
   passRemaining: number | null;
@@ -248,7 +246,7 @@ export function ChatHistoryView(props: ChatHistoryViewProps) {
                   className={`flex min-h-11 cursor-pointer flex-col justify-center gap-0.5 rounded-card border border-border bg-surface px-3.5 py-3 ${focus}`}
                 >
                   <span className="text-subtitle font-bold">
-                    {aiSajuCharacterByKey[item.characterKey].name}
+                    {chatCharacterProfile(item.characterKey).name}
                   </span>
                   {when ? (
                     <span className="text-caption text-muted">{when}</span>

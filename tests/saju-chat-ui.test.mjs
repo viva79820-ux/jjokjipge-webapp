@@ -96,7 +96,7 @@ const reason = "가을에 물길을 따라 움직이면 좋아요.";
 
 test("잘못된 상담사 키는 찾지 않고 스위치가 꺼지면 풀이로 보낸다", () => {
   assert.match(page, /params: Promise<\{ character: string \}>/);
-  assert.match(page, /if \(!isAiSajuCharacterKey\(key\)\) notFound\(\)/);
+  assert.match(page, /if \(!isSajuChatCharacterKey\(key\)\) notFound\(\)/);
   assert.match(page, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.equal(
     /\bexport const (dynamic|revalidate|runtime)\b/.test(page),
@@ -111,7 +111,26 @@ test("잘못된 상담사 키는 찾지 않고 스위치가 꺼지면 풀이로 
   assert.equal(page.includes('role: "user"'), false);
   assert.equal(page.includes('role: "assistant"'), false);
   assert.equal(page.includes("lib/ai-saju/chat/prompt"), false);
-  assert.equal(room.includes("lib/ai-saju/chat"), false);
+  assert.match(room, /import type \{ SajuChatCharacterKey \}/);
+  assert.equal(room.includes("lib/ai-saju/chat/prompt"), false);
+});
+
+test("새 상담사 대화방에 해당 이름과 초상을 표시한다", () => {
+  for (const [character, name, portrait] of [
+    ["cheongnam", "청남보살", "cheongnam.png"],
+    ["dosa", "쪽집게도사", "dosa.webp"],
+    ["dasibom", "다시봄(재회천사)", "dasibom.png"],
+  ]) {
+    const html = renderRoom({
+      character,
+      state: "ready",
+      messages: [],
+      suggestedQuestions: [],
+    });
+    assert.ok(html.includes(name));
+    assert.ok(html.includes(`/images/ai-saju/${portrait}`));
+    assert.match(html, /AI가 만든 가상 상담사/);
+  }
 });
 
 test("잠긴 답에는 이유 문장을 그리지 않는다", () => {

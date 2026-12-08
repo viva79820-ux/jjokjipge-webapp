@@ -528,6 +528,66 @@ function assistantView(room) {
   return room.messages.find((message) => message.role === "assistant");
 }
 
+test("새 상담사 방에 질문과 답을 저장하고 소유자만 이전 대화를 읽는다", async () => {
+  reset();
+  try {
+    signIn();
+    const pass = seedPass();
+    const ids = new Set();
+    for (const key of ["cheongnam", "dosa", "dasibom"]) {
+      const opened = await startChatThreadAction(key, "female", birth);
+      assert.equal(opened.ok, true);
+      const id = opened.room.threadId;
+      ids.add(id);
+      assert.equal(opened.room.characterKey, key);
+      const text = `가상 질문 ${key}`;
+      const first = await sendChatQuestionAction(key, id, text);
+      assert.equal(first.ok, true);
+      assert.equal(first.room.threadId, id);
+      assert.equal(first.room.messages[0].text, text);
+      assert.ok(assistantView(first.room));
+      const stored = state.messages.filter((row) => row.thread_id === id);
+      assert.deepEqual(stored.map((row) => row.role), ["user", "assistant"]);
+      assert.equal(stored[1].locked, true);
+      assert.equal(stored[1].pass_id, null);
+      assert.equal(pass.questions_used, 0);
+      const history = await loadChatHistoryRoom(id);
+      assert.equal(history.room.characterKey, key);
+      assert.deepEqual(history.room.messages, first.room.messages);
+      assert.equal((await loadChatRoom(key)).threadId, id);
+    }
+    assert.equal(ids.size, 3);
+    const listed = await loadChatHistory();
+    assert.deepEqual(new Set(listed.items.map((item) => item.id)), ids);
+
+    const firstId = [...ids][0];
+    assert.deepEqual(
+      await sendChatQuestionAction("dosa", firstId, questionText),
+      { ok: false, error: "thread_unavailable" },
+    );
+    const followUp = await sendChatQuestionAction(
+      "cheongnam",
+      firstId,
+      questionText,
+    );
+    assert.equal(followUp.ok, true);
+    assert.equal(pass.questions_used, 1);
+    assert.equal(state.messages.at(-1).pass_id, pass.id);
+    assert.equal(state.messages.at(-1).locked, false);
+
+    session.data = { user: { id: randomUUID() } };
+    assert.deepEqual((await loadChatHistory()).items, []);
+    assert.equal((await loadChatHistoryRoom(firstId)).room, null);
+    session.data = { user: null };
+    session.error = { name: "AuthSessionMissingError" };
+    guestHash("b".repeat(43));
+    assert.deepEqual((await loadChatHistory()).items, []);
+    assert.equal((await loadChatHistoryRoom(firstId)).room, null);
+  } finally {
+    restore();
+  }
+});
+
 test("대화방 상태는 다섯 가지다", async () => {
   reset();
   try {

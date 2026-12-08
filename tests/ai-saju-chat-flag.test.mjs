@@ -287,6 +287,27 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   assert.match(both.html, />대화하기</);
   assert.match(both.html, /href="\/ai-saju\/chat\/history"/);
   assert.match(both.html, />이전 대화</);
+  for (const [key, name] of [
+    ["cheongnam", "청남보살"],
+    ["dosa", "쪽집게도사"],
+    ["dasibom", "다시봄(재회천사)"],
+  ]) {
+    assert.equal(both.html.includes(`/ai-saju/chat/${key}`), false);
+    assert.deepEqual(await withFlags("1", "1", () => openCharacter(key)), {
+      opened: true,
+      loads: 1,
+    });
+    const metadata = await withFlags("1", "1", () =>
+      characterPage.generateMetadata({
+        params: Promise.resolve({ character: key }),
+      }),
+    );
+    assert.ok(metadata.title.startsWith(`${name} 대화`));
+    assert.deepEqual(await withFlags("1", "0", () => openCharacter(key)), {
+      redirect: "/ai-saju/chat",
+      loads: 0,
+    });
+  }
 
   assert.deepEqual(
     await withFlags(undefined, "1", () => openCharacter("mago")),

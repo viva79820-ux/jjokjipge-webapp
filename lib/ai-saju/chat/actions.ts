@@ -3,7 +3,8 @@
 import { isAiSajuChatEnabled } from "@/lib/ai-saju/feature";
 import type { SajuInput } from "@/lib/saju";
 
-import type { SajuChatCharacterKey, SajuChatGender } from "./prompt";
+import type { SajuChatCharacterKey } from "./character-key";
+import type { SajuChatGender } from "./prompt";
 import {
   askChatQuestion,
   loadChatRoom,

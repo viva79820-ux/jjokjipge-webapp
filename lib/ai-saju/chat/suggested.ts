@@ -1,10 +1,14 @@
 // 대화 첫 화면의 추천 질문. 마고는 S08 시안 문구를 그대로 둔다.
 // 선녀와 토닥은 시안에 질문이 없어 같은 길이의 질문체로 적었다.
 
-import type { SajuChatCharacterKey } from "./prompt";
+import {
+  isAiSajuCharacterKey,
+  type AiSajuCharacterKey,
+} from "@/components/ai-saju/shell/characters";
+import type { SajuChatCharacterKey } from "./character-key";
 
 export const CHAT_SUGGESTED_QUESTIONS: Record<
-  SajuChatCharacterKey,
+  AiSajuCharacterKey,
   readonly [string, string, string, string]
 > = {
   mago: [
@@ -29,6 +33,8 @@ export const CHAT_SUGGESTED_QUESTIONS: Record<
 
 export function suggestedQuestions(
   characterKey: SajuChatCharacterKey,
-): readonly [string, string, string, string] {
-  return CHAT_SUGGESTED_QUESTIONS[characterKey];
+): readonly string[] {
+  return isAiSajuCharacterKey(characterKey)
+    ? CHAT_SUGGESTED_QUESTIONS[characterKey]
+    : [];
 }

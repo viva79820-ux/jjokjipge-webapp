@@ -413,18 +413,22 @@ for (const {
   });
 }
 
-test("고객용 대화 목록과 대화방 허용 키는 기존 세 상담사를 유지한다", () => {
+test("공개 대화 목록을 유지하면서 새 상담사를 대화방에서 허용한다", () => {
   const publicKeys = ["mago", "seonnyeo", "todak"];
-  assert.deepEqual(CHAT_CHARACTER_KEYS, publicKeys);
+  assert.deepEqual(CHAT_CHARACTER_KEYS, [
+    ...publicKeys,
+    ...internalCounselors.map(({ key }) => key),
+  ]);
   assert.deepEqual(
     aiSajuCharacters.map(({ key }) => key),
     publicKeys,
   );
   for (const { key } of internalCounselors) {
     assert.equal(isAiSajuCharacterKey(key), false);
-    assert.equal(isSajuChatCharacterKey(key), false);
+    assert.equal(isSajuChatCharacterKey(key), true);
   }
   for (const key of ["unknown", "constructor", "__proto__"]) {
+    assert.equal(isSajuChatCharacterKey(key), false);
     assert.deepEqual(ask({ characterKey: key }), {
       ok: false,
       error: "invalid_character",
