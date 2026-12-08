@@ -5,9 +5,9 @@ import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import {
   aiSajuCharacterByKey,
   characterImageSrc,
-  type AiSajuCharacterKey,
 } from "@/components/ai-saju/shell/characters";
 import { Chip } from "@/components/ui/chip";
+import type { AiSajuProductCharacterKey } from "@/lib/ai-saju/product-detail";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -20,7 +20,7 @@ export function CharacterIntro({
   product,
   chatOpen,
 }: {
-  characterKey: AiSajuCharacterKey;
+  characterKey: AiSajuProductCharacterKey;
   product: { slug: string; displayName: string } | null;
   chatOpen: boolean;
 }) {
@@ -63,9 +63,11 @@ export function CharacterIntro({
               <Chip key={tag}>{tag}</Chip>
             ))}
           </div>
-          <p className="rounded-xl bg-brand-soft px-3.5 py-3 text-body text-brand-deep">
-            {character.signature}
-          </p>
+          {"signature" in character ? (
+            <p className="rounded-xl bg-brand-soft px-3.5 py-3 text-body text-brand-deep">
+              {character.signature}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-col gap-2">
           {preview ? (
@@ -76,12 +78,14 @@ export function CharacterIntro({
               {preview.label}
             </Link>
           ) : null}
-          <Link
-            href={`/ai-saju/chat/${characterKey}`}
-            className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
-          >
-            {chatOpen ? "대화하기" : "대화 준비 중"}
-          </Link>
+          {characterKey !== "dosa" ? (
+            <Link
+              href={`/ai-saju/chat/${characterKey}`}
+              className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
+            >
+              {chatOpen ? "대화하기" : "대화 준비 중"}
+            </Link>
+          ) : null}
         </div>
       </div>
     </article>

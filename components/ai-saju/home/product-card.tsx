@@ -57,12 +57,7 @@ export async function ProductCard({
   const priceLabel = formatSajuWon(product.price);
   const listPriceLabel = sajuListPriceLabel(product.listPrice);
   const area = character.cardRole.split(" · ")[0] ?? character.cardRole;
-  const characterHref =
-    product.characterKey === "dosa"
-      ? `/ai-saju/start/${product.slug}`
-      : `/ai-saju/characters/${product.characterKey}`;
-  const characterLinkLabel =
-    product.characterKey === "dosa" ? "무료 미리보기" : "소개";
+  const characterHref = `/ai-saju/characters/${product.characterKey}`;
 
   return (
     <article className="flex min-w-0 flex-col gap-3.5 rounded-card border border-border bg-surface px-4 pt-4.5 pb-4 pc:px-5 pc:py-5">
@@ -120,7 +115,7 @@ export async function ProductCard({
       <div className="hidden items-center gap-3.5 pc:flex">
         <Link
           href={characterHref}
-          aria-label={`${character.name} ${characterLinkLabel}`}
+          aria-label={`${character.name} 소개`}
           className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer rounded-full ${focus}`}
         >
           <CharacterAvatar
