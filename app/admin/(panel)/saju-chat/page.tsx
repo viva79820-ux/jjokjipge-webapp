@@ -27,6 +27,7 @@ import {
 } from "@/lib/admin/saju-chat";
 import { sajuCharacterLabels } from "@/lib/admin/saju-product-rules";
 import { formatWon } from "@/lib/products/rules";
+import { SajuChatRefundForm } from "./refund-form";
 
 const description =
   "상담권은 최근 결제한 순이고, 결제 시각이 없으면 만든 순입니다. 날짜와 시각은 한국 시간입니다.";
@@ -165,6 +166,7 @@ function OrderLookup({
   result?: SajuChatOrderLookup;
 }) {
   const query = result && result.status !== "invalid" ? result.query : "";
+  const order = result?.status === "found" ? result.order : null;
   return (
     <section className="min-w-0 space-y-3">
       <h2 className="text-title font-bold">상담권 주문 조회</h2>
@@ -202,7 +204,15 @@ function OrderLookup({
       {result?.status === "not_found" && (
         <p className="text-sm text-muted">일치하는 상담권 주문이 없습니다.</p>
       )}
-      {result?.status === "found" && <OrderDetails order={result.order} />}
+      {order && <OrderDetails order={order} />}
+      {order?.payment_status === "paid" && (
+        <SajuChatRefundForm key={order.id} orderId={order.id} />
+      )}
+      {order?.payment_status === "refunded" && (
+        <p role="status" className="text-sm text-brand">
+          전액 환불을 반영했습니다.
+        </p>
+      )}
     </section>
   );
 }
@@ -232,9 +242,14 @@ function OrderDetails({
         <Badge>{pass ? "발급 완료" : "미발급"}</Badge>
       </Fact>
       {pass && (
-        <Fact label="사용/전체 질문">
-          {pass.questions_used}/{pass.questions_total}
-        </Fact>
+        <>
+          <Fact label="상담권 상태">
+            <Badge>{sajuChatPaymentStatusLabel(pass.payment_status)}</Badge>
+          </Fact>
+          <Fact label="사용/전체 질문">
+            {pass.questions_used}/{pass.questions_total}
+          </Fact>
+        </>
       )}
     </dl>
   );

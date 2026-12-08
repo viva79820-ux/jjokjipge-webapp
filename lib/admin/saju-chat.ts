@@ -100,6 +100,7 @@ type ChatOrderRow = {
   currency: string;
   paid_at: string | null;
   saju_chat_passes: {
+    payment_status: string;
     questions_used: number;
     questions_total: number;
   } | null;
@@ -115,7 +116,7 @@ const passColumns =
 
 // order_id의 고유 외래 키로 상담권을 연결한다. 미발급 주문의 상담권은 null이다.
 const chatOrderColumns =
-  "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(questions_used,questions_total)";
+  "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(payment_status,questions_used,questions_total)";
 
 const passReadError = "AI 대화 상담권 목록을 불러오지 못했습니다.";
 const summaryReadError = "AI 대화 요약을 불러오지 못했습니다.";
