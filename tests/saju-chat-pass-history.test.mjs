@@ -10,9 +10,37 @@ const member = { id: "10000000-0000-4000-8000-000000000001" };
 const otherMember = { id: "10000000-0000-4000-8000-000000000002" };
 const orderId = "20000000-0000-4000-8000-000000000001";
 const paymentId = `saju-chat-${orderId}`;
+const unissuedOrderId = "20000000-0000-4000-8000-000000000002";
+const otherOrderId = "20000000-0000-4000-8000-000000000003";
+const unpaidOrderId = "20000000-0000-4000-8000-000000000004";
+const refundedOrderId = "20000000-0000-4000-8000-000000000005";
 const dbUrl = "https://chat-pass-history.example.test";
 
-function model({ user = member, authError = null, readError = false } = {}) {
+function loadModule(filename, adapters) {
+  const source = readFileSync(
+    new URL(`../lib/ai-saju/chat/${filename}`, import.meta.url),
+    "utf8",
+  );
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const exports = {};
+  new Function("require", "exports", compiled)((name) => {
+    assert.ok(Object.hasOwn(adapters, name), name);
+    return adapters[name];
+  }, exports);
+  return exports;
+}
+
+function model({
+  user = member,
+  authError = null,
+  readError = false,
+  enabled = true,
+} = {}) {
   const ownPass = {
     id: "own-pass",
     user_id: member.id,
@@ -26,22 +54,86 @@ function model({ user = member, authError = null, readError = false } = {}) {
   };
   const passes = [
     ownPass,
-    { ...ownPass, id: "expired", expires_at: "2026-12-02T00:00:00Z" },
-    { ...ownPass, id: "refunded", payment_status: "refunded" },
+    {
+      ...ownPass,
+      id: "expired",
+      order_id: null,
+      expires_at: "2026-12-02T00:00:00Z",
+    },
+    { ...ownPass, id: "refunded", order_id: null, payment_status: "refunded" },
     { ...ownPass, id: "used", questions_used: 10, order_id: null },
-    { ...ownPass, id: "others-pass", user_id: otherMember.id },
+    { ...ownPass, id: "others-pass", order_id: null, user_id: otherMember.id },
+  ];
+  const orders = [
+    { id: orderId, user_id: member.id, payment_status: "paid" },
+    { id: unissuedOrderId, user_id: member.id, payment_status: "paid" },
+    { id: otherOrderId, user_id: otherMember.id, payment_status: "paid" },
+    { id: unpaidOrderId, user_id: member.id, payment_status: "pending" },
+    { id: refundedOrderId, user_id: member.id, payment_status: "refunded" },
   ];
   const calls = [];
+  const refreshedPaths = [];
+  let failIssue = false;
   const db = createClient(dbUrl, "fixture-key", {
     global: {
       async fetch(input, init) {
-        calls.push("read");
         const url = new URL(input);
         assert.equal(url.origin, dbUrl);
+        const params = url.searchParams;
+
+        if (url.pathname === "/rest/v1/saju_chat_orders") {
+          assert.equal(init.method, "GET");
+          assert.equal(params.get("user_id"), `eq.${user.id}`);
+          assert.equal(params.get("payment_status"), "eq.paid");
+          const idFilter = params.get("id");
+          calls.push(idFilter ? "read-order" : "list-orders");
+          if (readError) return Response.json({}, { status: 403 });
+          if (idFilter) {
+            assert.equal(params.get("select"), "id");
+          } else {
+            assert.equal(params.get("select"), "id,saju_chat_passes()");
+            assert.equal(params.get("saju_chat_passes"), "is.null");
+          }
+          const matching = orders.filter(
+            (row) =>
+              `eq.${row.user_id}` === params.get("user_id") &&
+              `eq.${row.payment_status}` === params.get("payment_status") &&
+              (idFilter
+                ? `eq.${row.id}` === idFilter
+                : !passes.some((pass) => pass.order_id === row.id)),
+          );
+          return Response.json(matching.map(({ id }) => ({ id })));
+        }
+
+        if (url.pathname === "/rest/v1/rpc/issue_saju_chat_pass") {
+          calls.push("issue");
+          assert.equal(init.method, "POST");
+          assert.equal(params.get("select"), "id");
+          const { p_order_id: id } = JSON.parse(init.body);
+          const order = orders.find((row) => row.id === id);
+          if (failIssue || !order || order.payment_status !== "paid") {
+            return Response.json({ message: paymentId }, { status: 400 });
+          }
+          // 기존 RPC처럼 주문 하나에 상담권 하나를 연결한다.
+          let pass = passes.find((row) => row.order_id === id);
+          if (!pass) {
+            pass = {
+              ...ownPass,
+              id: `issued-${id}`,
+              order_id: id,
+              user_id: order.user_id,
+              questions_used: 0,
+            };
+            passes.push(pass);
+          }
+          return Response.json({ id: pass.id });
+        }
+
+        calls.push("read-passes");
         assert.equal(url.pathname, "/rest/v1/saju_chat_passes");
         assert.equal(init.method, "GET");
-        assert.equal(url.searchParams.get("user_id"), `eq.${user.id}`);
-        const columns = url.searchParams.get("select").split(",");
+        assert.equal(params.get("user_id"), `eq.${user.id}`);
+        const columns = params.get("select").split(",");
         assert.ok(columns.includes("order_id"));
         assert.ok(!columns.includes("payment_id"));
         if (readError) return Response.json({}, { status: 500 });
@@ -58,18 +150,14 @@ function model({ user = member, authError = null, readError = false } = {}) {
     },
   });
 
-  const source = readFileSync(
-    new URL("../lib/ai-saju/chat/pass-history.ts", import.meta.url),
-    "utf8",
-  );
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-  }).outputText;
   const adapters = {
     "server-only": {},
+    "next/cache": {
+      revalidatePath(path) {
+        refreshedPaths.push(path);
+      },
+    },
+    "@/lib/ai-saju/feature": { isAiSajuChatEnabled: () => enabled },
     "@/lib/supabase/server": {
       async createClient() {
         return {
@@ -89,19 +177,25 @@ function model({ user = member, authError = null, readError = false } = {}) {
       },
     },
   };
-  const exports = {};
-  new Function("require", "exports", compiled)((name) => {
-    assert.ok(Object.hasOwn(adapters, name), name);
-    return adapters[name];
-  }, exports);
-  return { load: exports.loadChatPassHistory, calls };
+  return {
+    load: loadModule("pass-history.ts", adapters).loadChatPassHistory,
+    retry: loadModule("pass-issue-retry-action.ts", adapters)
+      .retrySajuChatPassIssue,
+    calls,
+    refreshedPaths,
+    passes,
+    setIssueFailure(value) {
+      failIssue = value;
+    },
+  };
 }
 
 test("회원별 상담권, 주문 UUID, 상태별 남은 질문만 반환한다", async () => {
   const { load, calls } = model();
   const result = await load();
   assert.equal(result.kind, "list");
-  assert.deepEqual(calls, ["auth", "admin", "read"]);
+  assert.deepEqual(calls, ["auth", "admin", "list-orders", "read-passes"]);
+  assert.deepEqual(result.unissuedOrderIds, [unissuedOrderId]);
   assert.deepEqual(
     result.items.map(({ id, status, remaining }) => [id, status, remaining]),
     [
@@ -119,6 +213,7 @@ test("회원별 상담권, 주문 UUID, 상태별 남은 질문만 반환한다"
 
   const otherResult = await model({ user: otherMember }).load();
   assert.equal(otherResult.kind, "list");
+  assert.deepEqual(otherResult.unissuedOrderIds, [otherOrderId]);
   assert.deepEqual(
     otherResult.items.map(({ id }) => id),
     ["others-pass"],
@@ -144,4 +239,70 @@ test("미로그인·익명 세션·인증 오류는 상담권을 조회하지 �
 test("상담권 조회 오류는 빈 목록으로 표시하지 않는다", async () => {
   const { load } = model({ readError: true });
   assert.deepEqual(await load(), { kind: "error" });
+});
+
+test("발급 실패 뒤 다시 확인하면 상담권이 내역에 표시된다", async () => {
+  const fixture = model();
+  fixture.setIssueFailure(true);
+  assert.match(await fixture.retry(unissuedOrderId), /다시 시도/);
+  assert.deepEqual(fixture.refreshedPaths, []);
+  assert.deepEqual((await fixture.load()).unissuedOrderIds, [unissuedOrderId]);
+
+  fixture.setIssueFailure(false);
+  assert.equal(await fixture.retry(unissuedOrderId), null);
+  assert.deepEqual(fixture.refreshedPaths, ["/ai-saju/chat/history/passes"]);
+  const history = await fixture.load();
+  assert.deepEqual(history.unissuedOrderIds, []);
+  const issued = history.items.find(
+    ({ orderId }) => orderId === unissuedOrderId,
+  );
+  assert.equal(issued?.status, "사용 가능");
+  assert.equal(issued?.remaining, 10);
+});
+
+test("동시에 발급을 확인해도 주문당 상담권은 하나만 생긴다", async () => {
+  const { retry, passes, calls, refreshedPaths } = model();
+  assert.deepEqual(
+    await Promise.all([retry(unissuedOrderId), retry(unissuedOrderId)]),
+    [null, null],
+  );
+  assert.equal(calls.filter((call) => call === "issue").length, 2);
+  assert.equal(
+    passes.filter((pass) => pass.order_id === unissuedOrderId).length,
+    1,
+  );
+  assert.equal(refreshedPaths.length, 2);
+});
+
+test("이미 발급된 주문은 기존 상담권을 유지하고 내역을 갱신한다", async () => {
+  const { retry, passes, refreshedPaths } = model();
+  const before = structuredClone(passes);
+  assert.equal(await retry(orderId), null);
+  assert.deepEqual(passes, before);
+  assert.deepEqual(refreshedPaths, ["/ai-saju/chat/history/passes"]);
+});
+
+test("타인·미결제·환불 주문은 발급 RPC를 호출하지 않는다", async () => {
+  const { retry, calls, refreshedPaths } = model();
+  for (const id of [otherOrderId, unpaidOrderId, refundedOrderId]) {
+    assert.match(await retry(id), /확인할 수 있는 주문이 없어요/);
+  }
+  assert.equal(calls.filter((call) => call === "read-order").length, 3);
+  assert.ok(!calls.includes("issue"));
+  assert.deepEqual(refreshedPaths, []);
+});
+
+test("미로그인·익명 세션·잘못된 UUID·기능 꺼짐은 주문을 조회하지 않는다", async () => {
+  for (const [options, id] of [
+    [{ user: null }, unissuedOrderId],
+    [{ user: { ...member, is_anonymous: true } }, unissuedOrderId],
+    [{ authError: { name: "AuthRetryableFetchError" } }, unissuedOrderId],
+    [{}, `${unissuedOrderId}\n`],
+    [{ enabled: false }, unissuedOrderId],
+  ]) {
+    const { retry, calls, refreshedPaths } = model(options);
+    assert.equal(typeof (await retry(id)), "string");
+    assert.ok(!calls.includes("admin"));
+    assert.deepEqual(refreshedPaths, []);
+  }
 });

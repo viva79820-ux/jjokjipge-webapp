@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
+import { PassIssueRetryForm } from "@/components/ai-saju/chat/pass-issue-retry-form";
 import { Button } from "@/components/ui/button";
 import { loadChatPassHistory } from "@/lib/ai-saju/chat/pass-history";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
@@ -66,12 +67,27 @@ async function PassHistory() {
       </p>
     );
   }
-  if (result.items.length === 0) {
+  if (result.items.length === 0 && result.unissuedOrderIds.length === 0) {
     return <p className="text-body text-muted">보유한 상담권이 없어요.</p>;
   }
 
   return (
     <ul className="flex flex-col gap-2">
+      {result.unissuedOrderIds.map((orderId) => (
+        <li
+          key={orderId}
+          className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+        >
+          <p className="text-body font-bold text-brand-deep">
+            결제 완료 · 상담권 미발급
+          </p>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 text-body">
+            <dt className="text-muted">문의용 주문 번호</dt>
+            <dd className="wrap-anywhere">{orderId}</dd>
+          </dl>
+          <PassIssueRetryForm orderId={orderId} />
+        </li>
+      ))}
       {result.items.map((item) => (
         <li
           key={item.id}
