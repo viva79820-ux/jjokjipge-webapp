@@ -326,6 +326,48 @@ test("12월 31일 신년 상품은 다음 해다", () => {
   assert.equal(targetYearFor("love-marriage", now), 2026);
 });
 
+for (const [seoulTime, expectedCurrentYear] of [
+  ["2026-12-31T23:59:59+09:00", 2026],
+  ["2027-01-01T00:00:00+09:00", 2027],
+]) {
+  test(`한국 시간 ${seoulTime}에 상품별 풀이 연도를 저장한다`, async (t) => {
+    const now = new Date(seoulTime);
+    t.mock.timers.enable({ apis: ["Date"], now });
+    useSession(null);
+
+    for (const [slug, character_key, name, expectedYear] of [
+      ["newyear", "mago", "신년 종합운", 2027],
+      ["traditional-saju", "dosa", "정통 종합사주", expectedCurrentYear],
+      ["love-marriage", "seonnyeo", productName, expectedCurrentYear],
+    ]) {
+      await t.test(name, async () => {
+        assert.equal(targetYearFor(slug, now), expectedYear);
+        const fake = fakeDb((call) => {
+          if (call.table === "saju_products") {
+            return visibleProduct(call, [
+              productRow({ slug, character_key, name }),
+            ]);
+          }
+          if (call.table === "saju_orders" && call.op === "insert") {
+            return { data: savedRow(call.payload), error: null };
+          }
+          throw new Error(`unexpected ${call.table} ${call.op}`);
+        });
+
+        const result = await createSajuOrder(
+          null,
+          orderForm({ productSlug: slug }),
+        );
+        assert.equal(result.ok, true);
+        const [insert] = fake.calls.filter(
+          (call) => call.table === "saju_orders" && call.op === "insert",
+        );
+        assert.equal(insert?.payload.target_year, expectedYear);
+      });
+    }
+  });
+}
+
 test("만료 시각은 1년 뒤이고 윤년 2월 29일은 2월 28일이 된다", () => {
   assert.equal(
     expiresAtFrom("2028-02-29T00:00:00.000Z"),
