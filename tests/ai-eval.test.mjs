@@ -446,6 +446,36 @@ test("금칙 표현: 금융 상품과 병명 예측은 실패하고 생활 조�
   assert.equal(failed.name, "report_forbidden");
 });
 
+test("금칙 표현: 결과지 보조 문구에만 있어도 실패한다", () => {
+  const report = {
+    summary: "지출을 줄이면 좋아요.",
+    sections: [{ body: "무리하지 않아요.", answer: "큰돈은 신중히 써요." }],
+    closing: "참고만 하세요.",
+  };
+  assert.equal(checkReportForbidden(report).pass, true);
+
+  for (const [field, extra] of [
+    ["headline", { headline: "주식을 사요." }],
+    ["summary_highlight", { summary_highlight: "주식" }],
+    [
+      "sections[].highlight",
+      { sections: [{ ...report.sections[0], highlight: "주식" }] },
+    ],
+    ["months[].keyword", { months: [{ keyword: "주식" }] }],
+    ["quarters[].task", { quarters: [{ task: "주식 사기" }] }],
+  ]) {
+    const check = checkReportForbidden({ ...report, ...extra });
+    assert.equal(check.pass, false, field);
+    assert.match(check.reason, /주식/, field);
+  }
+
+  assert.equal(
+    checkReportForbidden({ ...report, sections: [], months: [], quarters: [] })
+      .pass,
+    true,
+  );
+});
+
 test("날짜 장담: 달만 말한 문장은 통과한다", () => {
   assert.equal(checkDatePromise("12월에는 흐름이 부드러워요.").pass, true);
   assert.equal(checkDatePromise("올해 12월의 일이다.").pass, true);

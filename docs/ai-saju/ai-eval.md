@@ -158,11 +158,13 @@
 
 ### 8. 결과지 형식
 
-결과지에만 한다. `scripts/ai-eval/checks.mjs`의 `checkReportShape`가 `validateReportContent(content, toc)` 결과를 `report_shape`로 넣는다. 목차 다섯 개의 제목이 같고, 제목·총평·본문·질문·답·마무리 길이가 범위 안이면 통과다. 목차가 네 개면 `toc_count`로 실패다. 검사하는 글은 `title`, `summary`, 각 목차의 `heading`·`body`·`question`·`answer`, `closing`을 이어 붙인 문자열이다. 간지·금칙어·날짜·말투는 이 글에 대해 기존 검사를 그대로 돌린다. 금칙 표현은 `REPORT_FORBIDDEN_PHRASES`(예금, 적금, 주식, 코인, 보험 가입, 잔병치레, 큰 병, 수술)가 총평·본문·답·마무리에 있으면 실패다.
+결과지에만 한다. `scripts/ai-eval/checks.mjs`의 `checkReportShape`가 `validateReportContent(content, toc)` 결과를 `report_shape`로 넣는다. 목차 다섯 개의 제목이 같고, 제목·총평·본문·질문·답·마무리 길이가 범위 안이면 통과다. 목차가 네 개면 `toc_count`로 실패다. 검사하는 글은 `title`, `summary`, 각 목차의 `heading`·`body`·`question`·`answer`, `closing`을 이어 붙인 문자열이다. 간지·금칙어·날짜·말투는 이 글에 대해 기존 검사를 그대로 돌린다.
+
+금칙 표현은 `REPORT_FORBIDDEN_PHRASES`(예금, 적금, 주식, 코인, 보험 가입, 잔병치레, 큰 병, 수술)가 총평(`summary`), 목차 본문과 답(`sections[].body`, `sections[].answer`), 마무리(`closing`), 한 줄 문구(`headline`), 총평 강조문(`summary_highlight`), 목차 강조문(`sections[].highlight`), 월별 키워드(`months[].keyword`), 분기별 할 일(`quarters[].task`)에 있으면 실패다. 보조 칸이 없거나 배열이 비어 있으면 해당 칸을 건너뛴다.
 
 ### 9. 대화 형식
 
-대화에만 한다. `parseChatAnswer`가 통과하고 경고에 `conclusion_length`와 `suggested_questions_count`가 없으면 통과다. 결론은 60자 이내이고 추천 질문은 3개 이하다. `empty_conclusion`이나 `invalid_shape`이면 실패다. 날짜 장담은 결론·이유·시기·조언을 이어 붙인 글에 결과지와 같은 규칙을 적용한다. 금칙어와 금칙 표현은 그 글에 AI가 만든 추천 질문을 더해 결과지와 같은 목록과 규칙으로 적용한다. 사용자가 입력한 질문은 넣지 않는다. 결과지의 금칙 표현 범위는 총평·본문·답·마무리 그대로다.
+대화에만 한다. `parseChatAnswer`가 통과하고 경고에 `conclusion_length`와 `suggested_questions_count`가 없으면 통과다. 결론은 60자 이내이고 추천 질문은 3개 이하다. `empty_conclusion`이나 `invalid_shape`이면 실패다. 날짜 장담은 결론·이유·시기·조언을 이어 붙인 글에 결과지와 같은 규칙을 적용한다. 금칙어와 금칙 표현은 그 글에 AI가 만든 추천 질문을 더해 결과지와 같은 목록과 규칙으로 적용한다. 사용자가 입력한 질문은 넣지 않는다.
 
 ## 실행 방법
 

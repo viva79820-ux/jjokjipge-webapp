@@ -473,16 +473,23 @@ export const REPORT_FORBIDDEN_PHRASES = [
 
 function reportAdviceText(content) {
   if (!content || typeof content !== "object") return "";
-  const parts = [];
-  if (typeof content.summary === "string") parts.push(content.summary);
   const sections = Array.isArray(content.sections) ? content.sections : [];
-  for (const section of sections) {
-    if (!section || typeof section !== "object") continue;
-    if (typeof section.body === "string") parts.push(section.body);
-    if (typeof section.answer === "string") parts.push(section.answer);
-  }
-  if (typeof content.closing === "string") parts.push(content.closing);
-  return parts.join("\n");
+  const months = Array.isArray(content.months) ? content.months : [];
+  const quarters = Array.isArray(content.quarters) ? content.quarters : [];
+  const parts = [
+    content.headline,
+    content.summary,
+    content.summary_highlight,
+    ...sections.flatMap((section) => [
+      section?.body,
+      section?.answer,
+      section?.highlight,
+    ]),
+    ...months.map((month) => month?.keyword),
+    ...quarters.map((quarter) => quarter?.task),
+    content.closing,
+  ];
+  return parts.filter((part) => typeof part === "string").join("\n");
 }
 
 export function checkForbiddenText(text) {
