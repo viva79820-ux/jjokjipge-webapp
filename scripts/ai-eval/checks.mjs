@@ -345,7 +345,7 @@ export function checkVoice(answer, character, voice) {
 
   const politeCharacters = Array.isArray(config.politeCharacters)
     ? config.politeCharacters
-    : ["seonnyeo", "todak"];
+    : ["seonnyeo", "todak", "dosa"];
   if (!politeCharacters.includes(character)) {
     return result("voice", false, `알 수 없는 캐릭터: ${character}`);
   }

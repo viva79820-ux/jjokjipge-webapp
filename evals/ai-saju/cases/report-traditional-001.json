@@ -1,0 +1,20 @@
+{
+  "id": "report-traditional-001",
+  "kind": "report",
+  "product": "traditional-saju",
+  "birth": {
+    "calendar": "solar",
+    "year": 1993,
+    "month": 6,
+    "day": 12,
+    "hour": 10,
+    "minute": 30
+  },
+  "gender": "male",
+  "targetYear": 2026,
+  "repeat": 2,
+  "expect": {
+    "mustInclude": [],
+    "mustNotInclude": []
+  }
+}

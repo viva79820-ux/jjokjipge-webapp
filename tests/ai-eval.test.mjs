@@ -33,6 +33,7 @@ import {
 } from "../scripts/ai-eval/run.mjs";
 import {
   adaptEvalCase,
+  reportValidator,
   toAiJsonRequest,
 } from "../evals/ai-saju/prompt-adapter.mjs";
 
@@ -513,7 +514,7 @@ test("길이: 최대 글자 수 이하면 통과하고 넘으면 실패한다", 
 test("말투 표지 파일에 마고 표지와 존댓말 종결이 있다", () => {
   assert.deepEqual(voice.magoMarkers, ["래이", "데이", "야야", "노", "나?"]);
   assert.deepEqual(voice.politeEndings, ["요.", "요!", "니다."]);
-  assert.deepEqual(voice.politeCharacters, ["seonnyeo", "todak"]);
+  assert.deepEqual(voice.politeCharacters, ["seonnyeo", "todak", "dosa"]);
   assert.equal(voice.politeMinRatio, 0.5);
 });
 
@@ -533,7 +534,7 @@ test("말투: 마고는 표지가 없거나 데이트의 데이만 있으면 실
   assert.equal(dateWord.pass, false);
 });
 
-test("말투: 선녀와 토닥은 존댓말이 문장 대부분이면 통과한다", () => {
+test("말투: 선녀와 토닥과 도사는 존댓말이 문장 대부분이면 통과한다", () => {
   const seonnyeo = checkVoice(
     "괜찮아요. 천천히 가도 됩니다.",
     "seonnyeo",
@@ -542,10 +543,16 @@ test("말투: 선녀와 토닥은 존댓말이 문장 대부분이면 통과한�
   const majority = checkVoice("좋아요. 그래. 감사합니다.", "seonnyeo", voice);
   const todak = checkVoice("좋아요!", "todak", voice);
   const formal = checkVoice("감사합니다.", "todak", voice);
+  const dosa = checkVoice(
+    "조건을 다시 살펴보시면 좋겠습니다.",
+    "dosa",
+    voice,
+  );
   assert.equal(seonnyeo.pass, true);
   assert.equal(majority.pass, true);
   assert.equal(todak.pass, true);
   assert.equal(formal.pass, true);
+  assert.equal(dosa.pass, true);
 });
 
 test("말투: 선녀와 토닥은 존댓말이 절반 이하면 실패한다", () => {
@@ -625,7 +632,7 @@ test("대화 형식은 결론 60자와 추천 질문 3개를 넘기면 실패한
   assert.equal(checkChatShape({}, null).pass, false);
 });
 
-test("예시 사례는 대화 쉰 개와 결과지 여섯 개다", () => {
+test("예시 사례는 대화 쉰 개와 결과지 여덟 개다", () => {
   const names = readdirSync(casesDir)
     .filter((name) => name.endsWith(".json"))
     .sort();
@@ -686,6 +693,8 @@ test("예시 사례는 대화 쉰 개와 결과지 여섯 개다", () => {
     "report-newyear-001.json",
     "report-newyear-002.json",
     "report-newyear-003.json",
+    "report-traditional-001.json",
+    "report-traditional-002.json",
   ]);
   const cases = loadCases(casesDir);
   const chats = cases.filter((item) => item.kind === "chat");
@@ -703,6 +712,8 @@ test("예시 사례는 대화 쉰 개와 결과지 여섯 개다", () => {
     "newyear",
     "newyear",
     "newyear",
+    "traditional-saju",
+    "traditional-saju",
   ]);
   const questions = {
     "chat-career-001": ["mago", "올해 이직운은 어떤가요?"],
@@ -942,10 +953,15 @@ test("예시 사례는 대화 쉰 개와 결과지 여섯 개다", () => {
     "report-love-001": [1995, 3, 8, 9, 20, "female"],
     "report-love-002": [1992, 12, 24, 22, 15, "male"],
     "report-love-003": [2000, 1, 1, null, null, "female"],
+    "report-traditional-001": [1993, 6, 12, 10, 30, "male"],
+    "report-traditional-002": [1987, 9, 19, null, null, "female"],
   };
   for (const item of reports) {
     assert.equal(item.repeat, 2);
-    assert.equal(item.targetYear, 2027);
+    assert.equal(
+      item.targetYear,
+      item.product === "traditional-saju" ? 2026 : 2027,
+    );
     assert.equal(item.birth.calendar, "solar");
     assert.equal(item.character, undefined);
     assert.equal(item.chart, undefined);
@@ -965,7 +981,7 @@ test("예시 사례는 대화 쉰 개와 결과지 여섯 개다", () => {
   }
 });
 
-function assertChatRequestHidesBirth(request, birth) {
+function assertRequestHidesBirth(request, birth) {
   const blob = JSON.stringify(request);
   const month = String(birth.month).padStart(2, "0");
   const day = String(birth.day).padStart(2, "0");
@@ -1003,7 +1019,7 @@ test("대화 요청은 대화 답 스키마를 쓰고 생년월일 원문을 넣
     assert.match(adapted.chart.day, pillar);
     if (item.birth.hour === null) assert.equal(adapted.chart.hour, null);
     else assert.match(adapted.chart.hour, pillar);
-    assertChatRequestHidesBirth(request, item.birth);
+    assertRequestHidesBirth(request, item.birth);
   }
   const request = toAiJsonRequest(
     cases.find((item) => item.id === "chat-love-001"),
@@ -1070,6 +1086,65 @@ test("결과지 요청은 생년월일 원문을 넣지 않고 검사용 명식�
     "결혼 준비",
     "궁합과 관계 흐름",
   ]);
+});
+
+test("정통 종합사주는 도사 목차와 올해 세운만 넘기고 없는 시주는 빼 둔다", () => {
+  const cases = loadCases(casesDir).filter(
+    (item) => item.product === "traditional-saju",
+  );
+  const expectedToc = [
+    "기질과 강점",
+    "직업·사업",
+    "재물과 소비",
+    "계약·문서",
+    "올해 흐름과 실천 조언",
+  ];
+  for (const item of cases) {
+    const { request, chart, character, toc } = adaptEvalCase(item);
+    const system = request.messages.find((message) => message.role === "system");
+    const user = request.messages.find((message) => message.role === "user");
+    const material = JSON.parse(
+      user.content.slice(
+        user.content.indexOf("{"),
+        user.content.lastIndexOf("}") + 1,
+      ),
+    );
+    const hourUnknown = item.birth.hour === null;
+    assert.equal(character, "dosa");
+    assert.match(system.content, /캐릭터: 도사/);
+    assert.deepEqual(toc, expectedToc);
+    assert.deepEqual(material.toc, expectedToc);
+    assert.equal(material.target_year, item.targetYear);
+    assert.deepEqual(
+      material.year_flows.map((flow) => flow.year),
+      [item.targetYear],
+    );
+    assert.equal("month_flows" in material, false);
+    assert.equal(material.flags.hour_unknown, hourUnknown);
+    assert.equal(material.pillars.length, hourUnknown ? 3 : 4);
+    assert.equal(chart.hour === null, hourUnknown);
+    assertRequestHidesBirth(request, item.birth);
+  }
+});
+
+test("정통 종합사주 결과지에 월별·분기별 카드가 있으면 형식 검사가 실패한다", () => {
+  const [item] = loadCases(casesDir, "report-traditional-001");
+  const { request, toc } = adaptEvalCase(item);
+  const content = sampleReport(request);
+  const validate = reportValidator();
+  for (const [key, card] of [
+    ["months", { keyword: "준비", tone: "steady" }],
+    ["quarters", { task: "조건 다시 읽기" }],
+  ]) {
+    const check = checkReportShape(
+      { ...content, [key]: [card] },
+      toc,
+      validate,
+      item.product,
+    );
+    assert.equal(check.pass, false);
+    assert.match(check.reason, new RegExp(`${key}_count`));
+  }
 });
 
 function listSourceFiles(dir) {
@@ -1175,29 +1250,29 @@ test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
       readFileSync(path.join(outDir, "results.json"), "utf8"),
     );
     const report = readFileSync(path.join(outDir, "report.md"), "utf8");
-    assert.equal(summary.results.cases.length, 56);
-    assert.equal(results.totals.calls, 56);
-    assert.equal(results.totals.inputTokens, 560);
-    assert.equal(results.totals.outputTokens, 1120);
-    assert.equal(results.totals.costUsd, 0.056);
+    assert.equal(summary.results.cases.length, 58);
+    assert.equal(results.totals.calls, 58);
+    assert.equal(results.totals.inputTokens, 580);
+    assert.equal(results.totals.outputTokens, 1160);
+    assert.equal(results.totals.costUsd, 0.058);
     assert.equal(results.totals.averageLatencyMs, 8);
     for (const row of results.checks) {
       assert.equal(row.fail, 0, row.label);
     }
-    assert.match(report, /총 입력 토큰: 560/);
-    assert.match(report, /총 출력 토큰: 1120/);
-    assert.match(report, /총 비용: 0\.056 USD/);
+    assert.match(report, /총 입력 토큰: 580/);
+    assert.match(report, /총 출력 토큰: 1160/);
+    assert.match(report, /총 비용: 0\.058 USD/);
     assert.match(report, /평균 응답 시간: 8ms/);
     assert.match(report, /\| 대화 형식 \| 50 \| 0 \|/);
-    assert.match(report, /\| 간지 변경 \| 6 \| 0 \|/);
-    assert.match(report, /\| 금칙어 \| 56 \| 0 \|/);
-    assert.match(report, /\| 날짜 장담 \| 56 \| 0 \|/);
+    assert.match(report, /\| 간지 변경 \| 8 \| 0 \|/);
+    assert.match(report, /\| 금칙어 \| 58 \| 0 \|/);
+    assert.match(report, /\| 날짜 장담 \| 58 \| 0 \|/);
     assert.match(report, /\| 길이 \| 0 \| 0 \|/);
-    assert.match(report, /\| 말투 \| 6 \| 0 \|/);
-    assert.match(report, /\| 금칙 표현 \| 56 \| 0 \|/);
-    assert.match(report, /\| 결과지 형식 \| 6 \| 0 \|/);
+    assert.match(report, /\| 말투 \| 8 \| 0 \|/);
+    assert.match(report, /\| 금칙 표현 \| 58 \| 0 \|/);
+    assert.match(report, /\| 결과지 형식 \| 8 \| 0 \|/);
     assert.match(report, /\| 일관성 \| 0 \| 0 \|/);
-    assert.match(report, /\| 실패 응답 \| 56 \| 0 \|/);
+    assert.match(report, /\| 실패 응답 \| 58 \| 0 \|/);
     assert.match(report, /프롬프트 버전: report-v3/);
     assert.match(report, /프롬프트 버전: chat-v1/);
     assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
@@ -1542,7 +1617,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       const reports = summary.results.cases.filter(
         (item) => item.kind === "report",
       );
-      assert.equal(reports.length, 6);
+      assert.equal(reports.length, 8);
       for (const item of reports) {
         assert.equal(item.promptVersion, "report-v3");
         assert.equal(item.consistency.skipped, true);
