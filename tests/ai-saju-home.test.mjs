@@ -5,8 +5,10 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
-const ts = createRequire(import.meta.url)("typescript");
+const require = createRequire(import.meta.url);
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const ts = require("typescript");
 
 function load(file, adapters = {}) {
   const cache = new Map();
@@ -29,6 +31,8 @@ function load(file, adapters = {}) {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
+        esModuleInterop: true,
       },
     }).outputText;
     const exports = {};
@@ -238,6 +242,49 @@ test("상품이 없으면 빈 상태를 보여 준다", () => {
   assert.match(page, /data-ai-saju-empty/);
 });
 
+test("상담사 목록은 다섯 명의 소개 링크와 초상, 분야를 보여 준다", () => {
+  const { jsx } = require("react/jsx-runtime");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { CounselorDirectory } = load(
+    "components/ai-saju/home/counselor-directory.tsx",
+    {
+      "react/jsx-runtime": require("react/jsx-runtime"),
+      "next/link": (props) => jsx("a", props),
+      "next/image": ({ src, alt }) => jsx("img", { src, alt }),
+      "lucide-react": { ChevronRight: () => null },
+    },
+  );
+  const html = renderToStaticMarkup(jsx(CounselorDirectory, {}));
+  const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)];
+  const expected = [
+    ["mago", "마고할머니", "mago-square.webp", "인생 흐름 · 재물 · 직업"],
+    [
+      "cheongnam",
+      "청남보살",
+      "cheongnam.png",
+      "종합사주 · 타로 · 궁합 · 사업운",
+    ],
+    ["dosa", "쪽집게도사", "dosa.webp", "정통사주 · 사업 · 재물 · 직업 · 문서"],
+    ["todak", "토닥이(마음천사)", "todak-square.webp", "고민 상담 · 마음 위로"],
+    [
+      "dasibom",
+      "다시봄(재회천사)",
+      "dasibom.png",
+      "연애 · 이별 · 재회 · 짝사랑 · 속마음",
+    ],
+  ];
+
+  assert.ok(html.includes("AI 상담사 둘러보기"));
+  assert.equal(links.length, expected.length);
+  for (const [index, [key, name, portrait, fields]] of expected.entries()) {
+    const [, href, row] = links[index];
+    assert.equal(href, `/ai-saju/characters/${key}`);
+    assert.ok(row.includes(name));
+    assert.ok(row.includes(`src="/images/ai-saju/${portrait}"`));
+    assert.ok(row.includes(fields));
+  }
+});
+
 test("사업자 정보는 site-config에서 오고 화면 코드에 다시 적지 않는다", () => {
   const config = load("lib/site-config.ts");
   const fine = read("components/ai-saju/home/fine-print.tsx");
@@ -265,6 +312,7 @@ test("스위치가 꺼지면 준비 중 안내를 보여 준다", () => {
   );
   const loadCall = page.indexOf("getAiSajuProducts()");
   assert.ok(gate !== -1 && loadCall !== -1 && gate < loadCall);
+  assert.ok(page.indexOf("<CounselorDirectory />") > gate);
   assert.match(soon, /AI 사주는 준비 중이에요/);
   assert.match(soon, /href="\/consult"/);
   assert.match(soon, /전화상담 예약하기/);
