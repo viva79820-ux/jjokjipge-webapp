@@ -206,18 +206,20 @@ test("빈 결론은 실패하고 긴 결론과 추천 질문은 잘라 통과한
   ]);
 });
 
-test("잠긴 화면에는 이유와 시기와 조언을 넣지 않는다", () => {
+test("잠긴 응답에는 생성된 추천 질문과 상세 답변을 넣지 않는다", () => {
   const answer = filledAnswer();
   const locked = toChatMessageView(answer, { unlocked: false });
   assert.equal(locked.locked, true);
   assert.equal(locked.conclusion, answer.conclusion);
-  assert.deepEqual(locked.suggestedQuestions, answer.suggested_questions);
+  assert.equal(Object.hasOwn(locked, "suggestedQuestions"), false);
   assert.equal(Object.hasOwn(locked, "reason"), false);
   assert.equal(Object.hasOwn(locked, "timing"), false);
   assert.equal(Object.hasOwn(locked, "advice"), false);
 
   const open = toChatMessageView(answer, { unlocked: true });
   assert.equal(open.locked, false);
+  assert.equal(open.conclusion, answer.conclusion);
+  assert.deepEqual(open.suggestedQuestions, answer.suggested_questions);
   assert.equal(open.reason, answer.reason);
   assert.equal(open.timing, answer.timing);
   assert.equal(open.advice, answer.advice);

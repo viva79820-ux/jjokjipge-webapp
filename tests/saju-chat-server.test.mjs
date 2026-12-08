@@ -598,7 +598,7 @@ test("대화방 상태는 다섯 가지다", async () => {
   }
 });
 
-test("잠긴 답은 화면에 이유를 넣지 않는다", async () => {
+test("일반 대화방은 잠긴 답의 결론만 보낸다", async () => {
   reset();
   try {
     signIn();
@@ -608,11 +608,13 @@ test("잠긴 답은 화면에 이유를 넣지 않는다", async () => {
     const message = assistantView(room);
     assert.ok(message);
     assert.equal(message.locked, true);
+    assert.equal(message.conclusion, "결론만 보여요");
     assert.equal(Object.hasOwn(message, "reason"), false);
     assert.equal(Object.hasOwn(message, "timing"), false);
     assert.equal(Object.hasOwn(message, "advice"), false);
     assert.equal(JSON.stringify(room).includes(hiddenReason), false);
-    assert.deepEqual(message.suggestedQuestions, ["가을은 어때요?"]);
+    assert.equal(Object.hasOwn(message, "suggestedQuestions"), false);
+    assert.equal(JSON.stringify(room).includes("가을은 어때요?"), false);
     assert.equal(state.messages[0].content.reason, hiddenReason);
     assert.equal(state.messages[0].locked, true);
   } finally {
@@ -633,9 +635,11 @@ test("상담권이 있으면 잠긴 답도 풀어 보낸다", async () => {
     assert.equal(room.passRemaining, 9);
     assert.ok(message);
     assert.equal(message.locked, false);
+    assert.equal(message.conclusion, "결론만 보여요");
     assert.equal(message.reason, hiddenReason);
     assert.equal(message.timing, "올해 가을");
     assert.equal(message.advice, "천천히 해보세요");
+    assert.deepEqual(message.suggestedQuestions, ["가을은 어때요?"]);
     assert.equal(state.messages[0].locked, true);
   } finally {
     restore();
@@ -657,13 +661,17 @@ test("무료 질문 다음 비회원 질문은 로그인이 필요하다", async
     assert.equal(first.room.state, "free_used");
     const message = assistantView(first.room);
     assert.ok(message);
-    assert.equal(message.locked, true);
-    assert.equal(Object.hasOwn(message, "reason"), false);
-    assert.equal(JSON.stringify(first.room).includes(hiddenReason), false);
+    assert.deepEqual(message, {
+      id: state.messages[1].id,
+      role: "assistant",
+      conclusion: "올해는 서두르지 않는 편이 좋아요",
+      locked: true,
+      createdAt: state.messages[1].created_at,
+    });
     assert.equal(state.threads[0].free_question_used, true);
     assert.equal(state.messages[0].content.text, questionText);
     assert.equal(state.messages[1].locked, true);
-    assert.equal(state.messages[1].content.reason, hiddenReason);
+    assert.deepEqual(state.messages[1].content, successResult().data);
     assert.equal(state.messages[1].pass_id, null);
 
     const second = await sendChatQuestionAction("mago", "이어서 물을게요");
@@ -923,7 +931,11 @@ test("차감된 상담권 답은 잠그지 않고 pass_id를 남긴다", async (
     const message = assistantView(sent.room);
     assert.ok(message);
     assert.equal(message.locked, false);
+    assert.equal(message.conclusion, "올해는 서두르지 않는 편이 좋아요");
     assert.equal(message.reason, hiddenReason);
+    assert.equal(message.timing, "올해 가을");
+    assert.equal(message.advice, "한 가지부터 정리해 보세요");
+    assert.deepEqual(message.suggestedQuestions, ["가을은 어때요?"]);
     assert.equal(state.messages[1].locked, false);
     assert.equal(state.messages[1].pass_id, pass.id);
     assert.equal(pass.questions_used, 2);
@@ -1341,7 +1353,7 @@ test("쿠키가 없거나 로그인 확인에 실패하면 비회원 목록으�
   }
 });
 
-test("잠긴 답변은 이유 없이 보여주고 열람은 쓰기 0건이다", async () => {
+test("이전 대화는 상담권에 따라 답변 범위를 정하고 쓰지 않는다", async () => {
   reset();
   try {
     signIn();
@@ -1360,11 +1372,13 @@ test("잠긴 답변은 이유 없이 보여주고 열람은 쓰기 0건이다", 
     const answer = closed.room.messages.find(
       (message) => message.role === "assistant",
     );
-    assert.ok(answer);
-    assert.equal(answer.locked, true);
-    assert.equal(answer.conclusion, "결론만 보여요");
-    assert.equal(answer.reason, undefined);
-    assert.equal(JSON.stringify(closed.room).includes(hiddenReason), false);
+    assert.deepEqual(answer, {
+      id: locked.id,
+      role: "assistant",
+      conclusion: "결론만 보여요",
+      locked: true,
+      createdAt: locked.created_at,
+    });
     assert.equal(closed.room.state, "free_used");
     assert.equal(locked.locked, true);
     assert.equal(locked.content.reason, hiddenReason);
@@ -1383,7 +1397,11 @@ test("잠긴 답변은 이유 없이 보여주고 열람은 쓰기 0건이다", 
     );
     assert.ok(revealed);
     assert.equal(revealed.locked, false);
+    assert.equal(revealed.conclusion, "결론만 보여요");
     assert.equal(revealed.reason, hiddenReason);
+    assert.equal(revealed.timing, "올해 가을");
+    assert.equal(revealed.advice, "천천히 해보세요");
+    assert.deepEqual(revealed.suggestedQuestions, ["가을은 어때요?"]);
     assert.equal(pass.questions_used, 2);
     assert.equal(locked.locked, true);
     assert.equal(thread.last_used_at, "2026-12-04T00:00:00.000Z");
