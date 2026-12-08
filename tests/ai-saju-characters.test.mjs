@@ -36,6 +36,7 @@ const {
 const { characterPreviewButton } = load(
   "components/ai-saju/characters/preview-button.ts",
 );
+const { isSajuChatCharacterKey } = load("lib/ai-saju/chat/character-key.ts");
 const phoneOffers = load("lib/phone-consult-offer.ts");
 const { introOnlyCharacters, isIntroOnlyCharacterKey } = load(
   "components/ai-saju/characters/intro-only-characters.ts",
@@ -66,7 +67,7 @@ test("소개 화면은 기존 세 상담사와 쪽집게도사를 받는다", ()
   );
 });
 
-test("쪽집게도사는 결과지용이고 대화 상담사에 들어가지 않는다", () => {
+test("쪽집게도사는 기존 세 상담사 목록과 구분한다", () => {
   assert.equal(aiSajuCharacterByKey.dosa.name, "쪽집게도사");
   assert.equal(
     characterImageSrc("dosa", "square"),
@@ -86,7 +87,7 @@ test("쪽집게도사는 결과지용이고 대화 상담사에 들어가지 않
   );
 });
 
-test("청남보살과 다시봄은 미리보기와 대화 없이 소개만 연다", () => {
+test("청남보살과 다시봄 소개에서는 미리보기 상품을 불러오지 않는다", () => {
   assert.deepEqual(Object.keys(introOnlyCharacters), ["cheongnam", "dasibom"]);
   assert.equal(introOnlyCharacters.cheongnam.name, "청남보살");
   assert.equal(introOnlyCharacters.dasibom.name, "다시봄(재회천사)");
@@ -120,7 +121,7 @@ test("청남보살과 다시봄은 미리보기와 대화 없이 소개만 연�
   for (const key of ["mago", "seonnyeo", "todak", "dosa", "constructor", ""]) {
     assert.equal(isIntroOnlyCharacterKey(key), false);
   }
-  const introOnly = page.indexOf("product={null} chatOpen={false}");
+  const introOnly = page.indexOf("product={null} chatOpen={chatOpen}");
   assert.ok(
     introOnly > 0 && introOnly < page.indexOf("getAiSajuProduct(slug)"),
   );
@@ -165,10 +166,18 @@ test("상품이 없으면 미리보기 버튼을 만들지 않는다", () => {
 });
 
 test("대화하기는 그 상담사 채팅방으로 연결된다", () => {
-  assert.match(intro, /\{isAiSajuCharacterKey\(characterKey\) \? \(/);
+  for (const key of ["cheongnam", "dosa", "dasibom"]) {
+    assert.equal(isSajuChatCharacterKey(key), true, key);
+  }
+  assert.match(
+    intro,
+    /const showChatLink =\s*isAiSajuCharacterKey\(characterKey\) \|\|\s*\(chatOpen && isSajuChatCharacterKey\(characterKey\)\)/,
+  );
+  assert.match(intro, /\{showChatLink \? \(/);
   assert.match(intro, /href=\{`\/ai-saju\/chat\/\$\{characterKey\}`\}/);
   assert.match(intro, /chatOpen \? "대화하기" : "대화 준비 중"/);
-  assert.match(page, /chatOpen=\{isAiSajuChatEnabled\(\)\}/);
+  assert.match(page, /const chatOpen = isAiSajuChatEnabled\(\)/);
+  assert.equal(page.match(/chatOpen=\{chatOpen\}/g)?.length, 2);
 });
 
 test("원형 사진 확대는 선녀에게만 있다", () => {
