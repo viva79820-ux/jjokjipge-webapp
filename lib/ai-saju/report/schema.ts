@@ -1,5 +1,20 @@
 // 결과지 JSON의 칸과 길이를 검사한다. AI를 호출하지 않는다.
 
+import { validateJsonSchema } from "@/lib/ai/validate";
+
+export type ReportProductSlug =
+  | "love-marriage"
+  | "newyear"
+  | "traditional-saju";
+
+export const TRADITIONAL_SAJU_TOC = [
+  "기질과 강점",
+  "직업·사업",
+  "재물과 소비",
+  "계약·문서",
+  "올해 흐름과 실천 조언",
+] as const;
+
 export const REPORT_SCHEMA_NAME = "saju_report";
 
 const sectionSchema = {
@@ -189,9 +204,14 @@ function warnQuarters(
 export function validateReportContent(
   content: unknown,
   toc: string[],
-  productSlug: "love-marriage" | "newyear",
+  productSlug: ReportProductSlug,
 ): ReportContentResult {
-  if (productSlug !== "love-marriage" && productSlug !== "newyear") {
+  const traditional = productSlug === "traditional-saju";
+  if (
+    !traditional &&
+    productSlug !== "love-marriage" &&
+    productSlug !== "newyear"
+  ) {
     return fail("product_slug");
   }
   if (!Array.isArray(toc) || toc.length !== TOC_LENGTH) {
@@ -200,7 +220,16 @@ export function validateReportContent(
   if (!toc.every((item) => typeof item === "string")) {
     return fail("toc_count");
   }
+  if (
+    traditional &&
+    TRADITIONAL_SAJU_TOC.some((heading, index) => heading !== toc[index])
+  ) {
+    return fail("heading_mismatch");
+  }
   if (!isRecord(content)) return fail("invalid_shape");
+  if (traditional && validateJsonSchema(REPORT_SCHEMA, content)) {
+    return fail("invalid_shape");
+  }
 
   const title = content.title;
   const headline = content.headline;
@@ -310,6 +339,11 @@ export function validateReportContent(
   );
   if (closingReason) return fail(closingReason);
 
+  if (traditional) {
+    if (months.length > 0) return fail("months_count");
+    if (quarters.length > 0) return fail("quarters_count");
+    return { ok: true, warnings };
+  }
   const monthCount = productSlug === "newyear" ? 12 : 0;
   const quarterCount = productSlug === "newyear" ? 4 : 0;
   warnMonths(months, monthCount, warnings);

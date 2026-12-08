@@ -17,10 +17,15 @@ import {
 } from "@/lib/saju";
 
 import { CHARACTER_VOICE, COMMON_RULES, PRODUCT_GUIDE } from "./prompt-text";
-import { REPORT_SCHEMA, REPORT_SCHEMA_NAME } from "./schema";
+import {
+  REPORT_SCHEMA,
+  REPORT_SCHEMA_NAME,
+  TRADITIONAL_SAJU_TOC,
+  type ReportProductSlug,
+} from "./schema";
 
-export type ReportProductSlug = "love-marriage" | "newyear";
-export type ReportCharacterKey = "mago" | "seonnyeo";
+export type { ReportProductSlug } from "./schema";
+export type ReportCharacterKey = keyof typeof CHARACTER_VOICE;
 export type ReportGender = "female" | "male";
 
 export type ReportRequestInput = {
@@ -34,7 +39,11 @@ export type ReportRequestInput = {
 };
 
 export type ReportRequestError =
-  "toc_count" | "out_of_range" | "invalid_chart" | "purged";
+  | "toc_count"
+  | "heading_mismatch"
+  | "out_of_range"
+  | "invalid_chart"
+  | "purged";
 
 export type ReportRequestResult =
   | { ok: true; request: AiJsonRequest }
@@ -52,6 +61,11 @@ const PRODUCT = {
     name: "신년 종합운",
     yearCount: 1,
     includeMonths: true,
+  },
+  "traditional-saju": {
+    name: "정통 종합사주",
+    yearCount: 1,
+    includeMonths: false,
   },
 } as const;
 
@@ -238,12 +252,22 @@ export function buildReportRequest(
   if (!hasKey(CHARACTER_VOICE, input.characterKey)) {
     return reject("out_of_range");
   }
+  const traditional = input.productSlug === "traditional-saju";
+  if (traditional !== (input.characterKey === "dosa")) {
+    return reject("out_of_range");
+  }
   if (!hasKey(GENDER_LABEL, input.gender)) return reject("out_of_range");
   if (!Array.isArray(input.toc) || input.toc.length !== TOC_LENGTH) {
     return reject("toc_count");
   }
   if (input.toc.some((item) => typeof item !== "string")) {
     return reject("out_of_range");
+  }
+  if (
+    traditional &&
+    TRADITIONAL_SAJU_TOC.some((heading, index) => heading !== input.toc[index])
+  ) {
+    return reject("heading_mismatch");
   }
 
   const product = PRODUCT[input.productSlug];
