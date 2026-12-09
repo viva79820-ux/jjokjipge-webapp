@@ -17,6 +17,8 @@ export const sajuChatPaymentStatusLabels = {
   paid: "결제 완료",
   cancelled: "취소",
   refunded: "환불",
+  refund_pending: "환불 처리 중",
+  partially_refunded: "부분 환불",
 } as const;
 
 export const sajuChatStatusFilters = [
@@ -24,12 +26,15 @@ export const sajuChatStatusFilters = [
   "pending",
   "cancelled",
   "refunded",
+  "refund_pending",
+  "partially_refunded",
 ] as const;
 
 export const sajuChatAvailabilityLabels = {
   usable: "사용 가능",
   used_up: "소진",
   expired: "기한 지남",
+  unavailable: "사용 불가",
 } as const;
 
 export type SajuChatPaymentStatus = keyof typeof sajuChatPaymentStatusLabels;
@@ -100,6 +105,7 @@ type ChatOrderRow = {
   currency: string;
   paid_at: string | null;
   saju_chat_passes: {
+    id: string;
     payment_status: string;
     questions_used: number;
     questions_total: number;
@@ -109,14 +115,36 @@ type ChatOrderRow = {
 export type SajuChatOrderLookup =
   | { status: "invalid" }
   | { status: "not_found"; query: string }
-  | { status: "found"; query: string; order: ChatOrderRow };
+  | {
+      status: "found";
+      query: string;
+      order: ChatOrderRow;
+      partialRefund: SajuChatPartialRefundDetails | null;
+    };
+
+type PartialRefundRow = {
+  id: string;
+  received_at: string;
+  eligibility_basis: string;
+  questions_to_revoke: number | null;
+  expected_amount: number | null;
+  portone_cancellation_id: string | null;
+  applied_at: string | null;
+};
+
+export type SajuChatPartialRefundDetails = {
+  refund: PartialRefundRow | null;
+  answered: number;
+  inProgress: number;
+  toRevoke: number;
+};
 
 const passColumns =
   "id,order_id,user_id,amount,questions_total,questions_used,payment_status,paid_at,expires_at,created_at";
 
 // order_id의 고유 외래 키로 상담권을 연결한다. 미발급 주문의 상담권은 null이다.
 const chatOrderColumns =
-  "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(payment_status,questions_used,questions_total)";
+  "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)";
 
 const passReadError = "AI 대화 상담권 목록을 불러오지 못했습니다.";
 const summaryReadError = "AI 대화 요약을 불러오지 못했습니다.";
@@ -152,13 +180,26 @@ export function sajuChatAvailability(
     questions_used: number;
     questions_total: number;
     expires_at: string | null;
+    payment_status?: string;
   },
   now: Date,
 ): SajuChatAvailability {
+  if (isSajuChatPartialRefundStatus(row.payment_status)) return "unavailable";
   if (row.questions_used >= row.questions_total) return "used_up";
   const expires = row.expires_at ? Date.parse(row.expires_at) : Number.NaN;
   if (!Number.isNaN(expires) && expires <= now.getTime()) return "expired";
   return "usable";
+}
+
+function isSajuChatPartialRefundStatus(status: string | undefined) {
+  return status === "refund_pending" || status === "partially_refunded";
+}
+
+export function canReflectSajuChatFullRefund(order: ChatOrderRow) {
+  return (
+    order.payment_status === "paid" &&
+    !isSajuChatPartialRefundStatus(order.saju_chat_passes?.payment_status)
+  );
 }
 
 export function sajuChatRecentSince(now: Date) {
@@ -217,15 +258,72 @@ export async function getSajuChatOrder(
   }
 
   // 상담권 주문은 기존 DB 권한상 서비스 역할로만 읽을 수 있다.
-  const { data, error } = await createAdminClient()
+  const db = createAdminClient();
+  const { data, error } = await db
     .from("saju_chat_orders")
     .select(chatOrderColumns)
     .eq(isOrderId ? "id" : "payment_id", query)
     .maybeSingle<ChatOrderRow>();
   if (error) throw new Error("AI 대화 상담권 주문을 불러오지 못했습니다.");
-  return data
-    ? { status: "found", query, order: data }
-    : { status: "not_found", query };
+  if (!data) return { status: "not_found", query };
+  return {
+    status: "found",
+    query,
+    order: data,
+    partialRefund: await readPartialRefundDetails(db, data),
+  };
+}
+
+async function readPartialRefundDetails(
+  db: ReturnType<typeof createAdminClient>,
+  order: ChatOrderRow,
+): Promise<SajuChatPartialRefundDetails | null> {
+  const pass = order.saju_chat_passes;
+  if (!pass) return null;
+  const inRefund =
+    isSajuChatPartialRefundStatus(order.payment_status) ||
+    isSajuChatPartialRefundStatus(pass.payment_status);
+  if (
+    !inRefund &&
+    (order.payment_status !== "paid" || pass.payment_status !== "paid")
+  ) {
+    return null;
+  }
+
+  const [refundResult, pendingResult] = await Promise.all([
+    inRefund
+      ? db
+          .from("saju_chat_partial_refunds")
+          .select(
+            "id,received_at,eligibility_basis,questions_to_revoke,expected_amount,portone_cancellation_id,applied_at",
+          )
+          .eq("order_id", order.id)
+          .is("voided_at", null)
+          .maybeSingle<PartialRefundRow>()
+      : null,
+    db
+      .from("saju_chat_pass_uses")
+      .select("request_id", { count: "exact", head: true })
+      .eq("pass_id", pass.id)
+      .eq("status", "consumed"),
+  ]);
+  if (
+    refundResult?.error ||
+    (inRefund && !refundResult?.data) ||
+    pendingResult.error ||
+    pendingResult.count === null
+  ) {
+    throw new Error("부분 환불 정보를 불러오지 못했습니다.");
+  }
+  const refund = refundResult?.data ?? null;
+  const inProgress = pendingResult.count;
+  const toRevoke =
+    refund?.questions_to_revoke ?? pass.questions_total - pass.questions_used;
+  const answered =
+    refund?.expected_amount != null
+      ? pass.questions_total - toRevoke
+      : Math.max(0, pass.questions_used - inProgress);
+  return { refund, answered, inProgress, toRevoke };
 }
 
 export async function getSajuChatPassList(filters: SajuChatFilters) {

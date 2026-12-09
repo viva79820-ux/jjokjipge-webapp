@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import {
+  canReflectSajuChatFullRefund,
   getSajuChatOrder,
   getSajuChatPassList,
   getSajuChatThreadSummary,
@@ -27,6 +28,7 @@ import {
 } from "@/lib/admin/saju-chat";
 import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { formatWon } from "@/lib/products/rules";
+import { SajuChatPartialRefundForm } from "./partial-refund-form";
 import { SajuChatRefundForm } from "./refund-form";
 
 const description =
@@ -174,6 +176,8 @@ function OrderLookup({
 }) {
   const query = result && result.status !== "invalid" ? result.query : "";
   const order = result?.status === "found" ? result.order : null;
+  const partialRefund =
+    result?.status === "found" ? result.partialRefund : null;
   return (
     <section className="min-w-0 space-y-3">
       <h2 className="text-title font-bold">상담권 주문 조회</h2>
@@ -212,7 +216,14 @@ function OrderLookup({
         <p className="text-sm text-muted">일치하는 상담권 주문이 없습니다.</p>
       )}
       {order && <OrderDetails order={order} />}
-      {order?.payment_status === "paid" && (
+      {order && partialRefund && (
+        <SajuChatPartialRefundForm
+          key={`partial-${order.id}`}
+          orderId={order.id}
+          details={partialRefund}
+        />
+      )}
+      {order && canReflectSajuChatFullRefund(order) && (
         <SajuChatRefundForm key={order.id} orderId={order.id} />
       )}
       {order?.payment_status === "refunded" && (

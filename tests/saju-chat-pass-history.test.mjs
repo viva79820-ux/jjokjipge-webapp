@@ -220,6 +220,21 @@ test("회원별 상담권, 주문 UUID, 상태별 남은 질문만 반환한다"
   );
 });
 
+test("부분 환불을 준비하거나 반영한 상담권은 남은 질문이 0개다", async () => {
+  const { load, passes } = model();
+  for (const [paymentStatus, label] of [
+    ["refund_pending", "환불 처리 중"],
+    ["partially_refunded", "부분 환불"],
+  ]) {
+    passes[0].payment_status = paymentStatus;
+    const result = await load();
+    assert.equal(result.kind, "list");
+    const item = result.items.find(({ id }) => id === "own-pass");
+    assert.equal(item.status, label);
+    assert.equal(item.remaining, 0);
+  }
+});
+
 test("미로그인·익명 세션·인증 오류는 상담권을 조회하지 않는다", async () => {
   for (const session of [
     {
