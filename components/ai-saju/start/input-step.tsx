@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, type FocusEvent } from "react";
+import {
+  useActionState,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type FocusEvent,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
   previewSaju,
@@ -82,6 +88,17 @@ export function InputStep({
   onBirthForm: (value: AiSajuBirthForm) => void;
   onPreview: (preview: SajuPreview) => void;
 }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const syncInitialInputs = useEffectEvent(() => {
+    const form = formRef.current;
+    if (form) onBirthForm(birthFormFrom(new FormData(form), birthForm));
+  });
+
+  useLayoutEffect(() => {
+    // The browser can update native inputs before React attaches onChange.
+    syncInitialInputs();
+  }, []);
+
   const [state, action, pending] = useActionState(
     async (previous: PreviewState | null, form: FormData) => {
       onBirthForm(birthFormFrom(form, birthForm));
@@ -110,6 +127,7 @@ export function InputStep({
         </p>
       </div>
       <form
+        ref={formRef}
         action={action}
         autoComplete="off"
         className="flex flex-col gap-4.5"
