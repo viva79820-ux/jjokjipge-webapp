@@ -95,7 +95,7 @@ async function SajuOrders({
       <p className="text-sm text-muted">
         총 {result.count}건 · 페이지당 {SAJU_ORDER_PAGE_SIZE}건
       </p>
-      <SajuOrderCards rows={result.data} returnTo={listUrl} />
+      <SajuOrderCards rows={result.data} returnTo={listUrl} now={result.now} />
       <nav
         aria-label="AI 사주 주문 목록 페이지"
         className="flex flex-wrap items-center justify-center gap-3"

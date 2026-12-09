@@ -2,11 +2,14 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
-import type { AdminSajuOrderSummary } from "@/lib/admin/saju-orders";
+import {
+  sajuBankTransferFields,
+  type AdminSajuOrderSummary,
+} from "@/lib/admin/saju-orders";
 import {
   sajuLabel,
   sajuPaymentMethodLabels,
-  sajuPaymentStatusLabels,
+  sajuPaymentStatusLabel,
   sajuReportStatusLabels,
 } from "@/lib/admin/saju-order-rules";
 import { formatWon } from "@/lib/products/rules";
@@ -14,9 +17,11 @@ import { formatWon } from "@/lib/products/rules";
 export function SajuOrderCards({
   rows,
   returnTo,
+  now,
 }: {
   rows: AdminSajuOrderSummary[];
   returnTo: string;
+  now: number;
 }) {
   if (!rows.length)
     return (
@@ -50,11 +55,14 @@ export function SajuOrderCards({
             <div className="min-w-0">
               <dt className="text-muted">결제 상태</dt>
               <dd className="mt-1">
-                <Badge>
-                  {sajuLabel(sajuPaymentStatusLabels, row.payment_status)}
-                </Badge>
+                <Badge>{sajuPaymentStatusLabel(row, now)}</Badge>
               </dd>
             </div>
+            {sajuBankTransferFields(row).map(([label, value]) => (
+              <Fact key={label} label={label}>
+                {value}
+              </Fact>
+            ))}
             <div className="min-w-0">
               <dt className="text-muted">결과지 상태</dt>
               <dd className="mt-1">
