@@ -21,6 +21,7 @@ export type SajuProduct = SajuProductInput & {
   id: string;
   slug: string;
   character_key: SajuCharacterKey;
+  updated_at: string;
 };
 
 export type SajuProductField = keyof SajuProductInput;

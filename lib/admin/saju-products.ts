@@ -10,7 +10,7 @@ import {
 
 const loadError = "AI 사주 상품을 불러오지 못했습니다.";
 const columns =
-  "id,slug,name,character_key,summary,list_price,price,toc,is_visible,sort_order";
+  "id,slug,name,character_key,summary,list_price,price,toc,is_visible,sort_order,updated_at";
 
 function readRow(row: unknown): SajuProduct {
   if (!row || typeof row !== "object") throw new Error(loadError);
@@ -25,6 +25,7 @@ function readRow(row: unknown): SajuProduct {
   const toc = value.toc;
   const visible = value.is_visible;
   const sortOrder = value.sort_order;
+  const updatedAt = value.updated_at;
   if (typeof id !== "string" || !isSajuProductId(id))
     throw new Error(loadError);
   if (typeof slug !== "string" || slug.length === 0) throw new Error(loadError);
@@ -47,6 +48,8 @@ function readRow(row: unknown): SajuProduct {
   if (typeof visible !== "boolean") throw new Error(loadError);
   if (typeof sortOrder !== "number" || !Number.isSafeInteger(sortOrder))
     throw new Error(loadError);
+  if (typeof updatedAt !== "string" || updatedAt.length === 0)
+    throw new Error(loadError);
   return {
     id,
     slug,
@@ -58,6 +61,7 @@ function readRow(row: unknown): SajuProduct {
     toc: items,
     is_visible: visible,
     sort_order: sortOrder,
+    updated_at: updatedAt,
   };
 }
 

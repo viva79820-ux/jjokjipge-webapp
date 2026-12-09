@@ -52,6 +52,8 @@ function filesUnder(dir) {
 const rules = loadModule("lib/admin/saju-product-rules.ts");
 const { parseSajuProductForm, listPriceBelowPriceMessage, sajuCharacterLabel } =
   rules;
+const productId = "00000000-0000-0000-0000-000000000001";
+const initialUpdatedAt = "2026-12-08T03:04:05.123456+00:00";
 
 function loadProducts(admin, createClient) {
   return loadModule("lib/admin/saju-products.ts", {
@@ -80,6 +82,7 @@ test("관리자는 숨긴 정통 종합사주와 기존 상품을 목록과 상�
     toc: ["풀이"],
     is_visible: index !== 0,
     sort_order: index,
+    updated_at: initialUpdatedAt,
   }));
   const db = createClient("https://mock.invalid", "mock-key", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -267,12 +270,172 @@ test("상품 수정 서버 액션은 관리자 확인을 먼저 한다", () => {
   assert.equal(update.includes("character_key"), false);
 });
 
+function mockProductSave() {
+  const row = {
+    id: productId,
+    slug: "love-marriage",
+    price: 39800,
+    is_visible: false,
+    updated_at: initialUpdatedAt,
+  };
+  const requests = [];
+  const refreshed = [];
+  let revision = 123456;
+  const db = createClient("https://mock.invalid", "mock-key", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      async fetch(input, init) {
+        const { pathname, searchParams } = new URL(input);
+        assert.equal(pathname, "/rest/v1/saju_products");
+        const id = searchParams.get("id");
+        const updatedAt = searchParams.get("updated_at");
+        requests.push([init.method, id, updatedAt]);
+
+        if (init.method === "GET") {
+          assert.equal(searchParams.get("select"), "id");
+          assert.equal(updatedAt, null);
+          return Response.json(id === `eq.${row.id}` ? [{ id: row.id }] : []);
+        }
+
+        assert.equal(init.method, "PATCH");
+        assert.equal(searchParams.get("select"), "id,slug,updated_at");
+        if (id !== `eq.${row.id}` || updatedAt !== `eq.${row.updated_at}`)
+          return Response.json([]);
+
+        const values = JSON.parse(init.body);
+        assert.equal(Object.hasOwn(values, "updated_at"), false);
+        Object.assign(row, values);
+        row.updated_at = `2026-12-08T03:04:05.${++revision}+00:00`;
+        return Response.json([
+          { id: row.id, slug: row.slug, updated_at: row.updated_at },
+        ]);
+      },
+    },
+  });
+  const { updateSajuProduct } = loadModule(
+    "lib/admin/saju-product-actions.ts",
+    {
+      "next/cache": {
+        revalidatePath: (path) => refreshed.push(path),
+        updateTag: (tag) => refreshed.push(tag),
+      },
+      "@/lib/ai-saju/product-detail": {
+        AI_SAJU_PRODUCTS_TAG: "products",
+        aiSajuProductCacheTag: (slug) => `product:${slug}`,
+      },
+      "@/lib/supabase/server": { createClient: async () => db },
+      "./auth": { requireAdmin: async () => ({ userId: "mock-admin" }) },
+      "./saju-product-rules": rules,
+    },
+  );
+  const submit = (data) =>
+    updateSajuProduct({ success: false, message: "" }, data);
+  return { row, requests, refreshed, submit };
+}
+
+test("오래된 화면은 최신 판매가를 덮어쓰지 않고 저장 충돌을 알린다", async () => {
+  const { row, requests, refreshed, submit } = mockProductSave();
+  const earlierForm = form({
+    id: productId,
+    updated_at: row.updated_at,
+    is_visible: "true",
+  });
+  const newerSave = await submit(
+    form({ id: productId, updated_at: row.updated_at, price: "49800" }),
+  );
+  assert.equal(newerSave.success, true);
+  const latestRow = { ...row };
+  const refreshes = [...refreshed];
+
+  assert.deepEqual(await submit(earlierForm), {
+    success: false,
+    conflict: true,
+    message:
+      "다른 관리자 화면에서 먼저 저장한 내용이 있어요. 새로고침해서 최신 내용을 확인한 뒤 다시 저장해 주세요.",
+  });
+  assert.deepEqual(requests.slice(1), [
+    ["PATCH", `eq.${productId}`, `eq.${initialUpdatedAt}`],
+    ["GET", `eq.${productId}`, null],
+  ]);
+  assert.equal(row.price, 49800);
+  assert.deepEqual(row, latestRow);
+  assert.deepEqual(refreshed, refreshes);
+});
+
+test("저장 응답의 갱신 시각을 그대로 보내면 같은 화면에서 다시 저장할 수 있다", async () => {
+  const { row, requests, refreshed, submit } = mockProductSave();
+  const first = await submit(
+    form({ id: productId, updated_at: row.updated_at, price: "49800" }),
+  );
+  assert.equal(first.success, true);
+  assert.equal(first.updatedAt, "2026-12-08T03:04:05.123457+00:00");
+  const second = await submit(
+    form({
+      id: productId,
+      updated_at: first.updatedAt,
+      price: "49800",
+      is_visible: "true",
+    }),
+  );
+  assert.equal(second.success, true);
+  assert.equal(second.updatedAt, "2026-12-08T03:04:05.123458+00:00");
+  assert.equal(row.updated_at, second.updatedAt);
+  assert.equal(row.is_visible, true);
+  assert.equal(row.price, 49800);
+  assert.deepEqual(requests, [
+    ["PATCH", `eq.${productId}`, `eq.${initialUpdatedAt}`],
+    ["PATCH", `eq.${productId}`, `eq.${first.updatedAt}`],
+  ]);
+  const expectedRefreshes = [
+    "/admin/saju-products",
+    `/admin/saju-products/${productId}`,
+    "products",
+    "product:love-marriage",
+  ];
+  assert.deepEqual(refreshed, [...expectedRefreshes, ...expectedRefreshes]);
+});
+
+test("갱신 시각이 누락·중복되거나 빈 값, 파일, 64자 초과면 거부한다", async () => {
+  const { requests, refreshed, submit } = mockProductSave();
+  for (const values of [
+    [],
+    [initialUpdatedAt, initialUpdatedAt],
+    [""],
+    ["   "],
+    [new Blob([initialUpdatedAt])],
+    ["x".repeat(65)],
+  ]) {
+    const data = form({ id: productId });
+    for (const value of values) data.append("updated_at", value);
+    assert.deepEqual(await submit(data), {
+      success: false,
+      message: "요청 내용을 다시 확인해 주세요.",
+    });
+  }
+  assert.deepEqual(requests, []);
+  assert.deepEqual(refreshed, []);
+});
+
+test("없는 상품은 저장 충돌과 구분해 안내한다", async () => {
+  const { requests, refreshed, submit } = mockProductSave();
+  const id = "00000000-0000-0000-0000-000000000002";
+  assert.deepEqual(await submit(form({ id, updated_at: initialUpdatedAt })), {
+    success: false,
+    message: "상품을 찾을 수 없습니다.",
+  });
+  assert.deepEqual(requests, [
+    ["PATCH", `eq.${id}`, `eq.${initialUpdatedAt}`],
+    ["GET", `eq.${id}`, null],
+  ]);
+  assert.deepEqual(refreshed, []);
+});
+
 test("상품 저장이 성공하면 공개 상품 캐시를 비운다", () => {
   const source = read("lib/admin/saju-product-actions.ts");
   const body = functionBody(source, "updateSajuProduct");
   const update = body.slice(body.indexOf(".update("), body.indexOf(".eq("));
   assert.equal(update.includes("slug"), false);
-  assert.match(body, /\.select\(\s*"id,\s*slug"\s*\)/);
+  assert.match(body, /\.select\(\s*"id,\s*slug,\s*updated_at"\s*\)/);
   assert.match(body, /savedSlug\(data\[0\]\)/);
   assert.match(source, /from "@\/lib\/ai-saju\/product-detail"/);
   assert.equal(source.includes('get("slug")'), false);
