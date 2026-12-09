@@ -176,7 +176,7 @@ test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
   assert.equal(me.includes("다음 작업"), false);
 });
 
-test("캐릭터 글자와 아바타 경로는 디자인 원문과 같다", () => {
+test("캐릭터 문구는 고객 최종안을 따르고 아바타 경로를 유지한다", () => {
   assert.equal(
     aiSajuCharacters.map((item) => item.key).join(","),
     "mago,seonnyeo,todak",
@@ -186,13 +186,13 @@ test("캐릭터 글자와 아바타 경로는 디자인 원문과 같다", () =>
   const todak = aiSajuCharacterByKey.todak;
   assert.equal(mago.name, "마고할머니");
   assert.equal(mago.alt, "마고할머니 이미지");
-  assert.equal(mago.cardRole, "신년 종합운 · AI 가상 상담사");
+  assert.equal(mago.cardRole, "신년운세 · AI 가상 상담사");
   assert.equal(
     mago.role,
-    "신년 종합운 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
+    "신년운세 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
   );
-  assert.deepEqual(mago.tags, ["인생 흐름", "재물", "직업"]);
-  assert.deepEqual(mago.chatTopics, ["인생 흐름", "재물·직업"]);
+  assert.deepEqual(mago.tags, ["인생총운", "신년운세", "가족운"]);
+  assert.deepEqual(mago.chatTopics, ["인생총운", "신년운세·가족운"]);
   assert.equal(
     mago.voice,
     "아이고 야야, 결론부터 말해 주꾸마. 서두르지 말고 내 말 한번 들어 봐라.",
@@ -217,7 +217,13 @@ test("캐릭터 글자와 아바타 경로는 디자인 원문과 같다", () =>
     todak.role,
     "대화 전용 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
   );
-  assert.deepEqual(todak.tags, ["고민 상담", "마음 위로"]);
+  assert.deepEqual(todak.tags, [
+    "마음 위로",
+    "인간관계",
+    "직장 고민",
+    "일상 타로",
+  ]);
+  assert.deepEqual(todak.chatTopics, ["마음 위로·인간관계", "직장·일상 고민"]);
   assert.equal(todak.voice, "많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.");
   assert.equal(
     todak.productNote,

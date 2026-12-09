@@ -76,10 +76,10 @@ test("쪽집게도사는 기존 세 상담사 목록과 구분한다", () => {
   assert.equal(isAiSajuCharacterKey("dosa"), false);
   assert.deepEqual(aiSajuCharacterByKey.dosa.fieldTags, [
     "정통사주",
-    "사업",
-    "재물",
-    "직업",
-    "문서",
+    "사업운",
+    "재물운",
+    "직업운",
+    "문서운",
   ]);
   assert.deepEqual(
     aiSajuCharacters.map(({ key }) => key),
@@ -96,6 +96,7 @@ test("청남보살과 다시봄 소개에서는 미리보기 상품을 불러오
     "타로",
     "궁합",
     "사업운",
+    "인생상담",
   ]);
   assert.deepEqual(introOnlyCharacters.dasibom.fieldTags, [
     "연애",
@@ -209,8 +210,8 @@ test("소개 글자는 담당 줄, 분야 태그, 대표 말을 쓴다", () => {
   const mago = aiSajuCharacterByKey.mago;
   const seonnyeo = aiSajuCharacterByKey.seonnyeo;
   const todakCharacter = aiSajuCharacterByKey.todak;
-  assert.equal(mago.dutyLine, "신년 종합운 결과지 · 대화");
-  assert.deepEqual(mago.fieldTags, ["인생 흐름", "재물", "직업"]);
+  assert.equal(mago.dutyLine, "신년운세 결과지 · 대화");
+  assert.deepEqual(mago.fieldTags, ["인생총운", "신년운세", "가족운"]);
   assert.equal(
     mago.signature,
     "“아이고 야야, 결론부터 말해 주꾸마. 서두르지 말고 내 말 한번 들어 봐라.”",
@@ -222,7 +223,12 @@ test("소개 글자는 담당 줄, 분야 태그, 대표 말을 쓴다", () => {
     "“두 분은 물과 나무처럼 서로를 키우는 사이예요.”",
   );
   assert.equal(todakCharacter.dutyLine, "대화 전용");
-  assert.deepEqual(todakCharacter.fieldTags, ["고민 상담", "마음 위로"]);
+  assert.deepEqual(todakCharacter.fieldTags, [
+    "마음 위로",
+    "인간관계",
+    "직장 고민",
+    "일상 타로",
+  ]);
   assert.equal(
     todakCharacter.signature,
     "“많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.”",

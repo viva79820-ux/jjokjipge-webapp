@@ -14,7 +14,7 @@ export const introOnlyCharacters = {
     portrait: "/images/ai-saju/cheongnam.png",
     dutyLine:
       "사주와 타로로 내 전반적인 운세와 궁합, 사업 고민을 함께 살펴봐요.",
-    fieldTags: ["종합사주", "타로", "궁합", "사업운"],
+    fieldTags: ["종합사주", "타로", "궁합", "사업운", "인생상담"],
     phoneConsultHref: `/consult/${phoneConsultCounselorIds.cheongnam}`,
   },
   dasibom: {

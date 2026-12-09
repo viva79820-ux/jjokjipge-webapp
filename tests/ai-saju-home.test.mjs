@@ -257,15 +257,25 @@ test("상담사 목록은 다섯 명의 소개 링크와 초상, 분야를 보�
   const html = renderToStaticMarkup(jsx(CounselorDirectory, {}));
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)];
   const expected = [
-    ["mago", "마고할머니", "mago-square.webp", "인생 흐름 · 재물 · 직업"],
+    ["mago", "마고할머니", "mago-square.webp", "인생총운 · 신년운세 · 가족운"],
     [
       "cheongnam",
       "청남보살",
       "cheongnam.png",
-      "종합사주 · 타로 · 궁합 · 사업운",
+      "종합사주 · 타로 · 궁합 · 사업운 · 인생상담",
     ],
-    ["dosa", "쪽집게도사", "dosa.webp", "정통사주 · 사업 · 재물 · 직업 · 문서"],
-    ["todak", "토닥이(마음천사)", "todak-square.webp", "고민 상담 · 마음 위로"],
+    [
+      "dosa",
+      "쪽집게도사",
+      "dosa.webp",
+      "정통사주 · 사업운 · 재물운 · 직업운 · 문서운",
+    ],
+    [
+      "todak",
+      "토닥이(마음천사)",
+      "todak-square.webp",
+      "마음 위로 · 인간관계 · 직장 고민 · 일상 타로",
+    ],
     [
       "dasibom",
       "다시봄(재회천사)",
