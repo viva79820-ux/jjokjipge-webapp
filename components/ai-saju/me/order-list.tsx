@@ -26,7 +26,7 @@ export function OrderList({
     <div className="flex flex-col gap-4">
       {orders.map((order) => {
         const href = orderReportPath(order, now);
-        const bankLabel = bankPaymentLabel(order, now);
+        const bankLabel = bankPaymentLabel(order);
         return (
           <article
             key={order.id}
@@ -57,7 +57,7 @@ export function OrderList({
                 </>
               ) : null}
             </div>
-            {order.paymentStatus === "pending" ? (
+            {order.paymentStatus === "pending" && order.deposit ? (
               <section className="min-w-0 rounded-input bg-background p-3 text-label wrap-anywhere">
                 <h3 className="font-bold">입금 안내</h3>
                 <BankTransferAccount account={bank ?? undefined} />

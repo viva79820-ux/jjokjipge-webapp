@@ -213,21 +213,18 @@ test("무통장 상태 네 가지와 한국 시간으로 입금 기한을 표시
   const dueAt = "2026-12-31T15:30:00.000Z";
   const bank = { paymentMethod: "bank_transfer" };
   const pending = { ...bank, paymentStatus: "pending", deposit: { dueAt } };
+  assert.equal(text.bankPaymentLabel(pending), "입금 대기");
   assert.equal(
-    text.bankPaymentLabel(pending, Date.parse(dueAt) - 1),
-    "입금 대기",
-  );
-  assert.equal(
-    text.bankPaymentLabel(pending, Date.parse(dueAt)),
+    text.bankPaymentLabel({ ...pending, deposit: null }),
     "입금 기한이 지났어요. 이미 입금하셨다면 확인 후 결과지를 만들어 드려요",
   );
   assert.equal(
-    text.bankPaymentLabel({ ...bank, paymentStatus: "paid" }, now),
+    text.bankPaymentLabel({ ...bank, paymentStatus: "paid" }),
     "입금 확인 완료",
   );
   assert.equal(
-    text.bankPaymentLabel({ ...bank, paymentStatus: "cancelled" }, now),
-    "미입금으로 취소된 주문이에요",
+    text.bankPaymentLabel({ ...bank, paymentStatus: "cancelled" }),
+    "취소된 주문이에요",
   );
   assert.equal(text.formatDepositDue(dueAt), "2027년 1월 1일 00:30");
 });

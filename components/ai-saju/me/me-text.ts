@@ -83,14 +83,13 @@ export function formatDepositDue(iso: string) {
   }).format(new Date(iso));
 }
 
-export function bankPaymentLabel(order: SajuLookupOrder, now: number) {
+export function bankPaymentLabel(order: SajuLookupOrder) {
   if (order.paymentMethod !== "bank_transfer") return null;
-  if (order.paymentStatus === "cancelled")
-    return "미입금으로 취소된 주문이에요";
+  if (order.paymentStatus === "cancelled") return "취소된 주문이에요";
   if (order.paymentStatus === "paid") return "입금 확인 완료";
-  return Date.parse(order.deposit.dueAt) <= now
-    ? "입금 기한이 지났어요. 이미 입금하셨다면 확인 후 결과지를 만들어 드려요"
-    : "입금 대기";
+  return order.deposit
+    ? "입금 대기"
+    : "입금 기한이 지났어요. 이미 입금하셨다면 확인 후 결과지를 만들어 드려요";
 }
 
 export function isOrderExpired(expiresAt: string, now: number) {

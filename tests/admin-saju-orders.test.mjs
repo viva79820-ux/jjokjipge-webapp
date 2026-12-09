@@ -345,7 +345,7 @@ test("주문 목록과 상세는 기한에 따라 무통장 입금 상태를 표
     ["pending", now - 1, "입금 대기"],
     ["pending", now, "입금 기한 지남"],
     ["paid", now, "입금 확인"],
-    ["cancelled", now, "취소(미입금)"],
+    ["cancelled", now, "취소"],
     ["refunded", now, "환불"],
   ]) {
     assert.equal(
