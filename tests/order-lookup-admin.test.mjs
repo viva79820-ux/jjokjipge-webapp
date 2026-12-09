@@ -469,25 +469,42 @@ test("배송 없는 주문 상세만 관리자 세션으로 해당 주문의 상
   );
 });
 
-test("상담 정보는 달력 구분, 날짜, 시각, 성별과 줄바꿈을 표시한다", () => {
-  for (const [calendar, label] of [
-    ["solar", "양력"],
-    ["lunar", "음력"],
-    ["lunar_leap", "음력 윤달"],
-  ]) {
-    const html = renderConsultInfo({
-      status: "success",
-      data: { ...consultRequest, calendar },
-    });
-    assert.ok(html.includes(`>${label}</dd>`));
-    assert.match(html, />1994\.03\.08<.*>09:05<.*>여성</);
-    assert.match(html, /whitespace-pre-wrap[^>]*>첫 번째 질문\n두 번째 질문</);
-  }
+test("상담 정보는 양력 생년월일, 시각, 성별과 줄바꿈을 표시한다", () => {
+  const html = renderConsultInfo({ status: "success", data: consultRequest });
+  assert.match(html, />1994\.03\.08 \(양력\)<.*>09:05<.*>여성</);
+  assert.match(html, /whitespace-pre-wrap[^>]*>첫 번째 질문\n두 번째 질문</);
+
   const unknown = renderConsultInfo({
     status: "success",
     data: { ...consultRequest, birth_time: null, gender: "male" },
   });
   assert.match(unknown, />모름<.*>남성</);
+});
+
+test("관리자 주문 상세는 음력 2월 30일과 윤달 표기를 유지한다", async () => {
+  const row = storedOrder({ requires_shipping: false });
+  for (const [calendar, label] of [
+    ["lunar", "음력"],
+    ["lunar_leap", "음력 윤달"],
+  ]) {
+    const consult = { ...consultRequest, birth_date: "2027-02-30", calendar };
+    const { consultRequest: result } = await adminDetailHarness({
+      row,
+      consult,
+    }).read();
+    assert.ok(
+      renderConsultInfo(result).includes(`>2027.02.30 (${label})</dd>`),
+    );
+  }
+});
+
+test("형식이 잘못된 생년월일은 원문과 확인 안내를 표시한다", () => {
+  const birthDate = "2027-2-30";
+  const html = renderConsultInfo({
+    status: "success",
+    data: { ...consultRequest, birth_date: birthDate, calendar: "lunar" },
+  });
+  assert.ok(html.includes(`>${birthDate} (음력) · 형식 확인 필요</dd>`));
 });
 
 test("상담 행 없음과 읽기 실패는 주문 상세를 유지하고 다른 안내를 표시한다", async () => {

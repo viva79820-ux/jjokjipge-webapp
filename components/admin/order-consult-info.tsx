@@ -10,6 +10,13 @@ const calendarLabels = {
 
 const genderLabels = { female: "여성", male: "남성" } as const;
 
+function formatBirthDate(birthDate: string, calendarLabel: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+    return `${birthDate} (${calendarLabel}) · 형식 확인 필요`;
+  }
+  return `${birthDate.replaceAll("-", ".")} (${calendarLabel})`;
+}
+
 export function OrderConsultInfo({ result }: { result: OrderConsultResult }) {
   const data = result.status === "success" ? result.data : null;
   return (
@@ -20,9 +27,13 @@ export function OrderConsultInfo({ result }: { result: OrderConsultResult }) {
       <h2 className="mb-3 text-subtitle font-bold">상담 정보</h2>
       {data ? (
         <dl className="grid grid-cols-2 gap-3">
+          <div className="min-w-0">
+            <dt className="text-sm text-muted">생년월일</dt>
+            <dd className="mt-1 whitespace-pre-wrap wrap-anywhere">
+              {formatBirthDate(data.birth_date, calendarLabels[data.calendar])}
+            </dd>
+          </div>
           {[
-            ["생년월일", data.birth_date.replaceAll("-", ".")],
-            ["달력 구분", calendarLabels[data.calendar]],
             ["태어난 시각", data.birth_time?.slice(0, 5) ?? "모름"],
             ["성별", genderLabels[data.gender]],
           ].map(([label, value]) => (

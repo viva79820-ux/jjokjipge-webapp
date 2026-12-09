@@ -46,6 +46,7 @@ export type AdminOrderDetail = AdminOrderSummary & {
 };
 
 type OrderConsultRequest = {
+  // Keep the database text as-is, including dates in the lunar calendar.
   birth_date: string;
   calendar: "solar" | "lunar" | "lunar_leap";
   birth_time: string | null;
