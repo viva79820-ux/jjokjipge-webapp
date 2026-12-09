@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BankTransferAccount } from "@/components/payments/bank-transfer-account";
 import { Button } from "@/components/ui/button";
 import { formatWon } from "@/lib/products/rules";
+import { noShippingOrderLabel } from "@/lib/orders/rules";
 import type { OrderSuccess } from "@/lib/orders/types";
 
 const statusLabels = {
@@ -63,8 +64,14 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
             <dd>{formatWon(order.subtotal)}</dd>
           </div>
           <div>
-            <dt className="text-caption text-muted">배송비</dt>
-            <dd>{formatWon(order.shippingFee)}</dd>
+            <dt className="text-caption text-muted">
+              {order.requiresShipping ? "배송비" : "배송 정보"}
+            </dt>
+            <dd>
+              {order.requiresShipping
+                ? formatWon(order.shippingFee)
+                : noShippingOrderLabel}
+            </dd>
           </div>
           <div>
             <dt className="text-caption text-muted">총 입금액</dt>
@@ -84,13 +91,15 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
             {formatWon(order.total)}
           </p>
           <p className="mt-2 text-body">
-            주문자 이름으로 입금해 주세요. 입금 확인 후 배송을 준비해요.
+            주문자 이름으로 입금해 주세요.
+            {order.requiresShipping && " 입금 확인 후 배송을 준비해요."}
           </p>
         </div>
       )}
 
       <p className="text-caption text-muted">
-        주문번호와 주문할 때 입력한 이메일로 배송 상태를 확인할 수 있어요.
+        주문번호와 주문할 때 입력한 이메일로{" "}
+        {order.requiresShipping ? "배송 상태" : "주문 상태"}를 확인할 수 있어요.
         로그인한 계정으로 주문했다면 마이페이지의 주문·배송 내역에서도 볼 수
         있어요.
       </p>

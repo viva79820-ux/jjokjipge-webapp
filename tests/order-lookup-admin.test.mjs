@@ -8,7 +8,10 @@ const root = new URL("../", import.meta.url);
 
 function load(file, adapters = {}) {
   const exports = {};
-  const source = readFileSync(new URL(file, root), "utf8").replace(/\r\n/g, "\n");
+  const source = readFileSync(new URL(file, root), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
   const output = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -145,6 +148,7 @@ test("주문 조회는 주문번호와 이메일을 모두 일치시켜 필요�
     ],
     subtotal: 24000,
     shippingFee: 3000,
+    requiresShipping: true,
     total: 27000,
     postalCode: "41911",
     addressLine1: "대구광역시 중구 테스트로 1",
@@ -167,6 +171,26 @@ test("주문 조회는 주문번호와 이메일을 모두 일치시켜 필요�
     tool.calls.find(([name]) => name === "select")[1],
     /customer_(?:name|phone|email)|request_key|user_id|product_id/,
   );
+});
+
+test("배송 없이 완료된 주문은 주소와 송장번호가 없어도 조회된다", async () => {
+  const tool = lookupHarness({
+    row: storedOrder({
+      status: "completed",
+      requires_shipping: false,
+      postal_code: null,
+      address_line1: null,
+      address_line2: null,
+      shipping_fee: "0",
+      total: "24000",
+      tracking_number: null,
+    }),
+  });
+  const { result } = await tool.lookupOrder(formOf({ orderNo, email }));
+  assert.equal(result.requiresShipping, false);
+  assert.equal(result.postalCode, null);
+  assert.equal(result.addressLine1, null);
+  assert.equal(result.trackingNumber, undefined);
 });
 
 test("타인 이메일과 없는 주문번호는 존재 여부를 감추는 같은 실패 응답이다", async () => {
@@ -234,6 +258,25 @@ test("주문 상태는 정해진 순서와 진행 중 취소만 허용한다", (
     ).patch.tracking_number,
     "TRACK-NEW",
   );
+});
+
+test("배송 없는 주문은 입금 확인 후 곧바로 완료할 수 있다", async () => {
+  const tool = actionHarness({
+    stored: {
+      status: "payment_confirmed",
+      tracking_number: null,
+      requires_shipping: false,
+      updated_at: "2026-11-25T01:00:00.000Z",
+    },
+  });
+  const shipping = await tool.run();
+  assert.equal(shipping.success, false);
+  assert.match(shipping.message, /배송 없는 주문/);
+  assert.deepEqual(tool.updates, []);
+  tool.form.set("action", "complete");
+  tool.form.delete("trackingNumber");
+  assert.equal((await tool.run()).success, true);
+  assert.deepEqual(tool.updates, [{ status: "completed" }]);
 });
 
 function actionHarness({

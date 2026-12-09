@@ -16,6 +16,7 @@ export type OrderSuccess = {
   orderNo: string;
   subtotal: number;
   shippingFee: number;
+  requiresShipping: boolean;
   total: number;
   status: OrderStatus;
   replayed: boolean;

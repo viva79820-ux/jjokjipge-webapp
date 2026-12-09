@@ -5,6 +5,7 @@ import type { OrderField, OrderLineInput, OrderState } from "./types";
 export const staleOrderMessage =
   "주문서가 갱신됐어요. 새로고침 후 다시 주문해 주세요.";
 export const orderInputMessage = "입력한 주문 정보를 확인해 주세요.";
+export const noShippingOrderLabel = "배송 없음";
 
 export function unrecognizedOrderState(error: unknown): OrderState | null {
   if (!error || typeof error !== "object") return null;
@@ -109,7 +110,35 @@ function parseLines(
   return lines;
 }
 
-export function parseOrderForm(input: unknown) {
+export function parseOrderAddress(
+  input: FormData,
+  errors: NonNullable<OrderState["errors"]>,
+) {
+  const postalCode = scalar(input, "postalCode")?.trim() ?? "";
+  if (!/^\d{5}$/.test(postalCode))
+    errors.postalCode = "우편번호 5자리를 입력해 주세요.";
+
+  const addressLine1 = cleanSingleLine(
+    scalar(input, "addressLine1"),
+    "addressLine1",
+    "기본 주소",
+    200,
+    errors,
+  );
+  const addressLine2Text = scalar(input, "addressLine2");
+  let addressLine2: string | null = null;
+  if (addressLine2Text === null || controlPattern.test(addressLine2Text))
+    errors.addressLine2 = "상세 주소를 한 칸의 글자로 입력해 주세요.";
+  else {
+    const cleaned = addressLine2Text.trim();
+    if (Array.from(cleaned).length > 200)
+      errors.addressLine2 = "상세 주소는 200자 이하로 입력해 주세요.";
+    else addressLine2 = cleaned || null;
+  }
+  return { postalCode, addressLine1, addressLine2 };
+}
+
+export function parseOrderForm(input: unknown, requiresShipping = true) {
   const errors: NonNullable<OrderState["errors"]> = {};
   if (!(input instanceof FormData)) {
     errors.items = "주문 내용을 다시 확인해 주세요.";
@@ -146,27 +175,9 @@ export function parseOrderForm(input: unknown) {
   )
     errors.email = "올바른 이메일 주소를 입력해 주세요.";
 
-  const postalCode = scalar(input, "postalCode")?.trim() ?? "";
-  if (!/^\d{5}$/.test(postalCode))
-    errors.postalCode = "우편번호 5자리를 입력해 주세요.";
-
-  const addressLine1 = cleanSingleLine(
-    scalar(input, "addressLine1"),
-    "addressLine1",
-    "기본 주소",
-    200,
-    errors,
-  );
-  const addressLine2Text = scalar(input, "addressLine2");
-  let addressLine2: string | null = null;
-  if (addressLine2Text === null || controlPattern.test(addressLine2Text))
-    errors.addressLine2 = "상세 주소를 한 칸의 글자로 입력해 주세요.";
-  else {
-    const cleaned = addressLine2Text.trim();
-    if (Array.from(cleaned).length > 200)
-      errors.addressLine2 = "상세 주소는 200자 이하로 입력해 주세요.";
-    else addressLine2 = cleaned || null;
-  }
+  const address = requiresShipping
+    ? parseOrderAddress(input, errors)
+    : { postalCode: null, addressLine1: null, addressLine2: null };
 
   const lines = parseLines(scalar(input, "items"), errors);
 
@@ -184,9 +195,7 @@ export function parseOrderForm(input: unknown) {
           name,
           phone,
           email,
-          postalCode,
-          addressLine1,
-          addressLine2,
+          ...address,
           lines,
         },
   };

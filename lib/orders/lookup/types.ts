@@ -22,9 +22,10 @@ export type OrderLookupResult = {
   items: OrderLookupItem[];
   subtotal: number;
   shippingFee: number;
+  requiresShipping: boolean;
   total: number;
-  postalCode: string;
-  addressLine1: string;
+  postalCode: string | null;
+  addressLine1: string | null;
   addressLine2?: string;
   trackingNumber?: string;
 };

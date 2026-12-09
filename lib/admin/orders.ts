@@ -26,8 +26,9 @@ export type AdminOrderDetail = AdminOrderSummary & {
   updated_at: string;
   customer_phone: string;
   customer_email: string;
-  postal_code: string;
-  address_line1: string;
+  requires_shipping: boolean;
+  postal_code: string | null;
+  address_line1: string | null;
   address_line2: string | null;
   subtotal: number;
   shipping_fee: number;
@@ -80,7 +81,7 @@ export async function getOrderDetail(id: string) {
   const { data, error } = await db
     .from("orders")
     .select(
-      "id,order_no,customer_name,status,total,tracking_number,created_at,updated_at,customer_phone,customer_email,postal_code,address_line1,address_line2,subtotal,shipping_fee,payment_confirmed_at,shipped_at,completed_at,cancelled_at,order_items(line_no,product_name,unit_price,quantity,line_total)",
+      "id,order_no,customer_name,status,total,tracking_number,created_at,updated_at,customer_phone,customer_email,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,payment_confirmed_at,shipped_at,completed_at,cancelled_at,order_items(line_no,product_name,unit_price,quantity,line_total)",
     )
     .eq("id", id)
     .order("line_no", { referencedTable: "order_items" })

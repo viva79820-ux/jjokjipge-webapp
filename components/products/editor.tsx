@@ -28,6 +28,7 @@ import {
 } from "@/lib/products/upload";
 import {
   formatWon,
+  noShippingProductLabel,
   parseProduct,
   productListUrl,
   productEditUrl,
@@ -43,6 +44,7 @@ const fields = [
   "price",
   "compare_at_price",
   "shipping_fee",
+  "requires_shipping",
   "image_path",
   "image_alt",
   "is_published",
@@ -121,6 +123,9 @@ export function ProductEditor({
   );
   const [shippingFee, setShippingFee] = useState(
     initial ? String(initial.shipping_fee) : "0",
+  );
+  const [requiresShipping, setRequiresShipping] = useState(
+    initial?.requires_shipping ?? true,
   );
   const [path, setPath] = useState(initial?.image_path || "");
   const [alt, setAlt] = useState(initial?.image_alt || "");
@@ -254,6 +259,7 @@ export function ProductEditor({
         price !== "" ||
         compareAtPrice !== "" ||
         shippingFee !== "0" ||
+        !requiresShipping ||
         path !== "" ||
         alt !== "" ||
         published ||
@@ -271,6 +277,7 @@ export function ProductEditor({
           ? ""
           : String(original.compare_at_price)) ||
       shippingFee !== String(original.shipping_fee) ||
+      requiresShipping !== original.requires_shipping ||
       path !== (original.image_path || "") ||
       alt !== (original.image_alt || "") ||
       published !== original.is_published ||
@@ -290,6 +297,7 @@ export function ProductEditor({
       row.compare_at_price == null ? "" : String(row.compare_at_price),
     );
     setShippingFee(String(row.shipping_fee));
+    setRequiresShipping(row.requires_shipping);
     setPath(row.image_path || "");
     setAlt(row.image_alt || "");
     setPublished(row.is_published);
@@ -320,6 +328,7 @@ export function ProductEditor({
       price,
       compare_at_price: compareAtPrice,
       shipping_fee: shippingFee,
+      requires_shipping: String(requiresShipping),
       image_path: image,
       image_alt: alt,
       is_published: String(published),
@@ -949,7 +958,21 @@ export function ProductEditor({
               {errors.compare_at_price}
             </p>
           </div>
-          <div>
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+            <input
+              type="checkbox"
+              checked={!requiresShipping}
+              onChange={(event) => setRequiresShipping(!event.target.checked)}
+              aria-invalid={Boolean(errors.requires_shipping)}
+            />
+            배송 없는 상품(타로 상담 등)
+          </label>
+          {errors.requires_shipping && (
+            <p role="alert" className="text-caption text-error">
+              {errors.requires_shipping}
+            </p>
+          )}
+          <div hidden={!requiresShipping}>
             <label
               htmlFor={`${prefix}-shipping_fee`}
               className="text-label font-semibold"
@@ -1268,12 +1291,16 @@ export function ProductEditor({
                     : compareAtPrice.trim()}
                 </p>
               ) : null}
-              <p>
-                배송비{" "}
-                {/^(0|[1-9]\d*)$/.test(shippingFee.trim())
-                  ? formatWon(Number(shippingFee.trim()))
-                  : shippingFee.trim() || "배송비 없음"}
-              </p>
+              {requiresShipping ? (
+                <p>
+                  배송비{" "}
+                  {/^(0|[1-9]\d*)$/.test(shippingFee.trim())
+                    ? formatWon(Number(shippingFee.trim()))
+                    : shippingFee.trim() || "배송비 없음"}
+                </p>
+              ) : (
+                <p>{noShippingProductLabel}</p>
+              )}
               <p>
                 {published ? "공개" : "비공개"} ·{" "}
                 {soldOut ? "품절" : "판매 가능"}

@@ -15,7 +15,7 @@ import {
 } from "./validation";
 
 const lookupColumns =
-  "order_no,status,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
+  "order_no,status,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
 const statuses = new Set<OrderStatus>([
   "pending_payment",
   "payment_confirmed",
@@ -98,6 +98,7 @@ function toPublicResult(
     !statuses.has(row.status as OrderStatus)
   )
     return null;
+  const requiresShipping = row.requires_shipping !== false;
   const postalCode =
     typeof row.postal_code === "string" && /^[0-9]{5}$/.test(row.postal_code)
       ? row.postal_code
@@ -110,9 +111,14 @@ function toPublicResult(
   const total = storedAmount(row.total, 1, 6380173915237);
   const items = publicItems(row.order_items);
   if (
-    !postalCode ||
-    !addressLine1 ||
-    (row.address_line2 !== null) === !addressLine2 ||
+    (requiresShipping
+      ? !postalCode ||
+        !addressLine1 ||
+        (row.address_line2 !== null && !addressLine2)
+      : row.postal_code !== null ||
+        row.address_line1 !== null ||
+        row.address_line2 !== null ||
+        shippingFee !== 0) ||
     subtotal === null ||
     shippingFee === null ||
     total === null ||
@@ -126,9 +132,11 @@ function toPublicResult(
       ? undefined
       : publicText(row.tracking_number, 100);
   if (
-    (row.tracking_number !== null) === !trackingNumber ||
-    ((row.status === "shipping" || row.status === "completed") &&
-      !trackingNumber)
+    requiresShipping
+      ? (row.tracking_number !== null && !trackingNumber) ||
+        ((row.status === "shipping" || row.status === "completed") &&
+          !trackingNumber)
+      : row.tracking_number !== null || row.status === "shipping"
   )
     return null;
   const result: OrderLookupResult = {
@@ -137,6 +145,7 @@ function toPublicResult(
     items,
     subtotal,
     shippingFee,
+    requiresShipping,
     total,
     postalCode,
     addressLine1,

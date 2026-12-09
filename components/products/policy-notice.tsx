@@ -2,10 +2,16 @@ import Link from "next/link";
 import { Truck } from "lucide-react";
 import { shopPolicyNotice, shopShippingLines } from "@/lib/shop-policy-config";
 
-export function ShopPolicyNotice({ icon = false }: { icon?: boolean }) {
+export function ShopPolicyNotice({
+  icon = false,
+  requiresShipping = true,
+}: {
+  icon?: boolean;
+  requiresShipping?: boolean;
+}) {
   return (
     <section
-      aria-label="배송·교환·환불"
+      aria-label={requiresShipping ? "배송·교환·환불" : "환불 안내"}
       className={
         icon
           ? "flex gap-2.5 rounded-card border border-border bg-surface p-3.5 text-caption text-muted"
@@ -20,10 +26,14 @@ export function ShopPolicyNotice({ icon = false }: { icon?: boolean }) {
         />
       ) : null}
       <div className="min-w-0 space-y-2">
-        {shopShippingLines.map((line) => (
-          <p key={line}>{line}</p>
-        ))}
-        <p>{shopPolicyNotice}</p>
+        {requiresShipping && (
+          <>
+            {shopShippingLines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+            <p>{shopPolicyNotice}</p>
+          </>
+        )}
         <Link
           href="/refund-policy"
           className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"

@@ -26,6 +26,7 @@ import {
 import { appContentSizes, productGridSizes } from "@/lib/images";
 import {
   formatWon,
+  noShippingProductLabel,
   pageSize,
   visibleCompareAtPrice,
   productEditUrl,
@@ -148,7 +149,9 @@ function ProductCard({
           )}
           {!admin && (
             <p className="text-caption font-semibold text-muted">
-              배송비 {formatWon(row.shipping_fee)}
+              {row.requires_shipping
+                ? `배송비 ${formatWon(row.shipping_fee)}`
+                : noShippingProductLabel}
             </p>
           )}
           {(row.is_sold_out || row.is_limited || admin) && (
@@ -319,7 +322,9 @@ export async function ProductDetailPage({
         </p>
         <SalePrice price={row.price} compareAt={row.compare_at_price} />
         <p className="text-caption font-semibold text-muted">
-          배송비 {formatWon(row.shipping_fee)}
+          {row.requires_shipping
+            ? `배송비 ${formatWon(row.shipping_fee)}`
+            : noShippingProductLabel}
         </p>
         <div className="flex flex-wrap gap-2">
           <Badge>{row.is_sold_out ? "품절" : "판매 가능"}</Badge>
@@ -330,8 +335,12 @@ export async function ProductDetailPage({
         <p className="text-body text-muted">{cartMessages.soldOutNote}</p>
       )}
       <ProductCartActions productId={row.id} soldOut={row.is_sold_out} />
-      <ShopPolicyNotice />
-      <p className="text-body text-muted">{cartMessages.checkout}</p>
+      <ShopPolicyNotice requiresShipping={row.requires_shipping} />
+      <p className="text-body text-muted">
+        {row.requires_shipping
+          ? cartMessages.checkout
+          : "장바구니에서 무통장입금으로 주문할 수 있습니다."}
+      </p>
     </article>
   );
 }

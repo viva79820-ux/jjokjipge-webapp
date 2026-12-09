@@ -1,4 +1,5 @@
 import {
+  productShippingMode,
   publicDetail,
   resolveOrderAmounts,
   uuid,
@@ -285,6 +286,7 @@ export function cartCatalogProduct(
     price: value.price,
     compare_at_price: value.compare_at_price,
     shipping_fee: value.shipping_fee,
+    requires_shipping: value.requires_shipping,
     image_path: value.image_path,
     image_alt: value.image_alt,
     is_published: true,
@@ -318,6 +320,7 @@ export type CartRow =
       quantity: number;
       name: string;
       price: number;
+      requires_shipping: boolean;
       image_path: string | null;
       image_alt: string | null;
       lineTotal: number;
@@ -328,6 +331,7 @@ export type CartRow =
       quantity: number;
       name: string;
       price: number;
+      requires_shipping: boolean;
       image_path: string | null;
       image_alt: string | null;
     }
@@ -340,6 +344,7 @@ export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
     unitPrice: number;
     quantity: number;
     shippingFee: number;
+    requires_shipping: boolean;
   }[] = [];
   for (const line of lines) {
     if (!Object.hasOwn(catalog, line.id))
@@ -362,6 +367,7 @@ export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
         quantity: line.quantity,
         name: product.name,
         price: product.price,
+        requires_shipping: product.requires_shipping,
         image_path: product.image_path,
         image_alt: product.image_alt,
       });
@@ -373,7 +379,8 @@ export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
     priced.push({
       unitPrice: product.price,
       quantity: line.quantity,
-      shippingFee: product.shipping_fee,
+      shippingFee: product.requires_shipping ? product.shipping_fee : 0,
+      requires_shipping: product.requires_shipping,
     });
     rows.push({
       kind: "available",
@@ -381,6 +388,7 @@ export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
       quantity: line.quantity,
       name: product.name,
       price: product.price,
+      requires_shipping: product.requires_shipping,
       image_path: product.image_path,
       image_alt: product.image_alt,
       lineTotal,
@@ -391,6 +399,7 @@ export function presentCart(lines: CartLine[], catalog: CartCatalog | null) {
   return {
     state: "ready" as const,
     rows,
+    shippingMode: productShippingMode(priced),
     total: amounts.subtotal,
     shippingFee: amounts.shippingFee,
     payable: amounts.total,

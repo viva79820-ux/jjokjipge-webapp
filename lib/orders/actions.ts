@@ -1,18 +1,27 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { orderConfig } from "@/lib/order-config";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import {
+  mixedShippingMessage,
+  productShippingMode,
+} from "@/lib/products/rules";
+import {
   isOrderNumber,
   orderInputMessage,
+  parseOrderAddress,
   parseOrderForm,
   staleOrderMessage,
 } from "./rules";
 import type { OrderField, OrderState, OrderStatus } from "./types";
 
 const failureMessage = "주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.";
+const soldOutMessage = "품절된 상품이 있어요. 장바구니를 다시 확인해 주세요.";
+const unavailableMessage =
+  "판매가 중지되었거나 찾을 수 없는 상품이 있어요. 장바구니를 다시 확인해 주세요.";
 const statuses = new Set<OrderStatus>([
   "pending_payment",
   "payment_confirmed",
@@ -81,10 +90,12 @@ function resultRow(value: unknown) {
 
 function safeOrderError(error: { code?: string; message?: string } | null) {
   if (error?.code !== "P0001") return null;
-  if (error.message?.includes("ORDER_PRODUCT_SOLD_OUT"))
-    return "품절된 상품이 있어요. 장바구니를 다시 확인해 주세요.";
+  if (error.message?.includes("SHOP_ORDER_MIXED_SHIPPING"))
+    return mixedShippingMessage;
+  if (error.message?.includes("ORDER_INPUT_INVALID")) return staleOrderMessage;
+  if (error.message?.includes("ORDER_PRODUCT_SOLD_OUT")) return soldOutMessage;
   if (error.message?.includes("ORDER_PRODUCT_UNAVAILABLE"))
-    return "판매가 중지되었거나 찾을 수 없는 상품이 있어요. 장바구니를 다시 확인해 주세요.";
+    return unavailableMessage;
   if (error.message?.includes("ORDER_IDEMPOTENCY_CONFLICT"))
     return "이미 처리한 주문과 내용이 달라요. 주문서를 새로고침해 주세요.";
   return null;
@@ -94,7 +105,7 @@ export async function createOrder(
   _previous: OrderState,
   formData: FormData,
 ): Promise<OrderState> {
-  const parsed = parseOrderForm(formData);
+  const parsed = parseOrderForm(formData, false);
   if (parsed.stale) return { message: staleOrderMessage };
   if (!parsed.values)
     return hasOrderInputError(parsed.errors)
@@ -102,6 +113,44 @@ export async function createOrder(
       : { errors: parsed.errors };
 
   try {
+    const db = createAdminClient();
+    const values = parsed.values;
+    // 이미 접수된 요청은 상품 설정이 바뀌어도 주문 당시 배송 여부로 재시도한다.
+    const existing = await db
+      .from("orders")
+      .select("requires_shipping")
+      .eq("request_key", values.requestKey)
+      .maybeSingle();
+    if (existing.error) return { message: failureMessage };
+    let requiresShipping = existing.data?.requires_shipping !== false;
+    if (!existing.data) {
+      const products = await createPublicClient()
+        .from("products")
+        .select("requires_shipping,is_sold_out")
+        .eq("is_published", true)
+        .in(
+          "id",
+          values.lines.map((line) => line.productId),
+        );
+      if (products.error || !products.data) return { message: failureMessage };
+      if (products.data.length !== values.lines.length)
+        return { message: unavailableMessage };
+      if (products.data.some((product) => product.is_sold_out))
+        return { message: soldOutMessage };
+      const mode = productShippingMode(products.data);
+      if (mode === "mixed") return { message: mixedShippingMessage };
+      const displayedMode = formData.get("shippingMode");
+      if (displayedMode !== null && displayedMode !== mode)
+        return { message: staleOrderMessage };
+      requiresShipping = mode === "shipping";
+    }
+    const errors: NonNullable<OrderState["errors"]> = {};
+    const address = requiresShipping
+      ? parseOrderAddress(formData, errors)
+      : values;
+    if (Object.keys(errors).length)
+      return { errors, message: orderInputMessage };
+
     const auth = await createClient();
     const { data: claims, error: authError } = await auth.auth.getClaims();
     if (authError && authError.name !== "AuthSessionMissingError")
@@ -111,17 +160,16 @@ export async function createOrder(
       typeof subject === "string" && uuidPattern.test(subject.toLowerCase())
         ? subject.toLowerCase()
         : null;
-    const values = parsed.values;
-    const { data, error } = await createAdminClient().rpc("create_shop_order", {
+    const { data, error } = await db.rpc("create_shop_order", {
       p_request_key: values.requestKey,
       p_user_id: userId,
       p_customer_name: values.name,
       p_customer_phone: values.phone,
       p_customer_email: values.email,
-      p_postal_code: values.postalCode,
-      p_address_line1: values.addressLine1,
-      p_address_line2: values.addressLine2,
-      p_shipping_fee: orderConfig.shippingFee,
+      p_postal_code: address.postalCode,
+      p_address_line1: address.addressLine1,
+      p_address_line2: address.addressLine2,
+      p_shipping_fee: requiresShipping ? orderConfig.shippingFee : 0,
       p_items: values.lines.map((line) => ({
         product_id: line.productId,
         quantity: line.quantity,
@@ -132,8 +180,10 @@ export async function createOrder(
         message: safeOrderError(error) ?? failureMessage,
       };
     if (!Array.isArray(data) || data.length !== 1) throw Error("ORDER_RESULT");
-    const success = resultRow(data[0]);
-    if (!success) throw Error("ORDER_RESULT");
+    const row = resultRow(data[0]);
+    if (!row || (!requiresShipping && row.shippingFee !== 0))
+      throw Error("ORDER_RESULT");
+    const success = { ...row, requiresShipping };
     if (success.status !== "pending_payment") return { success };
     return { success: { ...success, bank: readBankTransferAccount() } };
   } catch {

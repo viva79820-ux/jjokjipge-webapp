@@ -29,12 +29,12 @@ import {
   cartLookupState,
   cartServerSnapshot,
   cartSnapshot,
+  presentCart,
   subscribeCart,
   writeCart,
   type CartCatalog,
-  type CartLine,
 } from "@/lib/products/cart";
-import { formatWon } from "@/lib/products/rules";
+import { formatWon, mixedShippingMessage } from "@/lib/products/rules";
 import type { OrderField, OrderState } from "@/lib/orders/types";
 
 const initialState: OrderState = {};
@@ -100,21 +100,10 @@ function errorFor(state: OrderState, field: OrderField) {
 }
 
 function OrderSummary({
-  lines,
-  catalog,
+  viewed,
 }: {
-  lines: CartLine[];
-  catalog: CartCatalog;
+  viewed: Extract<ReturnType<typeof presentCart>, { state: "ready" }>;
 }) {
-  const viewed = cartLookupState(lines, {
-    ok: true,
-    products: lines.map((line) => catalog[line.id]),
-  });
-  if (
-    viewed.state !== "ready" ||
-    viewed.rows.some((row) => row.kind !== "available")
-  )
-    return null;
   return (
     <section aria-labelledby="order-summary-title" className="space-y-3">
       <h2 id="order-summary-title" className="text-title font-bold">
@@ -145,10 +134,12 @@ function OrderSummary({
             <dt>상품 금액</dt>
             <dd>{formatWon(viewed.total)}</dd>
           </div>
-          <div className="flex justify-between gap-3">
-            <dt>배송비</dt>
-            <dd>{formatWon(viewed.shippingFee)}</dd>
-          </div>
+          {viewed.shippingMode === "shipping" && (
+            <div className="flex justify-between gap-3">
+              <dt>배송비</dt>
+              <dd>{formatWon(viewed.shippingFee)}</dd>
+            </div>
+          )}
           <div className="flex justify-between gap-3 font-bold">
             <dt>총 입금액</dt>
             <dd className="text-price font-extrabold text-pink">
@@ -220,6 +211,7 @@ export function OrderCheckout() {
     const storage = browserCartStorage();
     if (storage) writeCart(storage, []);
     forgetCheckoutDraft();
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [state.success]);
 
   if (state.success) return <OrderComplete order={state.success} />;
@@ -283,20 +275,19 @@ export function OrderCheckout() {
       </div>
     );
 
-  const viewed = cartLookupState(lines, {
-    ok: true,
-    products: lines.map((line) => catalog[line.id]),
-  });
-  const unavailable =
+  const viewed = presentCart(lines, catalog);
+  if (
     viewed.state !== "ready" ||
-    viewed.rows.some((row) => row.kind !== "available");
-  if (unavailable)
+    viewed.shippingMode === "mixed" ||
+    viewed.rows.some((row) => row.kind !== "available")
+  )
     return (
       <div className="space-y-3">
         <h1 className="text-display font-extrabold">주문서</h1>
         <p role="alert">
-          품절되었거나 판매가 중지된 상품이 있어요. 장바구니를 다시 확인해
-          주세요.
+          {viewed.state === "ready" && viewed.shippingMode === "mixed"
+            ? mixedShippingMessage
+            : "품절되었거나 판매가 중지된 상품이 있어요. 장바구니를 다시 확인해 주세요."}
         </p>
         <Button href="/shop/cart" onClick={forgetCheckoutDraft}>
           장바구니로
@@ -304,6 +295,7 @@ export function OrderCheckout() {
       </div>
     );
 
+  const requiresShipping = viewed.shippingMode === "shipping";
   const hideFieldErrors = state.message === staleOrderMessage;
   function shownError(field: OrderField) {
     if (hideFieldErrors) return undefined;
@@ -317,15 +309,18 @@ export function OrderCheckout() {
       <header className="space-y-2">
         <h1 className="text-display font-extrabold">주문서</h1>
         <p className="text-body text-muted">
-          배송지와 연락처를 확인한 뒤 무통장입금으로 주문해 주세요.
+          {requiresShipping
+            ? "배송지와 연락처를 확인한 뒤 무통장입금으로 주문해 주세요."
+            : "연락처를 확인한 뒤 무통장입금으로 주문해 주세요."}
         </p>
       </header>
 
-      <OrderSummary lines={lines} catalog={catalog} />
+      <OrderSummary viewed={viewed} />
 
       <form action={action} className="space-y-7" noValidate>
         <input ref={assignRequestKey} type="hidden" name="requestKey" />
         <input type="hidden" name="items" value={items} />
+        <input type="hidden" name="shippingMode" value={viewed.shippingMode} />
 
         <section aria-labelledby="order-contact-title" className="space-y-3">
           <h2 id="order-contact-title" className="text-title font-bold">
@@ -386,84 +381,91 @@ export function OrderCheckout() {
           </Field>
         </section>
 
-        <section aria-labelledby="shipping-address-title" className="space-y-3">
-          <h2 id="shipping-address-title" className="text-title font-bold">
-            배송지
-          </h2>
-          <Field
-            id="order-postal-code"
-            label="우편번호"
-            error={shownError("postalCode")}
+        {requiresShipping && (
+          <section
+            aria-labelledby="shipping-address-title"
+            className="space-y-3"
           >
-            <input
+            <h2 id="shipping-address-title" className="text-title font-bold">
+              배송지
+            </h2>
+            <Field
               id="order-postal-code"
-              name="postalCode"
-              type="text"
-              inputMode="numeric"
-              autoComplete="postal-code"
-              maxLength={5}
-              required
-              aria-invalid={shownError("postalCode") ? true : undefined}
-              aria-describedby={
-                shownError("postalCode") ? "order-postal-code-error" : undefined
-              }
-              value={draft.postalCode}
-              onChange={(event) =>
-                commitDraft({ postalCode: event.target.value })
-              }
-              className={inputClass}
-            />
-          </Field>
-          <Field
-            id="order-address-line1"
-            label="기본 주소"
-            error={shownError("addressLine1")}
-          >
-            <input
+              label="우편번호"
+              error={shownError("postalCode")}
+            >
+              <input
+                id="order-postal-code"
+                name="postalCode"
+                type="text"
+                inputMode="numeric"
+                autoComplete="postal-code"
+                maxLength={5}
+                required
+                aria-invalid={shownError("postalCode") ? true : undefined}
+                aria-describedby={
+                  shownError("postalCode")
+                    ? "order-postal-code-error"
+                    : undefined
+                }
+                value={draft.postalCode}
+                onChange={(event) =>
+                  commitDraft({ postalCode: event.target.value })
+                }
+                className={inputClass}
+              />
+            </Field>
+            <Field
               id="order-address-line1"
-              name="addressLine1"
-              type="text"
-              autoComplete="address-line1"
-              maxLength={200}
-              required
-              aria-invalid={shownError("addressLine1") ? true : undefined}
-              aria-describedby={
-                shownError("addressLine1")
-                  ? "order-address-line1-error"
-                  : undefined
-              }
-              value={draft.addressLine1}
-              onChange={(event) =>
-                commitDraft({ addressLine1: event.target.value })
-              }
-              className={inputClass}
-            />
-          </Field>
-          <Field
-            id="order-address-line2"
-            label="상세 주소(선택)"
-            error={shownError("addressLine2")}
-          >
-            <input
+              label="기본 주소"
+              error={shownError("addressLine1")}
+            >
+              <input
+                id="order-address-line1"
+                name="addressLine1"
+                type="text"
+                autoComplete="address-line1"
+                maxLength={200}
+                required
+                aria-invalid={shownError("addressLine1") ? true : undefined}
+                aria-describedby={
+                  shownError("addressLine1")
+                    ? "order-address-line1-error"
+                    : undefined
+                }
+                value={draft.addressLine1}
+                onChange={(event) =>
+                  commitDraft({ addressLine1: event.target.value })
+                }
+                className={inputClass}
+              />
+            </Field>
+            <Field
               id="order-address-line2"
-              name="addressLine2"
-              type="text"
-              autoComplete="address-line2"
-              maxLength={200}
-              aria-invalid={shownError("addressLine2") ? true : undefined}
-              aria-describedby={
-                shownError("addressLine2")
-                  ? "order-address-line2-error"
-                  : undefined
-              }
-              value={draft.addressLine2}
-              onChange={(event) =>
-                commitDraft({ addressLine2: event.target.value })
-              }
-              className={inputClass}
-            />
-          </Field>
-        </section>
+              label="상세 주소(선택)"
+              error={shownError("addressLine2")}
+            >
+              <input
+                id="order-address-line2"
+                name="addressLine2"
+                type="text"
+                autoComplete="address-line2"
+                maxLength={200}
+                aria-invalid={shownError("addressLine2") ? true : undefined}
+                aria-describedby={
+                  shownError("addressLine2")
+                    ? "order-address-line2-error"
+                    : undefined
+                }
+                value={draft.addressLine2}
+                onChange={(event) =>
+                  commitDraft({ addressLine2: event.target.value })
+                }
+                className={inputClass}
+              />
+            </Field>
+          </section>
+        )}
 
         <section aria-labelledby="order-payment-title" className="space-y-3">
           <h2 id="order-payment-title" className="text-title font-bold">
@@ -488,7 +490,9 @@ export function OrderCheckout() {
               }
             />
             <span>
-              주문 처리와 배송을 위한 개인정보 수집·이용에 동의합니다.
+              {requiresShipping
+                ? "주문 처리와 배송을 위한 개인정보 수집·이용에 동의합니다."
+                : "주문 처리를 위한 개인정보 수집·이용에 동의합니다."}
             </span>
           </label>
           {shownError("privacyConsent") ? (

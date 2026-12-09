@@ -4,6 +4,7 @@ import { BankTransferAccount } from "@/components/payments/bank-transfer-account
 import { linkClass } from "@/components/member-auth/styles";
 import type { MemberOrderDetail } from "@/lib/member-auth/orders";
 import { formatWon } from "@/lib/products/rules";
+import { noShippingOrderLabel } from "@/lib/orders/rules";
 
 export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
   return (
@@ -53,10 +54,12 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
             <dt className="text-muted">상품 금액</dt>
             <dd>{formatWon(order.subtotal)}</dd>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <dt className="text-muted">배송비</dt>
-            <dd>{formatWon(order.shippingFee)}</dd>
-          </div>
+          {order.requiresShipping && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <dt className="text-muted">배송비</dt>
+              <dd>{formatWon(order.shippingFee)}</dd>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <dt className="font-bold">총 입금액</dt>
             <dd className="text-price font-extrabold text-pink">
@@ -70,25 +73,29 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
         className="mt-4 min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
       >
         <h2 className="text-subtitle font-bold">배송지</h2>
-        <dl className="mt-3 space-y-3 text-body">
-          <div>
-            <dt className="text-caption text-muted">우편번호</dt>
-            <dd className="mt-1">{order.postalCode}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-caption text-muted">주소</dt>
-            <dd className="mt-1 wrap-anywhere whitespace-pre-wrap">
-              {order.addressLine1}
-              {order.addressLine2 ? `\n${order.addressLine2}` : ""}
-            </dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-caption text-muted">송장번호</dt>
-            <dd className="mt-1 wrap-anywhere">
-              {order.trackingNumber ?? "배송 시작 후 확인할 수 있어요."}
-            </dd>
-          </div>
-        </dl>
+        {order.requiresShipping ? (
+          <dl className="mt-3 space-y-3 text-body">
+            <div>
+              <dt className="text-caption text-muted">우편번호</dt>
+              <dd className="mt-1">{order.postalCode}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-caption text-muted">주소</dt>
+              <dd className="mt-1 wrap-anywhere whitespace-pre-wrap">
+                {order.addressLine1}
+                {order.addressLine2 ? `\n${order.addressLine2}` : ""}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-caption text-muted">송장번호</dt>
+              <dd className="mt-1 wrap-anywhere">
+                {order.trackingNumber ?? "배송 시작 후 확인할 수 있어요."}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="mt-3 text-body">{noShippingOrderLabel}</p>
+        )}
       </section>
       <section
         aria-label="입금 안내"
@@ -103,7 +110,8 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
               {formatWon(order.total)}
             </p>
             <p className="mt-2 text-body">
-              주문자 이름으로 입금해 주세요. 입금 확인 후 배송을 준비해요.
+              주문자 이름으로 입금해 주세요.
+              {order.requiresShipping && " 입금 확인 후 배송을 준비해요."}
             </p>
           </>
         ) : (

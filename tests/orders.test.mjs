@@ -29,6 +29,7 @@ function load(file, adapters = {}) {
 }
 
 const reservationRules = load("lib/reservations/rules.ts");
+const productRules = load("lib/products/rules.ts");
 const orderConfig = {
   orderConfig: {
     maxLines: 30,
@@ -62,7 +63,14 @@ function validForm(patch = {}) {
   return form;
 }
 
-function harness({ subject = userId, result, error = null, rpcImpl } = {}) {
+function harness({
+  subject = userId,
+  result,
+  error = null,
+  rpcImpl,
+  products,
+  existing = () => null,
+} = {}) {
   const calls = [];
   const defaultResult = [
     {
@@ -78,6 +86,23 @@ function harness({ subject = userId, result, error = null, rpcImpl } = {}) {
     "@/lib/supabase/admin": {
       createAdminClient() {
         return {
+          from(table) {
+            assert.equal(table, "orders");
+            return {
+              select(columns) {
+                assert.equal(columns, "requires_shipping");
+                return this;
+              },
+              eq(column, value) {
+                assert.equal(column, "request_key");
+                assert.equal(value, requestKey);
+                return this;
+              },
+              async maybeSingle() {
+                return { data: existing(), error: null };
+              },
+            };
+          },
           async rpc(name, payload) {
             calls.push([name, structuredClone(payload)]);
             if (rpcImpl) return rpcImpl(name, payload);
@@ -85,6 +110,31 @@ function harness({ subject = userId, result, error = null, rpcImpl } = {}) {
           },
         };
       },
+    },
+    "@/lib/supabase/public": {
+      createPublicClient: () => ({
+        from(table) {
+          assert.equal(table, "products");
+          return {
+            select(columns) {
+              assert.equal(columns, "requires_shipping,is_sold_out");
+              return this;
+            },
+            eq(column, value) {
+              assert.equal(column, "is_published");
+              assert.equal(value, true);
+              return this;
+            },
+            async in(column, ids) {
+              assert.equal(column, "id");
+              return {
+                data: products ?? ids.map(() => ({ requires_shipping: true })),
+                error: null,
+              };
+            },
+          };
+        },
+      }),
     },
     "@/lib/supabase/server": {
       async createClient() {
@@ -101,6 +151,7 @@ function harness({ subject = userId, result, error = null, rpcImpl } = {}) {
       },
     },
     "@/lib/order-config": orderConfig,
+    "@/lib/products/rules": productRules,
     "./rules": rules,
     "./types": types,
     "@/lib/payments/bank-account": {
@@ -145,6 +196,7 @@ test("브라우저가 보낸 가격·합계는 무시하고 RPC에는 상품 ID�
     orderNo,
     subtotal: 24000,
     shippingFee: 0,
+    requiresShipping: true,
     total: 24000,
     status: "pending_payment",
     replayed: false,
@@ -201,6 +253,7 @@ test("여러 상품 합계가 단일 상품 가격 상한을 넘어도 안전한
     orderNo,
     subtotal: 6378026431590,
     shippingFee: 2147483647,
+    requiresShipping: true,
     total: 6380173915237,
     status: "pending_payment",
     replayed: false,
@@ -242,6 +295,86 @@ test("같은 요청 키 재시도는 같은 주문번호를 받고 저장은 한
   assert.equal(retried.success.orderNo, orderNo);
   assert.equal(retried.success.replayed, true);
   assert.equal(inserts, 1);
+});
+
+test("배송 없는 주문은 주소를 보내지 않고 상품 설정 변경 뒤에도 재시도할 수 있다", async () => {
+  const products = [{ requires_shipping: false }];
+  let saved = false;
+  const tool = harness({
+    products,
+    existing: () => (saved ? { requires_shipping: false } : null),
+    rpcImpl(_name, payload) {
+      assert.equal(payload.p_postal_code, null);
+      assert.equal(payload.p_address_line1, null);
+      assert.equal(payload.p_address_line2, null);
+      assert.equal(payload.p_shipping_fee, 0);
+      const replayed = saved;
+      saved = true;
+      return {
+        data: [
+          {
+            order_number: orderNo,
+            subtotal_amount: 24000,
+            shipping_fee_amount: 0,
+            total_amount: 24000,
+            order_status: "pending_payment",
+            replayed,
+          },
+        ],
+        error: null,
+      };
+    },
+  });
+  const form = validForm();
+  for (const name of ["postalCode", "addressLine1", "addressLine2"])
+    form.delete(name);
+  const first = await tool.createOrder({}, form);
+  assert.equal(first.success.requiresShipping, false);
+  assert.equal(first.success.total, 24000);
+  products[0].requires_shipping = true;
+  const retry = await tool.createOrder({}, validForm());
+  assert.equal(retry.success.requiresShipping, false);
+  assert.equal(retry.success.replayed, true);
+});
+
+test("섞인 상품은 RPC 호출 전에 막고 DB의 동시 변경 오류도 같은 안내를 보여 준다", async () => {
+  const tool = harness({
+    products: [{ requires_shipping: true }, { requires_shipping: false }],
+  });
+  const form = validForm({
+    items: JSON.stringify([
+      { id: productId, quantity: 1 },
+      { id: "20000000-0000-4000-8000-000000000002", quantity: 1 },
+    ]),
+  });
+  const message = "배송 상품과 배송 없는 상품은 따로 주문해 주세요";
+  assert.deepEqual(await tool.createOrder({}, form), { message });
+  assert.equal(tool.calls.length, 0);
+  const changed = harness({
+    error: { code: "P0001", message: "SHOP_ORDER_MIXED_SHIPPING" },
+  });
+  assert.deepEqual(await changed.createOrder({}, form), { message });
+  assert.equal(changed.calls.length, 1);
+});
+
+test("상품 배송 설정이 주문서와 달라지면 갱신을 안내한다", async () => {
+  const tool = harness();
+  assert.deepEqual(
+    await tool.createOrder({}, validForm({ shippingMode: "no-shipping" })),
+    { message: rules.staleOrderMessage },
+  );
+  assert.equal(tool.calls.length, 0);
+});
+
+test("배송 상품은 배송지 생략을 허용하지 않는다", async () => {
+  const tool = harness();
+  const form = validForm();
+  form.delete("postalCode");
+  form.delete("addressLine1");
+  const state = await tool.createOrder({}, form);
+  assert.ok(state.errors.postalCode);
+  assert.ok(state.errors.addressLine1);
+  assert.equal(tool.calls.length, 0);
 });
 
 test("회원 ID는 세션에서만 가져오고 비회원은 null로 저장한다", async () => {
