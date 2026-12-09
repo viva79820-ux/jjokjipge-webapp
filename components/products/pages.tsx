@@ -37,6 +37,16 @@ import {
 const filterFocus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
+const productListPhotoSizes = `(max-width: 767px) and (min-resolution: 3dppx) calc((50vw - 24px) * 2 / 3), ${productGridSizes}`;
+
+// Match the shop gutters and use about 2x density on 3x phones.
+const productDetailPhotoSizes = [
+  "(hover: hover) and (pointer: fine) min(calc(100vw - 32px), 528px)",
+  "(min-width: 768px) min(calc(100vw - 48px), 976px)",
+  "(min-resolution: 3dppx) calc((100vw - 32px) * 2 / 3)",
+  "calc(100vw - 32px)",
+].join(", ");
+
 export function ShopListHeading() {
   return (
     <div className="space-y-2">
@@ -110,6 +120,7 @@ function ProductCard({
   row,
   href,
   admin = false,
+  eagerPhoto = false,
 }: {
   row: PublicProductSummary & {
     is_published?: boolean;
@@ -117,6 +128,7 @@ function ProductCard({
   };
   href: string;
   admin?: boolean;
+  eagerPhoto?: boolean;
 }) {
   return (
     <article className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
@@ -126,7 +138,8 @@ function ProductCard({
           alt={row.image_alt || `${row.name} 사진`}
           missing={!row.image_path}
           variant={admin ? "square" : "strip"}
-          sizes={admin ? appContentSizes : productGridSizes}
+          sizes={admin ? appContentSizes : productListPhotoSizes}
+          eager={eagerPhoto}
         />
         <div className="space-y-2 p-3 @3xl/app:p-4">
           <h2
@@ -194,6 +207,9 @@ export async function ProductListPage({
       productListUrl(admin, pages, filters.status, "", filters.category),
     );
   const charms = admin ? null : await publicProductList(1, "charm");
+  const firstPhotoId = admin
+    ? undefined
+    : result.data.find((row) => row.image_path)?.id;
   return (
     <div className="space-y-7 wrap-anywhere">
       {admin && (
@@ -237,6 +253,7 @@ export async function ProductListPage({
             key={row.id}
             row={row}
             admin={admin}
+            eagerPhoto={row.id === firstPhotoId}
             href={
               admin
                 ? productEditUrl(row.id, filters.page, filters.status)
@@ -303,6 +320,8 @@ export async function ProductDetailPage({
         src={publicImageUrl(row.image_path)}
         alt={row.image_alt || `${row.name} 사진`}
         missing={!row.image_path}
+        sizes={productDetailPhotoSizes}
+        eager
       />
       <header className="space-y-3">
         {shopCategoryLabel(row.name) ? (

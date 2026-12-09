@@ -17,6 +17,7 @@ import {
 } from "@/components/home/skeleton";
 import { HomeStoreBand } from "@/components/home/store-band";
 import { HomeStoreMenu } from "@/components/home/store-menu";
+import { SiteHeaderSpace } from "@/components/home/site-header-space";
 import { HomeNoticePopup } from "@/components/notices/home-popup";
 import { getCounselors } from "@/lib/data/counselors";
 import { homeBannerCounselors } from "@/lib/home/counselors";
@@ -31,6 +32,7 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <>
+      <SiteHeaderSpace />
       <h1 id="home-start" tabIndex={-1} className="sr-only">
         {siteConfig.name} 홈
       </h1>
