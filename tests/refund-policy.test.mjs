@@ -46,7 +46,7 @@ test("환불 방침의 반품 주소는 매장 주소이고 사업자 주소는 
   );
   assert.equal(config.siteConfig.business.address, businessAddress);
   assert.equal(config.siteConfig.business.registrationNumber, "272-30-01498");
-  assert.equal(config.siteConfig.business.mailOrderNumber, "[확인 중]");
+  assert.equal(config.siteConfig.business.mailOrderNumber, "신고 준비 중");
   assert.match(source, /반품 보낼 주소는 \{\{returnAddress\}\}입니다\./);
   assert.match(source, /주소 \{\{address\}\} · 전화 \{\{phone\}\}/);
   assert.equal(filled.includes(returnSentence), true);

@@ -137,7 +137,7 @@ export function shortBirthLabel(birthLabel: string) {
 
 function sellerLine() {
   const business = siteConfig.business;
-  return `판매 ${business.name} · 대표 ${business.representative} · 사업자등록번호 ${business.registrationNumber} · 통신판매업 신고 ${business.mailOrderNumber} · 문의 ${siteConfig.phone}`;
+  return `판매 ${business.name} · 대표 ${business.representative} · 사업자등록번호 ${business.registrationNumber} · 통신판매업 신고번호 ${business.mailOrderNumber} · 문의 ${siteConfig.phone}`;
 }
 
 function FieldError({ message }: { message?: string }) {

@@ -5,7 +5,7 @@ export const siteConfig = {
     name: "쪽집게천사",
     representative: "구정미",
     registrationNumber: "272-30-01498",
-    mailOrderNumber: "[확인 중]",
+    mailOrderNumber: "신고 준비 중",
     address: "대구광역시 중구 공평로4길 23-10",
     returnAddress: "대구광역시 중구 동성로3길 39 (쪽집게천사 1호점)",
     privacyOfficer: "구정미",
