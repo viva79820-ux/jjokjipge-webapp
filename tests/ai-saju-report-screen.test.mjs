@@ -86,7 +86,7 @@ test("준비되지 않은 결과지는 상태 자리만 두고 완성본은 06�
 test("제목과 상품 이름과 날짜는 화면 규칙으로 만든다", () => {
   assert.equal(
     text.reportProductLabel("newyear", "신년 종합운", 2027),
-    "2027 신년 종합운",
+    "2027년 신년운세",
   );
   assert.equal(
     text.reportProductLabel("love-marriage", "연애·결혼 사주", 2027),
