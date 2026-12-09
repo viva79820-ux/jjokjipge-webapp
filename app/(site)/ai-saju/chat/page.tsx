@@ -9,6 +9,7 @@ import {
   aiSajuCharacters,
   characterImageSrc,
 } from "@/components/ai-saju/shell/characters";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
@@ -31,11 +32,9 @@ const chatCharacters = [
       },
       { key: "dasibom", ...introOnlyCharacters.dasibom },
     ] as const
-  ).map(({ key, name, portrait, fieldTags }) => ({
+  ).map(({ key, portrait, fieldTags }) => ({
     key,
-    name,
     portrait,
-    alt: `${name} 이미지`,
     chatTopics: [
       fieldTags.slice(0, 2).join("·"),
       fieldTags.slice(2, 4).join("·"),
@@ -47,9 +46,10 @@ export const metadata: Metadata = {
   title: `AI 사주 대화 | ${siteConfig.name}`,
 };
 
-export default function AiSajuChatPage() {
+export default async function AiSajuChatPage() {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const chatOpen = isAiSajuChatEnabled();
+  const characterNames = await getSajuCharacterNames();
   return (
     <div
       data-ai-saju-panel="chat"
@@ -85,7 +85,7 @@ export default function AiSajuChatPage() {
             <div className="relative h-[150px] bg-brand-soft">
               <Image
                 src={character.portrait}
-                alt={character.alt}
+                alt={`${characterNames[character.key]} 이미지`}
                 fill
                 sizes="180px"
                 className="object-cover"
@@ -94,7 +94,7 @@ export default function AiSajuChatPage() {
             </div>
             <div className="flex flex-col items-center gap-1 px-2 pt-2.5 pb-3 text-center">
               <p className="min-h-10 w-full content-center text-label font-extrabold text-balance wrap-anywhere">
-                {character.name}
+                {characterNames[character.key]}
               </p>
               <AiBadge />
               <p className="text-fine text-muted">

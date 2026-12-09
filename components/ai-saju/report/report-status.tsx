@@ -45,6 +45,7 @@ export type ReportStatusViewProps = {
   productLabel: string;
   orderNo: string;
   characterKey: ReportCharacterKey;
+  characterName: string;
   message?: string;
   busy?: boolean;
   onCheck?: () => void;
@@ -56,6 +57,7 @@ export type ReportStatusProps = {
   reportStatus: ReportStatusValue;
   productSlug: string;
   characterKey: ReportCharacterKey;
+  characterName: string;
   orderNo: string;
   productLabel: string;
 };
@@ -75,6 +77,7 @@ export function ReportStatusView({
   productLabel,
   orderNo,
   characterKey,
+  characterName,
   message,
   busy = false,
   onCheck,
@@ -100,7 +103,12 @@ export function ReportStatusView({
       >
         <section className="flex flex-col items-center gap-3 rounded-card bg-brand-soft px-5 py-7 text-center">
           <span className="inline-flex size-24 items-center justify-center rounded-full border-[3px] border-surface">
-            <CharacterAvatar characterKey={characterKey} size={90} priority />
+            <CharacterAvatar
+              characterKey={characterKey}
+              characterName={characterName}
+              size={90}
+              priority
+            />
           </span>
           {appearance === "preparing" ? (
             <div
@@ -182,6 +190,7 @@ export function ReportStatus({
   reportStatus,
   productSlug,
   characterKey,
+  characterName,
   orderNo,
   productLabel,
 }: ReportStatusProps) {
@@ -343,6 +352,7 @@ export function ReportStatus({
         productLabel={productLabel}
         orderNo={orderNo}
         characterKey={characterKey}
+        characterName={characterName}
         message={message}
         busy={busy}
         onCheck={() => {

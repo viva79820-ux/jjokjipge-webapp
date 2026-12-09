@@ -55,10 +55,7 @@ test("소개 화면은 기존 세 상담사와 쪽집게도사를 받는다", ()
   }
   assert.equal(isAiSajuCharacterKey("xyz"), false);
   assert.equal(isAiSajuCharacterKey(""), false);
-  assert.match(
-    page,
-    /if \(key !== "dosa" && !isAiSajuCharacterKey\(key\)\) notFound\(\)/,
-  );
+  assert.match(page, /if \(!isSajuCharacterKey\(key\)\) notFound\(\)/);
   assert.match(page, /params: Promise<\{ key: string \}>/);
   assert.match(page, /<Suspense/);
   assert.equal(
@@ -122,7 +119,7 @@ test("청남보살과 다시봄 소개에서는 미리보기 상품을 불러오
   for (const key of ["mago", "seonnyeo", "todak", "dosa", "constructor", ""]) {
     assert.equal(isIntroOnlyCharacterKey(key), false);
   }
-  const introOnly = page.indexOf("product={null} chatOpen={chatOpen}");
+  const introOnly = page.indexOf("isIntroOnlyCharacterKey(key) ? null");
   assert.ok(
     introOnly > 0 && introOnly < page.indexOf("getAiSajuProduct(slug)"),
   );
@@ -178,7 +175,7 @@ test("대화하기는 그 상담사 채팅방으로 연결된다", () => {
   assert.match(intro, /href=\{`\/ai-saju\/chat\/\$\{characterKey\}`\}/);
   assert.match(intro, /chatOpen \? "대화하기" : "대화 준비 중"/);
   assert.match(page, /const chatOpen = isAiSajuChatEnabled\(\)/);
-  assert.equal(page.match(/chatOpen=\{chatOpen\}/g)?.length, 2);
+  assert.equal(page.match(/chatOpen=\{chatOpen\}/g)?.length, 1);
 });
 
 test("원형 사진 확대는 선녀에게만 있다", () => {
@@ -238,7 +235,7 @@ test("소개 글자는 담당 줄, 분야 태그, 대표 말을 쓴다", () => {
   assert.match(intro, /character\.fieldTags/);
   assert.match(intro, /character\.signature/);
   assert.match(intro, /AI 사주 · AI 가상 상담사/);
-  assert.match(intro, /캐릭터 이미지/);
+  assert.match(intro, /alt=\{`\$\{characterName\} 이미지`\}/);
   assert.match(intro, /characterImageSrc\(characterKey, "tall"\)/);
   assert.match(intro, /linear-gradient/);
 });

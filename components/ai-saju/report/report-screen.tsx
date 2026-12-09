@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ChevronDown, Phone } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
-import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import { HighlightText } from "@/components/ai-saju/report/highlight-text";
 import { ReportHeader } from "@/components/ai-saju/report/report-header";
 import { SectionBlock } from "@/components/ai-saju/report/section-block";
@@ -97,12 +96,17 @@ function CharacterCard({
         <span className="pc:hidden">
           <CharacterAvatar
             characterKey={view.characterKey}
+            characterName={characterName}
             size={48}
             priority
           />
         </span>
         <span className="hidden pc:inline-flex">
-          <CharacterAvatar characterKey={view.characterKey} size={72} />
+          <CharacterAvatar
+            characterKey={view.characterKey}
+            characterName={characterName}
+            size={72}
+          />
         </span>
         <div className="min-w-0 pc:flex pc:flex-col pc:gap-1">
           <p
@@ -138,8 +142,13 @@ function CharacterCard({
   );
 }
 
-export function ReportScreen({ view }: { view: ReportScreenData }) {
-  const character = aiSajuCharacterByKey[view.characterKey];
+export function ReportScreen({
+  view,
+  characterName,
+}: {
+  view: ReportScreenData;
+  characterName: string;
+}) {
   const [open, setOpen] = useState(() => new Set([0, 1]));
   const expiry = formatReportExpiryDate(view.expiresAt);
   const paid = formatReportPaidDate(view.paidAt);
@@ -183,7 +192,7 @@ export function ReportScreen({ view }: { view: ReportScreenData }) {
           </p>
           <p className="hidden text-label text-muted pc:block">결제 {paid}</p>
         </div>
-        <CharacterCard view={view} characterName={character.name} />
+        <CharacterCard view={view} characterName={characterName} />
         <nav aria-label="목차">
           <div className="rounded-card border border-border bg-surface px-4 pt-3.5 pb-1 pc:rounded-none pc:border-0 pc:bg-transparent pc:p-0">
             <p className="mb-1.5 text-[15px] leading-[22px] font-extrabold pc:mb-2.5">
@@ -249,7 +258,7 @@ export function ReportScreen({ view }: { view: ReportScreenData }) {
               number={index + 1}
               section={section}
               characterKey={view.characterKey}
-              characterName={character.name}
+              characterName={characterName}
               open={open.has(index)}
               onOpen={() => openSection(index)}
               monthCells={monthCells}
@@ -258,7 +267,11 @@ export function ReportScreen({ view }: { view: ReportScreenData }) {
           );
         })}
         <section className="flex flex-col items-center gap-2.5 rounded-card border border-border bg-surface px-4 py-5 text-center pc:flex-row pc:items-center pc:gap-4 pc:px-6 pc:py-6 pc:text-left">
-          <CharacterAvatar characterKey={view.characterKey} size={56} />
+          <CharacterAvatar
+            characterKey={view.characterKey}
+            characterName={characterName}
+            size={56}
+          />
           <div className="flex min-w-0 flex-col gap-1">
             <p className="text-caption leading-[19px] font-bold text-muted">
               마무리 한마디

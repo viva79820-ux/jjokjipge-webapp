@@ -1,15 +1,12 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { CharacterIntro } from "@/components/ai-saju/characters/character-intro";
+import { isIntroOnlyCharacterKey } from "@/components/ai-saju/characters/intro-only-characters";
 import {
-  introOnlyCharacters,
-  isIntroOnlyCharacterKey,
-} from "@/components/ai-saju/characters/intro-only-characters";
-import {
-  aiSajuCharacterByKey,
-  isAiSajuCharacterKey,
-} from "@/components/ai-saju/shell/characters";
+  getSajuCharacterNames,
+  isSajuCharacterKey,
+} from "@/lib/ai-saju/character-names";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import {
   getAiSajuProduct,
@@ -25,6 +22,8 @@ const previewSlug: Record<AiSajuProductCharacterKey, string | null> = {
   dosa: "traditional-saju",
 };
 
+const loadCharacterNames = cache(getSajuCharacterNames);
+
 export async function generateMetadata({
   params,
 }: {
@@ -33,11 +32,9 @@ export async function generateMetadata({
   await connection();
   if (!isAiSajuEnabled()) return { title: `AI 사주 | ${siteConfig.name}` };
   const key = (await params).key;
-  if (isIntroOnlyCharacterKey(key)) {
-    return { title: `${introOnlyCharacters[key].name} | ${siteConfig.name}` };
-  }
-  if (key !== "dosa" && !isAiSajuCharacterKey(key)) notFound();
-  return { title: `${aiSajuCharacterByKey[key].name} | ${siteConfig.name}` };
+  if (!isSajuCharacterKey(key)) notFound();
+  const names = await loadCharacterNames();
+  return { title: `${names[key]} | ${siteConfig.name}` };
 }
 
 async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {
@@ -45,17 +42,16 @@ async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const key = (await params).key;
   const chatOpen = isAiSajuChatEnabled();
-  if (isIntroOnlyCharacterKey(key)) {
-    return (
-      <CharacterIntro characterKey={key} product={null} chatOpen={chatOpen} />
-    );
-  }
-  if (key !== "dosa" && !isAiSajuCharacterKey(key)) notFound();
-  const slug = previewSlug[key];
-  const product = slug ? await getAiSajuProduct(slug) : null;
+  if (!isSajuCharacterKey(key)) notFound();
+  const slug = isIntroOnlyCharacterKey(key) ? null : previewSlug[key];
+  const [product, names] = await Promise.all([
+    slug ? getAiSajuProduct(slug) : null,
+    loadCharacterNames(),
+  ]);
   return (
     <CharacterIntro
       characterKey={key}
+      characterName={names[key]}
       product={product}
       chatOpen={chatOpen}
     />

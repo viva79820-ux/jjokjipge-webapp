@@ -14,7 +14,13 @@ import type { SajuInput } from "@/lib/saju/types";
 
 const checkoutFailed = "결제창을 열지 못했어요. 다시 시도해 주세요.";
 
-export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
+export function ChatRoomClient({
+  initial,
+  characterName,
+}: {
+  initial: ChatRoomData;
+  characterName: string;
+}) {
   const [room, setRoom] = useState(initial);
   const [draft, setDraft] = useState("");
   const [alert, setAlert] = useState<ChatAlert | null>(null);
@@ -182,6 +188,7 @@ export function ChatRoomClient({ initial }: { initial: ChatRoomData }) {
   return (
     <ChatRoom
       character={room.characterKey}
+      characterName={characterName}
       messages={room.messages}
       state={room.state}
       suggestedQuestions={suggestedQuestions(room.characterKey)}

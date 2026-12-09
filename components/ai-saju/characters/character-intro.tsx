@@ -23,7 +23,6 @@ const virtualCounselorNote =
   "AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.";
 
 type CharacterIntroDetails = {
-  name: string;
   dutyLine: string;
   fieldTags: readonly string[];
   signature?: string;
@@ -32,10 +31,12 @@ type CharacterIntroDetails = {
 
 export function CharacterIntro({
   characterKey,
+  characterName,
   product,
   chatOpen,
 }: {
   characterKey: AiSajuProductCharacterKey | IntroOnlyCharacterKey;
+  characterName: string;
   product: { slug: string; displayName: string } | null;
   chatOpen: boolean;
 }) {
@@ -55,7 +56,7 @@ export function CharacterIntro({
     <article className="relative min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))]">
       <Image
         src={portrait}
-        alt={`${character.name} 캐릭터 이미지`}
+        alt={`${characterName} 이미지`}
         fill
         priority
         sizes="(min-width: 1024px) 560px, 100vw"
@@ -76,7 +77,7 @@ export function CharacterIntro({
             AI 사주 · AI 가상 상담사
           </p>
           <h1 className="flex items-center gap-2 text-display font-extrabold text-on-brand">
-            {character.name}
+            <span className="min-w-0 wrap-anywhere">{characterName}</span>
             <AiBadge />
           </h1>
           <p className="text-label text-on-brand-muted">

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ChevronLeft, Lock, Send } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
@@ -287,6 +287,7 @@ function PassEmpty({
 
 export function ChatRoom({
   character,
+  characterName,
   messages,
   state,
   suggestedQuestions,
@@ -308,6 +309,7 @@ export function ChatRoom({
   readOnly = false,
 }: {
   character: SajuChatCharacterKey;
+  characterName: string;
   messages: ChatMessageView[];
   state: ChatRoomState;
   suggestedQuestions: readonly string[];
@@ -329,6 +331,13 @@ export function ChatRoom({
   readOnly?: boolean;
 }) {
   const profile = chatCharacterProfile(character);
+  const messageAvatar = (
+    <CharacterAvatar
+      characterKey={character}
+      characterName={characterName}
+      size={32}
+    />
+  );
   const [storedDraft, setStoredDraft] = useState("");
   const draft = draftValue ?? storedDraft;
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -376,19 +385,24 @@ export function ChatRoom({
       className="flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep"
     >
       <header
-        className={`flex items-center gap-2 border-b border-border bg-surface px-2 ${enteringBirth ? "min-h-16 py-2" : "sticky top-[var(--spacing-site-header)] z-20 h-16"}`}
+        className={`flex min-h-16 items-center gap-2 border-b border-border bg-surface px-2 py-2 ${enteringBirth ? "" : "sticky top-[var(--spacing-site-header)] z-20"}`}
       >
         <Link
           href={backHref}
           aria-label={backLabel}
-          className={`flex size-11 cursor-pointer items-center justify-center text-foreground ${focus}`}
+          className={`flex size-11 shrink-0 cursor-pointer items-center justify-center text-foreground ${focus}`}
         >
           <ChevronLeft size={24} aria-hidden="true" />
         </Link>
-        <CharacterAvatar characterKey={character} size={40} priority />
+        <CharacterAvatar
+          characterKey={character}
+          characterName={characterName}
+          size={40}
+          priority
+        />
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-subtitle font-extrabold">
-            {profile.name}
+            <span className="min-w-0 wrap-anywhere">{characterName}</span>
             <AiBadge />
           </p>
           <p className="text-caption text-muted">AI가 만든 가상 상담사</p>
@@ -424,7 +438,7 @@ export function ChatRoom({
         ) : null}
         {showGreeting ? (
           <div className="flex items-start gap-2">
-            <CharacterAvatar characterKey={character} size={32} />
+            {messageAvatar}
             <p className="max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body">
               {profile.voice}
             </p>
@@ -459,14 +473,14 @@ export function ChatRoom({
           </div>
         ) : null}
         <Messages
-          character={character}
+          avatar={messageAvatar}
           messages={messages}
           isMember={isMember}
           loginHref={loginHref}
           purchase={purchase}
         />
         {pendingQuestion ? (
-          <PendingExchange character={character} question={pendingQuestion} />
+          <PendingExchange avatar={messageAvatar} question={pendingQuestion} />
         ) : null}
         <div ref={bottomRef} />
         {state === "free_used" && !lockedAnswer ? (
@@ -515,13 +529,13 @@ export function ChatRoom({
 }
 
 function Messages({
-  character,
+  avatar,
   messages,
   isMember,
   loginHref,
   purchase,
 }: {
-  character: SajuChatCharacterKey;
+  avatar: ReactNode;
   messages: ChatMessageView[];
   isMember: boolean;
   loginHref: string;
@@ -532,7 +546,7 @@ function Messages({
       {messages.map((message) => (
         <MessageBubble
           key={message.id}
-          character={character}
+          avatar={avatar}
           message={message}
           isMember={isMember}
           loginHref={loginHref}
@@ -544,10 +558,10 @@ function Messages({
 }
 
 function PendingExchange({
-  character,
+  avatar,
   question,
 }: {
-  character: SajuChatCharacterKey;
+  avatar: ReactNode;
   question: string;
 }) {
   return (
@@ -556,7 +570,7 @@ function PendingExchange({
         {question}
       </p>
       <div className="flex items-start gap-2">
-        <CharacterAvatar characterKey={character} size={32} />
+        {avatar}
         <p
           role="status"
           className="max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body text-muted"
@@ -569,13 +583,13 @@ function PendingExchange({
 }
 
 function MessageBubble({
-  character,
+  avatar,
   message,
   isMember,
   loginHref,
   purchase,
 }: {
-  character: SajuChatCharacterKey;
+  avatar: ReactNode;
   message: ChatMessageView;
   isMember: boolean;
   loginHref: string;
@@ -596,7 +610,7 @@ function MessageBubble({
       <div className="flex flex-col gap-3">
         {conclusion ? (
           <div className="flex items-start gap-2">
-            <CharacterAvatar characterKey={character} size={32} />
+            {avatar}
             <div className="flex min-w-0 max-w-[84%] flex-col gap-1">
               <span className="text-fine font-extrabold text-brand">
                 무료 답변 · 한 줄
@@ -632,7 +646,7 @@ function MessageBubble({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-start gap-2">
-        <CharacterAvatar characterKey={character} size={32} />
+        {avatar}
         <div className="min-w-0 max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body">
           {conclusion ? <p className="font-extrabold">{conclusion}</p> : null}
           {details.map((part, index) => (

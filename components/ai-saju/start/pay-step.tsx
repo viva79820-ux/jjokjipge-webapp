@@ -14,7 +14,6 @@ import {
 } from "@/components/ai-saju/phone-input";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
-import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import { PaymentWaiting } from "@/components/ai-saju/pay/payment-waiting";
 import { Button } from "@/components/ui/button";
 import { createSajuOrder } from "@/lib/ai-saju/order-actions";
@@ -55,6 +54,7 @@ type SavedOrder = {
 
 export type PayStepProps = {
   product: AiSajuProduct;
+  characterName: string;
   birthForm: AiSajuBirthForm;
   preview: SajuPreview;
   onBack: () => void;
@@ -149,7 +149,13 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
-export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
+export function PayStep({
+  product,
+  characterName,
+  birthForm,
+  preview,
+  onBack,
+}: PayStepProps) {
   const router = useRouter();
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState(product.price);
@@ -170,7 +176,6 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
   const actionBarRef = useRef<HTMLDivElement>(null);
   const ready = canStartSajuPayment(withdrawalAgreed, privacyAgreed);
   const allAgreed = withdrawalAgreed && privacyAgreed;
-  const character = aiSajuCharacterByKey[product.characterKey];
   const listPrice = listPriceLabel(product.listPrice);
   const salePrice = salePriceLabel(amount);
   const typedPhoneError =
@@ -292,8 +297,10 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
         <PaymentWaiting
           productName={product.displayName}
           orderNo={saved.orderNo}
-          characterKey={
-            product.characterKey === "dosa" ? undefined : product.characterKey
+          character={
+            product.characterKey === "dosa"
+              ? undefined
+              : { key: product.characterKey, name: characterName }
           }
         >
           {confirmMessage ? (
@@ -350,11 +357,16 @@ export function PayStep({ product, birthForm, preview, onBack }: PayStepProps) {
       <input type="hidden" name="consent" value={ready ? "on" : ""} />
       <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-4">
         <div className="flex items-center gap-2.5">
-          <CharacterAvatar characterKey={product.characterKey} size={44} />
+          <CharacterAvatar
+            characterKey={product.characterKey}
+            characterName={characterName}
+            size={44}
+          />
           <div className="min-w-0">
             <p className="text-body font-extrabold">{product.displayName}</p>
             <p className="flex flex-wrap items-center gap-1.5 text-caption text-muted">
-              {character.name} <AiBadge /> {shortBirthLabel(preview.birthLabel)}
+              <span className="wrap-anywhere">{characterName}</span> <AiBadge />{" "}
+              {shortBirthLabel(preview.birthLabel)}
             </p>
           </div>
         </div>

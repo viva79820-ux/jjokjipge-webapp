@@ -242,7 +242,7 @@ test("상품이 없으면 빈 상태를 보여 준다", () => {
   assert.match(page, /data-ai-saju-empty/);
 });
 
-test("상담사 목록은 다섯 명의 소개 링크와 초상, 분야를 보여 준다", () => {
+test("상담사 목록은 조회한 이름과 이미지 설명을 쓰고 DB 오류 시 기본 이름을 보여 준다", async () => {
   const { jsx } = require("react/jsx-runtime");
   const { renderToStaticMarkup } = require("react-dom/server");
   const { CounselorDirectory } = load(
@@ -254,8 +254,6 @@ test("상담사 목록은 다섯 명의 소개 링크와 초상, 분야를 보�
       "lucide-react": { ChevronRight: () => null },
     },
   );
-  const html = renderToStaticMarkup(jsx(CounselorDirectory, {}));
-  const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)];
   const expected = [
     ["mago", "마고할머니", "mago-square.webp", "인생총운 · 신년운세 · 가족운"],
     [
@@ -284,14 +282,46 @@ test("상담사 목록은 다섯 명의 소개 링크와 초상, 분야를 보�
     ],
   ];
 
-  assert.ok(html.includes("AI 상담사 둘러보기"));
-  assert.equal(links.length, expected.length);
-  for (const [index, [key, name, portrait, fields]] of expected.entries()) {
-    const [, href, row] = links[index];
-    assert.equal(href, `/ai-saju/characters/${key}`);
-    assert.ok(row.includes(name));
-    assert.ok(row.includes(`src="/images/ai-saju/${portrait}"`));
-    assert.ok(row.includes(fields));
+  for (const dbFailed of [false, true]) {
+    const { getSajuCharacterNames } = load("lib/ai-saju/character-names.ts", {
+      "server-only": {},
+      "next/cache": { cacheLife() {}, cacheTag() {} },
+      "@/lib/supabase/public": {
+        createPublicClient: () => ({
+          from: (table) => {
+            assert.equal(table, "saju_characters");
+            return {
+              select: () =>
+                dbFailed
+                  ? { data: null, error: { message: "조회 실패" } }
+                  : {
+                      data: expected.map(([key, name]) => ({
+                        key,
+                        name: `새 ${name}`,
+                      })),
+                      error: null,
+                    },
+            };
+          },
+        }),
+      },
+    });
+    const characterNames = await getSajuCharacterNames();
+    const html = renderToStaticMarkup(
+      jsx(CounselorDirectory, { characterNames }),
+    );
+    const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)];
+    assert.ok(html.includes("AI 상담사 둘러보기"));
+    assert.equal(links.length, expected.length);
+    for (const [index, [key, name, portrait, fields]] of expected.entries()) {
+      const [, href, row] = links[index];
+      const expectedName = dbFailed ? name : `새 ${name}`;
+      assert.equal(href, `/ai-saju/characters/${key}`);
+      assert.ok(row.includes(`>${expectedName}<`));
+      assert.ok(row.includes(`alt="${expectedName} 이미지"`));
+      assert.ok(row.includes(`src="/images/ai-saju/${portrait}"`));
+      assert.ok(row.includes(fields));
+    }
   }
 });
 
@@ -322,7 +352,7 @@ test("스위치가 꺼지면 준비 중 안내를 보여 준다", () => {
   );
   const loadCall = page.indexOf("getAiSajuProducts()");
   assert.ok(gate !== -1 && loadCall !== -1 && gate < loadCall);
-  assert.ok(page.indexOf("<CounselorDirectory />") > gate);
+  assert.ok(page.indexOf("<CounselorDirectory characterNames=") > gate);
   assert.match(soon, /AI 사주는 준비 중이에요/);
   assert.match(soon, /href="\/consult"/);
   assert.match(soon, /전화상담 예약하기/);

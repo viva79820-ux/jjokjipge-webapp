@@ -3,7 +3,6 @@
 import { Info, Lock } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
-import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import { Button } from "@/components/ui/button";
 import type {
   PreviewGlyph,
@@ -116,14 +115,15 @@ function Pillars({ pillars }: { pillars: PreviewPillar[] }) {
 
 export function PreviewStep({
   product,
+  characterName,
   preview,
   onPay,
 }: {
   product: AiSajuProduct;
+  characterName: string;
   preview: SajuPreview;
   onPay?: () => void;
 }) {
-  const character = aiSajuCharacterByKey[preview.characterKey];
   const listPrice = listPriceLabel(product.listPrice);
   const salePrice = salePriceLabel(product.price);
   return (
@@ -208,10 +208,15 @@ export function PreviewStep({
       </section>
       <section className="flex flex-col gap-3 rounded-card border border-saju-preview-border bg-saju-preview-surface p-4 break-keep">
         <div className="flex items-center gap-2.5">
-          <CharacterAvatar characterKey={preview.characterKey} size={48} />
-          <div>
+          <CharacterAvatar
+            characterKey={preview.characterKey}
+            characterName={characterName}
+            size={48}
+          />
+          <div className="min-w-0">
             <h3 className="flex flex-wrap items-center gap-x-1.5 text-subtitle font-bold">
-              {character.name}의 무료 풀이 <AiBadge />
+              <span className="wrap-anywhere">{characterName}의 무료 풀이</span>{" "}
+              <AiBadge />
             </h3>
           </div>
         </div>
@@ -240,9 +245,9 @@ export function PreviewStep({
           <button
             type="button"
             disabled
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-surface px-3 text-label font-bold text-muted"
+            className="inline-flex min-h-11 flex-wrap items-center justify-center gap-1.5 rounded-full border border-border bg-surface px-3 py-1 text-label font-bold text-muted"
           >
-            {character.name}에게 질문하기
+            <span className="wrap-anywhere">{characterName}에게 질문하기</span>
             <span className="inline-flex h-6 items-center rounded-full bg-brand-soft px-2 text-fine font-semibold text-brand-deep">
               준비 중
             </span>

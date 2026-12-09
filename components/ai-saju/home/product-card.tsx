@@ -46,9 +46,11 @@ function StartLink({ slug, className }: { slug: string; className: string }) {
 
 export async function ProductCard({
   product,
+  characterName,
   priority = false,
 }: {
   product: AiSajuHomeProduct;
+  characterName: string;
   priority?: boolean;
 }) {
   const character = aiSajuCharacterByKey[product.characterKey];
@@ -67,12 +69,13 @@ export async function ProductCard({
       >
         <CharacterAvatar
           characterKey={product.characterKey}
+          characterName={characterName}
           size={56}
           priority={priority}
         />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="flex items-center gap-1.5 text-body font-extrabold">
-            {character.name}
+            <span className="min-w-0 wrap-anywhere">{characterName}</span>
             <AiBadge />
           </span>
           <span className="text-caption text-muted">{character.cardRole}</span>
@@ -115,11 +118,12 @@ export async function ProductCard({
       <div className="hidden items-center gap-3.5 pc:flex">
         <Link
           href={characterHref}
-          aria-label={`${character.name} 소개`}
+          aria-label={`${characterName} 소개`}
           className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer rounded-full ${focus}`}
         >
           <CharacterAvatar
             characterKey={product.characterKey}
+            characterName={characterName}
             size={64}
             priority={priority}
           />
@@ -129,9 +133,9 @@ export async function ProductCard({
           <p className="flex flex-wrap items-center gap-1.5 text-label text-muted">
             <Link
               href={characterHref}
-              className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg text-foreground ${focus}`}
+              className={`inline-flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg text-foreground ${focus}`}
             >
-              {character.name}
+              <span className="min-w-0 wrap-anywhere">{characterName}</span>
               <AiBadge />
             </Link>
             <span>· {area}</span>

@@ -5,7 +5,6 @@ import {
   type IntroOnlyCharacterKey,
 } from "@/components/ai-saju/characters/intro-only-characters";
 import {
-  aiSajuCharacterByKey,
   characterAvatarScale,
   characterImageSrc,
 } from "@/components/ai-saju/shell/characters";
@@ -20,26 +19,26 @@ const avatarPosition: Record<AiSajuProductCharacterKey, string> = {
 
 export function CharacterAvatar({
   characterKey,
+  characterName,
   size,
   priority,
 }: {
   characterKey: AiSajuProductCharacterKey | IntroOnlyCharacterKey;
+  characterName: string;
   size: number;
   priority?: boolean;
 }) {
   const portrait = isIntroOnlyCharacterKey(characterKey)
     ? {
         src: introOnlyCharacters[characterKey].portrait,
-        alt: `${introOnlyCharacters[characterKey].name} 이미지`,
         objectPosition: "50% 25%",
       }
     : {
         src: characterImageSrc(characterKey, "square"),
-        alt: aiSajuCharacterByKey[characterKey].alt,
         objectPosition: avatarPosition[characterKey],
         transform: characterAvatarScale(characterKey),
       };
-  const { src, alt, ...imageStyle } = portrait;
+  const { src, ...imageStyle } = portrait;
   return (
     <span
       className="inline-flex shrink-0 overflow-hidden rounded-full bg-brand-soft"
@@ -47,7 +46,7 @@ export function CharacterAvatar({
     >
       <Image
         src={src}
-        alt={alt}
+        alt={`${characterName} 이미지`}
         width={size}
         height={size}
         priority={priority}

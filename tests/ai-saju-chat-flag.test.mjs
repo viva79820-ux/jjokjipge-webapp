@@ -100,10 +100,20 @@ const navigation = {
 };
 
 let roomLoads = 0;
+const characterNames = {
+  mago: "새 마고",
+  seonnyeo: "새 선녀",
+  todak: "새 토닥",
+  cheongnam: "새 청남",
+  dosa: "새 도사",
+  dasibom: "새 다시봄",
+};
+const namesModule = { getSajuCharacterNames: async () => characterNames };
 const characterPage = load("../app/(site)/ai-saju/chat/[character]/page.tsx", {
   navigation,
   server: { connection: async () => {} },
   modules: {
+    "@/lib/ai-saju/character-names": namesModule,
     "@/components/ai-saju/chat/chat-room-client": {
       ChatRoomClient: () => null,
     },
@@ -115,7 +125,10 @@ const characterPage = load("../app/(site)/ai-saju/chat/[character]/page.tsx", {
     },
   },
 });
-const chatPage = load("../app/(site)/ai-saju/chat/page.tsx", { navigation });
+const chatPage = load("../app/(site)/ai-saju/chat/page.tsx", {
+  navigation,
+  modules: { "@/lib/ai-saju/character-names": namesModule },
+});
 
 let historyLoads = 0;
 let historyRoomLoads = 0;
@@ -124,6 +137,7 @@ const historyPage = load("../app/(site)/ai-saju/chat/history/page.tsx", {
   navigation,
   server: { connection: async () => {} },
   modules: {
+    "@/lib/ai-saju/character-names": namesModule,
     "@/components/ai-saju/chat/chat-history-view": {
       ChatHistoryView: () => null,
     },
@@ -159,10 +173,10 @@ async function withFlags(enabled, chat, run) {
   }
 }
 
-function renderChat() {
+async function renderChat() {
   try {
     return {
-      html: renderToStaticMarkup(React.createElement(chatPage.default)),
+      html: renderToStaticMarkup(await chatPage.default()),
     };
   } catch (error) {
     if (error.redirect) return { redirect: error.redirect };
@@ -253,11 +267,11 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
     assert.ok(gate >= 0 && call > gate, name);
   }
 
-  await withFlags(undefined, undefined, () => {
-    assert.deepEqual(renderChat(), { redirect: "/ai-saju" });
+  await withFlags(undefined, undefined, async () => {
+    assert.deepEqual(await renderChat(), { redirect: "/ai-saju" });
   });
-  await withFlags(undefined, "1", () => {
-    assert.deepEqual(renderChat(), { redirect: "/ai-saju" });
+  await withFlags(undefined, "1", async () => {
+    assert.deepEqual(await renderChat(), { redirect: "/ai-saju" });
   });
   const reportOnly = await withFlags("1", undefined, () => renderChat());
   assert.match(reportOnly.html, />대화 · 준비 중</);
@@ -269,7 +283,7 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   assert.equal(reportOnly.html.includes("/ai-saju/chat/history"), false);
   assert.equal(reportOnly.html.includes("이전 대화"), false);
   for (const value of ["", "0", "true"]) {
-    const html = await withFlags("1", value, () => renderChat().html);
+    const { html } = await withFlags("1", value, renderChat);
     assert.match(html, />대화 · 준비 중</);
     assert.equal(/>대화</.test(html), false, value);
     assert.equal(html.includes("/ai-saju/chat/seonnyeo"), false, value);
@@ -287,12 +301,10 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
   assert.match(both.html, />대화하기</);
   assert.match(both.html, /href="\/ai-saju\/chat\/history"/);
   assert.match(both.html, />이전 대화</);
-  for (const [key, name] of [
-    ["cheongnam", "청남보살"],
-    ["dosa", "쪽집게도사"],
-    ["dasibom", "다시봄(재회천사)"],
-  ]) {
+  for (const [key, name] of Object.entries(characterNames)) {
     assert.equal(both.html.includes(`href="/ai-saju/chat/${key}"`), true);
+    assert.ok(both.html.includes(`>${name}<`));
+    assert.ok(both.html.includes(`alt="${name} 이미지"`));
     assert.deepEqual(await withFlags("1", "1", () => openCharacter(key)), {
       opened: true,
       loads: 1,
