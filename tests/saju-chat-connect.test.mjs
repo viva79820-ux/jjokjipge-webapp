@@ -644,12 +644,13 @@ test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는
 
 test("무료 질문 하루 제한은 안내와 버튼을 보여주고 질문을 입력창에 남긴다", async () => {
   const copy =
-    "오늘 쓸 수 있는 무료 질문을 모두 썼어요. 내일 다시 물어보시거나, 상담권으로 이어서 물어볼 수 있어요.";
+    "이 네트워크에서 최근 24시간 무료 질문이 많아요. 00시 08분부터 다시 쓸 수 있어요.";
+  const error = { code: "free_limit", retryAt: "2026-12-04T15:08:00.000Z" };
   const loginHref = "/login?next=/ai-saju/chat/mago";
   const collapsed = (text) => text.replace(/\s+/g, " ");
 
   const guest = await mount(room({ isMember: false }));
-  harness.sendResult = { ok: false, error: "free_limit" };
+  harness.sendResult = { ok: false, error };
   await guest.click(guest.buttonText(question));
   const guestText = guest.text();
   assert.ok(collapsed(guestText).includes(copy), guestText);
@@ -669,7 +670,7 @@ test("무료 질문 하루 제한은 안내와 버튼을 보여주고 질문을 
   await guest.unmount();
 
   const member = await mount(room({ isMember: true }));
-  harness.sendResult = { ok: false, error: "free_limit" };
+  harness.sendResult = { ok: false, error };
   await member.click(member.buttonText(question));
   const memberText = member.text();
   assert.ok(collapsed(memberText).includes(copy), memberText);

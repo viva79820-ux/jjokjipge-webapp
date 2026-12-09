@@ -1,6 +1,5 @@
 // 대화 탭의 방 조회와 질문 처리. 화면은 이 모듈의 결과만 받고, 생년월일 원문은 돌려주지 않는다.
 // 로그에는 오류 코드만 남긴다. 질문 본문, 이름, 생년월일은 넣지 않는다.
-// 무료 질문은 같은 접속에서 24시간에 5개까지이고, 상담권 질문은 세지 않는다.
 
 import "server-only";
 
@@ -51,6 +50,7 @@ export type StartChatResult =
 
 export type SendChatResult =
   | { ok: true; room: ChatRoomData }
+  | { ok: false; error: ChatFreeLimitAlert }
   | {
       ok: false;
       error:
@@ -61,9 +61,10 @@ export type SendChatResult =
         | "in_progress"
         | "released"
         | "ai_failed"
-        | "invalid"
-        | "free_limit";
+        | "invalid";
     };
+
+export type ChatFreeLimitAlert = { code: "free_limit"; retryAt: string };
 
 const guestCookie = "saju_chat_guest";
 const guestMaxAge = 60 * 60 * 24 * 365;
@@ -824,6 +825,23 @@ async function settleStalePassUses(db: ChatDb, userId: string) {
   }
 }
 
+async function hasPassUse(
+  db: ChatDb,
+  userId: string,
+  threadId: string,
+  requestId: string,
+) {
+  const { data, error } = await db
+    .from("saju_chat_pass_uses")
+    .select("request_id")
+    .eq("request_id", requestId)
+    .eq("user_id", userId)
+    .eq("thread_id", threadId)
+    .maybeSingle();
+  if (error) failDb(error);
+  return data != null;
+}
+
 async function beginPassUse(
   db: ChatDb,
   userId: string,
@@ -1044,10 +1062,9 @@ async function composeAnswer(
     ).select("id");
     if (touched.error) logCode(errorCode(touched.error));
   } catch (error) {
-    if (!saving.requestId) throw error;
     logCaught(error);
     // 답변과 차감은 이미 확정됐다. 복구 함수는 null을 반환한다.
-    await releasePass(db, saving.requestId);
+    if (saving.requestId) await releasePass(db, saving.requestId);
   }
   return null;
 }
@@ -1080,30 +1097,43 @@ export async function askChatQuestion(
   try {
     let thread = await findSendThread(db, threadId, key, owner);
     if (!thread) return { ok: false, error: "thread_unavailable" };
-    if (!thread.freeQuestionUsed) {
+    // 새 방에서 상담권으로 보낸 요청도 IP 제한 해제 뒤에는 기존 답변을 돌려준다.
+    const passReplay =
+      user && (!thread.freeQuestionUsed || !allowPass)
+        ? await hasPassUse(db, user, threadId, requestId)
+        : false;
+    let freeBlocked: ChatFreeLimitAlert | null = null;
+    if (!thread.freeQuestionUsed && !passReplay) {
       const gate = await allowChatFreeQuestion();
       if (!gate.ok) {
-        if (gate.error === "free_limit") {
-          return { ok: false, error: "free_limit" };
+        if (gate.error === "unavailable")
+          return { ok: false, error: "ai_failed" };
+        freeBlocked = { code: gate.error, retryAt: gate.retryAt };
+      } else {
+        freeAttemptHash = gate.clientKeyHash;
+        claimed = await claimFree(db, thread, owner);
+        if (!claimed) {
+          thread = await findSendThread(db, threadId, key, owner);
+          if (!thread) return { ok: false, error: "thread_unavailable" };
         }
-        return { ok: false, error: "ai_failed" };
-      }
-      freeAttemptHash = gate.clientKeyHash;
-      claimed = await claimFree(db, thread, owner);
-      if (!claimed) {
-        thread = await findSendThread(db, threadId, key, owner);
-        if (!thread) return { ok: false, error: "thread_unavailable" };
       }
     }
 
     if (!claimed) {
+      if (freeBlocked && owner.kind === "guest") {
+        return { ok: false, error: freeBlocked };
+      }
       // 응답을 잃은 무료 질문을 다시 보내도 상담권을 차감하지 않는다.
-      if (!allowPass) return { ok: false, error: "thread_unavailable" };
+      if (!allowPass && !freeBlocked && !passReplay) {
+        return { ok: false, error: "thread_unavailable" };
+      }
       if (owner.kind !== "member") return { ok: false, error: "need_login" };
       const user = owner.userId;
       await settleStalePassUses(db, user);
       const useState = await beginPassUse(db, user, thread.id, requestId);
       if (useState === null) {
+        if (freeBlocked) return { ok: false, error: freeBlocked };
+        if (passReplay) return { ok: false, error: "ai_failed" };
         const bought = await everPaid(db, user);
         return { ok: false, error: bought ? "pass_empty" : "free_used" };
       }
@@ -1126,8 +1156,8 @@ export async function askChatQuestion(
       return { ok: false, error: saveError };
     }
     committed = true;
-    if (claimed && freeAttemptHash) {
-      await recordChatFreeAttempt(freeAttemptHash);
+    if (claimed) {
+      await recordChatFreeAttempt(owner, freeAttemptHash);
     }
     return {
       ok: true,
