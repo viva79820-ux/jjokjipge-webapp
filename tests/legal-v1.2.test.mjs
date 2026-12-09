@@ -61,3 +61,26 @@ test("대화 상담의 개인정보 처리, 이용 조건과 환불 조건을 �
   assert.match(terms, /대화방마다 첫 질문 1개를 무료로/);
   assert.match(terms, /답변을 만들기 위해 AI 업체로 전송/);
 });
+
+test("법적 문서 세 개에 미확정 자리표시가 없다", () => {
+  for (const [name] of documents) {
+    assert.doesNotMatch(
+      readLegalDocument(name),
+      /\[확인 필요\]|확정 필요\]/,
+      name,
+    );
+  }
+});
+
+test("OpenAI 기본 학습 정책과 상담권 부분 환불 산식을 공개한다", () => {
+  assert.ok(
+    readLegalDocument("privacy-policy").includes(
+      "OpenAI는 API로 받은 자료를 기본적으로 모델 학습에 쓰지 않습니다(업체 정책 기준).",
+    ),
+  );
+  assert.ok(
+    readLegalDocument("refund-policy").includes(
+      "부분 환불액은 결제 금액을 전체 질문 수로 나눈 금액에 답변을 받지 않은 질문 수를 곱해 정합니다(9,900원에 질문 10개인 상담권은 질문 1개당 990원).",
+    ),
+  );
+});

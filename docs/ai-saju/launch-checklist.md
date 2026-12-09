@@ -92,6 +92,8 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 
 OpenAI 선불 잔액과 키 월 지출 한도의 숫자는 이 저장소에 없으므로 `[확인 필요]`다. 12/30에 콘솔에서 확인한다. 잔액이 없으면 `mock`으로 기능 점검을 이어가고, 공개용 AI 답변 검수가 끝날 때까지 공개를 보류한다 (`docs/ai-saju/operations.md` 5절, `lib/ai/index.ts`). 사이트 안 월 한도는 2026-12-07 운영 `/admin/ai-usage`에서 $10.00으로 보였다. 같은 날 Vercel의 `AI_MONTHLY_LIMIT_USD` 칸은 열지 않았다.
 
+12/30 점검 때 OpenAI 프로젝트 angelsaju의 데이터 공유(학습 제공) 설정이 꺼져 있는지 확인한다.
+
 ### 매일 파기 cron
 
 Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. 일정은 `vercel.json`의 `0 19 * * *`(한국 시간 04:00)이다. 성공 로그 이름은 `saju_retention_purge`이고, 0 이상 정수 8개(`lookup_attempts_deleted`, `unpaid_orders_deleted`, `personal_purged`, `old_orders_deleted`, `chat_threads_deleted`, `unpaid_passes_deleted`, `old_passes_deleted`, `free_attempts_deleted`)가 있다.
