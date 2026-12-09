@@ -12,14 +12,17 @@ import type {
   ChatRoomState,
 } from "@/components/ai-saju/chat/types";
 import type { SajuInput } from "@/lib/saju/types";
-import type { ChatRoomData } from "@/lib/ai-saju/chat/service";
+import type {
+  ChatFreeLimitAlert,
+  ChatRoomData,
+} from "@/lib/ai-saju/chat/service";
 import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 
 export type ChatAlert =
   | "thread_unavailable"
   | "need_login"
   | "free_used"
-  | "free_limit"
+  | ChatFreeLimitAlert
   | "pass_empty"
   | "in_progress"
   | "released"
@@ -47,6 +50,13 @@ const refundCopy =
 
 const privacyNotice =
   "이름·연락처, 다른 사람의 개인정보나 건강처럼 민감한 내용은 적지 마세요.";
+
+const koreaTime = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
 
 function filled(value: string | undefined) {
   return typeof value === "string" && value.trim().length > 0
@@ -182,15 +192,17 @@ function ChatAlertCard({
       </section>
     );
   }
-  if (alert === "free_limit") {
+  if (typeof alert === "object") {
+    const [hour, minute] = koreaTime.format(new Date(alert.retryAt)).split(":");
+    const retryTime = `${hour}시 ${minute}분`;
     return (
       <section
         role="alert"
         className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5"
       >
         <p className="text-label leading-[21px]">
-          오늘 쓸 수 있는 무료 질문을 모두 썼어요. 내일 다시 물어보시거나,
-          상담권으로 이어서 물어볼 수 있어요.
+          이 네트워크에서 최근 24시간 무료 질문이 많아요. {retryTime}부터 다시
+          쓸 수 있어요.
         </p>
         {isMember ? (
           <PassButton purchase={purchase} />
@@ -424,7 +436,7 @@ export function ChatRoom({
       <div className="flex flex-1 flex-col gap-3 px-4 py-4 @3xl/app:px-6">
         {state === "ready" ? (
           <p className="self-center rounded-full border border-halo bg-halo px-3 py-1.5 text-center text-fine font-bold text-foreground">
-            첫 답 한 줄 무료 · 이어지는 답은 상담권이 필요해요
+            상담사마다 첫 질문 1회 무료 · 이어지는 답은 상담권이 필요해요
           </p>
         ) : null}
         {enteringBirth ? (

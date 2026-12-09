@@ -130,6 +130,7 @@ function ProductCard({
   admin?: boolean;
   eagerPhoto?: boolean;
 }) {
+  const isConsultation = !admin && row.requires_shipping === false;
   return (
     <article className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
       <Link href={href} className="block min-h-11 cursor-pointer">
@@ -161,8 +162,9 @@ function ProductCard({
                 : noShippingProductLabel}
             </p>
           )}
-          {(row.is_sold_out || row.is_limited || admin) && (
+          {(isConsultation || row.is_sold_out || row.is_limited || admin) && (
             <div className="flex flex-wrap gap-2">
+              {isConsultation && <Badge>사람 상담</Badge>}
               {row.is_sold_out ? <Badge>품절</Badge> : null}
               {!row.is_sold_out && admin ? <Badge>판매 가능</Badge> : null}
               {row.is_limited ? <Badge>한정판매</Badge> : null}
@@ -334,6 +336,11 @@ export async function ProductDetailPage({
           {row.description}
         </p>
         <SalePrice price={row.price} compareAt={row.compare_at_price} />
+        {row.requires_shipping === false && (
+          <p className="text-body text-muted">
+            상담사가 직접 봐 드리는 상품이에요. AI 사주와는 달라요.
+          </p>
+        )}
         <p className="text-caption font-semibold text-muted">
           {row.requires_shipping
             ? `배송비 ${formatWon(row.shipping_fee)}`

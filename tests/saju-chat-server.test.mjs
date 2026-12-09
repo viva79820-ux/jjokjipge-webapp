@@ -202,6 +202,13 @@ function tableOf(name) {
   if (name === "saju_chat_threads") return state.threads;
   if (name === "saju_chat_messages") return state.messages;
   if (name === "saju_chat_passes") return state.passes;
+  if (name === "saju_chat_pass_uses") {
+    return [...state.passUses].map(([requestId, use]) => ({
+      request_id: requestId,
+      user_id: use.userId,
+      thread_id: use.threadId,
+    }));
+  }
   if (name === "ai_usage_log") return state.usage;
   throw new Error(`unknown table ${name}`);
 }
@@ -541,6 +548,10 @@ async function generateJson(request) {
 }
 
 const adapters = {
+  "./free-limit": {
+    allowChatFreeQuestion: async () => ({ ok: true, clientKeyHash: null }),
+    recordChatFreeAttempt: async () => {},
+  },
   "next/headers": { cookies },
   "next/cache": { cacheLife() {}, cacheTag() {} },
   "@/lib/supabase/admin": { createAdminClient },
