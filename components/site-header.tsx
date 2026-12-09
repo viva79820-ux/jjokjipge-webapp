@@ -25,14 +25,17 @@ export function SiteHeader() {
             priority
             className="h-8.5 w-auto shrink-0"
           />
-          <span className="min-w-0 truncate text-logo font-extrabold tracking-tight">
-            <span className="text-brand">{brandName}</span>
-            {inkName ? (
-              <>
-                {" "}
-                <span className="text-foreground">{inkName}</span>
-              </>
-            ) : null}
+          <span className="@container min-w-0 flex-1">
+            {/* 이름 8글자와 공백이 로고와 로그인 사이에 들어가도록 제한한다. */}
+            <span className="block text-[length:min(var(--text-logo),12cqi)] leading-(--text-logo--line-height) font-extrabold tracking-tight whitespace-nowrap">
+              <span className="text-brand">{brandName}</span>
+              {inkName ? (
+                <>
+                  {" "}
+                  <span className="text-foreground">{inkName}</span>
+                </>
+              ) : null}
+            </span>
           </span>
         </Link>
         <Link
