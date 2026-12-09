@@ -1,3 +1,5 @@
+import type { SajuCharacterKey as CharacterKey } from "@/lib/ai-saju/character-names";
+
 export const sajuCharacterLabels = {
   mago: "마고할머니",
   seonnyeo: "선녀보살",
@@ -46,8 +48,13 @@ export function isSajuCharacterKey(key: unknown): key is SajuCharacterKey {
   return typeof key === "string" && Object.hasOwn(sajuCharacterLabels, key);
 }
 
-export function sajuCharacterLabel(key: string) {
-  return isSajuCharacterKey(key) ? sajuCharacterLabels[key] : key;
+export function sajuCharacterLabel(
+  key: string,
+  names?: Partial<Record<CharacterKey, string>>,
+) {
+  return isSajuCharacterKey(key)
+    ? (names?.[key] ?? sajuCharacterLabels[key])
+    : key;
 }
 
 function charLength(value: string) {

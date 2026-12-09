@@ -8,6 +8,10 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { generateJson } from "@/lib/ai";
 import type { AiJsonRequest, AiJsonResult } from "@/lib/ai/types";
+import {
+  defaultSajuCharacterNames,
+  getSajuCharacterNames,
+} from "@/lib/ai-saju/character-names";
 import { recordAiUsage } from "@/lib/ai-saju/usage-log";
 import { calculateSaju } from "@/lib/saju";
 import type { SajuChart, SajuInput } from "@/lib/saju";
@@ -910,9 +914,13 @@ async function composeAnswer(
   question: string,
   saving: { requestId: string | null; owner: OwnedReader },
 ) {
-  const history = await loadHistory(db, thread.id);
+  const [history, names] = await Promise.all([
+    loadHistory(db, thread.id),
+    getSajuCharacterNames().catch(() => defaultSajuCharacterNames),
+  ]);
   const built = buildChatRequest({
     characterKey: thread.characterKey,
+    characterName: names[thread.characterKey],
     chart: thread.chart,
     gender: thread.gender,
     history,

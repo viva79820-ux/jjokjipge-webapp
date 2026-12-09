@@ -25,7 +25,7 @@ import {
   type SajuChatSearch,
   type SajuChatThreadCharacterSummary,
 } from "@/lib/admin/saju-chat";
-import { sajuCharacterLabels } from "@/lib/admin/saju-product-rules";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { formatWon } from "@/lib/products/rules";
 import { SajuChatRefundForm } from "./refund-form";
 
@@ -73,7 +73,10 @@ async function SajuChat({
 
   const passes = await getSajuChatPassList(filters);
   if (!passes) return <AdminAccessDenied />;
-  const summary = await getSajuChatThreadSummary();
+  const [summary, names] = await Promise.all([
+    getSajuChatThreadSummary(),
+    getSajuCharacterNames(),
+  ]);
   if (!summary) return <AdminAccessDenied />;
   const pages = Math.max(1, Math.ceil(passes.count / SAJU_CHAT_PAGE_SIZE));
   if (filters.page > pages) return <InvalidFilters />;
@@ -150,7 +153,11 @@ async function SajuChat({
         </p>
         <ul className="grid gap-3">
           {summary.characters.map((row) => (
-            <CharacterSummary key={row.characterKey} row={row} />
+            <CharacterSummary
+              key={row.characterKey}
+              row={row}
+              name={names[row.characterKey]}
+            />
           ))}
         </ul>
       </section>
@@ -321,12 +328,16 @@ function PassCards({
   );
 }
 
-function CharacterSummary({ row }: { row: SajuChatThreadCharacterSummary }) {
+function CharacterSummary({
+  row,
+  name,
+}: {
+  row: SajuChatThreadCharacterSummary;
+  name: string;
+}) {
   return (
     <li className="min-w-0 rounded-card border border-border bg-surface p-3">
-      <h3 className="text-subtitle font-bold">
-        {sajuCharacterLabels[row.characterKey]}
-      </h3>
+      <h3 className="text-subtitle font-bold wrap-anywhere">{name}</h3>
       <dl className="mt-3 grid gap-2 text-sm">
         <Fact label="대화방 수">{row.threads}</Fact>
         <Fact label="회원 수">{row.members}</Fact>

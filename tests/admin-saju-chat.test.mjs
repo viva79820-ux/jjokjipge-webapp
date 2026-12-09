@@ -357,7 +357,8 @@ test("관리자 메뉴에 AI 대화가 AI 사용량 옆에 있다", () => {
   assert.deepEqual(entries[chatMenu], ["AI 대화", "/admin/saju-chat"]);
   assert.equal(labels.filter((label) => label === "AI 대화").length, 1);
   const page = read("app/admin/(panel)/saju-chat/page.tsx");
-  assert.match(page, /sajuCharacterLabels\[row\.characterKey\]/);
+  assert.match(page, /getSajuCharacterNames\(\)/);
+  assert.match(page, /name=\{names\[row\.characterKey\]\}/);
   const labelsSource = read("lib/admin/saju-product-rules.ts");
   assert.match(labelsSource, /mago: "마고할머니"/);
   assert.match(labelsSource, /seonnyeo: "선녀보살"/);

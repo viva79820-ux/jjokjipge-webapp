@@ -96,6 +96,8 @@ const state = {
   generates: 0,
   lastRequest: null,
   calls: [],
+  characterNames: [],
+  characterReadFails: false,
 };
 const session = {
   data: { user: null },
@@ -150,6 +152,8 @@ function reset() {
   state.generates = 0;
   state.lastRequest = null;
   state.calls = [];
+  state.characterNames = [];
+  state.characterReadFails = false;
   session.data = { user: null };
   session.error = { name: "AuthSessionMissingError" };
   session.throw = false;
@@ -512,7 +516,22 @@ async function generateJson(request) {
 
 const adapters = {
   "next/headers": { cookies },
+  "next/cache": { cacheLife() {}, cacheTag() {} },
   "@/lib/supabase/admin": { createAdminClient },
+  "@/lib/supabase/public": {
+    createPublicClient: () => ({
+      from(table) {
+        assert.equal(table, "saju_characters");
+        return {
+          async select(columns) {
+            assert.equal(columns, "key, name");
+            if (state.characterReadFails) throw new Error("read failed");
+            return { data: state.characterNames, error: null };
+          },
+        };
+      },
+    }),
+  },
   "@/lib/supabase/server": { createClient },
   "@/lib/ai": { generateJson },
 };
@@ -1019,6 +1038,41 @@ test("스위치가 꺼지면 disabled다", async () => {
   }
 });
 
+test("질문마다 DB 상담사 이름을 첫인사와 캐릭터 소개에 쓰고 조회 실패 시 기본 이름을 쓴다", async () => {
+  reset();
+  try {
+    signIn();
+    const thread = seedThread({
+      user_id: memberId,
+      character_key: "cheongnam",
+    });
+    seedPass();
+
+    for (const name of ["새벽 선생님", "아침 상담사", "청남보살"]) {
+      state.characterReadFails = name === "청남보살";
+      if (!state.characterReadFails) {
+        state.characterNames = [{ key: "cheongnam", name }];
+      }
+      const sent = await sendChatQuestionAction(
+        "cheongnam",
+        thread.id,
+        questionText,
+      );
+      assert.equal(sent.ok, true);
+      const prompt = state.lastRequest.messages[0].content;
+      assert.ok(prompt.includes(`캐릭터 이름: ${name}.`));
+      assert.ok(
+        prompt.includes(
+          `첫인사 예시: 안녕하세요. AI 상담사 ${name}, 인사드려요.`,
+        ),
+      );
+      if (!state.characterReadFails) assert.doesNotMatch(prompt, /청남보살/);
+    }
+  } finally {
+    restore();
+  }
+});
+
 test("300자를 넘긴 질문은 invalid다", async () => {
   reset();
   try {
@@ -1059,7 +1113,7 @@ test("사용량 기록은 kind chat이고 질문 본문을 넣지 않는다", as
     const row = state.usage[0];
     assert.equal(row.kind, "chat");
     assert.equal(row.order_id, null);
-    assert.equal(row.prompt_version, "chat-v1");
+    assert.equal(row.prompt_version, "chat-v2");
     assert.equal(row.ok, true);
     assert.equal(row.provider, "mock");
     const dumped = JSON.stringify(state.usage) + JSON.stringify(logs);

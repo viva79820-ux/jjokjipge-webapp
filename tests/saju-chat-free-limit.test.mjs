@@ -444,7 +444,13 @@ async function generateJson() {
 
 const adapters = {
   "next/headers": { cookies, headers },
+  "next/cache": { cacheLife() {}, cacheTag() {} },
   "@/lib/supabase/admin": { createAdminClient },
+  "@/lib/supabase/public": {
+    createPublicClient: () => ({
+      from: () => ({ select: async () => ({ data: [], error: null }) }),
+    }),
+  },
   "@/lib/supabase/server": { createClient },
   "@/lib/ai": { generateJson },
 };

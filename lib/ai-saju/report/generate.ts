@@ -463,9 +463,15 @@ async function runGeneration(
     return failure("invalid_output");
   }
 
+  const { defaultSajuCharacterNames, getSajuCharacterNames } =
+    await import("@/lib/ai-saju/character-names");
+  const names = await getSajuCharacterNames().catch(
+    () => defaultSajuCharacterNames,
+  );
   const built = buildReportRequest({
     productSlug: product.slug,
     characterKey: product.characterKey,
+    characterName: names[product.characterKey],
     toc,
     chart: order.chart as SajuChart,
     gender,

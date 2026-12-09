@@ -179,7 +179,7 @@ function report(headings, overrides = {}, productSlug = "newyear") {
 
 test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다", () => {
   const request = requestOf(ask({}));
-  assert.equal(REPORT_PROMPT_VERSION, "report-v3");
+  assert.equal(REPORT_PROMPT_VERSION, "report-v4");
   assert.equal(request.schemaName, REPORT_SCHEMA_NAME);
   assert.equal(request.schemaName, "saju_report");
   assert.equal(request.schema, REPORT_SCHEMA);
@@ -188,7 +188,7 @@ test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다
   assert.equal(request.messages[0].role, "system");
   assert.equal(
     request.messages[0].content,
-    `${COMMON_RULES}\n\n${CHARACTER_VOICE.mago}\n\n${PRODUCT_GUIDE.newyear}`,
+    `${COMMON_RULES}\n\n${CHARACTER_VOICE.mago()}\n\n${PRODUCT_GUIDE.newyear}`,
   );
   assert.match(request.messages[0].content, /마고할머니/);
   assert.match(request.messages[0].content, /신년 종합운/);
@@ -286,7 +286,7 @@ test("연애 요청은 선녀 말투와 3년 흐름을 담는다", () => {
   );
   assert.equal(
     request.messages[0].content,
-    `${COMMON_RULES}\n\n${CHARACTER_VOICE.seonnyeo}\n\n${PRODUCT_GUIDE["love-marriage"]}`,
+    `${COMMON_RULES}\n\n${CHARACTER_VOICE.seonnyeo()}\n\n${PRODUCT_GUIDE["love-marriage"]}`,
   );
   assert.match(request.messages[0].content, /선녀보살/);
   assert.match(request.messages[0].content, /연애·결혼 사주/);
@@ -307,8 +307,11 @@ test("정통 종합사주 요청은 도사 말투와 원국, 올해 세운만 �
   const request = requestOf(askTraditional());
   const prompt = request.messages[0].content;
   const guide = PRODUCT_GUIDE["traditional-saju"];
-  assert.equal(prompt, `${COMMON_RULES}\n\n${CHARACTER_VOICE.dosa}\n\n${guide}`);
-  assert.match(prompt, /캐릭터: 도사/);
+  assert.equal(
+    prompt,
+    `${COMMON_RULES}\n\n${CHARACTER_VOICE.dosa()}\n\n${guide}`,
+  );
+  assert.match(prompt, /캐릭터: 쪽집게도사/);
   assert.match(prompt, /차분한 존댓말/);
   assert.match(prompt, /시주를 추측하지 않는다/);
   assert.match(
@@ -497,8 +500,8 @@ test("결과지 검사는 목차 5개와 글자 수를 지킨다", () => {
   );
 });
 
-test("결과지 v3 프롬프트는 분기 기준과 금융·건강 규칙을 담는다", () => {
-  assert.equal(REPORT_PROMPT_VERSION, "report-v3");
+test("결과지 v4 프롬프트는 분기 기준과 금융·건강 규칙을 담는다", () => {
+  assert.equal(REPORT_PROMPT_VERSION, "report-v4");
   assert.match(COMMON_RULES, /11\. headline은 그 해를 한 줄로 말하는/);
   assert.match(
     COMMON_RULES,

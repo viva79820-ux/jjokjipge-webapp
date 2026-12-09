@@ -132,6 +132,14 @@ test("관리자 권한이 없으면 상품 목록과 상세의 DB 조회를 차�
   );
 });
 
+test("관리자 상품의 캐릭터 표시는 DB 이름을 우선하고 기본 이름을 보존한다", () => {
+  const names = { dosa: "새벽 상담사" };
+  assert.equal(sajuCharacterLabel("dosa", names), "새벽 상담사");
+  assert.equal(sajuCharacterLabel("dosa"), "쪽집게도사");
+  assert.equal(sajuCharacterLabel("mago", names), "마고할머니");
+  assert.equal(sajuCharacterLabel("unknown", names), "unknown");
+});
+
 function form(extra = {}) {
   const data = new FormData();
   for (const [key, value] of Object.entries({
