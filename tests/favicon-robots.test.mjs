@@ -42,17 +42,13 @@ test("robots.txt는 관리자, 마이페이지, API, 인증, 장바구니, 주�
         "/auth",
         "/shop/cart",
         "/shop/order/lookup",
-        "/ai-saju/me",
-        "/ai-saju/report",
-        "/ai-saju/pay",
-        "/ai-saju/chat/",
       ],
     },
     sitemap: "https://angelsaju.com/sitemap.xml",
   });
 });
 
-test("AI 사주 개인 경로만 크롤링을 막고 공개 목록은 열어 둔다", () => {
+test("검색 로봇이 AI 사주 개인 화면의 noindex를 읽을 수 있다", () => {
   const { rules } = load("app/robots.ts").default();
   const blocked = (path) =>
     rules.disallow.some((prefix) => path.startsWith(prefix));
@@ -65,10 +61,6 @@ test("AI 사주 개인 경로만 크롤링을 막고 공개 목록은 열어 둔
     "/ai-saju/chat/history/passes",
     "/ai-saju/chat/mago",
     "/ai-saju/chat/pay/return",
-  ]) {
-    assert.ok(blocked(path), path);
-  }
-  for (const path of [
     "/ai-saju",
     "/ai-saju/chat",
     "/ai-saju/characters/mago",
