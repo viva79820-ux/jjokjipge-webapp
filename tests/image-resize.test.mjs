@@ -90,7 +90,7 @@ test("customer photos use next/image at the slot size", () => {
   assert.match(read("components/home/directory.tsx"), /homeListPhotoSizes/);
   assert.match(
     read("components/counselor/consult-list-card.tsx"),
-    /consultListPhotoSizes/,
+    /sizes="\(min-resolution: 3dppx\) 85px, 112px"/,
   );
   assert.match(read("components/home/store-band.tsx"), /homeStoreBandSizes/);
   assert.match(read("components/home/store-band.tsx"), /quality=\{90\}/);

@@ -13,7 +13,14 @@ import {
   publicPosterUrl,
   type PublicClassDetail,
 } from "@/lib/classes/rules";
-import { appFrameSizes } from "@/lib/images";
+
+// The full-width detail poster uses the same density limit as the cards.
+const classDetailSizes = [
+  "(hover: hover) and (pointer: fine) min(100vw, 560px)",
+  "(min-width: 768px) min(100vw, 1024px)",
+  "(min-resolution: 3dppx) calc(100vw * 2 / 3)",
+  "min(100vw, 1024px)",
+].join(", ");
 
 function InfoRow({ label, value }: { label: string; value: string }) {
   if (!value) return null;
@@ -127,7 +134,8 @@ export function ClassDetailBody({ row }: { row: PublicClassDetail }) {
         src={poster}
         alt={row.poster_alt || `${row.title} 포스터`}
         fit="contain"
-        sizes={appFrameSizes}
+        sizes={classDetailSizes}
+        eager
       />
       <div className="space-y-7 px-4 @3xl/app:px-6">
         <header className="space-y-3">
