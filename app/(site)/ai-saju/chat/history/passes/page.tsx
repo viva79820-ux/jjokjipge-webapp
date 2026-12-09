@@ -6,6 +6,7 @@ import { PassIssueRetryForm } from "@/components/ai-saju/chat/pass-issue-retry-f
 import { Button } from "@/components/ui/button";
 import { loadChatPassHistory } from "@/lib/ai-saju/chat/pass-history";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import { formatSajuWon } from "@/lib/ai-saju/products";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -67,7 +68,11 @@ async function PassHistory() {
       </p>
     );
   }
-  if (result.items.length === 0 && result.unissuedOrderIds.length === 0) {
+  if (
+    result.items.length === 0 &&
+    result.unissuedOrderIds.length === 0 &&
+    result.bankOrders.length === 0
+  ) {
     return <p className="text-body text-muted">보유한 상담권이 없어요.</p>;
   }
 
@@ -86,6 +91,37 @@ async function PassHistory() {
             <dd className="wrap-anywhere">{orderId}</dd>
           </dl>
           <PassIssueRetryForm orderId={orderId} />
+        </li>
+      ))}
+      {result.bankOrders.map((order) => (
+        <li
+          key={order.id}
+          className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+        >
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-body">
+            <dt className="text-muted">상태</dt>
+            <dd className="font-bold text-brand-deep">{order.status}</dd>
+            <dt className="text-muted">주문 금액</dt>
+            <dd>{formatSajuWon(order.amount)}</dd>
+            <dt className="text-muted">주문 시각</dt>
+            <dd>
+              <PassTime value={order.createdAt} />
+            </dd>
+            <dt className="text-muted">입금자명</dt>
+            <dd className="wrap-anywhere">{order.depositorName}</dd>
+            <dt className="text-muted">입금 기한</dt>
+            <dd>
+              <PassTime value={order.depositDueAt} />
+            </dd>
+          </dl>
+          {order.canViewDepositGuide && (
+            <Button
+              href={`/ai-saju/chat/orders/${order.id}`}
+              variant="secondary"
+            >
+              입금 안내 보기
+            </Button>
+          )}
         </li>
       ))}
       {result.items.map((item) => (
