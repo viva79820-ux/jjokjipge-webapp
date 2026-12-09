@@ -1,4 +1,5 @@
 import { formatWon } from "@/lib/products/rules";
+import { noShippingOrderLabel } from "@/lib/orders/rules";
 import type { OrderLookupResult } from "@/lib/orders/lookup/types";
 import { OrderStatusBadge } from "./status-badge";
 
@@ -52,10 +53,12 @@ export function OrderResult({ result }: { result: OrderLookupResult }) {
             <dt className="text-muted">상품 금액</dt>
             <dd>{formatWon(result.subtotal)}</dd>
           </div>
-          <div className="flex items-center justify-between gap-3">
-            <dt className="text-muted">배송비</dt>
-            <dd>{formatWon(result.shippingFee)}</dd>
-          </div>
+          {result.requiresShipping && (
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-muted">배송비</dt>
+              <dd>{formatWon(result.shippingFee)}</dd>
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3">
             <dt className="font-bold">총 입금액</dt>
             <dd className="text-price font-extrabold text-pink">
@@ -69,25 +72,29 @@ export function OrderResult({ result }: { result: OrderLookupResult }) {
         className="mt-4 min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
       >
         <h3 className="text-subtitle font-bold">배송 정보</h3>
-        <dl className="mt-3 space-y-3 text-body">
-          <div>
-            <dt className="text-caption text-muted">우편번호</dt>
-            <dd>{result.postalCode}</dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-caption text-muted">배송지</dt>
-            <dd className="whitespace-pre-wrap wrap-anywhere">
-              {result.addressLine1}
-              {result.addressLine2 ? `\n${result.addressLine2}` : ""}
-            </dd>
-          </div>
-          <div className="min-w-0">
-            <dt className="text-caption text-muted">송장번호</dt>
-            <dd className="wrap-anywhere">
-              {result.trackingNumber ?? "배송 시작 후 확인할 수 있어요."}
-            </dd>
-          </div>
-        </dl>
+        {result.requiresShipping ? (
+          <dl className="mt-3 space-y-3 text-body">
+            <div>
+              <dt className="text-caption text-muted">우편번호</dt>
+              <dd>{result.postalCode}</dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-caption text-muted">배송지</dt>
+              <dd className="whitespace-pre-wrap wrap-anywhere">
+                {result.addressLine1}
+                {result.addressLine2 ? `\n${result.addressLine2}` : ""}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-caption text-muted">송장번호</dt>
+              <dd className="wrap-anywhere">
+                {result.trackingNumber ?? "배송 시작 후 확인할 수 있어요."}
+              </dd>
+            </div>
+          </dl>
+        ) : (
+          <p className="mt-3 text-body">{noShippingOrderLabel}</p>
+        )}
       </section>
     </div>
   );

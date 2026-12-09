@@ -24,6 +24,7 @@ export type MemberOrderSummary = {
   status: OrderStatus;
   subtotal: number;
   shippingFee: number;
+  requiresShipping: boolean;
   total: number;
   items: MemberOrderItem[];
 };
@@ -37,9 +38,10 @@ export type MemberOrderDetail = {
   items: MemberOrderLine[];
   subtotal: number;
   shippingFee: number;
+  requiresShipping: boolean;
   total: number;
-  postalCode: string;
-  addressLine1: string;
+  postalCode: string | null;
+  addressLine1: string | null;
   addressLine2?: string;
   trackingNumber?: string;
   bank?: BankTransferConfig;
@@ -47,9 +49,9 @@ export type MemberOrderDetail = {
 
 const loadError = "주문 내역을 불러오지 못했어요.";
 const summaryColumns =
-  "id,user_id,order_no,created_at,status,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)";
+  "id,user_id,order_no,created_at,status,requires_shipping,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)";
 const detailColumns =
-  "id,user_id,order_no,created_at,status,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
+  "id,user_id,order_no,created_at,status,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
 const userIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const statuses = new Set<OrderStatus>([
@@ -129,6 +131,7 @@ function orderIdentity(row: Record<string, unknown>, memberId: string) {
     orderedAt: orderedAt.iso,
     orderedAtLabel: orderedAt.label,
     status: row.status as OrderStatus,
+    requiresShipping: row.requires_shipping !== false,
   };
 }
 
@@ -198,6 +201,7 @@ export function parseMemberOrderSummary(
     !identity ||
     subtotal === null ||
     shippingFee === null ||
+    (!identity.requiresShipping && shippingFee !== 0) ||
     total === null ||
     total !== subtotal + shippingFee ||
     !items
@@ -213,6 +217,8 @@ export function parseMemberOrderDetail(
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   const identity = orderIdentity(row, memberId);
+  if (!identity) return null;
+  const { requiresShipping } = identity;
   const postalCode =
     typeof row.postal_code === "string" && /^[0-9]{5}$/.test(row.postal_code)
       ? row.postal_code
@@ -225,10 +231,14 @@ export function parseMemberOrderDetail(
   const total = storedAmount(row.total, 1, 6380173915237);
   const items = detailItems(row.order_items);
   if (
-    !identity ||
-    !postalCode ||
-    !addressLine1 ||
-    (row.address_line2 !== null) === !addressLine2 ||
+    (requiresShipping
+      ? !postalCode ||
+        !addressLine1 ||
+        (row.address_line2 !== null && !addressLine2)
+      : row.postal_code !== null ||
+        row.address_line1 !== null ||
+        row.address_line2 !== null ||
+        shippingFee !== 0) ||
     subtotal === null ||
     shippingFee === null ||
     total === null ||
@@ -242,9 +252,11 @@ export function parseMemberOrderDetail(
       ? undefined
       : publicText(row.tracking_number, 100);
   if (
-    (row.tracking_number !== null) === !trackingNumber ||
-    ((identity.status === "shipping" || identity.status === "completed") &&
-      !trackingNumber)
+    requiresShipping
+      ? (row.tracking_number !== null && !trackingNumber) ||
+        ((identity.status === "shipping" || identity.status === "completed") &&
+          !trackingNumber)
+      : row.tracking_number !== null || identity.status === "shipping"
   )
     return null;
   const detail: MemberOrderDetail = {

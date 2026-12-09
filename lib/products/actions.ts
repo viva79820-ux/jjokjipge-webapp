@@ -245,6 +245,7 @@ export async function saveProduct(form: FormData): Promise<Result> {
           price: parsed.patch.price,
           compare_at_price: parsed.patch.compare_at_price,
           shipping_fee: parsed.patch.shipping_fee,
+          requires_shipping: parsed.patch.requires_shipping,
           image_path: parsed.patch.image_path,
           image_alt: parsed.patch.image_alt,
           is_published: parsed.patch.is_published,

@@ -22,7 +22,12 @@ import {
   type CartLine,
   type CartRow,
 } from "@/lib/products/cart";
-import { formatWon, publicImageUrl } from "@/lib/products/rules";
+import {
+  formatWon,
+  mixedShippingMessage,
+  noShippingProductLabel,
+  publicImageUrl,
+} from "@/lib/products/rules";
 import { shopCartDispatchNotice } from "@/lib/shop-policy-config";
 
 function catalogCovers(source: CartCatalog, items: CartLine[]) {
@@ -118,6 +123,9 @@ function ProductFields({
       <p className="text-price font-extrabold text-pink">
         {formatWon(row.price)}
       </p>
+      {!row.requires_shipping && (
+        <p className="text-caption text-muted">{noShippingProductLabel}</p>
+      )}
     </>
   );
 }
@@ -324,33 +332,46 @@ export function CartView() {
           {ready.rows.some((row) => row.kind !== "available") && (
             <p className="text-body text-muted">{cartMessages.excluded}</p>
           )}
-          <div className="space-y-2">
-            <dl className="space-y-2 text-body">
-              <div className="flex justify-between gap-3">
-                <dt>상품 금액</dt>
-                <dd>{formatWon(ready.total)}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt>배송비</dt>
-                <dd>{formatWon(ready.shippingFee)}</dd>
-              </div>
-              <div className="flex justify-between gap-3 font-bold">
-                <dt>총 입금액</dt>
-                <dd className="text-price font-extrabold text-pink">
-                  {formatWon(ready.payable)}
-                </dd>
-              </div>
-            </dl>
-            <p className="text-caption text-muted">{shopCartDispatchNotice}</p>
-          </div>
-          {ready.rows.length > 0 &&
-          ready.rows.every((row) => row.kind === "available") ? (
-            <Button href="/shop/order">주문서 작성</Button>
-          ) : (
-            <p className="text-body text-muted">
-              구매할 수 없는 상품을 정리한 뒤 주문해 주세요.
+          {ready.shippingMode === "mixed" ? (
+            <p role="alert" className="text-body text-error">
+              {mixedShippingMessage}
             </p>
+          ) : (
+            <div className="space-y-2">
+              <dl className="space-y-2 text-body">
+                <div className="flex justify-between gap-3">
+                  <dt>상품 금액</dt>
+                  <dd>{formatWon(ready.total)}</dd>
+                </div>
+                {ready.shippingMode === "shipping" && (
+                  <div className="flex justify-between gap-3">
+                    <dt>배송비</dt>
+                    <dd>{formatWon(ready.shippingFee)}</dd>
+                  </div>
+                )}
+                <div className="flex justify-between gap-3 font-bold">
+                  <dt>총 입금액</dt>
+                  <dd className="text-price font-extrabold text-pink">
+                    {formatWon(ready.payable)}
+                  </dd>
+                </div>
+              </dl>
+              {ready.shippingMode === "shipping" && (
+                <p className="text-caption text-muted">
+                  {shopCartDispatchNotice}
+                </p>
+              )}
+            </div>
           )}
+          {ready.shippingMode !== "mixed" &&
+            (ready.rows.length > 0 &&
+            ready.rows.every((row) => row.kind === "available") ? (
+              <Button href="/shop/order">주문서 작성</Button>
+            ) : (
+              <p className="text-body text-muted">
+                구매할 수 없는 상품을 정리한 뒤 주문해 주세요.
+              </p>
+            ))}
         </div>
       )}
     </section>

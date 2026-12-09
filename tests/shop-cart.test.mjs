@@ -36,6 +36,29 @@ function load(file, adapters = {}) {
 const rules = load("lib/products/rules.ts");
 const cart = load("lib/products/cart.ts", { "./rules": rules });
 
+test("장바구니는 배송 없는 상품의 배송비를 빼고 섞인 주문을 구분한다", () => {
+  const shopItem = row({ shipping_fee: 3000 });
+  const consultation = row({
+    id: "e0ce642a-9022-4dd6-88dc-a29ec24ac519",
+    requires_shipping: false,
+    shipping_fee: 8000,
+  });
+  const shipped = { id: shopItem.id, quantity: 1 };
+  const unshipped = { id: consultation.id, quantity: 2 };
+  const justConsultation = cart.cartLookupState([unshipped], {
+    ok: true,
+    products: [consultation],
+  });
+  assert.equal(justConsultation.shippingMode, "no-shipping");
+  assert.equal(justConsultation.shippingFee, 0);
+  assert.equal(justConsultation.payable, consultation.price * 2);
+  const mixed = cart.cartLookupState([shipped, unshipped], {
+    ok: true,
+    products: [shopItem, consultation],
+  });
+  assert.equal(mixed.shippingMode, "mixed");
+});
+
 function storage(seed) {
   const data = new Map(seed);
   return {
@@ -506,7 +529,10 @@ test("장바구니 조회는 공개 상품을 한 번에 다시 읽고 실패해
     removed.lines.some((line) => line.id === secretId),
     false,
   );
-  const source = readFileSync(new URL("lib/products/data.ts", root), "utf8").replace(/\r\n/g, "\n");
+  const source = readFileSync(
+    new URL("lib/products/data.ts", root),
+    "utf8",
+  ).replace(/\r\n/g, "\n");
   const body = source.slice(
     source.indexOf("export async function publicCartProducts"),
     source.indexOf("export async function adminProductList"),
@@ -546,7 +572,10 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   assert.match(pages, /export function ShopListHeading/);
   assert.match(pages, /ShopCartLink/);
   assert.match(
-    readFileSync(new URL("app/(site)/shop/page.tsx", root), "utf8").replace(/\r\n/g, "\n"),
+    readFileSync(new URL("app/(site)/shop/page.tsx", root), "utf8").replace(
+      /\r\n/g,
+      "\n",
+    ),
     /ShopListHeading/,
   );
   assert.match(list, /grid-cols-2/);
@@ -576,7 +605,10 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
   assert.match(page, /CartView/);
   assert.equal(page.includes("requireAdmin"), false);
   assert.match(
-    readFileSync(new URL("lib/products/cart.ts", root), "utf8").replace(/\r\n/g, "\n"),
+    readFileSync(new URL("lib/products/cart.ts", root), "utf8").replace(
+      /\r\n/g,
+      "\n",
+    ),
     /장바구니에서 배송지를 입력하고 주문할 수 있습니다/,
   );
 });

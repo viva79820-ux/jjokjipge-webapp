@@ -144,7 +144,7 @@ test("회원 주문 목록은 세션 회원 ID로만 조회하고 표시값으�
     ["from", "orders"],
     [
       "select",
-      "id,user_id,order_no,created_at,status,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)",
+      "id,user_id,order_no,created_at,status,requires_shipping,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)",
     ],
     ["eq", "user_id", memberId],
     ["order", "created_at", { ascending: false }],
@@ -201,7 +201,7 @@ test("상세는 본인 주문번호만 읽고 다른 회원 행은 없는 주문
     ["from", "orders"],
     [
       "select",
-      "id,user_id,order_no,created_at,status,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)",
+      "id,user_id,order_no,created_at,status,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)",
     ],
     ["eq", "user_id", memberId],
     ["eq", "order_no", orderNo],
@@ -219,6 +219,31 @@ test("상세는 본인 주문번호만 읽고 다른 회원 행은 없는 주문
     null,
   );
   assert.deepEqual(missingNumber.calls, []);
+});
+
+test("배송 없는 회원 주문은 목록과 완료 상세에 표시할 수 있다", async () => {
+  const list = harness({
+    data: [summaryRow({ requires_shipping: false })],
+    error: null,
+  });
+  const orders = await list.getMemberOrders(memberId);
+  assert.equal(orders[0].requiresShipping, false);
+
+  const detail = harness({
+    data: detailRow({
+      status: "completed",
+      requires_shipping: false,
+      postal_code: null,
+      address_line1: null,
+      address_line2: null,
+      tracking_number: null,
+    }),
+    error: null,
+  });
+  const order = await detail.getMemberOrder(memberId, orderNo);
+  assert.equal(order.requiresShipping, false);
+  assert.equal(order.addressLine1, null);
+  assert.equal(order.trackingNumber, undefined);
 });
 
 test("배송·완료 주문에 송장번호가 없으면 상세를 거절한다", async () => {

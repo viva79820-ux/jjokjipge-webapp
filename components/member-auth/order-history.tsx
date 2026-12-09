@@ -2,6 +2,7 @@ import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
 import { Button } from "@/components/ui/button";
 import type { MemberOrderSummary } from "@/lib/member-auth/orders";
 import { formatWon } from "@/lib/products/rules";
+import { noShippingOrderLabel } from "@/lib/orders/rules";
 
 export function OrderHistory({ orders }: { orders: MemberOrderSummary[] }) {
   return (
@@ -57,8 +58,14 @@ export function OrderHistory({ orders }: { orders: MemberOrderSummary[] }) {
                     <dd>{formatWon(order.subtotal)}</dd>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <dt className="text-muted">배송비</dt>
-                    <dd>{formatWon(order.shippingFee)}</dd>
+                    <dt className="text-muted">
+                      {order.requiresShipping ? "배송비" : "배송 정보"}
+                    </dt>
+                    <dd>
+                      {order.requiresShipping
+                        ? formatWon(order.shippingFee)
+                        : noShippingOrderLabel}
+                    </dd>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <dt className="font-bold">총 입금액</dt>

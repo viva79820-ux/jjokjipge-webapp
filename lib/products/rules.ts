@@ -5,6 +5,7 @@ export type ProductRecord = {
   price: number;
   compare_at_price: number | null;
   shipping_fee: number;
+  requires_shipping: boolean;
   image_path: string | null;
   image_alt: string | null;
   is_published: boolean;
@@ -22,6 +23,7 @@ export type ProductPatch = Pick<
   | "price"
   | "compare_at_price"
   | "shipping_fee"
+  | "requires_shipping"
   | "image_path"
   | "image_alt"
   | "is_published"
@@ -36,6 +38,7 @@ export type PublicProductSummary = {
   price: number;
   compare_at_price: number | null;
   shipping_fee: number;
+  requires_shipping: boolean;
   image_path: string | null;
   image_alt: string | null;
   is_sold_out: boolean;
@@ -49,11 +52,23 @@ export type PublicProductDetail = PublicProductSummary & {
 };
 
 export const columns =
-  "id,name,description,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at,updated_at";
+  "id,name,description,price,compare_at_price,shipping_fee,requires_shipping,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at,updated_at";
 export const publicListColumns =
-  "id,name,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at";
+  "id,name,price,compare_at_price,shipping_fee,requires_shipping,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at";
 export const publicDetailColumns =
-  "id,name,description,price,compare_at_price,shipping_fee,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at";
+  "id,name,description,price,compare_at_price,shipping_fee,requires_shipping,image_path,image_alt,is_published,is_sold_out,is_limited,sort_order,created_at";
+export const noShippingProductLabel = "배송 없는 상품";
+export const mixedShippingMessage =
+  "배송 상품과 배송 없는 상품은 따로 주문해 주세요";
+
+export function productShippingMode(
+  products: { requires_shipping: boolean }[],
+) {
+  const ships = products.some((product) => product.requires_shipping);
+  const noShipping = products.some((product) => !product.requires_shipping);
+  if (ships && noShipping) return "mixed";
+  return noShipping ? "no-shipping" : "shipping";
+}
 export const bucket = "public-images";
 export const maxBytes = 5242880;
 export const pageSize = 20;
@@ -375,6 +390,7 @@ function publicBase(row: {
   price?: unknown;
   compare_at_price?: unknown;
   shipping_fee?: unknown;
+  requires_shipping?: unknown;
   image_path?: unknown;
   image_alt?: unknown;
   is_published?: unknown;
@@ -415,6 +431,7 @@ function publicBase(row: {
     price,
     compare_at_price: compareAt,
     shipping_fee: shippingFee,
+    requires_shipping: row.requires_shipping !== false,
     image_path: path,
     image_alt: alt,
     is_sold_out: row.is_sold_out,
@@ -443,6 +460,7 @@ export function productRecord(row: {
   price?: unknown;
   compare_at_price?: unknown;
   shipping_fee?: unknown;
+  requires_shipping?: unknown;
   image_path?: unknown;
   image_alt?: unknown;
   is_published?: unknown;
@@ -487,6 +505,7 @@ export function productRecord(row: {
     price,
     compare_at_price: compareAt,
     shipping_fee: shippingFee,
+    requires_shipping: row.requires_shipping !== false,
     image_path: path,
     image_alt: alt,
     is_published: row.is_published,
@@ -505,6 +524,9 @@ export function parseProduct(form: FormData) {
   const priceText = scalar(form, "price");
   const compareText = scalar(form, "compare_at_price");
   const shippingText = scalar(form, "shipping_fee");
+  const requiresShipping = form.has("requires_shipping")
+    ? scalar(form, "requires_shipping")
+    : "true";
   const pathText = scalar(form, "image_path");
   const altText = scalar(form, "image_alt");
   const published = scalar(form, "is_published");
@@ -553,10 +575,16 @@ export function parseProduct(form: FormData) {
         "할인 전 가격은 비우거나 1원 이상 2147483647원 이하의 정수로 입력해 주세요.";
   }
   const shippingFee =
-    shippingText === null ? null : strictShipping(shippingText);
+    requiresShipping === "false"
+      ? 0
+      : shippingText === null
+        ? null
+        : strictShipping(shippingText);
   if (shippingFee === null)
     errors.shipping_fee =
       "배송비는 0원 이상 2147483647원 이하의 정수로 입력해 주세요.";
+  if (requiresShipping !== "true" && requiresShipping !== "false")
+    errors.requires_shipping = "배송 여부를 다시 선택해 주세요.";
   let imagePathValue: string | null = null;
   if (pathText === null)
     errors.image_path = "사진 경로를 한 칸의 글자로 보내 주세요.";
@@ -593,6 +621,7 @@ export function parseProduct(form: FormData) {
     price: price ?? 1,
     compare_at_price: compareAt,
     shipping_fee: shippingFee ?? 0,
+    requires_shipping: requiresShipping === "true",
     image_path: imagePathValue,
     image_alt: imageAlt,
     is_published: published === "true",
@@ -610,6 +639,7 @@ export function sameProduct(row: ProductRecord, patch: ProductPatch) {
     row.price === patch.price &&
     row.compare_at_price === patch.compare_at_price &&
     row.shipping_fee === patch.shipping_fee &&
+    row.requires_shipping === patch.requires_shipping &&
     row.image_path === patch.image_path &&
     row.image_alt === patch.image_alt &&
     row.is_published === patch.is_published &&

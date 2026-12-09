@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { safeOrderReturn, type OrderSearch } from "@/lib/admin/order-rules";
 import { getOrderDetail } from "@/lib/admin/orders";
 import { formatTime } from "@/lib/admin/reservation-rules";
+import { noShippingOrderLabel } from "@/lib/orders/rules";
 import { formatWon } from "@/lib/products/rules";
 
 type Props = {
@@ -32,6 +33,7 @@ async function Detail({ params, searchParams }: Props) {
   const row = await getOrderDetail(id);
   if (!row) notFound();
   const back = safeOrderReturn((await searchParams).returnTo);
+  const requiresShipping = row.requires_shipping !== false;
   const groups = [
     {
       title: "고객 정보",
@@ -43,18 +45,20 @@ async function Detail({ params, searchParams }: Props) {
     },
     {
       title: "배송 정보",
-      fields: [
-        ["우편번호", row.postal_code],
-        ["기본 주소", row.address_line1],
-        ["상세 주소", row.address_line2 ?? "입력 없음"],
-        ["송장번호", row.tracking_number ?? "입력 전"],
-      ],
+      fields: requiresShipping
+        ? [
+            ["우편번호", row.postal_code ?? "입력 없음"],
+            ["기본 주소", row.address_line1 ?? "입력 없음"],
+            ["상세 주소", row.address_line2 ?? "입력 없음"],
+            ["송장번호", row.tracking_number ?? "입력 전"],
+          ]
+        : [["배송 여부", noShippingOrderLabel]],
     },
     {
       title: "금액 정보",
       fields: [
         ["상품 금액", formatWon(row.subtotal)],
-        ["배송비", formatWon(row.shipping_fee)],
+        ...(requiresShipping ? [["배송비", formatWon(row.shipping_fee)]] : []),
         ["총 입금액", formatWon(row.total)],
       ],
     },
@@ -63,7 +67,9 @@ async function Detail({ params, searchParams }: Props) {
       fields: [
         ["주문 접수", formatTime(row.created_at)],
         ["입금 확인", formatTime(row.payment_confirmed_at)],
-        ["배송 시작", formatTime(row.shipped_at)],
+        ...(requiresShipping
+          ? [["배송 시작", formatTime(row.shipped_at)]]
+          : []),
         ["완료", formatTime(row.completed_at)],
         ["취소", formatTime(row.cancelled_at)],
       ],
@@ -129,6 +135,7 @@ async function Detail({ params, searchParams }: Props) {
         id={row.id}
         version={row.updated_at}
         status={row.status}
+        requiresShipping={requiresShipping}
         orderNo={row.order_no}
       />
     </div>

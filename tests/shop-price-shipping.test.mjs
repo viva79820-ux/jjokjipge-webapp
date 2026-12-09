@@ -192,7 +192,7 @@ test("주문 저장 SQL은 호출 배송비 대신 상품 배송비의 최댓값
   assert.match(rollback, /products\.is_limited/);
   assert.match(
     read("lib/orders/actions.ts"),
-    /p_shipping_fee: orderConfig\.shippingFee/,
+    /p_shipping_fee: requiresShipping \? orderConfig\.shippingFee : 0/,
   );
   assert.doesNotMatch(
     read("components/orders/order-checkout.tsx"),

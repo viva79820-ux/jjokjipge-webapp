@@ -40,7 +40,7 @@ export async function changeOrder(
     const db = await createClient();
     const { data: row, error } = await db
       .from("orders")
-      .select("status,tracking_number,updated_at")
+      .select("status,tracking_number,updated_at,requires_shipping")
       .eq("id", id)
       .returns<(OrderTransitionRow & { updated_at: string })[]>()
       .maybeSingle();

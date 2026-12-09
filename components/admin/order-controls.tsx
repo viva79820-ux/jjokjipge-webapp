@@ -25,11 +25,13 @@ export function OrderControls({
   id,
   version,
   status,
+  requiresShipping,
   orderNo,
 }: {
   id: string;
   version: string;
   status: AdminOrderStatus;
+  requiresShipping: boolean;
   orderNo: string;
 }) {
   const [selection, setSelection] = useState<{
@@ -116,12 +118,14 @@ export function OrderControls({
               {labels.confirm}
             </Button>
           )}
-          {status === "payment_confirmed" && (
+          {status === "payment_confirmed" && requiresShipping && (
             <Button disabled={pending} onClick={() => open("ship")}>
               {labels.ship}
             </Button>
           )}
-          {status === "shipping" && (
+          {(requiresShipping
+            ? status === "shipping"
+            : status === "payment_confirmed") && (
             <Button disabled={pending} onClick={() => open("complete")}>
               {labels.complete}
             </Button>
@@ -194,7 +198,9 @@ export function OrderControls({
             )}
             {selection.choice === "complete" && (
               <p className="text-sm text-muted">
-                배송 완료를 확인한 뒤 주문을 완료해 주세요.
+                {requiresShipping
+                  ? "배송 완료를 확인한 뒤 주문을 완료해 주세요."
+                  : "상품 제공을 확인한 뒤 주문을 완료해 주세요."}
               </p>
             )}
             {selection.choice === "cancel" && (

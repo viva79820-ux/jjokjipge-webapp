@@ -269,6 +269,18 @@ function notifyDb(rows) {
 
 function orderDb(status) {
   return {
+    from() {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => ({ data: null, error: null }),
+        in: async () => ({
+          data: [{ requires_shipping: true }],
+          error: null,
+        }),
+      };
+      return query;
+    },
     async rpc() {
       return {
         data: [
@@ -509,6 +521,7 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
       "@/lib/supabase/admin": { createAdminClient: () => notifyDb(notifyRows) },
     });
     const { createOrder } = loadTree("../lib/orders/actions.ts", {
+      "@/lib/supabase/public": { createPublicClient: () => orderDb() },
       "@/lib/supabase/admin": {
         createAdminClient: () => orderDb("pending_payment"),
       },
@@ -525,6 +538,7 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
       },
     });
     const paidOrders = loadTree("../lib/orders/actions.ts", {
+      "@/lib/supabase/public": { createPublicClient: () => orderDb() },
       "@/lib/supabase/admin": {
         createAdminClient: () => orderDb("payment_confirmed"),
       },

@@ -100,6 +100,7 @@ function normalizedTrackingNumber(value: string) {
 export type OrderTransitionRow = {
   status: AdminOrderStatus;
   tracking_number: string | null;
+  requires_shipping: boolean;
 };
 
 export function orderTransitionPatch(
@@ -113,6 +114,8 @@ export function orderTransitionPatch(
     return { patch: { status: "payment_confirmed" as const } };
   }
   if (action === "ship") {
+    if (row.requires_shipping === false)
+      return { error: "배송 없는 주문은 배송 중으로 변경할 수 없습니다." };
     if (row.status !== "payment_confirmed")
       return { error: "입금 확인된 주문만 배송 중으로 변경할 수 있습니다." };
     const normalized = normalizedTrackingNumber(trackingNumber);
@@ -126,6 +129,11 @@ export function orderTransitionPatch(
     };
   }
   if (action === "complete") {
+    if (row.requires_shipping === false) {
+      if (row.status !== "payment_confirmed")
+        return { error: "입금 확인된 주문만 완료할 수 있습니다." };
+      return { patch: { status: "completed" as const } };
+    }
     if (row.status !== "shipping" || !row.tracking_number)
       return { error: "배송 중인 주문만 완료할 수 있습니다." };
     return { patch: { status: "completed" as const } };
