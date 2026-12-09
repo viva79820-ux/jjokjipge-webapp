@@ -23,6 +23,7 @@ import {
   fieldLabel,
   lectureWindow,
   pageSize,
+  posterPath,
   summarize,
   type ClassQuery,
 } from "@/lib/classes/rules";
@@ -58,6 +59,9 @@ async function CourseList({ field, page }: { field: string; page: number }) {
   const result = await publicClassList(page, field);
   const pages = Math.max(1, Math.ceil(result.count / pageSize));
   if (page > pages) redirect(classListUrl(false, pages, "", "", field, ""));
+  const firstPoster = result.data.findIndex((row) =>
+    posterPath(row.poster_path),
+  );
   return (
     <div className="space-y-7">
       <p className="text-caption text-muted">과정 {result.count}개</p>
@@ -69,7 +73,11 @@ async function CourseList({ field, page }: { field: string; page: number }) {
       )}
       <div className="space-y-3">
         {result.data.map((row, index) => (
-          <PublicClassCard key={row.id} row={row} eager={index === 0} />
+          <PublicClassCard
+            key={row.id}
+            row={row}
+            eager={index === firstPoster}
+          />
         ))}
       </div>
       <ClassPager page={page} pages={pages} field={field} type="" />
@@ -89,13 +97,14 @@ async function VideoLectureList({
   if (page > window.pages) {
     redirect(classListUrl(false, window.pages, "", "", field, "video"));
   }
+  const firstPoster = window.rows.findIndex((row) => row.thumbnailUrl);
   return (
     <div className="space-y-7">
       <p className="text-caption text-muted">영상 강의 {rows.length}개</p>
       {!rows.length && <p role="status">공개된 영상 강의가 없습니다.</p>}
       <div className="space-y-3">
         {window.rows.map((row, index) => (
-          <LectureCard key={row.id} row={row} eager={index === 0} />
+          <LectureCard key={row.id} row={row} eager={index === firstPoster} />
         ))}
       </div>
       <ClassPager page={page} pages={window.pages} field={field} type="video" />

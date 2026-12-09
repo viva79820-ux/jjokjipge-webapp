@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import Image from "next/image";
 
 // On 3x phones, aim for a roughly 2x file for the full-width photo.
@@ -25,6 +25,26 @@ export function ClassPoster({
   eager?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const [visibleLoading, setVisibleLoading] = useState<"eager" | "lazy" | null>(
+    null,
+  );
+  const observeCard = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+
+    // Native lazy loading can fetch below-the-fold posters during the LCP request.
+    // Start observing the fixed-size card before giving the browser an image URL.
+    let initial = true;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisibleLoading(initial ? "eager" : "lazy");
+        observer.disconnect();
+      }
+      initial = false;
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
   const missing = !src || failedSrc === src;
   if (missing) {
     return (
@@ -61,18 +81,24 @@ export function ClassPoster({
       />
     );
   }
+  const loading = eager ? "eager" : visibleLoading;
   return (
-    <div className="relative h-[210px] overflow-hidden bg-brand-soft">
-      <Image
-        fill
-        src={src}
-        alt={alt}
-        sizes={sizes}
-        loading={eager ? "eager" : "lazy"}
-        fetchPriority={eager ? "high" : undefined}
-        className="object-cover object-top"
-        onError={() => setFailedSrc(src)}
-      />
+    <div
+      ref={loading ? undefined : observeCard}
+      className="relative h-[210px] overflow-hidden bg-brand-soft"
+    >
+      {loading && (
+        <Image
+          fill
+          src={src}
+          alt={alt}
+          sizes={sizes}
+          loading={loading}
+          fetchPriority={eager ? "high" : undefined}
+          className="object-cover object-top"
+          onError={() => setFailedSrc(src)}
+        />
+      )}
     </div>
   );
 }
