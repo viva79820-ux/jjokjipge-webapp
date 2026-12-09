@@ -15,6 +15,8 @@ import {
 import { Chip } from "@/components/ui/chip";
 import { isSajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 import type { AiSajuProductCharacterKey } from "@/lib/ai-saju/product-detail";
+import type { TarotProduct } from "@/lib/ai-saju/tarot-products";
+import { formatWon } from "@/lib/products/rules";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -33,11 +35,13 @@ export function CharacterIntro({
   characterKey,
   characterName,
   product,
+  tarotProduct,
   chatOpen,
 }: {
   characterKey: AiSajuProductCharacterKey | IntroOnlyCharacterKey;
   characterName: string;
   product: { slug: string; displayName: string } | null;
+  tarotProduct: TarotProduct | null;
   chatOpen: boolean;
 }) {
   const isIntroOnly = isIntroOnlyCharacterKey(characterKey);
@@ -53,74 +57,99 @@ export function CharacterIntro({
     (chatOpen && isSajuChatCharacterKey(characterKey));
 
   return (
-    <article className="relative min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))]">
-      <Image
-        src={portrait}
-        alt={`${characterName} 이미지`}
-        fill
-        priority
-        sizes="(min-width: 1024px) 560px, 100vw"
-        className="object-cover"
-        style={{ objectPosition: isIntroOnly ? "center 7%" : "center 18%" }}
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "linear-gradient(to top, var(--color-foreground) 0%, color-mix(in srgb, var(--color-foreground) 82%, transparent) 38%, transparent 72%)",
-        }}
-      />
-      <div className="relative z-10 flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col justify-end gap-3.5 break-keep px-4 py-5 wrap-anywhere @3xl/app:px-6">
-        <div className="flex flex-col gap-2">
-          <p className="text-caption font-extrabold text-on-brand">
-            AI 사주 · AI 가상 상담사
-          </p>
-          <h1 className="flex items-center gap-2 text-display font-extrabold text-on-brand">
-            <span className="min-w-0 wrap-anywhere">{characterName}</span>
-            <AiBadge />
-          </h1>
-          <p className="text-label text-on-brand-muted">
-            {character.dutyLine} · {virtualCounselorNote}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {character.fieldTags.map((tag) => (
-              <Chip key={tag}>{tag}</Chip>
-            ))}
-          </div>
-          {character.signature ? (
-            <p className="rounded-xl bg-brand-soft px-3.5 py-3 text-body text-brand-deep">
-              {character.signature}
+    <article>
+      <div className="relative min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))]">
+        <Image
+          src={portrait}
+          alt={`${characterName} 이미지`}
+          fill
+          priority
+          sizes="(min-width: 1024px) 560px, 100vw"
+          className="object-cover"
+          style={{ objectPosition: isIntroOnly ? "center 7%" : "center 18%" }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(to top, var(--color-foreground) 0%, color-mix(in srgb, var(--color-foreground) 82%, transparent) 38%, transparent 72%)",
+          }}
+        />
+        <div className="relative z-10 flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col justify-end gap-3.5 break-keep px-4 py-5 wrap-anywhere @3xl/app:px-6">
+          <div className="flex flex-col gap-2">
+            <p className="text-caption font-extrabold text-on-brand">
+              AI 사주 · AI 가상 상담사
             </p>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-2">
-          {preview ? (
-            <Link
-              href={preview.href}
-              className={`inline-flex min-h-13 w-full cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2 text-center text-body font-bold text-on-brand ${focus}`}
-            >
-              {preview.label}
-            </Link>
-          ) : null}
-          {showChatLink ? (
-            <Link
-              href={`/ai-saju/chat/${characterKey}`}
-              className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
-            >
-              {chatOpen ? "대화하기" : "대화 준비 중"}
-            </Link>
-          ) : null}
-          {character.phoneConsultHref ? (
-            <Link
-              href={character.phoneConsultHref}
-              className={`inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-4 py-2 text-center text-body font-bold text-brand ${focus}`}
-            >
-              청남 선생님 전화상담 보기
-            </Link>
-          ) : null}
+            <h1 className="flex items-center gap-2 text-display font-extrabold text-on-brand">
+              <span className="min-w-0 wrap-anywhere">{characterName}</span>
+              <AiBadge />
+            </h1>
+            <p className="text-label text-on-brand-muted">
+              {character.dutyLine} · {virtualCounselorNote}
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {character.fieldTags.map((tag) => (
+                <Chip key={tag}>{tag}</Chip>
+              ))}
+            </div>
+            {character.signature ? (
+              <p className="rounded-xl bg-brand-soft px-3.5 py-3 text-body text-brand-deep">
+                {character.signature}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex flex-col gap-2">
+            {preview ? (
+              <Link
+                href={preview.href}
+                className={`inline-flex min-h-13 w-full cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2 text-center text-body font-bold text-on-brand ${focus}`}
+              >
+                {preview.label}
+              </Link>
+            ) : null}
+            {showChatLink ? (
+              <Link
+                href={`/ai-saju/chat/${characterKey}`}
+                className={`inline-flex h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`}
+              >
+                {chatOpen ? "대화하기" : "대화 준비 중"}
+              </Link>
+            ) : null}
+            {character.phoneConsultHref ? (
+              <Link
+                href={character.phoneConsultHref}
+                className={`inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-4 py-2 text-center text-body font-bold text-brand ${focus}`}
+              >
+                청남 선생님 전화상담 보기
+              </Link>
+            ) : null}
+          </div>
         </div>
       </div>
+      {tarotProduct ? (
+        <section
+          aria-labelledby="character-tarot-product"
+          className="m-4 rounded-card border border-border bg-surface p-3 wrap-anywhere @3xl/app:m-6 @3xl/app:p-4"
+        >
+          <h2 id="character-tarot-product" className="text-title font-bold">
+            대표 상품
+          </h2>
+          <p className="mt-2 text-subtitle font-bold">{tarotProduct.name}</p>
+          <p className="text-price font-extrabold text-pink">
+            {formatWon(tarotProduct.price)}
+          </p>
+          <p className="mt-1 text-caption text-muted">
+            배송 없는 상담 상품 · 무통장입금
+          </p>
+          <Link
+            href={tarotProduct.href}
+            className={`mt-3 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand px-4 py-2 text-center text-label font-bold text-brand ${focus}`}
+          >
+            천사샵 상품 보기
+          </Link>
+        </section>
+      ) : null}
     </article>
   );
 }

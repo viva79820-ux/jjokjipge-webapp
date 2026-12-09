@@ -308,7 +308,12 @@ test("상담사 목록은 조회한 이름과 이미지 설명을 쓰고 DB 오�
     });
     const characterNames = await getSajuCharacterNames();
     const html = renderToStaticMarkup(
-      jsx(CounselorDirectory, { characterNames }),
+      jsx(CounselorDirectory, {
+        characterNames,
+        tarotProducts: {
+          todak: { name: "새 타로 상품", price: 12345, href: "/shop/example" },
+        },
+      }),
     );
     const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)];
     assert.ok(html.includes("AI 상담사 둘러보기"));
@@ -321,8 +326,89 @@ test("상담사 목록은 조회한 이름과 이미지 설명을 쓰고 DB 오�
       assert.ok(row.includes(`alt="${expectedName} 이미지"`));
       assert.ok(row.includes(`src="/images/ai-saju/${portrait}"`));
       assert.ok(row.includes(fields));
+      assert.equal(row.includes("새 타로 상품"), key === "todak");
+      assert.equal(row.includes("12,345원"), key === "todak");
     }
   }
+});
+
+test("대표 상품은 천사샵 공개 조회와 캐시를 쓰고 품절·누락·오류를 숨긴다", async () => {
+  const ids = {
+    cheongnam: "fad287d9-37a0-4a04-854e-f1ccdb4a9d1b",
+    todak: "54b18c39-1c4d-457e-8a2c-4535a59e08dc",
+    dasibom: "7d2b931e-cf34-4ac3-8b2d-ec79cea23db2",
+  };
+  const publicRow = {
+    id: ids.cheongnam,
+    name: "DB에서 바꾼 상품",
+    description: "",
+    price: 12345,
+    compare_at_price: null,
+    shipping_fee: 0,
+    requires_shipping: false,
+    image_path: null,
+    image_alt: null,
+    is_published: true,
+    is_sold_out: false,
+    is_limited: false,
+    sort_order: 0,
+    created_at: "2026-12-09T00:00:00Z",
+  };
+  const rows = [
+    publicRow,
+    { ...publicRow, id: ids.todak, is_published: false },
+    { ...publicRow, id: ids.dasibom, is_sold_out: true },
+  ];
+  const tags = [];
+  let fail = false;
+  const { getTarotProduct, getTarotProducts } = load(
+    "lib/ai-saju/tarot-products.ts",
+    {
+      "server-only": {},
+      "next/cache": { cacheLife() {}, cacheTag: (...args) => tags.push(args) },
+      "@/lib/admin/auth": {},
+      "@/lib/supabase/server": {},
+      "@/lib/supabase/public": {
+        createPublicClient: () => ({
+          from(table) {
+            assert.equal(table, "products");
+            let matches = rows;
+            const query = {
+              select: () => query,
+              eq(column, value) {
+                matches = matches.filter((row) => row[column] === value);
+                return query;
+              },
+              maybeSingle: () =>
+                fail
+                  ? { data: null, error: { message: "조회 실패" } }
+                  : { data: matches[0] ?? null, error: null },
+            };
+            return query;
+          },
+        }),
+      },
+    },
+  );
+  assert.deepEqual(await getTarotProducts(), {
+    cheongnam: {
+      name: publicRow.name,
+      price: 12345,
+      href: `/shop/${ids.cheongnam}`,
+    },
+    todak: null,
+    dasibom: null,
+  });
+  assert.deepEqual(
+    tags,
+    Object.values(ids).map((id) => ["products", `product:${id}`]),
+  );
+  assert.equal(await getTarotProduct("mago"), null);
+  assert.equal(tags.length, 3);
+  rows.pop();
+  assert.equal(await getTarotProduct("dasibom"), null);
+  fail = true;
+  assert.equal(await getTarotProduct("cheongnam"), null);
 });
 
 test("사업자 정보는 site-config에서 오고 화면 코드에 다시 적지 않는다", () => {
@@ -352,7 +438,7 @@ test("스위치가 꺼지면 준비 중 안내를 보여 준다", () => {
   );
   const loadCall = page.indexOf("getAiSajuProducts()");
   assert.ok(gate !== -1 && loadCall !== -1 && gate < loadCall);
-  assert.ok(page.indexOf("<CounselorDirectory characterNames=") > gate);
+  assert.ok(page.indexOf("<CounselorDirectory") > gate);
   assert.match(soon, /AI 사주는 준비 중이에요/);
   assert.match(soon, /href="\/consult"/);
   assert.match(soon, /전화상담 예약하기/);
