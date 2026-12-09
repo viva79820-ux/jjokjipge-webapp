@@ -63,12 +63,18 @@
 }
 
 html {
+  /* Leave room for the raised phone button and a gap above it. */
+  --site-bottom-inset: calc(
+    var(--site-bottom-tabs-height, 4.5rem + env(safe-area-inset-bottom)) +
+      1.25rem + 1.25rem
+  );
   /* Site header token is 108px. Shorter sticky headers stay inside that inset. */
   scroll-padding-top: var(--spacing-site-header);
-  /* Same inset as appMainClass in lib/app-frame.ts. */
-  scroll-padding-bottom: calc(
-    4.5rem + 1.25rem + 1.25rem + env(safe-area-inset-bottom)
-  );
+  scroll-padding-bottom: var(--site-bottom-inset);
+}
+
+[data-app-shell]:has(> [data-app-bar]) > main {
+  padding-bottom: var(--site-bottom-inset);
 }
 
 html,
