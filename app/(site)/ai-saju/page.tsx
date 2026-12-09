@@ -74,7 +74,7 @@ export default async function AiSajuPage() {
             key={product.id}
             product={product}
             characterName={characterNames[product.characterKey]}
-            priority={index === 0}
+            eager={index === 0}
           />
         ))
       )}

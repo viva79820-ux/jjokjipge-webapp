@@ -14,6 +14,17 @@ import {
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
+// Both layouts use the same source candidate so only one portrait is fetched.
+// At 3x, keep the phone portrait at 96px, shared with the directory.
+const productAvatarSizes = [
+  "(min-resolution: 3dppx) and (hover: hover) and (pointer: fine) 42px",
+  "(min-resolution: 3dppx) 32px",
+  "(min-resolution: 2dppx) and (hover: hover) and (pointer: fine) 64px",
+  "(min-resolution: 2dppx) 56px",
+  "(hover: hover) and (pointer: fine) 128px",
+  "112px",
+].join(", ");
+
 function TocList({
   items,
   className,
@@ -47,11 +58,11 @@ function StartLink({ slug, className }: { slug: string; className: string }) {
 export async function ProductCard({
   product,
   characterName,
-  priority = false,
+  eager = false,
 }: {
   product: AiSajuHomeProduct;
   characterName: string;
-  priority?: boolean;
+  eager?: boolean;
 }) {
   const character = aiSajuCharacterByKey[product.characterKey];
   const year = await aiSajuNewyearYear();
@@ -71,7 +82,8 @@ export async function ProductCard({
           characterKey={product.characterKey}
           characterName={characterName}
           size={56}
-          priority={priority}
+          sizes={productAvatarSizes}
+          eager={eager}
         />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="flex items-center gap-1.5 text-body font-extrabold">
@@ -125,7 +137,8 @@ export async function ProductCard({
             characterKey={product.characterKey}
             characterName={characterName}
             size={64}
-            priority={priority}
+            sizes={productAvatarSizes}
+            eager={eager}
           />
         </Link>
         <div className="flex min-w-0 flex-col gap-0.5">

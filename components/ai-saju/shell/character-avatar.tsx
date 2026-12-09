@@ -22,11 +22,15 @@ export function CharacterAvatar({
   characterName,
   size,
   priority,
+  eager,
+  sizes,
 }: {
   characterKey: AiSajuProductCharacterKey | IntroOnlyCharacterKey;
   characterName: string;
   size: number;
   priority?: boolean;
+  eager?: boolean;
+  sizes?: string;
 }) {
   const portrait = isIntroOnlyCharacterKey(characterKey)
     ? {
@@ -50,6 +54,9 @@ export function CharacterAvatar({
         width={size}
         height={size}
         priority={priority}
+        sizes={sizes}
+        loading={eager ? "eager" : undefined}
+        fetchPriority={eager ? "high" : undefined}
         className="size-full object-cover"
         style={imageStyle}
       />
