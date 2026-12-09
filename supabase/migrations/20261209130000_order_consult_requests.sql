@@ -1,18 +1,21 @@
 create function private.is_valid_order_consult_request(
-  p_birth_date date,
+  p_birth_date text,
   p_calendar text,
   p_gender text,
   p_question text,
   p_ordered_at timestamptz
 )
 returns boolean
-language sql
+language plpgsql
 immutable
 set search_path = ''
+set datestyle = 'ISO, YMD'
 as $$
-  select coalesce(
-    p_birth_date >= date '1900-01-01'
-    and p_birth_date < (p_ordered_at at time zone 'Asia/Seoul')::date
+begin
+  if not coalesce(
+    p_birth_date collate pg_catalog."C" ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+    and p_birth_date collate pg_catalog."C" >= '1900-01-01'
+    and p_birth_date collate pg_catalog."C" < (p_ordered_at at time zone 'Asia/Seoul')::date::text
     and p_calendar in ('solar', 'lunar', 'lunar_leap')
     and p_gender in ('female', 'male')
     and char_length(p_question) between 1 and 500
@@ -24,12 +27,22 @@ as $$
     and replace(p_question, E'\r\n', E'\n') collate pg_catalog."C"
       !~ U&'[\0001-\0009\000B-\001F\007F-\009F]',
     false
-  );
+  ) then
+    return false;
+  end if;
+
+  return case
+    when p_calendar = 'solar' then p_birth_date::date is not null
+    else right(p_birth_date, 2) <> '31'
+  end;
+exception when invalid_datetime_format or datetime_field_overflow then
+  return false;
+end;
 $$;
 
 create table public.order_consult_requests (
   order_id uuid primary key references public.orders(id) on delete cascade,
-  birth_date date not null,
+  birth_date text not null,
   calendar text not null,
   birth_time time,
   gender text not null,
@@ -64,7 +77,7 @@ create function private.create_shop_consult_order(
   p_address_line2 text,
   p_shipping_fee numeric,
   p_items jsonb,
-  p_birth_date date,
+  p_birth_date text,
   p_calendar text,
   p_birth_time time,
   p_gender text,
@@ -170,7 +183,7 @@ create function public.create_shop_consult_order(
   p_address_line2 text,
   p_shipping_fee numeric,
   p_items jsonb,
-  p_birth_date date,
+  p_birth_date text,
   p_calendar text,
   p_birth_time time,
   p_gender text,
@@ -211,22 +224,22 @@ begin
 end;
 $$;
 
-revoke all on function private.is_valid_order_consult_request(date, text, text, text, timestamptz),
-  private.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, date, text, time, text, text),
-  public.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, date, text, time, text, text),
+revoke all on function private.is_valid_order_consult_request(text, text, text, text, timestamptz),
+  private.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, text, text, time, text, text),
+  public.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, text, text, time, text, text),
   public.purge_order_consult_requests(timestamptz)
 from public, anon, authenticated, service_role;
 
 grant execute on function
-  private.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, date, text, time, text, text),
-  public.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, date, text, time, text, text),
+  private.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, text, text, time, text, text),
+  public.create_shop_consult_order(uuid, uuid, text, text, text, text, text, text, numeric, jsonb, text, text, time, text, text),
   public.purge_order_consult_requests(timestamptz)
 to service_role;
 
 -- 되돌리기
 -- 1. 상담 주문 접수와 앱의 파기 cron 호출을 중지한다.
 -- 2. 트랜잭션을 시작하고 public.create_shop_consult_order와 private.create_shop_consult_order를
---    공개 함수부터 차례로 제거한다. 위 권한 선언과 같은 인자 형식을 쓴다.
+--    공개 함수부터 차례로 제거한다. p_birth_date는 text이며 인자 순서는 위 권한 선언과 같다.
 -- 3. public.purge_order_consult_requests(timestamptz)를 제거한다.
 -- 4. public.order_consult_requests 표를 제거한다. 주의: 저장된 상담 정보가 모두 지워진다.
--- 5. private.is_valid_order_consult_request(date, text, text, text, timestamptz)를 제거하고 커밋한다.
+-- 5. private.is_valid_order_consult_request(text, text, text, text, timestamptz)를 제거하고 커밋한다.

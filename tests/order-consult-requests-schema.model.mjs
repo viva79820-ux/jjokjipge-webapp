@@ -72,7 +72,7 @@ async function createConsult({
 
 async function requests() {
   const { rows } = await db.query(`
-    select birth_date::text, calendar, birth_time::text, gender, question
+    select birth_date, calendar, birth_time::text, gender, question
     from public.order_consult_requests order by order_id
   `);
   return rows;
@@ -206,6 +206,31 @@ test("배송 상품만 담거나 배송 없는 상품과 섞으면 주문·항�
   assert.deepEqual(await count(), before);
 });
 
+test("음력과 윤달의 30일은 문자열 그대로 저장하고 재전송에서 비교한다", async () => {
+  for (const calendar of ["lunar", "lunar_leap"]) {
+    const birthDate = "2001-02-30";
+    const options = { requestKey: randomUUID(), birthDate, calendar };
+    const order = await asRole("service_role", async () => {
+      const original = await createConsult(options);
+      assert.deepEqual(await createConsult(options), {
+        ...original,
+        replayed: true,
+      });
+      await assert.rejects(
+        createConsult({ ...options, birthDate: "2001-02-29" }),
+        p0001("ORDER_IDEMPOTENCY_CONFLICT"),
+      );
+      return original;
+    });
+    const { rows } = await db.query(
+      `select r.birth_date, r.calendar from public.order_consult_requests r
+       join public.orders o on o.id = r.order_id where o.order_no = $1`,
+      [order.order_number],
+    );
+    assert.deepEqual(rows, [{ birth_date: birthDate, calendar }]);
+  }
+});
+
 test("유효하지 않은 상담 정보는 거절하고 주문을 되돌린다", async () => {
   const {
     rows: [{ ordered_today, tomorrow, yesterday }],
@@ -218,7 +243,18 @@ test("유효하지 않은 상담 정보는 거절하고 주문을 되돌린다",
     { birthDate: "1899-12-31" },
     { birthDate: ordered_today },
     { birthDate: tomorrow },
+    { birthDate: ordered_today, calendar: "lunar" },
+    { birthDate: tomorrow, calendar: "lunar_leap" },
     { birthDate: "infinity" },
+    { birthDate: "2001-02-30" },
+    { birthDate: "2001-02-29" },
+    { birthDate: "2026-1-1" },
+    { birthDate: " " },
+    { birthDate: "2026-01-01\n" },
+    { birthDate: "2001-13-01", calendar: "lunar" },
+    { birthDate: "2001-01-00", calendar: "lunar_leap" },
+    { birthDate: "2001-01-31", calendar: "lunar" },
+    { birthDate: "2001-01-31", calendar: "lunar_leap" },
     { calendar: null },
     { calendar: "gregorian" },
     { gender: null },
@@ -252,11 +288,30 @@ test("유효하지 않은 상담 정보는 거절하고 주문을 되돌린다",
     await asRole("service_role", () =>
       createConsult({
         birthDate: yesterday,
-        calendar: "lunar_leap",
         gender: "male",
         text: valid,
       }),
     );
+  }
+});
+
+test("생년월일은 세션 설정과 무관하게 한국 시간의 주문일과 비교한다", async () => {
+  await db.exec("set time zone 'UTC'; set datestyle = 'SQL, DMY'");
+  try {
+    const { rows } = await db.query(`
+      select private.is_valid_order_consult_request(
+        '2025-12-31', 'solar', 'female', '질문', timestamptz '2025-12-31 15:00:00+00'
+      ) as prior_day, private.is_valid_order_consult_request(
+        '2026-01-01', 'lunar', 'female', '질문', timestamptz '2025-12-31 15:00:00+00'
+      ) as same_day, private.is_valid_order_consult_request(
+        '2000-02-29', 'solar', 'female', '질문', timestamptz '2025-12-31 15:00:00+00'
+      ) as leap_day
+    `);
+    assert.deepEqual(rows, [
+      { prior_day: true, same_day: false, leap_day: true },
+    ]);
+  } finally {
+    await db.exec("reset time zone; reset datestyle");
   }
 });
 
