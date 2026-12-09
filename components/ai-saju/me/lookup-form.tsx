@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useActionState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, Lock } from "lucide-react";
 import {
@@ -14,10 +13,10 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { OrderList } from "./order-list";
 import {
+  automaticReportPath,
   isLookupLockedMessage,
   listHeading,
   lookupLockMessage,
-  reportPath,
 } from "./me-text";
 
 const focus =
@@ -39,58 +38,85 @@ function ChatTicket() {
 export function LookupForm({
   phone,
   initialState = null,
-  now,
 }: {
   phone: string;
   initialState?: SajuLookupState | null;
-  now?: number;
 }) {
   const [state, formAction, pending] = useActionState(
     lookupSajuOrders,
     initialState,
   );
   const [phoneDigits, setPhoneDigits] = useState("");
-  const [listedAt, setListedAt] = useState<number | null>(now ?? null);
   const router = useRouter();
-  const orders = state?.ok ? state.orders : null;
-  const singleId = orders?.length === 1 ? orders[0].id : null;
-  const path = singleId ? reportPath(singleId) : null;
+  const member = initialState !== null;
+  const result = state?.ok ? state : null;
+  const path =
+    result && !member
+      ? automaticReportPath(result.orders, result.checkedAt)
+      : null;
 
   useEffect(() => {
     if (!path) return;
     router.push(path);
   }, [path, router]);
 
-  const listing = orders && orders.length > 1 ? orders : null;
-  const clock = now ?? listedAt;
   const moving = Boolean(path);
+  const listing = moving ? null : result;
+  const hasBankOrders =
+    listing?.orders.some((order) => order.paymentMethod === "bank_transfer") ??
+    false;
   const failure = state && !state.ok ? state.message : null;
   const locked = failure !== null && isLookupLockedMessage(failure);
-  const showForm = !listing && !moving;
+  const showForm = !member && !moving && (!listing || hasBankOrders);
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
         <p className="text-caption font-extrabold text-brand">내 정보</p>
         <h1 className="text-display font-extrabold">
-          {listing ? listHeading(listing.length) : "결과지 다시 보기"}
+          {listing?.orders.length
+            ? listHeading(listing.orders.length, hasBankOrders)
+            : "결과지 다시 보기"}
         </h1>
-        <p className="text-label text-muted">
-          {listing
-            ? "1건이면 목록 없이 바로 결과지가 열려요."
-            : "결제할 때 입력한 이름과 휴대폰 번호로 찾아요."}
-        </p>
+        {showForm && !listing ? (
+          <p className="text-label text-muted">
+            주문할 때 입력한 이름과 휴대폰 번호로 찾아요.
+          </p>
+        ) : null}
       </div>
-      {listing && clock != null ? (
-        <OrderList orders={listing} now={clock} />
+      {listing?.orders.length ? (
+        <OrderList
+          orders={listing.orders}
+          now={listing.checkedAt}
+          bank={listing.bank}
+        />
+      ) : null}
+      {member ? (
+        <form action={formAction} className="flex flex-col gap-3">
+          {failure ? (
+            <p role="alert" className="text-label text-error">
+              {failure}
+            </p>
+          ) : null}
+          {listing?.orders.length === 0 ? (
+            <p className="text-label text-muted">
+              조회할 수 있는 결과지 주문이 없어요.
+            </p>
+          ) : null}
+          <Button
+            type="submit"
+            variant="secondary"
+            disabled={pending}
+            aria-busy={pending}
+          >
+            주문 상태 새로 확인
+          </Button>
+        </form>
       ) : null}
       {showForm ? (
         <form
           action={formAction}
           autoComplete="off"
-          onSubmit={() => {
-            setListedAt(now ?? Date.now());
-          }}
           className="flex flex-col gap-3.5 rounded-card border border-border bg-surface px-4 py-4.5"
         >
           <div className="flex flex-col gap-2">
@@ -154,7 +180,7 @@ export function LookupForm({
             aria-busy={pending}
             className="h-13 w-full disabled:opacity-60"
           >
-            결과지 찾기
+            {listing ? "다시 조회" : "결과지 찾기"}
           </Button>
           {failure && !locked ? (
             <p

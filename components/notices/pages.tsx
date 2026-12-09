@@ -14,10 +14,8 @@ import {
   publicImageUrl,
   type Query,
 } from "@/lib/notices/rules";
-import { NoticeEditor } from "./editor";
 import { NoticeImage } from "./image";
 import { NoticeRefresh } from "./refresh";
-import { cleanupAction } from "@/lib/notices/cleanup";
 export async function NoticeListPage({
   searchParams,
   admin = false,
@@ -129,35 +127,10 @@ export async function NoticeBackLink({
 
 export async function NoticeDetailPage({
   params,
-  searchParams,
-  admin = false,
 }: {
-  params?: Promise<{ id: string }>;
+  params: Promise<{ id: string }>;
   searchParams: Promise<Query>;
-  admin?: boolean;
 }) {
-  if (admin) {
-    await connection();
-    const access = await requireAdmin();
-    if (!access) return <AdminAccessDenied />;
-    const back = returnUrl((await searchParams).returnTo, true);
-    if (!params) return <NoticeEditor initial={null} returnTo={back} />;
-    const row = await noticeDetail((await params).id, true);
-    if (!row) notFound();
-    return (
-      <NoticeEditor
-        key={row.id}
-        initial={row}
-        returnTo={back}
-        initialCleanup={
-          row.image_path
-            ? cleanupAction(row.image_path, access.userId, undefined, row)
-            : undefined
-        }
-      />
-    );
-  }
-  if (!params) notFound();
   const row = await noticeDetail((await params).id, false);
   if (!row) notFound();
   const src = publicImageUrl(row.image_path);

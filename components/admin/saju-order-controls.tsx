@@ -20,6 +20,7 @@ import {
   type SajuPaymentStatus,
   type SajuReportStatus,
 } from "@/lib/admin/saju-order-rules";
+import { formatWon } from "@/lib/products/rules";
 
 const labels = {
   confirm: "입금 확인",
@@ -35,6 +36,8 @@ export function SajuOrderControls({
   paymentMethod,
   reportStatus,
   orderNo,
+  amount,
+  depositorName,
 }: {
   id: string;
   version: string;
@@ -42,6 +45,8 @@ export function SajuOrderControls({
   paymentMethod: SajuPaymentMethod;
   reportStatus: SajuReportStatus;
   orderNo: string;
+  amount: number;
+  depositorName: string | null;
 }) {
   const [selection, setSelection] = useState<{
     choice: Choice;
@@ -66,7 +71,11 @@ export function SajuOrderControls({
     paymentStatus === "pending" && paymentMethod === "bank_transfer";
   const canCancel = paymentStatus === "pending";
   const canRefund = paymentStatus === "paid";
-  const reportButton = sajuReportButton(paymentStatus, reportStatus);
+  const reportButton = sajuReportButton(
+    paymentStatus,
+    reportStatus,
+    paymentMethod,
+  );
   const busy = pending || reportPending;
 
   useEffect(() => {
@@ -240,13 +249,33 @@ export function SajuOrderControls({
               <input type="hidden" name="id" value={id} />
               <input type="hidden" name="version" value={selection.version} />
               <input type="hidden" name="action" value={selection.choice} />
-              <p className="break-words font-semibold">
-                {orderNo} 주문을 ‘{labels[selection.choice]}’ 처리하시겠습니까?
-              </p>
-              {selection.choice === "confirm" && (
-                <p className="text-sm text-muted">
-                  실제 입금 내역을 확인한 뒤 처리해 주세요. 확인하면 결제 완료가
-                  되고, 열람 기한은 확인 시각부터 1년입니다.
+              {selection.choice === "confirm" ? (
+                <>
+                  <dl className="grid gap-2 wrap-anywhere">
+                    <div>
+                      <dt className="text-sm text-muted">주문번호</dt>
+                      <dd className="font-semibold">{orderNo}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-sm text-muted">입금자명</dt>
+                      <dd className="font-semibold">
+                        {depositorName ?? "기록 없음"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-sm text-muted">금액</dt>
+                      <dd className="font-semibold">{formatWon(amount)}</dd>
+                    </div>
+                  </dl>
+                  <p className="text-sm text-muted">
+                    실제 입금 내역과 대조해 주세요. 확인하면 결제가 확정되고
+                    결과지 만들기가 시작됩니다.
+                  </p>
+                </>
+              ) : (
+                <p className="break-words font-semibold">
+                  {orderNo} 주문을 ‘{labels[selection.choice]}’
+                  처리하시겠습니까?
                 </p>
               )}
               {selection.choice === "cancel" && (

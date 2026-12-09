@@ -2,18 +2,21 @@
 
 import "server-only";
 
+import type { BankTransferConfig } from "@/lib/bank-transfer-config";
+import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { sajuPaymentId, verifyPortonePaid } from "@/lib/payments/portone";
 import type { PortoneVerifyResult } from "@/lib/payments/portone";
 import {
+  depositDueAtFrom,
   expiresAtFrom,
   PAYMENT_METHOD_DEFAULT,
   targetYearFor,
 } from "./order-data";
 import {
+  parseSajuDepositorName,
   parseSajuOrderForm,
-  SAJU_CONSENT_VERSION,
   type SajuOrderErrors,
 } from "./order-rules";
 import {
@@ -31,6 +34,8 @@ const priceChangedMessage =
 const savedAmountMessage =
   "저장된 주문 금액이 달라요. 화면을 새로고침한 뒤 다시 시도해 주세요.";
 const failureMessage = "주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.";
+const bankAccountMessage =
+  "입금 계좌가 준비 중이에요. 잠시 뒤 다시 시도해 주세요.";
 const loginMessage =
   "로그인 상태를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.";
 const orderInvalidMessage = "주문을 확인해 주세요.";
@@ -61,15 +66,26 @@ const formFields = [
   "consent",
 ] as const;
 
+type BankOrderDetails = {
+  paymentMethod: "bank_transfer";
+  depositorName: string | null;
+  depositDueAt: string | null;
+};
+
+type OrderCheckout = {
+  ok: true;
+  orderId: string;
+  orderNo: string;
+  amount: number;
+  orderName: string;
+  paymentStatus: PaymentOrder["paymentStatus"];
+} & (
+  | (BankOrderDetails & { account: BankTransferConfig })
+  | { paymentMethod: "portone_test"; paymentId: string }
+);
+
 export type SajuOrderState =
-  | {
-      ok: true;
-      orderId: string;
-      orderNo: string;
-      paymentId: string;
-      amount: number;
-      orderName: string;
-    }
+  | OrderCheckout
   | {
       ok: false;
       code: "price_changed";
@@ -117,7 +133,8 @@ type SavedOrder = {
   orderNo: string;
   amount: number;
   orderName: string;
-};
+  paymentStatus: PaymentOrder["paymentStatus"];
+} & (BankOrderDetails | { paymentMethod: "portone_test" });
 
 type PaymentOrder = {
   amount: number;
@@ -198,12 +215,10 @@ function readSavedOrder(data: unknown, requestKey: string) {
   if (!data || typeof data !== "object" || Array.isArray(data)) return null;
   const row = data as Record<string, unknown>;
   const id = readUuid(row.id);
-  const amount = readAmount(row.amount);
   const orderName = readProductName(row.product_name);
   const request = readUuid(row.request_key);
   if (
     !id ||
-    amount === null ||
     !orderName ||
     request !== requestKey ||
     typeof row.order_no !== "string" ||
@@ -211,28 +226,72 @@ function readSavedOrder(data: unknown, requestKey: string) {
   ) {
     return null;
   }
-  return {
+  const payment = readPaymentOrder(row, id);
+  if (!payment || payment === "missing") return null;
+
+  const order = {
     id,
     orderNo: row.order_no,
-    amount,
+    amount: payment.amount,
     orderName,
+    paymentStatus: payment.paymentStatus,
+  };
+  if (payment.paymentMethod === "portone_test") {
+    return {
+      ...order,
+      paymentMethod: payment.paymentMethod,
+    } satisfies SavedOrder;
+  }
+  const depositorName =
+    row.depositor_name === null
+      ? null
+      : parseSajuDepositorName(row.depositor_name);
+  const depositDueAt = row.deposit_due_at;
+  if (
+    depositorName?.ok === false ||
+    (depositDueAt !== null &&
+      (typeof depositDueAt !== "string" ||
+        !Number.isFinite(Date.parse(depositDueAt))))
+  ) {
+    return null;
+  }
+  return {
+    ...order,
+    paymentMethod: payment.paymentMethod,
+    depositorName: depositorName?.value ?? null,
+    depositDueAt,
   } satisfies SavedOrder;
 }
 
 function checkoutResult(
   order: SavedOrder,
   expectedAmount: number,
+  account: BankTransferConfig,
 ): SajuOrderState {
   if (order.amount !== expectedAmount) {
     return { ok: false, message: savedAmountMessage };
   }
-  return {
-    ok: true,
+  const checkout = {
+    ok: true as const,
     orderId: order.id,
     orderNo: order.orderNo,
-    paymentId: sajuPaymentId(order.id),
     amount: order.amount,
     orderName: order.orderName,
+    paymentStatus: order.paymentStatus,
+  };
+  if (order.paymentMethod === "bank_transfer") {
+    return {
+      ...checkout,
+      paymentMethod: order.paymentMethod,
+      depositorName: order.depositorName,
+      depositDueAt: order.depositDueAt,
+      account,
+    };
+  }
+  return {
+    ...checkout,
+    paymentMethod: order.paymentMethod,
+    paymentId: sajuPaymentId(order.id),
   };
 }
 
@@ -269,13 +328,17 @@ async function loadProduct(db: AdminDb, slug: SajuStartProductSlug) {
   return { status: "ok" as const, product };
 }
 
+const savedOrderColumns =
+  "id, order_no, amount, product_name, request_key, payment_method, payment_status, depositor_name, deposit_due_at";
+
 async function loadSavedOrder(db: AdminDb, requestKey: string) {
   const { data, error } = await db
     .from("saju_orders")
-    .select("id, order_no, amount, product_name, request_key")
+    .select(savedOrderColumns)
     .eq("request_key", requestKey)
     .maybeSingle();
   if (error) return { status: "error" as const, error };
+  if (data === null) return { status: "missing" as const };
   const order = readSavedOrder(data, requestKey);
   if (!order) return { status: "error" as const, error: null };
   return { status: "ok" as const, order };
@@ -353,7 +416,7 @@ function readPaidAt(paidAt: string | null) {
 
 /**
  * 사주 결과지 주문을 만든다.
- * 성공하면 결제창에 넘길 주문 번호, 결제 아이디, 금액을 돌려준다.
+ * 같은 요청의 주문이 있으면 저장된 결제 수단과 상태를 돌려준다.
  */
 export async function createSajuOrder(
   _prev: SajuOrderState | null,
@@ -377,6 +440,34 @@ export async function createSajuOrder(
 
   try {
     const db = adminDb();
+    const account = readBankTransferAccount();
+    const existing = await loadSavedOrder(db, requestKey);
+    if (existing.status === "ok") {
+      return checkoutResult(existing.order, expectedAmount, account);
+    }
+    if (existing.status === "error") {
+      console.error("saju-order-read", errorCode(existing.error));
+      return { ok: false, message: failureMessage };
+    }
+
+    const depositorNames = form.getAll("depositorName");
+    const depositorName = parseSajuDepositorName(
+      depositorNames.length === 0
+        ? parsed.value.customerName
+        : form.get("depositorName"),
+    );
+    if (!depositorName.ok || depositorNames.length > 1) {
+      return {
+        ok: false,
+        message: inputMessage,
+        errors: {
+          depositorName: depositorName.ok
+            ? "입금자명을 하나만 입력해 주세요."
+            : depositorName.message,
+        },
+      };
+    }
+
     const product = await loadProduct(db, productSlug);
     if (product.status === "missing")
       return { ok: false, message: productMessage };
@@ -391,6 +482,9 @@ export async function createSajuOrder(
         currentAmount: product.product.price,
         message: priceChangedMessage,
       };
+    }
+    if (account.status !== "confirmed") {
+      return { ok: false, message: bankAccountMessage };
     }
 
     const userId = await sessionUserId();
@@ -423,20 +517,26 @@ export async function createSajuOrder(
         chart: parsed.value.chart,
         chart_version: version,
         payment_method: PAYMENT_METHOD_DEFAULT,
+        depositor_name: depositorName.value,
+        deposit_due_at: depositDueAtFrom(now),
+        created_at: now.toISOString(),
         consent_at: now.toISOString(),
-        consent_version: SAJU_CONSENT_VERSION,
+        consent_version: parsed.value.consentVersion,
       })
-      .select("id, order_no, amount, product_name, request_key")
+      .select(savedOrderColumns)
       .single();
 
     if (errorCode(error) === "23505") {
       console.error("saju-order-insert", "23505");
-      const existing = await loadSavedOrder(db, requestKey);
-      if (existing.status === "error") {
-        console.error("saju-order-insert", errorCode(existing.error));
+      const duplicate = await loadSavedOrder(db, requestKey);
+      if (duplicate.status !== "ok") {
+        console.error(
+          "saju-order-insert",
+          duplicate.status === "error" ? errorCode(duplicate.error) : "unknown",
+        );
         return { ok: false, message: failureMessage };
       }
-      return checkoutResult(existing.order, expectedAmount);
+      return checkoutResult(duplicate.order, expectedAmount, account);
     }
     if (error) {
       console.error("saju-order-insert", errorCode(error));
@@ -447,7 +547,7 @@ export async function createSajuOrder(
       console.error("saju-order-insert", "unknown");
       return { ok: false, message: failureMessage };
     }
-    return checkoutResult(saved, expectedAmount);
+    return checkoutResult(saved, expectedAmount, account);
   } catch {
     console.error("saju-order", "unknown");
     return { ok: false, message: failureMessage };
@@ -474,13 +574,13 @@ export async function confirmSajuPayment(
       console.error("saju-payment-read", errorCode(loaded.error));
       return { ok: false, message: slowMessage };
     }
+    if (loaded.order.paymentMethod !== "portone_test") {
+      return { ok: false, message: methodMessage };
+    }
     if (loaded.order.paymentStatus === "paid") {
       return { ok: true, alreadyPaid: true };
     }
-    if (
-      loaded.order.paymentStatus !== "pending" ||
-      loaded.order.paymentMethod !== "portone_test"
-    ) {
+    if (loaded.order.paymentStatus !== "pending") {
       return { ok: false, message: methodMessage };
     }
 
@@ -504,6 +604,7 @@ export async function confirmSajuPayment(
       })
       .eq("id", id)
       .eq("payment_status", "pending")
+      .eq("payment_method", "portone_test")
       .select("id");
     if (updated.error) {
       console.error("saju-payment-update", errorCode(updated.error));
@@ -514,7 +615,11 @@ export async function confirmSajuPayment(
     }
 
     const again = await loadPaymentOrder(db, id);
-    if (again.status === "ok" && again.order.paymentStatus === "paid") {
+    if (
+      again.status === "ok" &&
+      again.order.paymentMethod === "portone_test" &&
+      again.order.paymentStatus === "paid"
+    ) {
       return { ok: true, alreadyPaid: true };
     }
     console.error(

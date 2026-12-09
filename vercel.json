@@ -10,6 +10,7 @@
       "path": "/api/lectures/storage-check",
       "schedule": "0 18 * * *"
     },
+    { "path": "/api/cron/expire-saju-orders", "schedule": "30 * * * *" },
     {
       "path": "/api/cron/saju-retention",
       "schedule": "0 19 * * *"

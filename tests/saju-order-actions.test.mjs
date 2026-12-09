@@ -14,6 +14,13 @@ const browserUserId = "10000000-0000-4000-8000-000000000099";
 const productId = "20000000-0000-4000-8000-000000000001";
 const orderId = "40000000-0000-4000-8000-000000000001";
 const orderNo = "A-20261203-0001";
+const depositDueAt = "2026-12-04T04:00:00.000Z";
+const bankAccount = {
+  status: "confirmed",
+  bankName: "모형은행",
+  accountNumber: "0000-0000-0000",
+  holder: "모형예금주",
+};
 const phone = "010-1234-5678";
 const productName = "연애·결혼 사주";
 const productMessage = "상품을 다시 골라 주세요.";
@@ -87,6 +94,7 @@ let session = {
 let verifyImpl = async () => {
   throw new Error("verify should not run");
 };
+let account = bankAccount;
 
 function createAdminClient() {
   if (!db) throw new Error("db was not set");
@@ -110,6 +118,9 @@ const { createSajuOrder, confirmSajuPayment } = load(
     "server-only": {},
     "@/lib/supabase/admin": { createAdminClient },
     "@/lib/supabase/server": { createClient },
+    "@/lib/payments/bank-account": {
+      readBankTransferAccount: () => account,
+    },
     "@/lib/payments/portone": {
       sajuPaymentId,
       verifyPortonePaid: (...args) => verifyImpl(...args),
@@ -156,7 +167,10 @@ function filterValue(call, column) {
   return call.filters.find((filter) => filter[0] === column)?.[1];
 }
 
-function fakeDb(handler) {
+function fakeDb(
+  handler,
+  findByRequestKey = () => ({ data: null, error: null }),
+) {
   const calls = [];
   function chain(call) {
     let finished = null;
@@ -190,7 +204,13 @@ function fakeDb(handler) {
           mode,
         };
         calls.push(snapshot);
-        finished = Promise.resolve(handler(snapshot));
+        const selectByRequestKey =
+          snapshot.table === "saju_orders" &&
+          snapshot.op === "select" &&
+          filterValue(snapshot, "request_key") !== undefined;
+        finished = Promise.resolve(
+          selectByRequestKey ? findByRequestKey(snapshot) : handler(snapshot),
+        );
       }
       return finished;
     }
@@ -277,6 +297,10 @@ function savedRow(overrides = {}) {
     amount: 39800,
     product_name: productName,
     request_key: requestKey,
+    payment_method: "bank_transfer",
+    payment_status: "pending",
+    depositor_name: "홍길동",
+    deposit_due_at: depositDueAt,
     ...overrides,
   };
 }
@@ -418,6 +442,43 @@ test("입력 검사 실패는 errors를 그대로 돌려준다", async () => {
   assert.equal(calls.calls.length, 0);
 });
 
+test("잘못된 입금자명으로 새 주문을 만들 수 없다", async () => {
+  const fake = fakeDb(() => {
+    throw new Error("invalid depositor must not write an order");
+  });
+  const duplicates = orderForm({ depositorName: "입금자" });
+  duplicates.append("depositorName", "다른 이름");
+  for (const form of [
+    orderForm({ depositorName: " " }),
+    orderForm({ depositorName: "\u200b\u3164" }),
+    orderForm({ depositorName: "가".repeat(21) }),
+    duplicates,
+  ]) {
+    const result = await createSajuOrder(null, form);
+    assert.equal(result.ok, false);
+    assert.match(result.errors.depositorName, /입금자명/);
+  }
+  assert.equal(
+    fake.calls.some((call) => call.op === "insert"),
+    false,
+  );
+});
+
+test("계좌 준비 전에는 새 무통장 주문을 받지 않는다", async (t) => {
+  t.after(() => {
+    account = bankAccount;
+  });
+  account = { status: "preparing", notice: "모형 계좌 준비 중" };
+  const fake = fakeDb((call) => visibleProduct(call, [productRow()]));
+  const result = await createSajuOrder(null, orderForm());
+  assert.equal(result.ok, false);
+  assert.match(result.message, /입금 계좌가 준비 중/);
+  assert.equal(
+    fake.calls.some((call) => call.op === "insert"),
+    false,
+  );
+});
+
 test("확인 금액은 유효한 원 단위 정수 하나만 받는다", async () => {
   const fake = fakeDb(() => {
     throw new Error("db should not run");
@@ -445,9 +506,12 @@ test("확인 금액은 유효한 원 단위 정수 하나만 받는다", async (
 });
 
 test("판매가가 바뀌면 주문을 쓰기 전에 현재 금액을 돌려준다", async () => {
-  const fake = fakeDb((call) =>
-    visibleProduct(call, [productRow({ price: 12000 })]),
-  );
+  useSession(null);
+  const fake = fakeDb((call) => {
+    if (call.op === "insert")
+      return { data: savedRow(call.payload), error: null };
+    return visibleProduct(call, [productRow({ price: 12000 })]);
+  });
   const result = await createSajuOrder(
     null,
     orderForm({}, { expectedAmount: 10000 }),
@@ -458,8 +522,20 @@ test("판매가가 바뀌면 주문을 쓰기 전에 현재 금액을 돌려준�
   assert.equal("paymentId" in result, false);
   assert.deepEqual(
     fake.calls.map(({ table, op }) => [table, op]),
-    [["saju_products", "select"]],
+    [
+      ["saju_orders", "select"],
+      ["saju_products", "select"],
+    ],
   );
+  const confirmed = await createSajuOrder(
+    null,
+    orderForm({}, { expectedAmount: 12000 }),
+  );
+  assert.equal(confirmed.ok, true);
+  assert.equal(confirmed.amount, 12000);
+  const [insert] = fake.calls.filter((call) => call.op === "insert");
+  assert.equal(insert.payload.request_key, requestKey);
+  assert.equal(insert.payload.amount, 12000);
 });
 
 test("숨긴 상품과 없는 상품은 다시 고르라고 한다", async () => {
@@ -514,7 +590,11 @@ test("상품과 담당 캐릭터가 맞지 않으면 주문을 만들지 않는�
       { ok: false, message: productMessage },
       slug,
     );
-    assert.deepEqual(fake.calls.map((call) => call.op), ["select"], slug);
+    assert.deepEqual(
+      fake.calls.map((call) => call.op),
+      ["select", "select"],
+      slug,
+    );
   }
 });
 
@@ -529,7 +609,7 @@ test("결과지 상품으로 등록하지 않은 주소는 상품을 읽지 않�
   assert.equal(fake.calls.length, 0);
 });
 
-test("정통 종합사주와 신년 상품은 저장된 금액과 기존 결제 ID를 돌려준다", async () => {
+test("정통 종합사주와 신년 상품은 저장된 금액과 입금 정보를 돌려준다", async () => {
   useSession(null);
   for (const [slug, character_key, name, price] of [
     ["traditional-saju", "dosa", "정통 종합사주", 12345],
@@ -552,7 +632,7 @@ test("정통 종합사주와 신년 상품은 저장된 금액과 기존 결제 
         { expectedAmount: price, amount: "1", product_id: "ignored" },
       ),
     );
-    const [product, insert] = fake.calls;
+    const [, product, insert] = fake.calls;
     assert.deepEqual(product.filters, [
       ["slug", slug],
       ["is_visible", true],
@@ -563,12 +643,16 @@ test("정통 종합사주와 신년 상품은 저장된 금액과 기존 결제 
     assert.equal(insert.payload.amount, price);
     assert.equal(insert.payload.target_year, targetYearFor(slug));
     assert.equal(insert.payload.user_id, null);
-    assert.equal(insert.payload.payment_method, "portone_test");
+    assert.equal(insert.payload.payment_method, "bank_transfer");
     assert.deepEqual(result, {
       ok: true,
       orderId,
       orderNo,
-      paymentId: `saju-${orderId}`,
+      paymentMethod: "bank_transfer",
+      paymentStatus: "pending",
+      depositorName: "홍길동",
+      depositDueAt: insert.payload.deposit_due_at,
+      account: bankAccount,
       amount: price,
       orderName: name,
     });
@@ -589,12 +673,27 @@ test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한
   });
   const result = await createSajuOrder(
     null,
-    orderForm({}, { amount: "1", user_id: browserUserId }),
+    orderForm(
+      { depositorName: " 모형 입금자 " },
+      {
+        amount: "1",
+        user_id: browserUserId,
+        deposit_due_at: "2026-01-01T00:00:00.000Z",
+        payment_method: "portone_test",
+      },
+    ),
   );
   const insert = fake.calls.find((call) => call.op === "insert");
-  const { consent_at: consentAt, ...payload } = insert.payload;
+  const {
+    consent_at: consentAt,
+    created_at: createdAt,
+    deposit_due_at: dueAt,
+    ...payload
+  } = insert.payload;
   assert.equal(typeof consentAt, "string");
   assert.ok(Math.abs(Date.parse(consentAt) - Date.now()) < 10_000);
+  assert.equal(createdAt, consentAt);
+  assert.equal(Date.parse(dueAt) - Date.parse(createdAt), 24 * 60 * 60 * 1000);
   assert.deepEqual(payload, {
     request_key: requestKey,
     product_id: productId,
@@ -608,10 +707,11 @@ test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한
     birth_input: parsed.value.birthInput,
     chart: parsed.value.chart,
     chart_version: parsed.value.chart.version,
-    payment_method: "portone_test",
+    payment_method: "bank_transfer",
+    depositor_name: "모형 입금자",
     consent_version: SAJU_CONSENT_VERSION,
   });
-  assert.equal(PAYMENT_METHOD_DEFAULT, "portone_test");
+  assert.equal(PAYMENT_METHOD_DEFAULT, "bank_transfer");
   assert.equal(payload.user_id === browserUserId, false);
   assert.deepEqual(
     fake.calls.find((call) => call.table === "saju_products").filters,
@@ -625,44 +725,129 @@ test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한
     ok: true,
     orderId,
     orderNo,
-    paymentId: sajuPaymentId(orderId),
+    paymentMethod: "bank_transfer",
+    paymentStatus: "pending",
+    depositorName: "모형 입금자",
+    depositDueAt: dueAt,
+    account: bankAccount,
     amount: 39800,
     orderName: productName,
   });
 });
 
-test("같은 요청 키가 이미 있으면 기존 주문을 돌려준다", async () => {
+test("동시에 같은 요청 키를 쓰면 먼저 저장된 주문을 돌려준다", async () => {
   useSession(userId);
-  const existing = savedRow({
-    id: orderId,
-    amount: 39800,
-    product_name: productName,
-  });
-  const fake = fakeDb((call) => {
-    if (call.table === "saju_products") {
-      return visibleProduct(call, [productRow()]);
-    }
-    if (call.op === "insert") {
-      return {
-        data: null,
-        error: { code: "23505", message: `duplicate ${phone}` },
-      };
-    }
-    if (call.op === "select") return { data: existing, error: null };
-    throw new Error(`unexpected ${call.op}`);
-  });
-  const result = await createSajuOrder(null, orderForm({}, { amount: "1" }));
+  const existing = savedRow({ payment_status: "paid" });
+  let saved = null;
+  const fake = fakeDb(
+    (call) => {
+      if (call.table === "saju_products") {
+        return visibleProduct(call, [productRow()]);
+      }
+      if (call.op === "insert") {
+        saved = existing;
+        return { data: null, error: { code: "23505" } };
+      }
+      throw new Error(`unexpected ${call.op}`);
+    },
+    () => ({ data: saved, error: null }),
+  );
+  const result = await createSajuOrder(null, orderForm());
   assert.equal(fake.calls.filter((call) => call.op === "insert").length, 1);
-  assert.deepEqual(
-    fake.calls.find(
-      (call) => call.op === "select" && call.table === "saju_orders",
-    ).filters,
-    [["request_key", requestKey]],
+  const lookups = fake.calls.filter(
+    (call) => call.op === "select" && call.table === "saju_orders",
+  );
+  assert.equal(lookups.length, 2);
+  for (const lookup of lookups) {
+    assert.deepEqual(lookup.filters, [["request_key", requestKey]]);
+  }
+  assert.equal(result.ok, true);
+  assert.equal(result.paymentStatus, "paid");
+  assert.equal(result.depositDueAt, depositDueAt);
+});
+
+test("재시도는 상품이나 계좌 설정이 바뀌어도 저장된 주문과 기한을 그대로 읽는다", async (t) => {
+  useSession(userId);
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-12-10T00:00:00Z"),
+  });
+  t.after(() => {
+    account = bankAccount;
+  });
+  account = { status: "preparing", notice: "모형 계좌 준비 중" };
+  const existing = savedRow({ payment_status: "cancelled" });
+  const fake = fakeDb(
+    () => {
+      throw new Error(
+        "saved order should be returned before reading the product",
+      );
+    },
+    () => ({ data: existing, error: null }),
+  );
+  const result = await createSajuOrder(
+    null,
+    orderForm({ depositorName: "바뀐 이름" }),
   );
   assert.deepEqual(result, {
     ok: true,
     orderId,
     orderNo,
+    paymentMethod: "bank_transfer",
+    paymentStatus: "cancelled",
+    depositorName: "홍길동",
+    depositDueAt,
+    amount: 39800,
+    orderName: productName,
+    account,
+  });
+  assert.equal(fake.calls.length, 1);
+});
+
+test("입금 정보가 비어 있는 기존 주문은 빈 값과 저장된 상태를 돌려준다", async () => {
+  for (const [paymentStatus, dueAt] of [
+    ["pending", null],
+    ["cancelled", depositDueAt],
+    ["paid", depositDueAt],
+  ]) {
+    const existing = savedRow({
+      payment_status: paymentStatus,
+      depositor_name: null,
+      deposit_due_at: dueAt,
+    });
+    fakeDb(
+      () => {
+        throw new Error("existing bank order must not be changed");
+      },
+      () => ({ data: existing, error: null }),
+    );
+    const result = await createSajuOrder(null, orderForm());
+    assert.equal(result.ok, true);
+    assert.equal(result.paymentMethod, "bank_transfer");
+    assert.equal(result.paymentStatus, paymentStatus);
+    assert.equal(result.depositorName, null);
+    assert.equal(result.depositDueAt, dueAt);
+  }
+});
+
+test("기존 포트원 테스트 주문은 기존 결제 ID를 돌려준다", async () => {
+  const existing = savedRow({
+    payment_method: "portone_test",
+    depositor_name: null,
+    deposit_due_at: null,
+  });
+  fakeDb(
+    () => {
+      throw new Error("existing card order must not be changed");
+    },
+    () => ({ data: existing, error: null }),
+  );
+  assert.deepEqual(await createSajuOrder(null, orderForm()), {
+    ok: true,
+    orderId,
+    orderNo,
+    paymentMethod: "portone_test",
+    paymentStatus: "pending",
     paymentId: sajuPaymentId(orderId),
     amount: 39800,
     orderName: productName,
@@ -673,13 +858,19 @@ test("저장된 주문 금액이 확인 금액과 다르면 결제 정보를 돌
   useSession(null);
   const existing = savedRow({ amount: 10000 });
   for (const duplicate of [false, true]) {
-    const fake = fakeDb((call) => {
-      if (call.table === "saju_products")
-        return visibleProduct(call, [productRow({ price: 12000 })]);
-      if (duplicate && call.op === "insert")
-        return { data: null, error: { code: "23505" } };
-      return { data: existing, error: null };
-    });
+    let saved = duplicate ? null : existing;
+    const fake = fakeDb(
+      (call) => {
+        if (call.table === "saju_products")
+          return visibleProduct(call, [productRow({ price: 12000 })]);
+        if (duplicate && call.op === "insert") {
+          saved = existing;
+          return { data: null, error: { code: "23505" } };
+        }
+        throw new Error("unexpected lookup");
+      },
+      () => ({ data: saved, error: null }),
+    );
     const result = await createSajuOrder(
       null,
       orderForm({}, { expectedAmount: 12000 }),
@@ -689,7 +880,7 @@ test("저장된 주문 금액이 확인 금액과 다르면 결제 정보를 돌
     assert.equal("paymentId" in result, false);
     assert.deepEqual(
       fake.calls.map((call) => call.op),
-      duplicate ? ["select", "insert", "select"] : ["select", "insert"],
+      duplicate ? ["select", "select", "insert", "select"] : ["select"],
     );
   }
 });
@@ -697,6 +888,7 @@ test("저장된 주문 금액이 확인 금액과 다르면 결제 정보를 돌
 test("로그에 이름, 전화번호, 생년월일을 남기지 않는다", async () => {
   useSession(userId);
   const logs = await withConsole(async () => {
+    let duplicate = null;
     fakeDb((call) => {
       if (call.table === "saju_products") {
         return visibleProduct(call, [productRow()]);
@@ -706,23 +898,26 @@ test("로그에 이름, 전화번호, 생년월일을 남기지 않는다", asyn
     });
     await createSajuOrder(null, orderForm());
 
-    fakeDb((call) => {
-      if (call.table === "saju_products") {
-        return visibleProduct(call, [productRow()]);
-      }
-      if (call.op === "insert") {
-        return {
-          data: null,
-          error: {
-            code: "23505",
-            message: `duplicate key ${phone}`,
-            details: "01012345678 홍길동 1992-08-15",
-          },
-        };
-      }
-      if (call.op === "select") return { data: savedRow(), error: null };
-      throw new Error(`unexpected ${call.op}`);
-    });
+    fakeDb(
+      (call) => {
+        if (call.table === "saju_products") {
+          return visibleProduct(call, [productRow()]);
+        }
+        if (call.op === "insert") {
+          duplicate = savedRow();
+          return {
+            data: null,
+            error: {
+              code: "23505",
+              message: `duplicate key ${phone}`,
+              details: "01012345678 홍길동 1992-08-15",
+            },
+          };
+        }
+        throw new Error(`unexpected ${call.op}`);
+      },
+      () => ({ data: duplicate, error: null }),
+    );
     await createSajuOrder(null, orderForm());
   });
   const text = JSON.stringify(logs);
@@ -804,6 +999,7 @@ test("대기 중인 포트원 결제가 맞으면 조건부 업데이트를 한�
   assert.deepEqual(update.filters, [
     ["id", orderId],
     ["payment_status", "pending"],
+    ["payment_method", "portone_test"],
   ]);
   assert.deepEqual(update.payload, {
     payment_status: "paid",
@@ -827,25 +1023,30 @@ test("결제 금액이 다르면 손님에게 금액 안내를 한다", async ()
   );
 });
 
-test("무통장 주문은 포트원 확인을 거절한다", async () => {
+test("무통장 주문은 입금 대기와 입금 확인 모두 포트원 확인을 거절한다", async () => {
   let verified = 0;
   verifyImpl = async () => {
     verified += 1;
     return { ok: true, paidAt: "2026-12-03T04:00:00.000Z" };
   };
-  const fake = paymentDb(
-    paymentOrder({ payment_method: "bank_transfer" }),
-    () => {
-      throw new Error("update should not run");
-    },
-  );
-  const result = await confirmSajuPayment(orderId);
-  assert.equal(result.ok, false);
+  for (const payment_status of ["pending", "paid"]) {
+    const fake = paymentDb(
+      paymentOrder({ payment_method: "bank_transfer", payment_status }),
+      () => {
+        throw new Error("update should not run");
+      },
+    );
+    const result = await confirmSajuPayment(orderId);
+    assert.deepEqual(result, {
+      ok: false,
+      message: "이 주문은 카드 결제로 확인할 수 없어요.",
+    });
+    assert.equal(
+      fake.calls.some((call) => call.op === "update"),
+      false,
+    );
+  }
   assert.equal(verified, 0);
-  assert.equal(
-    fake.calls.some((call) => call.op === "update"),
-    false,
-  );
 });
 
 test("결제 설정을 찾지 못하면 잠시 뒤 다시 시도하라고 한다", async () => {
