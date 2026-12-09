@@ -62,9 +62,18 @@ test("AI 사주 약관과 환불 방침에 입금과 환불 절차를 안내한�
     assert.match(document, /기한 뒤에 입금된 금액은 .* 진행하거나 환불/);
     assert.match(document, /입금 확인일부터 1년 동안/);
     assert.match(document, /발급일부터 14일/);
-    assert.match(document, /생성이 시작되기 전에 취소를 요청하면 전액/);
+    assert.match(
+      document,
+      /결과지를 열람할 수 있게 되기 전까지 취소를 요청하면 입금액 전액을 환불합니다\./,
+    );
+    assert.match(
+      document,
+      /결과지를 열람할 수 있게 되면 청약철회가 제한될 수 있습니다/,
+    );
+    assert.doesNotMatch(document, /생성이 시작되기 전에 취소/);
     assert.match(document, /관리자가 .* 알려 준 계좌로 송금/);
   }
+  assert.match(refund, /입금 전에 주문 화면에서 안내하고 확인을 받습니다/);
 });
 
 test("개인정보 처리방침에 AI 사주 입금자명과 보관 기간을 안내한다", () => {
@@ -74,5 +83,12 @@ test("개인정보 처리방침에 AI 사주 입금자명과 보관 기간을 �
   assert.match(privacy, /입금자명은 입금 확인과 주문 문의에 사용/);
   assert.match(privacy, /환불받을 계좌 정보는 .* 앱에 저장하지 않습니다/);
   assert.match(privacy, /결과지 주문·결제·환불 기록.*5년/);
-  assert.match(privacy, /상담권 결제·환불 기록: 5년/);
+  assert.match(
+    privacy,
+    /상담권 주문의 입금자명은 결제·환불 기록과 함께 결제일부터 5년 보관합니다/,
+  );
+  assert.match(
+    privacy,
+    /결과지 주문의 입금자명은 입금 확인일부터 1년이 지나면 지웁니다/,
+  );
 });
