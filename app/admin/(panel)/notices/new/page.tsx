@@ -4,7 +4,7 @@ import {
   AdminPageSkeleton,
   gateAdminPage,
 } from "@/components/admin/admin-skeleton";
-import { NoticeDetailPage } from "@/components/notices/pages";
+import { NoticeEditorPage } from "@/components/notices/editor-page";
 import type { Query } from "@/lib/notices/rules";
 
 export default function Page(props: { searchParams: Promise<Query> }) {
@@ -19,5 +19,5 @@ export default function Page(props: { searchParams: Promise<Query> }) {
 
 async function Body({ searchParams }: { searchParams: Promise<Query> }) {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
-  return <NoticeDetailPage searchParams={searchParams} admin />;
+  return <NoticeEditorPage searchParams={searchParams} />;
 }
