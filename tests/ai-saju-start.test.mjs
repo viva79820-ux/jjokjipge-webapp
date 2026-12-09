@@ -256,7 +256,10 @@ test("시작 페이지는 스위치와 상품 유무로 이동한다", () => {
   assert.match(page, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(page, /if \(!product\) notFound\(\)/);
   assert.match(page, /<Suspense/);
-  assert.match(page, /<StartFlow product=\{product\} \/>/);
+  assert.match(
+    page,
+    /<StartFlow\s+product=\{product\}\s+characterName=\{names\[product.characterKey\]\}/,
+  );
   assert.equal(page.includes("export const dynamic"), false);
   assert.equal(page.includes("export const revalidate"), false);
   assert.equal(page.includes("export const runtime"), false);

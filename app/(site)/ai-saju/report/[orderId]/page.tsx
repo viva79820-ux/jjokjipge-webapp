@@ -6,6 +6,7 @@ import { ReportHeader } from "@/components/ai-saju/report/report-header";
 import { ReportScreen } from "@/components/ai-saju/report/report-screen";
 import { ReportStatus } from "@/components/ai-saju/report/report-status";
 import { reportProductLabel } from "@/components/ai-saju/report/report-text";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getSajuReportView } from "@/lib/ai-saju/report-view";
 import { siteConfig } from "@/lib/site-config";
@@ -54,6 +55,8 @@ async function ReportRoute({
     return <ReportAccessMessage error={result.error} />;
   }
   const { view } = result;
+  const names = await getSajuCharacterNames();
+  const characterName = names[view.characterKey];
   const report = view.report;
   if (view.reportStatus !== "ready" || report == null) {
     return (
@@ -63,6 +66,7 @@ async function ReportRoute({
         reportStatus={view.reportStatus}
         productSlug={view.productSlug}
         characterKey={view.characterKey}
+        characterName={characterName}
         orderNo={view.orderNo}
         productLabel={reportProductLabel(
           view.productSlug,
@@ -72,5 +76,7 @@ async function ReportRoute({
       />
     );
   }
-  return <ReportScreen view={{ ...view, report }} />;
+  return (
+    <ReportScreen view={{ ...view, report }} characterName={characterName} />
+  );
 }

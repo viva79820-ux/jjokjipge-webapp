@@ -185,7 +185,6 @@ test("캐릭터 문구는 고객 최종안을 따르고 아바타 경로를 유�
   const seonnyeo = aiSajuCharacterByKey.seonnyeo;
   const todak = aiSajuCharacterByKey.todak;
   assert.equal(mago.name, "마고할머니");
-  assert.equal(mago.alt, "마고할머니 이미지");
   assert.equal(mago.cardRole, "신년운세 · AI 가상 상담사");
   assert.equal(
     mago.role,
@@ -211,7 +210,6 @@ test("캐릭터 문구는 고객 최종안을 따르고 아바타 경로를 유�
     "인연은 물길처럼 때가 있어요. 어떤 사람과, 언제 이어지는지 차분히 살펴 드릴게요.",
   );
   assert.equal(todak.name, "토닥이(마음천사)");
-  assert.equal(todak.alt, "토닥이(마음천사) 이미지");
   assert.equal(todak.cardRole, "대화 전용 · 고민 상담과 마음 위로");
   assert.equal(
     todak.role,

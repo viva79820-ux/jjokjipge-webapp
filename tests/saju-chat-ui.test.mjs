@@ -84,12 +84,25 @@ function load(specifier) {
 }
 
 const { ChatRoom } = load("../components/ai-saju/chat/chat-room.tsx");
+const characterNames = {
+  mago: "새 마고",
+  seonnyeo: "새 선녀",
+  todak: "새 토닥",
+  cheongnam: "새 청남",
+  dosa: "새 도사",
+  dasibom: "새 다시봄",
+};
 
 const page = read("app/(site)/ai-saju/chat/[character]/page.tsx");
 const room = read("components/ai-saju/chat/chat-room.tsx");
 
 function renderRoom(props) {
-  return renderToStaticMarkup(React.createElement(ChatRoom, props));
+  return renderToStaticMarkup(
+    React.createElement(ChatRoom, {
+      characterName: characterNames[props.character],
+      ...props,
+    }),
+  );
 }
 
 const reason = "가을에 물길을 따라 움직이면 좋아요.";
@@ -117,9 +130,9 @@ test("잘못된 상담사 키는 찾지 않고 스위치가 꺼지면 풀이로 
 
 test("새 상담사 대화방에 해당 이름과 초상을 표시한다", () => {
   for (const [character, name, portrait] of [
-    ["cheongnam", "청남보살", "cheongnam.png"],
-    ["dosa", "쪽집게도사", "dosa.webp"],
-    ["dasibom", "다시봄(재회천사)", "dasibom.png"],
+    ["cheongnam", characterNames.cheongnam, "cheongnam.png"],
+    ["dosa", characterNames.dosa, "dosa.webp"],
+    ["dasibom", characterNames.dasibom, "dasibom.png"],
   ]) {
     const html = renderRoom({
       character,
@@ -127,7 +140,8 @@ test("새 상담사 대화방에 해당 이름과 초상을 표시한다", () =>
       messages: [],
       suggestedQuestions: [],
     });
-    assert.ok(html.includes(name));
+    assert.ok(html.includes(`>${name}<`));
+    assert.equal(html.split(`alt="${name} 이미지"`).length - 1, 2);
     assert.ok(html.includes(`/images/ai-saju/${portrait}`));
     assert.match(html, /AI가 만든 가상 상담사/);
   }
@@ -415,6 +429,7 @@ test("이전 대화 목록은 같은 상담사의 방을 따로 보여 준다", 
     React.createElement(ChatHistoryView, {
       kind: "list",
       reader: "guest",
+      characterNames,
       items: [
         {
           id: "thread-new",
@@ -436,7 +451,7 @@ test("이전 대화 목록은 같은 상담사의 방을 따로 보여 준다", 
   assert.match(html, /이 브라우저에서 이용한 대화예요/);
   assert.match(html, /href="\/ai-saju\/chat\/history\?thread=thread-new"/);
   assert.match(html, /href="\/ai-saju\/chat\/history\?thread=thread-old"/);
-  assert.equal((html.match(/마고할머니/g) || []).length, 2);
+  assert.equal((html.match(/새 마고/g) || []).length, 2);
   assert.match(html, /href="\/ai-saju\/chat"/);
   assert.equal(html.includes('aria-label="질문 입력"'), false);
   assert.equal(html.includes('aria-label="보내기"'), false);
@@ -459,6 +474,7 @@ test("이전 대화 다음 페이지로 이어서 연다", () => {
     React.createElement(ChatHistoryView, {
       kind: "list",
       reader: "guest",
+      characterNames,
       page: 1,
       hasNext: true,
       items: [
@@ -483,6 +499,7 @@ test("이전 대화 다음 페이지로 이어서 연다", () => {
     React.createElement(ChatHistoryView, {
       kind: "list",
       reader: "member",
+      characterNames,
       page: 2,
       hasNext: false,
       items: [
@@ -512,6 +529,7 @@ test("이전 대화 다음 페이지로 이어서 연다", () => {
   const roomNext = renderToStaticMarkup(
     React.createElement(ChatHistoryView, {
       kind: "room",
+      characterName: characterNames.mago,
       threadId: "thread-1",
       page: 1,
       hasNext: true,
@@ -523,6 +541,8 @@ test("이전 대화 다음 페이지로 이어서 연다", () => {
     /href="\/ai-saju\/chat\/history\?thread=thread-1&amp;page=2"/,
   );
   assert.match(roomNext, />다음</);
+  assert.match(roomNext, />새 마고</);
+  assert.match(roomNext, /alt="새 마고 이미지"/);
   assert.equal(roomNext.includes(">이전<"), false);
   assert.equal(roomNext.includes('aria-label="질문 입력"'), false);
   assert.equal(roomNext.includes('aria-label="보내기"'), false);
@@ -531,6 +551,7 @@ test("이전 대화 다음 페이지로 이어서 연다", () => {
   const roomBack = renderToStaticMarkup(
     React.createElement(ChatHistoryView, {
       kind: "room",
+      characterName: characterNames.mago,
       threadId: "thread-1",
       page: 2,
       hasNext: false,

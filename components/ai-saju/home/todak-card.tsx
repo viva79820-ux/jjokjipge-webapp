@@ -10,7 +10,7 @@ const focus =
 
 const chatLink = `inline-flex h-12 cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-5 text-body font-bold text-brand ${focus}`;
 
-export function TodakCard() {
+export function TodakCard({ characterName }: { characterName: string }) {
   const character = aiSajuCharacterByKey.todak;
   const chatOpen = isAiSajuChatEnabled();
   return (
@@ -21,10 +21,14 @@ export function TodakCard() {
             href={`/ai-saju/characters/${character.key}`}
             className={`flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg ${focus}`}
           >
-            <CharacterAvatar characterKey="todak" size={48} />
+            <CharacterAvatar
+              characterKey="todak"
+              characterName={characterName}
+              size={48}
+            />
             <span className="flex min-w-0 flex-1 flex-col gap-0.5">
               <span className="flex items-center gap-1.5 text-body font-extrabold">
-                {character.name}
+                <span className="min-w-0 wrap-anywhere">{characterName}</span>
                 <AiBadge />
               </span>
               <span className="text-caption text-muted">
@@ -46,24 +50,28 @@ export function TodakCard() {
       <article className="hidden items-center gap-3.5 rounded-card border border-border bg-surface px-5 py-4 pc:flex">
         <Link
           href={`/ai-saju/characters/${character.key}`}
-          aria-label={`${character.name} 소개`}
+          aria-label={`${characterName} 소개`}
           className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer rounded-full ${focus}`}
         >
-          <CharacterAvatar characterKey="todak" size={52} />
+          <CharacterAvatar
+            characterKey="todak"
+            characterName={characterName}
+            size={52}
+          />
         </Link>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <Link
             href={`/ai-saju/characters/${character.key}`}
             className={`inline-flex min-h-11 items-center gap-1.5 text-body font-extrabold ${focus}`}
           >
-            {character.name}
+            <span className="min-w-0 wrap-anywhere">{characterName}</span>
             <AiBadge />
           </Link>
           <p className="text-caption text-muted">
             대화 전용 · 첫 답 한 줄 무료{chatOpen ? "" : " · 준비 중"}
           </p>
         </div>
-        <Link href="/ai-saju/chat" className={chatLink}>
+        <Link href="/ai-saju/chat" className={`${chatLink} shrink-0`}>
           대화 탭 보기
         </Link>
       </article>

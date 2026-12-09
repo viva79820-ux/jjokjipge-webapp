@@ -6,6 +6,7 @@ import { AiSajuFinePrint } from "@/components/ai-saju/home/fine-print";
 import { ProductCard } from "@/components/ai-saju/home/product-card";
 import { ReportLink } from "@/components/ai-saju/home/report-link";
 import { TodakCard } from "@/components/ai-saju/home/todak-card";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getAiSajuProducts } from "@/lib/ai-saju/products";
 import { siteConfig } from "@/lib/site-config";
@@ -26,7 +27,10 @@ const focus =
 
 export default async function AiSajuPage() {
   if (!isAiSajuEnabled()) return <AiSajuComingSoon />;
-  const products = await getAiSajuProducts();
+  const [products, characterNames] = await Promise.all([
+    getAiSajuProducts(),
+    getSajuCharacterNames(),
+  ]);
   return (
     <div
       data-ai-saju-panel="home"
@@ -67,12 +71,13 @@ export default async function AiSajuPage() {
           <ProductCard
             key={product.id}
             product={product}
+            characterName={characterNames[product.characterKey]}
             priority={index === 0}
           />
         ))
       )}
-      <TodakCard />
-      <CounselorDirectory />
+      <TodakCard characterName={characterNames.todak} />
+      <CounselorDirectory characterNames={characterNames} />
       <ReportLink />
       <AiSajuFinePrint />
     </div>

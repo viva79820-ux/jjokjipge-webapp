@@ -17,7 +17,6 @@ export function characterAvatarScale(key: AiSajuProductCharacterKey) {
 export type AiSajuCharacter = {
   key: AiSajuCharacterKey;
   name: string;
-  alt: string;
   role: string;
   cardRole: string;
   tags: readonly string[];
@@ -35,15 +34,11 @@ export const aiSajuCharacterByKey: Record<
   AiSajuCharacterKey,
   AiSajuCharacter
 > & {
-  dosa: Pick<
-    AiSajuCharacter,
-    "name" | "alt" | "cardRole" | "dutyLine" | "fieldTags"
-  >;
+  dosa: Pick<AiSajuCharacter, "name" | "cardRole" | "dutyLine" | "fieldTags">;
 } = {
   mago: {
     key: "mago",
     name: "마고할머니",
-    alt: "마고할머니 이미지",
     role: "신년운세 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
     cardRole: "신년운세 · AI 가상 상담사",
     tags: ["인생총운", "신년운세", "가족운"],
@@ -60,7 +55,6 @@ export const aiSajuCharacterByKey: Record<
   seonnyeo: {
     key: "seonnyeo",
     name: "선녀보살",
-    alt: "선녀보살 이미지",
     role: "연애·결혼 결과지 · 대화 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
     cardRole: "연애·결혼 · AI 가상 상담사",
     tags: ["연애", "궁합", "재회"],
@@ -75,7 +69,6 @@ export const aiSajuCharacterByKey: Record<
   todak: {
     key: "todak",
     name: "토닥이(마음천사)",
-    alt: "토닥이(마음천사) 이미지",
     role: "대화 전용 · AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.",
     cardRole: "대화 전용 · 고민 상담과 마음 위로",
     tags: ["마음 위로", "인간관계", "직장 고민", "일상 타로"],
@@ -89,7 +82,6 @@ export const aiSajuCharacterByKey: Record<
   },
   dosa: {
     name: "쪽집게도사",
-    alt: "쪽집게도사 이미지",
     cardRole: "정통 종합사주 · AI 가상 상담사",
     dutyLine: "정통 종합사주 결과지",
     fieldTags: ["정통사주", "사업운", "재물운", "직업운", "문서운"],

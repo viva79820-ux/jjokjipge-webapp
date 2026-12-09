@@ -9,12 +9,12 @@ const actionClass =
 export function PaymentWaiting({
   productName,
   orderNo,
-  characterKey,
+  character,
   children,
 }: {
   productName?: string;
   orderNo?: string;
-  characterKey?: AiSajuCharacterKey;
+  character?: { key: AiSajuCharacterKey; name: string };
   children?: ReactNode;
 }) {
   return (
@@ -24,9 +24,13 @@ export function PaymentWaiting({
       </header>
       <div className="px-4 pt-6 pb-36 @3xl/app:px-6">
         <div className="flex flex-col items-center gap-3 rounded-card bg-brand-soft px-5 py-7 text-center">
-          {characterKey ? (
+          {character ? (
             <span className="rounded-full border-[3px] border-surface">
-              <CharacterAvatar characterKey={characterKey} size={96} />
+              <CharacterAvatar
+                characterKey={character.key}
+                characterName={character.name}
+                size={96}
+              />
             </span>
           ) : null}
           <div aria-label="만드는 중" className="flex gap-2">

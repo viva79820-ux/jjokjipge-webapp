@@ -85,13 +85,21 @@ export function SectionBlock({
           </div>
           <div className="flex gap-2 pc:gap-2.5">
             <span className="pc:hidden">
-              <CharacterAvatar characterKey={characterKey} size={28} />
+              <CharacterAvatar
+                characterKey={characterKey}
+                characterName={characterName}
+                size={28}
+              />
             </span>
             <span className="hidden pc:inline-flex">
-              <CharacterAvatar characterKey={characterKey} size={32} />
+              <CharacterAvatar
+                characterKey={characterKey}
+                characterName={characterName}
+                size={32}
+              />
             </span>
             <div className="min-w-0">
-              <p className="text-fine font-extrabold text-brand">
+              <p className="text-fine font-extrabold wrap-anywhere text-brand">
                 {characterName}의 답
               </p>
               {splitParagraphs(section.answer).map((paragraph, index) => (

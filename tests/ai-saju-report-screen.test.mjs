@@ -74,7 +74,10 @@ test("준비되지 않은 결과지는 상태 자리만 두고 완성본은 06�
   assert.match(page, /productSlug=\{view\.productSlug\}/);
   assert.match(page, /characterKey=\{view\.characterKey\}/);
   assert.match(page, /reportStatus !== "ready" \|\| report == null/);
-  assert.match(page, /<ReportScreen view=\{\{ \.\.\.view, report \}\} \/>/);
+  assert.match(
+    page,
+    /<ReportScreen\s+view=\{\{ \.\.\.view, report \}\}\s+characterName=\{characterName\}/,
+  );
   assert.match(screen, /본 결과는 참고용이며 전화상담을 대체하지 않습니다\./);
   assert.match(screen, /사람 선생님께 직접 들어 보세요/);
   assert.match(screen, /href="\/consult"/);

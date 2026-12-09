@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { ChatHistoryView } from "@/components/ai-saju/chat/chat-history-view";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import {
   loadChatHistory,
@@ -35,7 +36,7 @@ function requestedPage(search: HistorySearch) {
   return Number(value);
 }
 
-function listView(result: ChatHistoryListResult) {
+async function listView(result: ChatHistoryListResult) {
   if (!result.ok) {
     return (
       <ChatHistoryView
@@ -44,18 +45,20 @@ function listView(result: ChatHistoryListResult) {
     );
   }
   if (result.reader === "none") return <ChatHistoryView kind="none" />;
+  const characterNames = await getSajuCharacterNames();
   return (
     <ChatHistoryView
       kind="list"
       reader={result.reader}
       items={result.items}
+      characterNames={characterNames}
       page={result.page}
       hasNext={result.hasNext}
     />
   );
 }
 
-function roomView(result: ChatHistoryRoomResult) {
+async function roomView(result: ChatHistoryRoomResult) {
   if (!result.ok) {
     return (
       <ChatHistoryView
@@ -65,6 +68,7 @@ function roomView(result: ChatHistoryRoomResult) {
   }
   if (result.reader === "none") return <ChatHistoryView kind="none" />;
   if (!result.room) return <ChatHistoryView kind="missing" />;
+  const names = await getSajuCharacterNames();
   return (
     <ChatHistoryView
       kind="room"
@@ -72,6 +76,7 @@ function roomView(result: ChatHistoryRoomResult) {
       page={result.room.page}
       hasNext={result.room.hasNext}
       room={result.room}
+      characterName={names[result.room.characterKey]}
     />
   );
 }

@@ -1,13 +1,15 @@
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
-import { chatCharacterProfile } from "@/components/ai-saju/chat/character-profile";
 import { ChatRoomClient } from "@/components/ai-saju/chat/chat-room-client";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isSajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 import { loadChatRoom } from "@/lib/ai-saju/chat/service";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
+
+const loadCharacterNames = cache(getSajuCharacterNames);
 
 export async function generateMetadata({
   params,
@@ -21,8 +23,9 @@ export async function generateMetadata({
   }
   const key = (await params).character;
   if (!isSajuChatCharacterKey(key)) notFound();
+  const names = await loadCharacterNames();
   return {
-    title: `${chatCharacterProfile(key).name} 대화 | ${siteConfig.name}`,
+    title: `${names[key]} 대화 | ${siteConfig.name}`,
   };
 }
 
@@ -36,8 +39,11 @@ async function ChatRoute({
   if (!isAiSajuChatEnabled()) redirect("/ai-saju/chat");
   const key = (await params).character;
   if (!isSajuChatCharacterKey(key)) notFound();
-  const room = await loadChatRoom(key);
-  return <ChatRoomClient key={key} initial={room} />;
+  const [room, names] = await Promise.all([
+    loadChatRoom(key),
+    loadCharacterNames(),
+  ]);
+  return <ChatRoomClient key={key} initial={room} characterName={names[key]} />;
 }
 
 export default function Page(props: {

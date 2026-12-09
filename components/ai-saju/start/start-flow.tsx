@@ -5,7 +5,6 @@ import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
-import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 import {
@@ -89,14 +88,23 @@ function StepList({ step, canPay }: { step: StartStep; canPay: boolean }) {
   );
 }
 
-function ProductLine({ product }: { product: AiSajuProduct }) {
-  const character = aiSajuCharacterByKey[product.characterKey];
+function ProductLine({
+  product,
+  characterName,
+}: {
+  product: AiSajuProduct;
+  characterName: string;
+}) {
   return (
     <div className="flex items-center gap-2.5">
-      <CharacterAvatar characterKey={product.characterKey} size={40} />
-      <p className="min-w-0 text-label font-extrabold">
+      <CharacterAvatar
+        characterKey={product.characterKey}
+        characterName={characterName}
+        size={40}
+      />
+      <p className="min-w-0 text-label font-extrabold wrap-anywhere">
         {product.displayName}{" "}
-        <span className="font-semibold text-muted">· {character.name}</span>{" "}
+        <span className="font-semibold text-muted">· {characterName}</span>{" "}
         <AiBadge />
       </p>
     </div>
@@ -140,7 +148,13 @@ function FlowHeader({
   );
 }
 
-export function StartFlow({ product }: { product: AiSajuProduct }) {
+export function StartFlow({
+  product,
+  characterName,
+}: {
+  product: AiSajuProduct;
+  characterName: string;
+}) {
   const [step, setStep] = useState<StartStep>("input");
   const [birthForm, setBirthForm] = useState<AiSajuBirthForm>(() =>
     emptyBirthForm(product.slug),
@@ -185,7 +199,9 @@ export function StartFlow({ product }: { product: AiSajuProduct }) {
             </button>
           ) : null}
         </div>
-        {step === "pay" ? null : <ProductLine product={product} />}
+        {step === "pay" ? null : (
+          <ProductLine product={product} characterName={characterName} />
+        )}
         {step === "input" ? (
           <InputStep
             birthForm={birthForm}
@@ -200,6 +216,7 @@ export function StartFlow({ product }: { product: AiSajuProduct }) {
         {step === "preview" && preview ? (
           <PreviewStep
             product={product}
+            characterName={characterName}
             preview={preview}
             onPay={canPay ? () => setStep("pay") : undefined}
           />
@@ -207,6 +224,7 @@ export function StartFlow({ product }: { product: AiSajuProduct }) {
         {canPay && step === "pay" && preview ? (
           <PayStep
             product={product}
+            characterName={characterName}
             birthForm={birthForm}
             preview={preview}
             onBack={() => setStep("preview")}

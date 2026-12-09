@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { StartFlow } from "@/components/ai-saju/start/start-flow";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getAiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { siteConfig } from "@/lib/site-config";
@@ -24,7 +25,10 @@ async function StartPage({ params }: { params: Promise<{ slug: string }> }) {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const product = await getAiSajuProduct((await params).slug);
   if (!product) notFound();
-  return <StartFlow product={product} />;
+  const names = await getSajuCharacterNames();
+  return (
+    <StartFlow product={product} characterName={names[product.characterKey]} />
+  );
 }
 
 export default function Page(props: { params: Promise<{ slug: string }> }) {
