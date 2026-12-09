@@ -86,8 +86,12 @@ const state = {
   threads: [],
   messages: [],
   passes: [],
+  passUses: new Map(),
   usage: [],
   rpcs: [],
+  rpcFailures: new Map(),
+  releases: [],
+  touchError: null,
   queries: 0,
   generates: 0,
   lastRequest: null,
@@ -136,8 +140,12 @@ function reset() {
   state.threads = [];
   state.messages = [];
   state.passes = [];
+  state.passUses.clear();
   state.usage = [];
   state.rpcs = [];
+  state.rpcFailures.clear();
+  state.releases = [];
+  state.touchError = null;
   state.queries = 0;
   state.generates = 0;
   state.lastRequest = null;
@@ -232,6 +240,7 @@ function execute(call) {
   }
   let rows = table.filter((row) => match(row, call.filters));
   if (call.op === "update") {
+    if (call.payload.last_used_at && state.touchError) throw state.touchError;
     for (const row of rows) Object.assign(row, call.payload);
   }
   if (call.orders?.length) {
@@ -364,8 +373,18 @@ function createAdminClient() {
     },
     async rpc(fn, args) {
       state.rpcs.push({ fn, args });
-      if (fn === "consume_saju_chat_pass") return consumePass(args);
-      if (fn === "release_saju_chat_pass") return releasePass(args);
+      const failure = state.rpcFailures.get(fn)?.shift();
+      if (failure instanceof Error) throw failure;
+      if (failure) return { data: null, error: failure };
+      if (fn === "consume_saju_chat_pass_use") return consumePass(args);
+      if (fn === "save_saju_chat_pass_answer") return savePassAnswer(args);
+      if (fn === "release_saju_chat_pass_use") {
+        const data = releasePass(args.p_request_id);
+        state.releases.push(data);
+        return { data, error: null };
+      }
+      if (fn === "settle_stale_saju_chat_pass_uses")
+        return settlePassUses(args);
       return { data: null, error: { code: "42883" } };
     },
   };
@@ -386,22 +405,79 @@ function consumePass(args) {
   );
   const pass = candidates[0];
   pass.questions_used += 1;
-  const remaining = state.passes.reduce((sum, item) => {
-    if (item.user_id !== args.p_user_id || item.payment_status !== "paid") {
-      return sum;
-    }
-    const expires = Date.parse(item.expires_at);
-    if (!Number.isFinite(expires) || expires <= now) return sum;
-    return sum + Math.max(0, item.questions_total - item.questions_used);
-  }, 0);
+  state.passUses.set(args.p_request_id, {
+    pass,
+    userId: args.p_user_id,
+    threadId: args.p_thread_id,
+    createdAt: now,
+    status: "consumed",
+  });
+  const remaining = pass.questions_total - pass.questions_used;
   return { data: [{ pass_id: pass.id, remaining }], error: null };
 }
 
-function releasePass(args) {
-  const pass = state.passes.find((item) => item.id === args.p_pass_id);
-  if (!pass) return { data: null, error: null };
-  if (pass.questions_used > 0) pass.questions_used -= 1;
-  return { data: pass.questions_used, error: null };
+function savePassAnswer(args) {
+  const use = state.passUses.get(args.p_request_id);
+  if (!use || use.threadId !== args.p_thread_id) {
+    return {
+      data: null,
+      error: { code: "P0001", message: "SAJU_CHAT_PASS_USE_MISMATCH" },
+    };
+  }
+  if (use.status !== "consumed") {
+    return {
+      data: null,
+      error: { code: "P0001", message: "SAJU_CHAT_PASS_USE_SETTLED" },
+    };
+  }
+  const answerId = randomUUID();
+  const now = Date.now();
+  state.messages.push(
+    {
+      id: randomUUID(),
+      thread_id: use.threadId,
+      role: "user",
+      content: { text: args.p_question },
+      locked: false,
+      pass_id: null,
+      created_at: new Date(now).toISOString(),
+    },
+    {
+      id: answerId,
+      thread_id: use.threadId,
+      role: "assistant",
+      content: args.p_answer,
+      locked: false,
+      pass_id: use.pass.id,
+      pass_request_id: args.p_request_id,
+      prompt_version: args.p_prompt_version,
+      created_at: new Date(now + 1).toISOString(),
+    },
+  );
+  use.status = "committed";
+  return { data: answerId, error: null };
+}
+
+function releasePass(requestId) {
+  const use = state.passUses.get(requestId);
+  if (use?.status !== "consumed") return null;
+  use.status = "released";
+  use.pass.questions_used -= 1;
+  return use.pass.questions_total - use.pass.questions_used;
+}
+
+function settlePassUses(args) {
+  let settled = 0;
+  for (const [requestId, use] of state.passUses) {
+    if (
+      use.userId === args.p_user_id &&
+      use.createdAt < Date.parse(args.p_before) &&
+      releasePass(requestId) !== null
+    ) {
+      settled += 1;
+    }
+  }
+  return { data: settled, error: null };
 }
 
 async function createClient() {
@@ -441,6 +517,7 @@ const adapters = {
   "@/lib/ai": { generateJson },
 };
 const { calculateSaju } = load("../lib/saju/index.ts", adapters);
+const { CHAT_PROMPT_VERSION } = load("../lib/ai-saju/chat/answer.ts", adapters);
 const {
   loadChatRoom,
   loadChatHistory,
@@ -768,7 +845,7 @@ test("AI가 실패하면 무료 질문을 되돌리고 상담권을 돌려준다
     assert.equal(state.threads[0].free_question_used, false);
     assert.equal(state.messages.length, 0);
     assert.equal(
-      state.rpcs.some((call) => call.fn === "release_saju_chat_pass"),
+      state.rpcs.some((call) => call.fn === "release_saju_chat_pass_use"),
       false,
     );
 
@@ -785,9 +862,15 @@ test("AI가 실패하면 무료 질문을 되돌리고 상담권을 돌려준다
     assert.equal(pass.questions_used, 4);
     assert.deepEqual(
       state.rpcs.map((call) => call.fn),
-      ["consume_saju_chat_pass", "release_saju_chat_pass"],
+      [
+        "settle_stale_saju_chat_pass_uses",
+        "consume_saju_chat_pass_use",
+        "release_saju_chat_pass_use",
+      ],
     );
-    assert.equal(state.rpcs[1].args.p_pass_id, pass.id);
+    assert.deepEqual(state.rpcs[2].args, {
+      p_request_id: state.rpcs[1].args.p_request_id,
+    });
     assert.equal(state.messages.length, 0);
   } finally {
     restore();
@@ -1000,6 +1083,7 @@ test("무료 질문이 남아 있으면 상담권보다 먼저 쓴다", async ()
     const pass = seedPass({ questions_used: 2 });
     const started = await startChatThreadAction("mago", "female", birth);
     assert.equal(started.ok, true);
+    state.rpcs.length = 0;
     const sent = await sendChatQuestionAction(
       "mago",
       started.room.threadId,
@@ -1012,6 +1096,12 @@ test("무료 질문이 남아 있으면 상담권보다 먼저 쓴다", async ()
     assert.equal(state.messages[1].pass_id, null);
     assert.equal(pass.questions_used, 2);
     assert.equal(state.rpcs.length, 0);
+    assert.equal(
+      state.calls.filter(
+        (call) => call.table === "saju_chat_messages" && call.op === "insert",
+      ).length,
+      1,
+    );
     assert.equal(sent.room.state, "pass_active");
     assert.equal(sent.room.passRemaining, 8);
   } finally {
@@ -1019,13 +1109,15 @@ test("무료 질문이 남아 있으면 상담권보다 먼저 쓴다", async ()
   }
 });
 
-test("차감된 상담권 답은 잠그지 않고 pass_id를 남긴다", async () => {
+test("유료 질문은 요청 ID로 한 번 차감하고 저장 함수로 질문과 답을 남긴다", async () => {
   reset();
   try {
     signIn();
     const thread = seedThread({ user_id: memberId, free_question_used: true });
     const pass = seedPass({ questions_used: 1 });
+    const before = Date.now();
     const sent = await sendChatQuestionAction("mago", thread.id, questionText);
+    const after = Date.now();
     assert.equal(sent.ok, true);
     if (!sent.ok) return;
     assert.equal(sent.room.state, "pass_active");
@@ -1041,14 +1133,194 @@ test("차감된 상담권 답은 잠그지 않고 pass_id를 남긴다", async (
     assert.equal(state.messages[1].locked, false);
     assert.equal(state.messages[1].pass_id, pass.id);
     assert.equal(pass.questions_used, 2);
+    assert.deepEqual(
+      state.rpcs.map((call) => call.fn),
+      [
+        "settle_stale_saju_chat_pass_uses",
+        "consume_saju_chat_pass_use",
+        "save_saju_chat_pass_answer",
+      ],
+    );
+    const [settle, consume, save] = state.rpcs.map((call) => call.args);
+    const staleAge = 10 * 60 * 1000;
+    const cutoff = Date.parse(settle.p_before);
+    assert.deepEqual(settle, {
+      p_user_id: memberId,
+      p_before: settle.p_before,
+    });
+    assert.ok(cutoff >= before - staleAge && cutoff <= after - staleAge);
+    assert.ok(Date.parse(consume.p_now) >= cutoff + staleAge);
+    assert.match(
+      consume.p_request_id,
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    assert.deepEqual(consume, {
+      p_request_id: consume.p_request_id,
+      p_user_id: memberId,
+      p_thread_id: thread.id,
+      p_now: consume.p_now,
+    });
+    assert.deepEqual(save, {
+      p_request_id: consume.p_request_id,
+      p_thread_id: thread.id,
+      p_question: questionText,
+      p_answer: successResult().data,
+      p_prompt_version: CHAT_PROMPT_VERSION,
+    });
+    assert.equal(state.messages[1].pass_request_id, consume.p_request_id);
     assert.equal(
-      state.rpcs.some((call) => call.fn === "release_saju_chat_pass"),
+      state.calls.some(
+        (call) => call.table === "saju_chat_messages" && call.op === "insert",
+      ),
       false,
     );
     assert.equal(
       state.threads[0].last_used_at !== "2026-12-04T00:00:00.000Z",
       true,
     );
+  } finally {
+    restore();
+  }
+});
+
+function paidQuestion() {
+  signIn();
+  const thread = seedThread({ user_id: memberId, free_question_used: true });
+  const pass = seedPass();
+  return {
+    pass,
+    thread,
+    send: () => sendChatQuestionAction("mago", thread.id, questionText),
+  };
+}
+
+function rpcArgs(fn) {
+  return state.rpcs.filter((call) => call.fn === fn).map((call) => call.args);
+}
+
+test("저장 함수가 오류를 반환하면 같은 요청만 복구하고 코드만 기록한다", async () => {
+  reset();
+  try {
+    const { pass, send } = paidQuestion();
+    for (const message of [
+      "SAJU_CHAT_PASS_USE_SETTLED",
+      "SAJU_CHAT_PASS_USE_MISMATCH",
+    ]) {
+      state.rpcFailures.set("save_saju_chat_pass_answer", [
+        { code: "P0001", message },
+      ]);
+      assert.deepEqual(await send(), { ok: false, error: "ai_failed" });
+      assert.equal(pass.questions_used, 0);
+      assert.deepEqual(state.messages, []);
+    }
+    const consumed = rpcArgs("consume_saju_chat_pass_use");
+    assert.notEqual(consumed[0].p_request_id, consumed[1].p_request_id);
+    assert.deepEqual(
+      rpcArgs("save_saju_chat_pass_answer").map((args) => args.p_request_id),
+      consumed.map((args) => args.p_request_id),
+    );
+    assert.deepEqual(
+      rpcArgs("release_saju_chat_pass_use"),
+      consumed.map(({ p_request_id }) => ({ p_request_id })),
+    );
+    assert.deepEqual(logs, [
+      ["saju-chat", "P0001"],
+      ["saju-chat", "P0001"],
+    ]);
+  } finally {
+    restore();
+  }
+});
+
+test("복구를 한 번 재시도하고 두 번 실패하면 오래된 차감을 입장 시 정리한다", async () => {
+  reset();
+  try {
+    const { pass, thread, send } = paidQuestion();
+    generateImpl = async () => failureResult();
+    state.rpcFailures.set("release_saju_chat_pass_use", [{ code: "08006" }]);
+    assert.deepEqual(await send(), { ok: false, error: "ai_failed" });
+    assert.equal(pass.questions_used, 0);
+    assert.deepEqual(logs, []);
+
+    state.rpcFailures.set("release_saju_chat_pass_use", [
+      new Error(questionText),
+      { code: "57014", message: questionText },
+    ]);
+    assert.deepEqual(await send(), { ok: false, error: "ai_failed" });
+    const [first, second] = rpcArgs("consume_saju_chat_pass_use");
+    assert.deepEqual(
+      rpcArgs("release_saju_chat_pass_use").map((args) => args.p_request_id),
+      [
+        first.p_request_id,
+        first.p_request_id,
+        second.p_request_id,
+        second.p_request_id,
+      ],
+    );
+    assert.deepEqual(rpcArgs("save_saju_chat_pass_answer"), []);
+    assert.deepEqual(logs, [["saju-chat", "57014"]]);
+    assert.equal(pass.questions_used, 1);
+
+    assert.equal((await loadChatRoom("mago")).passRemaining, 9);
+    state.passUses.get(second.p_request_id).createdAt -= 10 * 60 * 1000 + 1000;
+    const history = await loadChatHistoryRoom(thread.id);
+    assert.equal(history.room.passRemaining, 10);
+    assert.equal((await loadChatRoom("mago")).passRemaining, 10);
+    assert.equal(pass.questions_used, 0);
+  } finally {
+    restore();
+  }
+});
+
+test("답변 저장 뒤 방 갱신이 예외를 던져도 답변과 확정된 차감이 유지된다", async () => {
+  reset();
+  try {
+    const { pass, send } = paidQuestion();
+    state.touchError = Object.assign(new Error(questionText), {
+      code: "08006",
+    });
+    const result = await send();
+    assert.equal(result.ok, true);
+    assert.equal(assistantView(result.room).reason, hiddenReason);
+    assert.equal(result.room.passRemaining, 9);
+    assert.equal(pass.questions_used, 1);
+    const [save] = rpcArgs("save_saju_chat_pass_answer");
+    assert.deepEqual(rpcArgs("release_saju_chat_pass_use"), [
+      { p_request_id: save.p_request_id },
+    ]);
+    assert.deepEqual(state.releases, [null]);
+    assert.deepEqual(logs, [["saju-chat", "08006"]]);
+  } finally {
+    restore();
+  }
+});
+
+test("오래된 차감 정리가 실패해도 유료 질문을 계속 처리한다", async () => {
+  reset();
+  try {
+    const { pass, send } = paidQuestion();
+    state.rpcFailures.set("settle_stale_saju_chat_pass_uses", [
+      { code: "57014", message: questionText },
+      Object.assign(new Error(questionText), { code: "08006" }),
+    ]);
+    assert.equal((await send()).ok, true);
+    assert.equal((await send()).ok, true);
+    assert.equal(pass.questions_used, 2);
+    assert.deepEqual(
+      state.rpcs.map((call) => call.fn),
+      [
+        "settle_stale_saju_chat_pass_uses",
+        "consume_saju_chat_pass_use",
+        "save_saju_chat_pass_answer",
+        "settle_stale_saju_chat_pass_uses",
+        "consume_saju_chat_pass_use",
+        "save_saju_chat_pass_answer",
+      ],
+    );
+    assert.deepEqual(logs, [
+      ["saju-chat", "57014"],
+      ["saju-chat", "08006"],
+    ]);
   } finally {
     restore();
   }
@@ -1087,8 +1359,9 @@ test("대화 서버 원문은 상담권 함수와 사용량 kind를 그대로 �
     )
     .join("\n");
   assert.match(source, /saju_chat_guest/);
-  assert.match(source, /consume_saju_chat_pass/);
-  assert.match(source, /release_saju_chat_pass/);
+  assert.match(source, /"consume_saju_chat_pass_use"/);
+  assert.match(source, /"release_saju_chat_pass_use"/);
+  assert.doesNotMatch(source, /"(?:consume|release)_saju_chat_pass"/);
   assert.match(source, /kind: "chat"/);
   assert.match(source, /orderId: null/);
   assert.equal(source.includes("console.log"), false);
@@ -1122,7 +1395,9 @@ function historyFingerprint() {
     })),
     sets: jar.sets.length,
     usage: state.usage.length,
-    rpcs: state.rpcs.length,
+    rpcs: state.rpcs.filter(
+      (call) => call.fn !== "settle_stale_saju_chat_pass_uses",
+    ).length,
     generates: state.generates,
   });
 }

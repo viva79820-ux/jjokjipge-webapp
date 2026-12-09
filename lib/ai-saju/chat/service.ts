@@ -4,7 +4,7 @@
 
 import "server-only";
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { generateJson } from "@/lib/ai";
 import type { AiJsonRequest, AiJsonResult } from "@/lib/ai/types";
@@ -64,6 +64,9 @@ const guestTokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const hashPattern = /^[0-9a-f]{64}$/;
+// Vercel Pro 기본 최대 실행 시간(300초)의 두 배다.
+// 복구 뒤에 도착한 저장은 DB가 거절하므로 이 간격은 차감의 정확성에 영향을 주지 않는다.
+const STALE_PASS_USE_MS = 10 * 60 * 1000;
 
 type DbError = { code?: string } | null;
 
@@ -639,6 +642,7 @@ async function roomFor(characterKey: SajuChatCharacterKey) {
   const guestHash = await currentGuestHash();
   const db = adminDb();
   const thread = await findThread(db, characterKey, memberId, guestHash);
+  if (memberId && thread) await settleStalePassUses(db, memberId);
   return buildRoom(db, characterKey, memberId, thread);
 }
 
@@ -794,20 +798,48 @@ function consumedPassId(data: unknown) {
   return readUuid((row as { pass_id?: unknown }).pass_id);
 }
 
-async function consumePass(db: ChatDb, userId: string) {
-  const { data, error } = await db.rpc("consume_saju_chat_pass", {
+async function settleStalePassUses(db: ChatDb, userId: string) {
+  try {
+    const { error } = await db.rpc("settle_stale_saju_chat_pass_uses", {
+      p_user_id: userId,
+      p_before: new Date(Date.now() - STALE_PASS_USE_MS).toISOString(),
+    });
+    if (error) logCode(errorCode(error));
+  } catch (error) {
+    logCode(errorCode(error));
+  }
+}
+
+async function consumePass(
+  db: ChatDb,
+  userId: string,
+  threadId: string,
+  requestId: string,
+) {
+  const { data, error } = await db.rpc("consume_saju_chat_pass_use", {
+    p_request_id: requestId,
     p_user_id: userId,
+    p_thread_id: threadId,
     p_now: new Date().toISOString(),
   });
   if (error) failDb(error);
   return consumedPassId(data);
 }
 
-async function releasePass(db: ChatDb, passId: string) {
-  const { error } = await db.rpc("release_saju_chat_pass", {
-    p_pass_id: passId,
-  });
-  if (error) logCode(errorCode(error));
+async function releasePass(db: ChatDb, requestId: string) {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    let code: string;
+    try {
+      const { error } = await db.rpc("release_saju_chat_pass_use", {
+        p_request_id: requestId,
+      });
+      if (!error) return;
+      code = errorCode(error);
+    } catch (error) {
+      code = errorCode(error);
+    }
+    if (attempt === 1) logCode(code);
+  }
 }
 
 async function everPaid(db: ChatDb, userId: string) {
@@ -876,7 +908,7 @@ async function composeAnswer(
   db: ChatDb,
   thread: ThreadRow,
   question: string,
-  saving: { locked: boolean; passId: string | null; owner: OwnedReader },
+  saving: { requestId: string | null; owner: OwnedReader },
 ) {
   const history = await loadHistory(db, thread.id);
   const built = buildChatRequest({
@@ -901,42 +933,57 @@ async function composeAnswer(
   );
   if (!current) return "thread_unavailable";
   const now = new Date();
-  const { error } = await db
-    .from("saju_chat_messages")
-    .insert([
-      {
-        thread_id: thread.id,
-        role: "user",
-        content: { text: question },
-        locked: false,
-        pass_id: null,
-        prompt_version: null,
-        created_at: now.toISOString(),
-      },
-      {
-        thread_id: thread.id,
-        role: "assistant",
-        content: parsed.answer,
-        locked: saving.locked,
-        pass_id: saving.passId,
-        prompt_version: CHAT_PROMPT_VERSION,
-        created_at: new Date(now.getTime() + 1).toISOString(),
-      },
-    ])
-    .select("id");
+  const { error } = saving.requestId
+    ? await db.rpc("save_saju_chat_pass_answer", {
+        p_request_id: saving.requestId,
+        p_thread_id: thread.id,
+        p_question: question,
+        p_answer: parsed.answer,
+        p_prompt_version: CHAT_PROMPT_VERSION,
+      })
+    : await db
+        .from("saju_chat_messages")
+        .insert([
+          {
+            thread_id: thread.id,
+            role: "user",
+            content: { text: question },
+            locked: false,
+            pass_id: null,
+            prompt_version: null,
+            created_at: now.toISOString(),
+          },
+          {
+            thread_id: thread.id,
+            role: "assistant",
+            content: parsed.answer,
+            locked: true,
+            pass_id: null,
+            prompt_version: CHAT_PROMPT_VERSION,
+            created_at: new Date(now.getTime() + 1).toISOString(),
+          },
+        ])
+        .select("id");
   if (error) {
     logCode(errorCode(error));
     return "ai_failed";
   }
-  const touched = await whereSendThread(
-    db
-      .from("saju_chat_threads")
-      .update({ last_used_at: new Date(now.getTime() + 1).toISOString() }),
-    thread.id,
-    thread.characterKey,
-    saving.owner,
-  ).select("id");
-  if (touched.error) logCode(errorCode(touched.error));
+  try {
+    const touched = await whereSendThread(
+      db
+        .from("saju_chat_threads")
+        .update({ last_used_at: new Date(now.getTime() + 1).toISOString() }),
+      thread.id,
+      thread.characterKey,
+      saving.owner,
+    ).select("id");
+    if (touched.error) logCode(errorCode(touched.error));
+  } catch (error) {
+    if (!saving.requestId) throw error;
+    logCaught(error);
+    // 답변과 차감은 이미 확정됐다. 복구 함수는 null을 반환한다.
+    await releasePass(db, saving.requestId);
+  }
   return null;
 }
 
@@ -957,7 +1004,7 @@ export async function askChatQuestion(
   const user = owner.kind === "member" ? owner.userId : null;
   const db = adminDb();
   let claimed = false;
-  let passId: string | null = null;
+  let requestId: string | null = null;
   let committed = false;
   let freeAttemptHash: string | null = null;
   try {
@@ -981,7 +1028,9 @@ export async function askChatQuestion(
 
     if (!claimed) {
       if (!user) return { ok: false, error: "need_login" };
-      passId = await consumePass(db, user);
+      await settleStalePassUses(db, user);
+      requestId = randomUUID();
+      const passId = await consumePass(db, user, thread.id, requestId);
       if (!passId) {
         const bought = await everPaid(db, user);
         return { ok: false, error: bought ? "pass_empty" : "free_used" };
@@ -989,13 +1038,12 @@ export async function askChatQuestion(
     }
 
     const saveError = await composeAnswer(db, thread, text, {
-      locked: claimed,
-      passId,
+      requestId,
       owner,
     });
     if (saveError) {
       if (claimed) await clearFree(db, threadId);
-      if (passId) await releasePass(db, passId);
+      if (requestId) await releasePass(db, requestId);
       return { ok: false, error: saveError };
     }
     committed = true;
@@ -1014,15 +1062,14 @@ export async function askChatQuestion(
     };
   } catch (error) {
     logCaught(error);
-    if (!committed) {
-      if (claimed) await clearFree(db, threadId);
-      if (passId) await releasePass(db, passId);
-    }
+    if (claimed && !committed) await clearFree(db, threadId);
+    if (requestId) await releasePass(db, requestId);
     return { ok: false, error: "ai_failed" };
   }
 }
 
 // 이전 대화 열람. 목록과 메시지는 소유 조건으로만 읽고, 쿠키를 만들거나 방을 고치지 않는다.
+// 회원이 방을 열면 오래된 상담권 차감을 먼저 정리한다.
 // 한 페이지를 넘는 기록은 같은 순서의 다음 페이지에서 읽는다.
 
 export type ChatHistoryReader = "member" | "guest" | "none";
@@ -1313,6 +1360,7 @@ export async function loadChatHistoryRoom(
     if (!thread || thread.freeQuestionUsed == null) {
       return { ok: true, reader: owner.kind, room: null };
     }
+    if (owner.kind === "member") await settleStalePassUses(db, owner.userId);
     const passes =
       owner.kind === "member" ? await loadPasses(db, owner.userId) : [];
     const facts = describeRoom(
