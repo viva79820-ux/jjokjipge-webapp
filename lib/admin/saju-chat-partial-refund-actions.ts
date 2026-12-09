@@ -8,6 +8,7 @@ import {
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "./auth";
+import { readSajuChatRefundReceivedAt } from "./saju-chat-refund-input";
 import { isSajuOrderId } from "./saju-order-rules";
 
 export type SajuChatPartialRefundState = { success: boolean; message: string };
@@ -42,22 +43,6 @@ function refundError(error: { message: string }) {
   }
 }
 
-function readReceivedAt(value: FormDataEntryValue | null) {
-  if (
-    typeof value !== "string" ||
-    !/^[1-9]\d{3}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)
-  ) {
-    return null;
-  }
-  // 접수 입력란은 브라우저의 시간대와 관계없이 한국 시각이다.
-  const seoulOffsetMs = 9 * 60 * 60 * 1000;
-  const time = Date.parse(`${value}:00+09:00`);
-  if (!Number.isFinite(time) || time > Date.now()) return null;
-  if (new Date(time + seoulOffsetMs).toISOString().slice(0, 16) !== value)
-    return null;
-  return new Date(time).toISOString();
-}
-
 export async function prepareSajuChatPartialRefund(
   _previous: SajuChatPartialRefundState,
   formData: FormData,
@@ -80,6 +65,13 @@ export async function prepareSajuChatPartialRefund(
 
   try {
     const db = createAdminClient();
+    const { data: order, error: orderError } = await db
+      .from("saju_chat_orders")
+      .select("payment_method")
+      .eq("id", orderId)
+      .maybeSingle();
+    if (orderError) return failure(dbError);
+    if (order?.payment_method !== "portone_test") return failure(invalidState);
     let receivedAt: string | null;
     let basis: string;
     if (refundId) {
@@ -96,7 +88,7 @@ export async function prepareSajuChatPartialRefund(
       receivedAt = data.received_at;
       basis = data.eligibility_basis;
     } else {
-      receivedAt = readReceivedAt(formData.get("receivedAt"));
+      receivedAt = readSajuChatRefundReceivedAt(formData.get("receivedAt"));
       const input = formData.get("eligibilityBasis");
       basis = typeof input === "string" ? input.trim() : "";
       if (!receivedAt)
@@ -135,6 +127,7 @@ export async function prepareSajuChatPartialRefund(
 
 type RefundOrder = {
   payment_id: string;
+  payment_method: string;
   amount: number;
   currency: string;
 };
@@ -237,12 +230,13 @@ export async function applySajuChatPartialRefund(
       return failure("부분 환불 금액을 먼저 확정해 주세요.");
     const { data: order, error: orderError } = await db
       .from("saju_chat_orders")
-      .select("payment_id,amount,currency")
+      .select("payment_id,payment_method,amount,currency")
       .eq("id", refund.order_id)
       .maybeSingle<RefundOrder>();
     if (orderError) return failure(dbError);
     if (
       !order?.payment_id ||
+      order.payment_method !== "portone_test" ||
       order.currency !== "KRW" ||
       !Number.isSafeInteger(order.amount) ||
       !Number.isSafeInteger(expectedAmount) ||
@@ -293,16 +287,32 @@ export async function voidSajuChatPartialRefund(
     return failure(invalidState);
 
   try {
-    const { error } = await createAdminClient().rpc(
-      "void_saju_chat_partial_refund",
-      {
-        p_refund_id: refundId,
-      },
-    );
+    const db = createAdminClient();
+    const { data: refund, error: readError } = await db
+      .from("saju_chat_partial_refunds")
+      .select("expected_amount,saju_chat_orders!inner(payment_method)")
+      .eq("id", refundId)
+      .maybeSingle<{
+        expected_amount: number | null;
+        saju_chat_orders: { payment_method: string };
+      }>();
+    if (readError) return failure(dbError);
+    if (!refund) return failure(invalidState);
+    if (
+      refund.saju_chat_orders.payment_method === "bank_transfer" &&
+      refund.expected_amount !== null
+    )
+      return failure(
+        "금액이 확정된 무통장 환불입니다. 주문을 다시 열어 주세요.",
+      );
+
+    const { error } = await db.rpc("void_saju_chat_partial_refund", {
+      p_refund_id: refundId,
+    });
     if (error) return refundError(error);
   } catch {
     return failure(dbError);
   }
 
-  return success("부분 환불 준비를 취소했습니다.");
+  return success("환불 준비를 취소했습니다.");
 }

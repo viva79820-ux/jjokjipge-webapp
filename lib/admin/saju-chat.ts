@@ -99,8 +99,11 @@ type ProfileName = {
 
 type ChatOrderRow = {
   id: string;
-  payment_id: string;
+  payment_id: string | null;
+  payment_method: "portone_test" | "bank_transfer";
   payment_status: string;
+  depositor_name: string | null;
+  deposit_due_at: string | null;
   amount: number;
   currency: string;
   paid_at: string | null;
@@ -124,11 +127,13 @@ export type SajuChatOrderLookup =
 
 type PartialRefundRow = {
   id: string;
+  refund_kind: "full" | "partial";
   received_at: string;
   eligibility_basis: string;
   questions_to_revoke: number | null;
   expected_amount: number | null;
   portone_cancellation_id: string | null;
+  bank_refund_reference: string | null;
   applied_at: string | null;
 };
 
@@ -144,7 +149,12 @@ const passColumns =
 
 // order_id의 고유 외래 키로 상담권을 연결한다. 미발급 주문의 상담권은 null이다.
 const chatOrderColumns =
-  "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)";
+  "id,payment_id,payment_method,payment_status,depositor_name,deposit_due_at,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)";
+
+type PendingDepositRow = Pick<
+  ChatOrderRow,
+  "id" | "depositor_name" | "deposit_due_at" | "amount"
+> & { user_id: string | null };
 
 const passReadError = "AI 대화 상담권 목록을 불러오지 못했습니다.";
 const summaryReadError = "AI 대화 요약을 불러오지 못했습니다.";
@@ -184,7 +194,11 @@ export function sajuChatAvailability(
   },
   now: Date,
 ): SajuChatAvailability {
-  if (isSajuChatPartialRefundStatus(row.payment_status)) return "unavailable";
+  if (
+    isSajuChatPartialRefundStatus(row.payment_status) ||
+    row.payment_status === "refunded"
+  )
+    return "unavailable";
   if (row.questions_used >= row.questions_total) return "used_up";
   const expires = row.expires_at ? Date.parse(row.expires_at) : Number.NaN;
   if (!Number.isNaN(expires) && expires <= now.getTime()) return "expired";
@@ -197,6 +211,7 @@ function isSajuChatPartialRefundStatus(status: string | undefined) {
 
 export function canReflectSajuChatFullRefund(order: ChatOrderRow) {
   return (
+    order.payment_method === "portone_test" &&
     order.payment_status === "paid" &&
     !isSajuChatPartialRefundStatus(order.saju_chat_passes?.payment_status)
   );
@@ -259,18 +274,18 @@ export async function getSajuChatOrder(
 
   // 상담권 주문은 기존 DB 권한상 서비스 역할로만 읽을 수 있다.
   const db = createAdminClient();
-  const { data, error } = await db
+  const { data: order, error } = await db
     .from("saju_chat_orders")
     .select(chatOrderColumns)
     .eq(isOrderId ? "id" : "payment_id", query)
     .maybeSingle<ChatOrderRow>();
   if (error) throw new Error("AI 대화 상담권 주문을 불러오지 못했습니다.");
-  if (!data) return { status: "not_found", query };
+  if (!order) return { status: "not_found", query };
   return {
     status: "found",
     query,
-    order: data,
-    partialRefund: await readPartialRefundDetails(db, data),
+    order,
+    partialRefund: await readPartialRefundDetails(db, order),
   };
 }
 
@@ -282,7 +297,9 @@ async function readPartialRefundDetails(
   if (!pass) return null;
   const inRefund =
     isSajuChatPartialRefundStatus(order.payment_status) ||
-    isSajuChatPartialRefundStatus(pass.payment_status);
+    isSajuChatPartialRefundStatus(pass.payment_status) ||
+    (order.payment_method === "bank_transfer" &&
+      order.payment_status === "refunded");
   if (
     !inRefund &&
     (order.payment_status !== "paid" || pass.payment_status !== "paid")
@@ -295,7 +312,7 @@ async function readPartialRefundDetails(
       ? db
           .from("saju_chat_partial_refunds")
           .select(
-            "id,received_at,eligibility_basis,questions_to_revoke,expected_amount,portone_cancellation_id,applied_at",
+            "id,refund_kind,received_at,eligibility_basis,questions_to_revoke,expected_amount,portone_cancellation_id,bank_refund_reference,applied_at",
           )
           .eq("order_id", order.id)
           .is("voided_at", null)
@@ -324,6 +341,52 @@ async function readPartialRefundDetails(
       ? pass.questions_total - toRevoke
       : Math.max(0, pass.questions_used - inProgress);
   return { refund, answered, inProgress, toRevoke };
+}
+
+export async function getSajuChatPendingDeposits(page: number) {
+  if (!(await requireAdmin())) return null;
+  const from = (page - 1) * SAJU_CHAT_PAGE_SIZE;
+  const db = createAdminClient();
+  const { data, error, count } = await db
+    .from("saju_chat_orders")
+    .select("id,user_id,depositor_name,deposit_due_at,amount", {
+      count: "exact",
+    })
+    .eq("payment_method", "bank_transfer")
+    .eq("payment_status", "pending")
+    .order("deposit_due_at")
+    .order("id")
+    .range(from, from + SAJU_CHAT_PAGE_SIZE - 1)
+    .returns<PendingDepositRow[]>();
+  const readError = "무통장 입금 대기 주문을 불러오지 못했습니다.";
+  if (error || !data || count === null) throw new Error(readError);
+
+  const ids = [
+    ...new Set(data.flatMap((row) => (row.user_id ? [row.user_id] : []))),
+  ];
+  const profiles = ids.length
+    ? await db
+        .from("profiles")
+        .select("id,name")
+        .in("id", ids)
+        .returns<ProfileName[]>()
+    : null;
+  if (profiles?.error) throw new Error(readError);
+  const names = new Map(
+    profiles?.data?.map((profile) => [profile.id, profile.name]),
+  );
+  const now = Date.now();
+  return {
+    count,
+    data: data.map(({ user_id, ...row }) => ({
+      ...row,
+      memberLabel: user_id
+        ? names.get(user_id)?.trim() || "등록된 이름 없음"
+        : "탈퇴 회원",
+      overdue:
+        row.deposit_due_at !== null && Date.parse(row.deposit_due_at) <= now,
+    })),
+  };
 }
 
 export async function getSajuChatPassList(filters: SajuChatFilters) {

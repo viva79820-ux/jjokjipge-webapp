@@ -1,49 +1,33 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import type { SajuChatPartialRefundDetails } from "@/lib/admin/saju-chat";
 import {
   applySajuChatPartialRefund,
   prepareSajuChatPartialRefund,
   voidSajuChatPartialRefund,
-  type SajuChatPartialRefundState,
 } from "@/lib/admin/saju-chat-partial-refund-actions";
 import { formatWon } from "@/lib/products/rules";
 
-const initialState = { success: false, message: "" };
-const fieldClass =
-  "block min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3";
+import { receiptFacts, RefundReceiptFields, ReviewForm } from "./review-form";
 
 export function SajuChatPartialRefundForm({
   orderId,
   details,
+  facts,
 }: {
   orderId: string;
   details: SajuChatPartialRefundDetails;
+  facts: [string, string][];
 }) {
   const { refund, answered, inProgress, toRevoke } = details;
-  const [prepare, prepareAction, preparing] = useActionState(
-    prepareSajuChatPartialRefund,
-    initialState,
-  );
-  const [apply, applyAction, applying] = useActionState(
-    applySajuChatPartialRefund,
-    initialState,
-  );
-  const [voidState, voidAction, voiding] = useActionState(
-    voidSajuChatPartialRefund,
-    initialState,
-  );
-  const busy = preparing || applying || voiding;
   const amount = refund?.expected_amount ?? null;
   const amountLabel = amount === null ? "미확정" : formatWon(amount);
 
   return (
     <section className="min-w-0 space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
       <h3 className="text-subtitle font-bold">부분 환불</h3>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 text-body">
+      <dl className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2 text-body wrap-anywhere">
         <dt className="text-muted">답변 완료</dt>
         <dd>{answered}개</dd>
         <dt className="text-muted">진행 중</dt>
@@ -80,7 +64,14 @@ export function SajuChatPartialRefundForm({
       ) : (
         <>
           {amount === null && (
-            <form action={prepareAction} className="space-y-3">
+            <ReviewForm
+              label={refund ? "금액 다시 확인" : "부분 환불 준비"}
+              action={prepareSajuChatPartialRefund}
+              review={(data) => ({
+                facts: [...facts, ...(refund ? [] : receiptFacts(data))],
+                confirm: refund ? "금액 확인" : "이 내용으로 준비",
+              })}
+            >
               <input type="hidden" name="orderId" value={orderId} />
               {refund ? (
                 <>
@@ -91,94 +82,48 @@ export function SajuChatPartialRefundForm({
                   </p>
                 </>
               ) : (
-                <PrepareFields />
+                <RefundReceiptFields />
               )}
-              <Button type="submit" disabled={busy}>
-                {preparing ? "부분 환불 준비 중" : "부분 환불 준비"}
-              </Button>
-              <ActionMessage state={prepare} />
-            </form>
+            </ReviewForm>
           )}
           {refund && (
             <>
               {amount !== null && (
-                <form action={applyAction} className="space-y-2">
+                <ReviewForm
+                  label="부분 환불 반영"
+                  action={applySajuChatPartialRefund}
+                  review={() => ({
+                    facts: [...facts, ["확정 금액", amountLabel]],
+                    confirm: "대조하고 반영",
+                  })}
+                >
                   <input type="hidden" name="refundId" value={refund.id} />
                   <p className="text-body text-muted">
                     포트원 콘솔에서 이 결제를 {amountLabel} 부분 취소한 뒤 아래
                     버튼을 누르세요.
                   </p>
-                  <Button type="submit" disabled={busy}>
-                    {applying
-                      ? "포트원 결과 확인 중"
-                      : "포트원 결과 확인 후 반영"}
-                  </Button>
-                  <ActionMessage state={apply} />
-                </form>
+                </ReviewForm>
               )}
-              <form action={voidAction} className="space-y-2">
+              <ReviewForm
+                label="준비 취소"
+                secondary
+                action={voidSajuChatPartialRefund}
+                review={() => ({
+                  facts: [...facts, ["확정 금액", amountLabel]],
+                  confirm: "준비 취소하기",
+                })}
+              >
                 <input type="hidden" name="refundId" value={refund.id} />
                 {amount !== null && (
                   <p className="text-caption text-muted">
                     포트원에서 아직 취소하지 않았을 때 준비를 취소하세요.
                   </p>
                 )}
-                <Button type="submit" variant="secondary" disabled={busy}>
-                  {voiding ? "준비 취소 중" : "준비 취소"}
-                </Button>
-              </form>
+              </ReviewForm>
             </>
-          )}
-          {voidState.success !== Boolean(refund) && (
-            <ActionMessage state={voidState} />
           )}
         </>
       )}
     </section>
-  );
-}
-
-function PrepareFields() {
-  const [receivedAt, setReceivedAt] = useState("");
-  const [basis, setBasis] = useState("");
-  return (
-    <>
-      <label className="block space-y-1 text-label">
-        접수 시각 (한국 시간)
-        <input
-          type="datetime-local"
-          name="receivedAt"
-          required
-          value={receivedAt}
-          onChange={(event) => setReceivedAt(event.target.value)}
-          className={fieldClass}
-        />
-      </label>
-      <label className="block space-y-1 text-label">
-        청약철회 판단 근거
-        <textarea
-          name="eligibilityBasis"
-          required
-          rows={3}
-          value={basis}
-          onChange={(event) => setBasis(event.target.value)}
-          className={`${fieldClass} py-2`}
-        />
-      </label>
-    </>
-  );
-}
-
-function ActionMessage({ state }: { state: SajuChatPartialRefundState }) {
-  if (!state.message) return null;
-  return (
-    <p
-      role={state.success ? "status" : "alert"}
-      className={
-        state.success ? "text-body text-brand-deep" : "text-body text-error"
-      }
-    >
-      {state.message}
-    </p>
   );
 }
