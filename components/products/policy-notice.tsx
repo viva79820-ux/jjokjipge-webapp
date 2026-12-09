@@ -26,12 +26,24 @@ export function ShopPolicyNotice({
         />
       ) : null}
       <div className="min-w-0 space-y-2">
-        {requiresShipping && (
+        {requiresShipping ? (
           <>
             {shopShippingLines.map((line) => (
               <p key={line}>{line}</p>
             ))}
             <p>{shopPolicyNotice}</p>
+          </>
+        ) : (
+          <>
+            <p>
+              배송 없는 상품이에요. 입금이 확인되면 영업일 2일 안에 상담사가
+              주문하신 휴대폰 번호로 문자를 보내 결과를 안내해요. 결과 안내 전에
+              취소하면 전액 환불돼요. 결과 안내를 시작하면 상담 제공이 시작돼
+              청약철회가 제한돼요.
+            </p>
+            <p>
+              영업일 2일 안에 결과를 안내하지 못하면 원하실 때 전액 환불돼요.
+            </p>
           </>
         )}
         <Link

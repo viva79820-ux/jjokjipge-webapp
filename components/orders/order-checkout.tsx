@@ -4,6 +4,7 @@ import {
   useActionState,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -11,6 +12,7 @@ import {
 import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { PhoneInput } from "@/components/booking/phone-input";
 import { OrderComplete } from "@/components/orders/order-complete";
+import { ShopPolicyNotice } from "@/components/products/policy-notice";
 import { Button } from "@/components/ui/button";
 import { createOrder } from "@/lib/orders/actions";
 import {
@@ -22,7 +24,12 @@ import {
   browserOrderDraftStorage,
   type OrderDraft,
 } from "@/lib/orders/checkout-draft";
-import { staleOrderMessage, unrecognizedOrderState } from "@/lib/orders/rules";
+import {
+  staleOrderMessage,
+  unrecognizedOrderState,
+  withdrawalAcknowledgmentField,
+  withdrawalAcknowledgmentMessage,
+} from "@/lib/orders/rules";
 import { loadCartProducts } from "@/lib/products/cart-actions";
 import {
   browserCartStorage,
@@ -172,6 +179,8 @@ export function OrderCheckout() {
     orderDraftServerSnapshot,
   );
   const [state, action, pending] = useActionState(submitOrder, initialState);
+  const acknowledgment = useRef<HTMLInputElement>(null);
+  const [acknowledgmentMissing, setAcknowledgmentMissing] = useState(false);
 
   function commitDraft(patch: Partial<OrderDraft>) {
     publishOrderDraft({ ...draft, ...patch });
@@ -317,7 +326,17 @@ export function OrderCheckout() {
 
       <OrderSummary viewed={viewed} />
 
-      <form action={action} className="space-y-7" noValidate>
+      <form
+        action={action}
+        className="space-y-7"
+        noValidate
+        onSubmit={(event) => {
+          if (requiresShipping || acknowledgment.current?.checked) return;
+          event.preventDefault();
+          setAcknowledgmentMissing(true);
+          acknowledgment.current?.focus();
+        }}
+      >
         <input ref={assignRequestKey} type="hidden" name="requestKey" />
         <input type="hidden" name="items" value={items} />
         <input type="hidden" name="shippingMode" value={viewed.shippingMode} />
@@ -505,6 +524,40 @@ export function OrderCheckout() {
             </p>
           ) : null}
         </div>
+
+        {!requiresShipping && (
+          <div className="space-y-2">
+            <ShopPolicyNotice requiresShipping={false} />
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 text-body">
+              <input
+                ref={acknowledgment}
+                type="checkbox"
+                name={withdrawalAcknowledgmentField}
+                value="true"
+                required
+                className="mt-1 size-5 shrink-0 scroll-mb-28 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                aria-invalid={acknowledgmentMissing || undefined}
+                aria-describedby={
+                  acknowledgmentMissing ? "order-withdrawal-error" : undefined
+                }
+                onChange={() => setAcknowledgmentMissing(false)}
+              />
+              <span>
+                (필수) 결과 안내를 시작하면 청약철회가 제한된다는 내용을
+                확인했습니다
+              </span>
+            </label>
+            {acknowledgmentMissing && (
+              <p
+                id="order-withdrawal-error"
+                role="alert"
+                className="text-caption text-error"
+              >
+                {withdrawalAcknowledgmentMessage}
+              </p>
+            )}
+          </div>
+        )}
 
         {!hideFieldErrors && state.errors?.items ? (
           <p role="alert" className="text-caption text-error">

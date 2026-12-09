@@ -6,6 +6,9 @@ export const staleOrderMessage =
   "주문서가 갱신됐어요. 새로고침 후 다시 주문해 주세요.";
 export const orderInputMessage = "입력한 주문 정보를 확인해 주세요.";
 export const noShippingOrderLabel = "배송 없음";
+export const withdrawalAcknowledgmentField = "withdrawalAcknowledgment";
+export const withdrawalAcknowledgmentMessage =
+  "청약철회 제한 안내를 확인해 주세요.";
 
 export function unrecognizedOrderState(error: unknown): OrderState | null {
   if (!error || typeof error !== "object") return null;
@@ -31,6 +34,10 @@ function scalar(form: FormData, key: string) {
   return values.length === 1 && typeof values[0] === "string"
     ? values[0]
     : null;
+}
+
+export function hasWithdrawalAcknowledgment(form: FormData) {
+  return scalar(form, withdrawalAcknowledgmentField) === "true";
 }
 
 function cleanSingleLine(

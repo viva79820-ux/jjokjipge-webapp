@@ -330,12 +330,15 @@ export async function ProductDetailPage({
           <Badge>{row.is_sold_out ? "품절" : "판매 가능"}</Badge>
           {row.is_limited ? <Badge>한정판매</Badge> : null}
         </div>
+        {!row.requires_shipping && (
+          <ShopPolicyNotice requiresShipping={false} />
+        )}
       </header>
       {row.is_sold_out && (
         <p className="text-body text-muted">{cartMessages.soldOutNote}</p>
       )}
       <ProductCartActions productId={row.id} soldOut={row.is_sold_out} />
-      <ShopPolicyNotice requiresShipping={row.requires_shipping} />
+      {row.requires_shipping && <ShopPolicyNotice />}
       <p className="text-body text-muted">
         {row.requires_shipping
           ? cartMessages.checkout

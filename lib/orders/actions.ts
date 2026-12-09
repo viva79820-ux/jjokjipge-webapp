@@ -10,11 +10,13 @@ import {
   productShippingMode,
 } from "@/lib/products/rules";
 import {
+  hasWithdrawalAcknowledgment,
   isOrderNumber,
   orderInputMessage,
   parseOrderAddress,
   parseOrderForm,
   staleOrderMessage,
+  withdrawalAcknowledgmentMessage,
 } from "./rules";
 import type { OrderField, OrderState, OrderStatus } from "./types";
 
@@ -112,6 +114,11 @@ export async function createOrder(
       ? { errors: parsed.errors, message: orderInputMessage }
       : { errors: parsed.errors };
 
+  const displayedMode = formData.get("shippingMode");
+  const acknowledged = hasWithdrawalAcknowledgment(formData);
+  if (displayedMode === "no-shipping" && !acknowledged)
+    return { message: withdrawalAcknowledgmentMessage };
+
   try {
     const db = createAdminClient();
     const values = parsed.values;
@@ -139,11 +146,17 @@ export async function createOrder(
         return { message: soldOutMessage };
       const mode = productShippingMode(products.data);
       if (mode === "mixed") return { message: mixedShippingMessage };
-      const displayedMode = formData.get("shippingMode");
-      if (displayedMode !== null && displayedMode !== mode)
-        return { message: staleOrderMessage };
       requiresShipping = mode === "shipping";
     }
+    if (!requiresShipping && !acknowledged)
+      return { message: withdrawalAcknowledgmentMessage };
+    if (
+      !existing.data &&
+      displayedMode !== null &&
+      displayedMode !== (requiresShipping ? "shipping" : "no-shipping")
+    )
+      return { message: staleOrderMessage };
+
     const errors: NonNullable<OrderState["errors"]> = {};
     const address = requiresShipping
       ? parseOrderAddress(formData, errors)

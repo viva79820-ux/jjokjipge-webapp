@@ -72,6 +72,7 @@ function harness({
   existing = () => null,
 } = {}) {
   const calls = [];
+  const reads = [];
   const defaultResult = [
     {
       order_number: orderNo,
@@ -99,6 +100,7 @@ function harness({
                 return this;
               },
               async maybeSingle() {
+                reads.push(table);
                 return { data: existing(), error: null };
               },
             };
@@ -127,6 +129,7 @@ function harness({
             },
             async in(column, ids) {
               assert.equal(column, "id");
+              reads.push(table);
               return {
                 data: products ?? ids.map(() => ({ requires_shipping: true })),
                 error: null,
@@ -163,7 +166,7 @@ function harness({
       },
     },
   });
-  return { ...actions, calls };
+  return { ...actions, calls, reads };
 }
 
 test("주문 입력은 연락처·배송지와 상품 ID·수량만 정규화한다", () => {
@@ -325,16 +328,67 @@ test("배송 없는 주문은 주소를 보내지 않고 상품 설정 변경 �
       };
     },
   });
-  const form = validForm();
+  const form = validForm({
+    shippingMode: "no-shipping",
+    withdrawalAcknowledgment: "true",
+  });
   for (const name of ["postalCode", "addressLine1", "addressLine2"])
     form.delete(name);
   const first = await tool.createOrder({}, form);
   assert.equal(first.success.requiresShipping, false);
   assert.equal(first.success.total, 24000);
   products[0].requires_shipping = true;
-  const retry = await tool.createOrder({}, validForm());
+  const retry = await tool.createOrder({}, form);
   assert.equal(retry.success.requiresShipping, false);
   assert.equal(retry.success.replayed, true);
+  assert.equal(
+    Object.hasOwn(tool.calls[0][1], "withdrawalAcknowledgment"),
+    false,
+  );
+});
+
+test("배송 없는 주문서에서 확인이 누락되거나 잘못되면 DB를 호출하지 않는다", async () => {
+  const tool = harness({ products: [{ requires_shipping: false }] });
+  for (const values of [
+    [],
+    ["false"],
+    ["true", "false"],
+    ["true", "true"],
+    [" true"],
+  ]) {
+    const form = validForm({ shippingMode: "no-shipping" });
+    for (const value of values) form.append("withdrawalAcknowledgment", value);
+    assert.deepEqual(await tool.createOrder({}, form), {
+      message: "청약철회 제한 안내를 확인해 주세요.",
+    });
+  }
+  assert.deepEqual(tool.reads, []);
+  assert.deepEqual(tool.calls, []);
+});
+
+test("배송 표시를 누락하거나 바꿔도 서버가 배송 없는 주문의 확인을 요구한다", async () => {
+  const expected = { message: "청약철회 제한 안내를 확인해 주세요." };
+  const tool = harness({ products: [{ requires_shipping: false }] });
+  assert.deepEqual(await tool.createOrder({}, validForm()), expected);
+  assert.deepEqual(
+    await tool.createOrder({}, validForm({ shippingMode: "shipping" })),
+    expected,
+  );
+  assert.deepEqual(tool.calls, []);
+
+  const retry = harness({ existing: () => ({ requires_shipping: false }) });
+  assert.deepEqual(await retry.createOrder({}, validForm()), expected);
+  assert.deepEqual(retry.calls, []);
+});
+
+test("배송 상품 주문은 청약철회 제한 확인이 없어도 배송지와 함께 접수한다", async () => {
+  const tool = harness();
+  const state = await tool.createOrder(
+    {},
+    validForm({ shippingMode: "shipping" }),
+  );
+  assert.equal(state.success.requiresShipping, true);
+  assert.equal(tool.calls[0][1].p_postal_code, "41911");
 });
 
 test("섞인 상품은 RPC 호출 전에 막고 DB의 동시 변경 오류도 같은 안내를 보여 준다", async () => {
@@ -360,7 +414,13 @@ test("섞인 상품은 RPC 호출 전에 막고 DB의 동시 변경 오류도 �
 test("상품 배송 설정이 주문서와 달라지면 갱신을 안내한다", async () => {
   const tool = harness();
   assert.deepEqual(
-    await tool.createOrder({}, validForm({ shippingMode: "no-shipping" })),
+    await tool.createOrder(
+      {},
+      validForm({
+        shippingMode: "no-shipping",
+        withdrawalAcknowledgment: "true",
+      }),
+    ),
     { message: rules.staleOrderMessage },
   );
   assert.equal(tool.calls.length, 0);
