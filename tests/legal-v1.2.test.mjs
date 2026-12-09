@@ -62,17 +62,33 @@ test("대화 상담의 개인정보 처리, 이용 조건과 환불 조건을 �
   assert.match(terms, /답변을 만들기 위해 AI 업체로 전송/);
 });
 
-test("천사샵 타로 상담의 개인정보 처리 목적과 환불 조건을 공개한다", () => {
+test("천사샵 타로 상담의 개인정보 처리 목적, 항목, 보유 기간과 파기 방법을 공개한다", () => {
   const privacy = readLegalDocument("privacy-policy");
+
+  assert.match(
+    privacy,
+    /^- 천사샵 주문: 주문 접수, 입금 확인, 상품 배송, 타로 상담 결과 작성과 문자 안내, 주문 조회$/m,
+  );
+  assert.match(
+    privacy,
+    /^- 천사샵 타로 상담 상품 주문: \(필수\) 생년월일\(양력·음력, 윤달 여부\), 태어난 시각 또는 모름 여부, 성별, 궁금한 점\. 궁금한 점에는 다른 사람의 개인정보나 민감한 정보를 적지 않도록 주문 화면에서 안내합니다\.$/m,
+  );
+  assert.match(
+    privacy,
+    /^- 타로 상담 정보\(생년월일·태어난 시각·성별·궁금한 점\): 주문일로부터 1년$/m,
+  );
+  assert.match(
+    privacy,
+    /^- 타로 상담 정보는 주문일로부터 1년이 지나면 매일 자동으로 지웁니다\.$/m,
+  );
+});
+
+test("천사샵 타로 상담의 환불 조건을 공개한다", () => {
   const refund = readLegalDocument("refund-policy");
   const heading = "## 천사샵 타로 상담 상품(배송 없는 상품)";
   const sections = refund.replaceAll("\r\n", "\n").split(/\n(?=## )/);
   const tarot = sections.find((section) => section.startsWith(`${heading}\n`));
 
-  assert.match(
-    privacy,
-    /^- 천사샵 주문: 주문 접수, 입금 확인, 상품 배송, 배송 없는 상품\(타로 상담\)의 결과 문자 안내, 주문 조회$/m,
-  );
   assert.ok(tarot, "천사샵 타로 상담 상품 절이 있어야 한다");
   assert.match(tarot, /입금이 확인된 날부터 영업일 2일 안에 상담사가/);
   assert.match(
@@ -87,11 +103,7 @@ test("천사샵 타로 상담의 개인정보 처리 목적과 환불 조건을 
 
 test("법적 문서 세 개에 미확정 자리표시가 없다", () => {
   for (const [name] of documents) {
-    assert.doesNotMatch(
-      readLegalDocument(name),
-      /\[확인 필요\]|확정 필요\]/,
-      name,
-    );
+    assert.doesNotMatch(readLegalDocument(name), /\[확인|확정 필요\]/, name);
   }
 });
 
