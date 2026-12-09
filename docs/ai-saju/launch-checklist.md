@@ -20,7 +20,9 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 | --- | --- | --- | --- | --- | --- |
 | `newyear` | 신년운세 | 2027년 신년운세 | 19,900원 | 없음 | 노출 |
 | `love-marriage` | 연애·결혼 사주 | 연애·결혼 사주 | 39,800원 | 79,000원 | 노출 |
-| `traditional-saju` | 정통 종합사주 | 정통 종합사주 | 29,900원 | 없음 | 숨김. 1/1에 노출 전환 |
+| `traditional-saju` | 정통 종합사주 | 정통 종합사주 | 29,900원 | 없음 | 숨김. 12/9 오후 테스트 결제 전에 관리자 화면에서 노출로 전환 예정 |
+
+운영 AI 사주 공개 스위치(`AI_SAJU_ENABLED`)가 꺼져 있어 정통 종합사주를 노출로 바꿔도 손님에게는 준비 중 화면이 보인다.
 
 최종 이름과 분야는 `components/ai-saju/shell/characters.ts`와 `components/ai-saju/characters/intro-only-characters.ts` 기준이다.
 
@@ -34,7 +36,7 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 | `seonnyeo` | 선녀보살 | 연애, 궁합, 재회. 기존 연애·결혼 사주와 대화 유지 |
 
 - 관리자 "AI 상담사 이름" 메뉴는 [반영 대기]. 기준 main에는 이름 저장 표 마이그레이션이 있고 메뉴는 `origin/feat/admin-saju-character-names`의 `cdccc6e`에 있다.
-- 천사샵 타로 상품 3개는 배송 없는 상품이며 무통장입금 방식이다(12/9 확인 기록). [결정 대기: 결과 전달 방법]
+- 천사샵 타로 상품 3개는 배송 없이 무통장입금으로 결제한다. 입금 확인 후 영업일 2일 안에 상담사가 문자로 결과를 안내한다. 처리방침·환불 방침 반영과 상품 등록은 [진행 중]이다.
 
 ## 대화 탭 방침 사전 안내
 
@@ -130,6 +132,8 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 ### 법적 문서 v1.2
 
+- 통신판매업 신고번호 [진행 중]. 화면 표시를 "신고 준비 중"으로 바꾸는 중이다. 1/1 판매 시작 전에 통신판매업 신고를 완료하고 화면에 신고번호를 반영한다. [전자상거래법 제12조](https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1027063205)
+
 12/30에 운영의 세 주소를 다시 연다. 첫머리에 `버전 1.2`와 `시행일 2027년 1월 1일`이 있어야 한다. `{{`가 남아 있으면 안 된다.
 
 | 주소                                  | 원문                                |
@@ -158,7 +162,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 2. 1절에서 크레딧과 키 월 한도를 확인하고, 검수에서 통과한 공개용 AI 제공자 설정을 적용한다 (`lib/ai/index.ts`, `docs/ai-saju/operations.md` 5절).
 3. 그 Production 배포를 빌드 캐시 없이 다시 배포한다. `NEXT_PUBLIC_` 값은 빌드에 들어가므로 캐시가 있으면 결제창 설정이 빠질 수 있다 (`docs/ai-saju/operations.md` 3절).
 4. `https://angelsaju.com/ai-saju`의 제목 "내 사주, 무료로 먼저 보기"와 `/ai-saju/chat`의 제목 "대화", 버튼 "대화하기"를 확인한다. `/ai-saju/chat/mago`, `/ai-saju/chat/seonnyeo`, `/ai-saju/chat/todak`, `/ai-saju/chat/cheongnam`, `/ai-saju/chat/dosa`, `/ai-saju/chat/dasibom`에서 대화방이 열리는지 확인한다. "AI 사주는 준비 중이에요"나 "대화 · 준비 중"이 보이면 해당 스위치가 적용된 배포인지 확인한다.
-5. 1/1에 방금 배포한 운영 관리자 `/admin/saju-products`에서 `traditional-saju`를 열고 노출로 바꿔 저장한다. `newyear`와 `love-marriage`는 노출 상태를 확인하고 숨김이면 노출로 저장한다. 손님 창에서 `/ai-saju`를 다시 열어 세 카드의 이름·가격·시작 주소를 확인한다. 손님 목록 캐시는 배포별이므로 운영 관리자에서 저장한다 (`app/admin/(panel)/saju-products/editor.tsx`, `docs/ai-saju/operations.md` 4절).
+5. 1/1에 운영 관리자 `/admin/saju-products`에서 세 상품(신년운세·연애·결혼 사주·정통 종합사주)의 노출 상태를 확인한다. 손님 창에서 `/ai-saju`를 다시 열어 세 카드의 이름·가격·시작 주소를 확인한다 (`app/admin/(panel)/saju-products/editor.tsx`, `docs/ai-saju/operations.md` 4절).
 6. `https://angelsaju.com/sitemap.xml`을 연다. 켜면 sitemap.xml에 `/ai-saju`가 들어간다(하위 주소는 넣지 않음). `/ai-saju`가 있는지 본다 (`lib/sitemap/entries.ts`, `app/sitemap.ts`).
 
 ## 3. 공개 전 결과지·대화 검수
@@ -172,15 +176,15 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 검수 이력 근거는 상위 프로젝트 폴더의 `_인수자료/인수인계_20261207.md`다.
 
-12/30에 세 상품을 각각 한 번 검수한다. 정통 종합사주는 운영에서 숨김이다. 운영 노출 상태를 유지하면서 시작 주소부터 검수할 환경과 방법은 [확인 필요]다. 검수 경로를 확보하지 못하면 공개를 보류한다. 손님 이름·연락처·생년월일은 쓰지 않는다. 이름은 `[테스트]`로 시작한다. 이름은 30자까지다 (`lib/ai-saju/order-rules.ts`).
+12/30에 세 상품을 각각 한 번 검수한다. 손님 이름·연락처·생년월일은 쓰지 않는다. 이름은 `[테스트]`로 시작한다. 이름은 30자까지다 (`lib/ai-saju/order-rules.ts`).
 
 | 상품           | 주소                           | 이름           | 캐릭터                | 결과지 큰 제목                 |
 | -------------- | ------------------------------ | -------------- | --------------------- | ------------------------------ |
-| 2027년 신년운세 | `/ai-saju/start/newyear`       | `[테스트]신년` | 마고할머니, 배지 "AI" | `[테스트]신년님의 2027년 신년운세` (목표, [확인 필요]) |
+| 2027년 신년운세 | `/ai-saju/start/newyear`       | `[테스트]신년` | 마고할머니, 배지 "AI" | `[테스트]신년님의 2027년` |
 | 연애·결혼 사주 | `/ai-saju/start/love-marriage` | `[테스트]연애` | 선녀보살, 배지 "AI"   | `[테스트]연애님의 애정·결혼운` |
 | 정통 종합사주 | `/ai-saju/start/traditional-saju` | `[테스트]정통` | 쪽집게도사, 배지 "AI" | `[테스트]정통님의 정통 종합사주` |
 
-신년 결과지 제목 목표는 `[테스트]신년님의 2027년 신년운세`다. [확인 필요] 기준 main의 `components/ai-saju/report/report-text.ts`는 “2027년”까지만 표시한다. `origin/fix/ai-saju-report-newyear-name`의 `752acc8` 반영과 실제 화면을 확인한다. 12/30과 1/1의 신년 대상 해는 모두 2027이다 (`lib/ai-saju/order-data.ts`의 `targetYearFor`).
+신년 결과지 배지와 생성 상태에 표시되는 상품명 "2027년 신년운세"는 main `8eff17f9456a561c39df2520f5df97ea30944791`에 반영됐다. 큰 제목은 "…님의 2027년"을 유지한다. 12/30과 1/1의 신년 대상 해는 모두 2027이다 (`lib/ai-saju/order-data.ts`의 `targetYearFor`).
 
 세 상품의 공통 입력은 양력 1990년 5월 13일, 태어난 시간 모름, 성별은 여성 또는 남성 중 하나다. "(필수) 개인정보 수집·이용 동의"를 켠다. 휴대폰은 `010`으로 시작하는 11자리다. 실제 손님 번호는 쓰지 않는다. 상품마다 번호를 다르게 하면 다시 보기가 1건으로 바로 열린다 (`lib/ai-saju/order-rules.ts`, `components/ai-saju/start/input-step.tsx`).
 
