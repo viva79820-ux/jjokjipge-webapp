@@ -147,15 +147,21 @@ function ConsultDatePart({
   maxLength,
   error,
   disabled,
+  errorBelowRow,
 }: (typeof dateParts | typeof timeParts)[number] & {
   error?: string;
   disabled?: boolean;
+  errorBelowRow?: boolean;
 }) {
   const [value, setValue] = useState("");
   const id = `order-${name}`;
   return (
     <div className="min-w-0 flex-[1_1_5em]">
-      <Field id={id} label={label} error={disabled ? undefined : error}>
+      <Field
+        id={id}
+        label={label}
+        error={disabled || errorBelowRow ? undefined : error}
+      >
         <input
           id={id}
           name={name}
@@ -200,9 +206,11 @@ function OrderConsultFields({
                 key={part.name}
                 {...part}
                 error={errorFor(part.name)}
+                errorBelowRow={part.name === "birthDay"}
               />
             ))}
           </div>
+          <FieldError id="order-birthDay" error={errorFor("birthDay")} />
         </fieldset>
         <Field
           id="order-calendar"
@@ -278,7 +286,7 @@ function OrderConsultFields({
           error={errorFor("question")}
         >
           <p id="order-question-hint" className="text-caption text-muted">
-            다른 사람의 이름·연락처 등 개인정보는 적지 마세요
+            다른 사람의 개인정보나 민감한 정보는 적지 마세요
           </p>
           <textarea
             id="order-question"

@@ -35,6 +35,8 @@ const lastLunarBirthYear = 2099;
 const lunarBirthYearMessage =
   "음력 생년월일은 양력으로 바꿨을 때 1900~2099년인 날짜를 입력해 주세요.";
 const pastBirthDateMessage = "생년월일은 어제까지의 날짜로 입력해 주세요.";
+const underageOrderMessage =
+  "만 14세 미만은 법정대리인 동의가 필요해 온라인으로 주문할 수 없어요. 매장으로 문의해 주세요.";
 const solarMonthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 function scalar(form: FormData, key: string) {
@@ -122,6 +124,11 @@ async function parseBirthDate(
 
   if (birthDate >= today || solarDate >= today) {
     errors.birthDay = pastBirthDateMessage;
+    return null;
+  }
+  const ageCutoff = `${Number(today.slice(0, 4)) - 14}${today.slice(4)}`;
+  if (solarDate > ageCutoff) {
+    errors.birthDay = underageOrderMessage;
     return null;
   }
   return birthDate;
