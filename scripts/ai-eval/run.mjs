@@ -1078,7 +1078,7 @@ function mockReportData(request) {
   const end = userText.lastIndexOf("}");
   const material = JSON.parse(userText.slice(start, end + 1));
   const toc = Array.isArray(material.toc) ? material.toc : [];
-  const newyear = material.product === "신년 종합운";
+  const newyear = Array.isArray(material.month_flows);
   const sentence = mago
     ? "올해는 마음을 급히지 않고 차근차근 살피면 된데이. "
     : "올해는 마음을 급히지 않고 차근차근 살피면 좋아요. ";

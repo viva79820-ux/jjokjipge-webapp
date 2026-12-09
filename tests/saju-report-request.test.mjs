@@ -179,7 +179,7 @@ function report(headings, overrides = {}, productSlug = "newyear") {
 
 test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다", () => {
   const request = requestOf(ask({}));
-  assert.equal(REPORT_PROMPT_VERSION, "report-v4");
+  assert.equal(REPORT_PROMPT_VERSION, "report-v5");
   assert.equal(request.schemaName, REPORT_SCHEMA_NAME);
   assert.equal(request.schemaName, "saju_report");
   assert.equal(request.schema, REPORT_SCHEMA);
@@ -188,11 +188,18 @@ test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다
   assert.equal(request.messages[0].role, "system");
   assert.equal(
     request.messages[0].content,
-    `${COMMON_RULES}\n\n${CHARACTER_VOICE.mago()}\n\n${PRODUCT_GUIDE.newyear}`,
+    `${COMMON_RULES}\n\n${CHARACTER_VOICE.mago()}\n\n${PRODUCT_GUIDE.newyear("2027년 신년운세")}`,
   );
   assert.match(request.messages[0].content, /마고할머니/);
-  assert.match(request.messages[0].content, /신년 종합운/);
+  assert.match(request.messages[0].content, /2027년 신년운세/);
   assert.match(request.messages[0].content, /보래이/);
+  assert.deepEqual(
+    Array.from(
+      request.messages[0].content.matchAll(/^\d\. (.+?):/gm),
+      (match) => match[1],
+    ).slice(-5),
+    NEWYEAR_TOC,
+  );
 
   const { data } = materialOf(request);
   assert.deepEqual(Object.keys(data), [
@@ -209,7 +216,7 @@ test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다
     "year_flows",
     "month_flows",
   ]);
-  assert.equal(data.product, "신년 종합운");
+  assert.equal(data.product, "2027년 신년운세");
   assert.deepEqual(data.toc, NEWYEAR_TOC);
   assert.equal(data.gender, "남성");
   assert.equal(data.age_band, "20대");
@@ -275,6 +282,12 @@ test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다
   assert.equal(Object.hasOwn(data.month_flows[0], "startUtcMs"), false);
 });
 
+test("신년운세 상품명에는 요청의 대상 연도가 들어간다", () => {
+  const request = requestOf(ask({ targetYear: 2028 }));
+  assert.match(request.messages[0].content, /상품: 2028년 신년운세/);
+  assert.equal(materialOf(request).data.product, "2028년 신년운세");
+});
+
 test("연애 요청은 선녀 말투와 3년 흐름을 담는다", () => {
   const request = requestOf(
     ask({
@@ -312,7 +325,7 @@ test("정통 종합사주 요청은 도사 말투와 원국, 올해 세운만 �
     `${COMMON_RULES}\n\n${CHARACTER_VOICE.dosa()}\n\n${guide}`,
   );
   assert.match(prompt, /캐릭터: 쪽집게도사/);
-  assert.match(prompt, /차분한 존댓말/);
+  assert.match(prompt, /차분한 합니다체/);
   assert.match(prompt, /시주를 추측하지 않는다/);
   assert.match(
     guide,
@@ -500,8 +513,8 @@ test("결과지 검사는 목차 5개와 글자 수를 지킨다", () => {
   );
 });
 
-test("결과지 v4 프롬프트는 분기 기준과 금융·건강 규칙을 담는다", () => {
-  assert.equal(REPORT_PROMPT_VERSION, "report-v4");
+test("결과지 v5 프롬프트는 분기 기준과 금융·건강 규칙을 담는다", () => {
+  assert.equal(REPORT_PROMPT_VERSION, "report-v5");
   assert.match(COMMON_RULES, /11\. headline은 그 해를 한 줄로 말하는/);
   assert.match(
     COMMON_RULES,
@@ -514,15 +527,15 @@ test("결과지 v4 프롬프트는 분기 기준과 금융·건강 규칙을 담
     COMMON_RULES,
     /14\. 예금·적금·주식·코인·보험 같은 구체적 금융상품이나 투자를 권하지 않는다/,
   );
+  assert.match(COMMON_RULES, /15\. 건강은 .* 같은 일반 조언까지만 쓴다/);
   assert.match(
-    COMMON_RULES,
-    /15\. 병이나 사고를 예측하거나 병명을 말하지 않는다/,
+    PRODUCT_GUIDE.newyear("2027년 신년운세"),
+    /달 이름은 "양력 2월\(입춘 뒤\)"/,
   );
-  assert.match(PRODUCT_GUIDE.newyear, /달 이름은 "양력 2월\(입춘 뒤\)"/);
 });
 
 test("신년 결과지 프롬프트는 달력 분기 대신 1분기(2~4월)를 쓴다", () => {
-  const prompt = PRODUCT_GUIDE.newyear;
+  const prompt = PRODUCT_GUIDE.newyear("2027년 신년운세");
   assert.equal(prompt.includes("1~3월"), false);
   assert.equal(prompt.includes("10~12월"), false);
   assert.match(prompt, /1분기\(2~4월\)/);

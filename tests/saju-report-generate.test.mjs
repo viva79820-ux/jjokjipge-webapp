@@ -495,7 +495,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
   assert.equal(usage.entries.length, 1);
   assert.equal(usage.entries[0].kind, "report");
   assert.equal(usage.entries[0].orderId, ORDER_ID);
-  assert.equal(usage.entries[0].promptVersion, "report-v4");
+  assert.equal(usage.entries[0].promptVersion, "report-v5");
   assert.equal(usage.entries[0].result.ok, true);
   assert.deepEqual(state.inserts, [
     {
@@ -506,7 +506,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
       input_tokens: 1200,
       output_tokens: 800,
       cost_usd: 0.011,
-      prompt_version: "report-v4",
+      prompt_version: "report-v5",
     },
   ]);
   assert.deepEqual(
@@ -545,7 +545,7 @@ test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => 
   assert.deepEqual(result, { ok: true, status: "ready" });
   assert.equal(usage.entries.length, 1);
   assert.equal(state.inserts.length, 1);
-  assert.equal(state.inserts[0].prompt_version, "report-v4");
+  assert.equal(state.inserts[0].prompt_version, "report-v5");
   assert.match(ai.calls[0].messages[0].content, /캐릭터: 달빛 상담사\./);
   assert.doesNotMatch(ai.calls[0].messages[0].content, /선녀보살/);
 });
@@ -625,6 +625,24 @@ test("강조 문구와 달 칸이 어긋나도 받은 JSON 그대로 저장한�
   assert.equal(ai.calls.length, 1);
   assert.deepEqual(state.inserts[0].content, content);
   assert.equal(orderRow().report_status, "ready");
+});
+
+test("신년운세 목차 제목이나 순서가 다르면 생성 전에 거절하고 코드를 남긴다", async () => {
+  for (const toc of [
+    ["다른 제목", ...NEWYEAR_TOC.slice(1)],
+    [...NEWYEAR_TOC].reverse(),
+  ]) {
+    seed({ product: { toc } });
+    const { result, logs } = await captureErrors(() =>
+      generateSajuReport(ORDER_ID),
+    );
+
+    assert.deepEqual(result, { ok: false, error: "invalid_output" });
+    assert.equal(orderRow().report_status, "failed");
+    assert.equal(ai.calls.length, 0);
+    assert.equal(state.inserts.length, 0);
+    assert.match(JSON.stringify(logs), /heading_mismatch/);
+  }
 });
 
 test("첫 응답이 목차와 다르면 한 번 더 시도한다", async () => {
@@ -912,7 +930,7 @@ test("mock 고정 답은 신년 결과지 검사를 통과하고 저장 제약�
     assert.equal(state.inserts.length, 1);
     const row = state.inserts[0];
     assertStoredReport(row);
-    assert.equal(row.prompt_version, "report-v4");
+    assert.equal(row.prompt_version, "report-v5");
     assert.equal(validateJsonSchema(REPORT_SCHEMA, row.content), null);
     assert.deepEqual(
       validateReportContent(row.content, NEWYEAR_TOC, "newyear"),

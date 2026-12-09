@@ -1189,7 +1189,11 @@ test("사용량 기록은 kind chat이고 질문 본문을 넣지 않는다", as
     const row = state.usage[0];
     assert.equal(row.kind, "chat");
     assert.equal(row.order_id, null);
-    assert.equal(row.prompt_version, "chat-v2");
+    assert.equal(row.prompt_version, "chat-v3");
+    const savedAnswer = state.messages.find(
+      (message) => message.role === "assistant",
+    );
+    assert.equal(savedAnswer?.prompt_version, "chat-v3");
     assert.equal(row.ok, true);
     assert.equal(row.provider, "mock");
     const dumped = JSON.stringify(state.usage) + JSON.stringify(logs);

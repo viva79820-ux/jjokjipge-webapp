@@ -2,7 +2,7 @@
 
 import type { ChatMessageView } from "@/components/ai-saju/chat/types";
 
-export const CHAT_PROMPT_VERSION = "chat-v2";
+export const CHAT_PROMPT_VERSION = "chat-v3";
 
 export const CHAT_SCHEMA_NAME = "saju_chat_answer";
 
