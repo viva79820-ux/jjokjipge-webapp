@@ -90,7 +90,6 @@ export function sajuPaymentStatusLabel(
         : "입금 대기";
     }
     if (row.payment_status === "paid") return "입금 확인";
-    if (row.payment_status === "cancelled") return "취소(미입금)";
   }
   return sajuLabel(sajuPaymentStatusLabels, row.payment_status);
 }
