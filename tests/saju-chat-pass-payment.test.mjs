@@ -38,6 +38,7 @@ function model(options = {}) {
   const order = {
     id: orderId,
     payment_id: paymentId,
+    payment_method: "portone_test",
     payment_status: "pending",
     amount: 9900,
     currency: "KRW",
@@ -143,6 +144,23 @@ test("검증한 승인 시각을 대기 주문에 저장한 뒤 상담권을 발
   assert.deepEqual(db.calls, ["read", "verify", "save", "issue"]);
   assert.equal(db.order.paid_at, paidAt);
   assert.equal(db.saved(), 1);
+});
+
+test("무통장 대기·발급 주문은 포트원 결제 검증이나 상담권 발급을 거치지 않는다", async () => {
+  for (const payment_status of ["pending", "paid"]) {
+    const db = model({
+      order: {
+        payment_method: "bank_transfer",
+        payment_id: null,
+        payment_status,
+      },
+    });
+    assert.deepEqual(await db.confirm(orderId), {
+      ok: false,
+      reason: "order_not_found",
+    });
+    assert.deepEqual(db.calls, ["read"]);
+  }
 });
 
 test("유효하지 않은 주문 ID 또는 없는 주문은 결제를 확인하지 않는다", async () => {
