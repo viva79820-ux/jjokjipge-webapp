@@ -21,6 +21,14 @@ import { formatWon } from "@/lib/products/rules";
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
+// Keep the portrait near twice the app width on 3x screens.
+const portraitSizes = [
+  "(min-resolution: 3dppx) and (hover: hover) and (pointer: fine) min(calc(100vw * 2 / 3), 373px)",
+  "(min-resolution: 3dppx) min(calc(100vw * 2 / 3), 683px)",
+  "(hover: hover) and (pointer: fine) min(100vw, 560px)",
+  "min(100vw, 1024px)",
+].join(", ");
+
 const virtualCounselorNote =
   "AI가 만든 가상 상담사예요. 사람 선생님이 아니에요.";
 
@@ -63,8 +71,9 @@ export function CharacterIntro({
           src={portrait}
           alt={`${characterName} 이미지`}
           fill
-          priority
-          sizes="(min-width: 1024px) 560px, 100vw"
+          loading="eager"
+          fetchPriority="high"
+          sizes={portraitSizes}
           className="object-cover"
           style={{ objectPosition: isIntroOnly ? "center 7%" : "center 18%" }}
         />
@@ -73,7 +82,7 @@ export function CharacterIntro({
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              "linear-gradient(to top, var(--color-foreground) 0%, color-mix(in srgb, var(--color-foreground) 82%, transparent) 38%, transparent 72%)",
+              "linear-gradient(to top, var(--color-foreground) 0%, color-mix(in srgb, var(--color-foreground) 82%, transparent) 46%, transparent 72%)",
           }}
         />
         <div className="relative z-10 flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col justify-end gap-3.5 break-keep px-4 py-5 wrap-anywhere @3xl/app:px-6">

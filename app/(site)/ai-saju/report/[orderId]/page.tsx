@@ -63,6 +63,7 @@ async function ReportRoute({
       <ReportStatus
         key={view.orderId}
         orderId={view.orderId}
+        paymentMethod={view.paymentMethod}
         reportStatus={view.reportStatus}
         productSlug={view.productSlug}
         characterKey={view.characterKey}

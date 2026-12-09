@@ -10,6 +10,7 @@ export const staticSitemapPaths = [
   "/contents",
   "/reviews",
   "/support",
+  "/notices",
   "/terms",
   "/privacy",
   "/refund-policy",
@@ -112,23 +113,26 @@ export function withoutDisabledAiSajuUrls(
   entries: MetadataRoute.Sitemap,
   enabled: boolean,
 ): MetadataRoute.Sitemap {
-  const kept = entries.filter((entry) => !isAiSajuSitemapUrl(entry.url));
+  const kept = entries.filter((entry) => {
+    const path = sitemapPathname(entry.url);
+    if (path === "/ai-saju") return false;
+    if (!path.startsWith("/ai-saju/")) return true;
+    return (
+      enabled &&
+      (path === "/ai-saju/chat" ||
+        /^\/ai-saju\/(characters|start)\/[a-z0-9-]+$/.test(path))
+    );
+  });
   if (!enabled) return kept;
-  // 대화 탭(/ai-saju/chat)은 2027-01-31 공식 오픈이라 사이트맵에 넣지 않는다.
   return [...kept, { url: new URL("/ai-saju", productionOrigin).href }];
 }
 
-function isAiSajuSitemapUrl(url: string) {
-  let pathname = "";
+function sitemapPathname(url: string) {
   try {
-    pathname = new URL(url).pathname;
+    return new URL(url).pathname.replace(/\/$/, "");
   } catch {
-    return false;
+    return "";
   }
-  if (pathname.length > 1 && pathname.endsWith("/")) {
-    pathname = pathname.slice(0, -1);
-  }
-  return pathname === "/ai-saju" || pathname.startsWith("/ai-saju/");
 }
 
 export async function sitemapEntries(

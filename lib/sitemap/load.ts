@@ -1,11 +1,19 @@
 import "server-only";
 import { cacheLife } from "next/cache";
+import { sajuCharacterKeys } from "@/lib/ai-saju/character-names";
+import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import { getAiSajuProducts } from "@/lib/ai-saju/products";
 import { publicClassList } from "@/lib/classes/data";
 import { listPublicCounselors } from "@/lib/data/counselors";
 import { listPublicLectures } from "@/lib/lectures/public";
 import { noticeList } from "@/lib/notices/data";
 import { publicProductList } from "@/lib/products/data";
-import { buildSitemap, type SitemapSources } from "@/lib/sitemap/entries";
+import {
+  buildSitemap,
+  sitemapEntries,
+  type SitemapSources,
+} from "@/lib/sitemap/entries";
+import { productionOrigin } from "@/lib/site-origin";
 
 const maxPages = 500;
 
@@ -61,5 +69,24 @@ async function loadSources(): Promise<SitemapSources> {
 export async function loadPublicSitemap() {
   "use cache";
   cacheLife("hours");
-  return buildSitemap(await loadSources());
+
+  const aiSajuEnabled = isAiSajuEnabled();
+  const [mainEntries, products] = await Promise.all([
+    sitemapEntries(async () => buildSitemap(await loadSources())),
+    aiSajuEnabled ? getAiSajuProducts().catch(() => []) : [],
+  ]);
+  if (!aiSajuEnabled) return mainEntries;
+
+  const paths = new Set([
+    ...sajuCharacterKeys.map((key) => `/ai-saju/characters/${key}`),
+    ...products.map(({ slug }) => `/ai-saju/start/${slug}`),
+  ]);
+  if (isAiSajuChatEnabled()) paths.add("/ai-saju/chat");
+
+  return [
+    ...mainEntries,
+    ...Array.from(paths, (path) => ({
+      url: new URL(path, productionOrigin).href,
+    })),
+  ];
 }

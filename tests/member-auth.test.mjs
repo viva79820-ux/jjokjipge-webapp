@@ -652,7 +652,7 @@ test("legal documents keep the approved terms and match signup collection fields
   ).replaceAll("\r\n", "\n");
   assert.equal(
     createHash("sha256").update(terms).digest("hex"),
-    "b4754523582dbe83534c662e9d7b5df3182bcb8572b10def64cfcd0092b5e93d",
+    "badc3040edb80878e3e9d289cb49f408d895910292386ce66cca89161d063fe0",
   );
   assert.match(terms, /대표자 \{\{representative\}\}/);
   assert.match(terms, /사업자등록번호 \{\{registrationNumber\}\}/);
@@ -1423,7 +1423,7 @@ test("callback and redirect allow only trusted origins and internal paths", asyn
       "utf8",
     ).replace(/\r\n/g, "\n");
     const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    assert.equal(layout.includes("publicAbsoluteOrigin"), true);
+    assert.match(layout, /metadataBase: new URL\(productionOrigin\)/);
     assert.equal(layout.includes("jjokjipge-webapp.vercel.app"), false);
     assert.equal(
       proxy.indexOf('request.headers.get("host")') <

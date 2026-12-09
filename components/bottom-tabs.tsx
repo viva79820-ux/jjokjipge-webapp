@@ -43,7 +43,25 @@ function BottomTabBar({
   const [phoneOpen, setPhoneOpen] = useState(false);
   const barRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    barRef.current?.setAttribute("data-bottom-tabs-ready", "yes");
+    const bar = barRef.current;
+    if (!bar) return;
+
+    const rootStyle = document.documentElement.style;
+    const updateHeight = () => {
+      rootStyle.setProperty(
+        "--site-bottom-tabs-height",
+        `${bar.getBoundingClientRect().height}px`,
+      );
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(bar, { box: "border-box" });
+    bar.setAttribute("data-bottom-tabs-ready", "yes");
+
+    return () => {
+      observer.disconnect();
+      rootStyle.removeProperty("--site-bottom-tabs-height");
+    };
   }, []);
   const accountHref = signedIn ? "/mypage" : "/login";
   const accountLabel = signedIn ? "MY" : "로그인";
@@ -54,7 +72,7 @@ function BottomTabBar({
         aria-label="하단 메뉴"
         data-app-bar
         data-bottom-tabs-ready="no"
-        className={`${appFixedBarClass} flex h-[calc(4.5rem+env(safe-area-inset-bottom))] items-stretch overflow-visible border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]`}
+        className={`${appFixedBarClass} flex min-h-[calc(4.5rem+env(safe-area-inset-bottom))] items-stretch overflow-visible border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]`}
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -130,9 +148,9 @@ function BottomTabBar({
 
 function tabClass(active: boolean, phone: boolean) {
   return [
-    "flex h-full min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 text-fine",
+    "flex min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 text-center text-fine",
     "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand",
-    phone ? "justify-start" : "justify-center",
+    phone ? "justify-start pb-2" : "justify-center",
     active ? "font-bold text-brand" : "font-semibold text-muted",
   ].join(" ");
 }

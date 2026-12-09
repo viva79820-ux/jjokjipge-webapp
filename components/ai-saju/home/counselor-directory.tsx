@@ -7,7 +7,10 @@ import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import type { SajuCharacterKey } from "@/lib/ai-saju/character-names";
 import type { TarotProduct } from "@/lib/ai-saju/tarot-products";
+import { sharpPhotoSizes } from "@/lib/images";
 import { formatWon } from "@/lib/products/rules";
+
+const directoryAvatarSizes = `(min-resolution: 3dppx) 32px, ${sharpPhotoSizes(48, 96)}`;
 
 const counselors = [
   aiSajuCharacterByKey.mago,
@@ -47,6 +50,7 @@ export function CounselorDirectory({
                     alt={`${characterNames[counselor.key]} 이미지`}
                     width={48}
                     height={48}
+                    sizes={directoryAvatarSizes}
                     className="size-12 shrink-0 rounded-full bg-brand-soft object-cover object-top"
                   />
                 ) : (
@@ -54,6 +58,7 @@ export function CounselorDirectory({
                     characterKey={counselor.key}
                     characterName={characterNames[counselor.key]}
                     size={48}
+                    sizes={directoryAvatarSizes}
                   />
                 )}
                 <div className="min-w-0 flex-1">

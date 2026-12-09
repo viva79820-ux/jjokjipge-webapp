@@ -4,7 +4,7 @@
 
 import "server-only";
 
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { generateJson } from "@/lib/ai";
 import type { AiJsonRequest, AiJsonResult } from "@/lib/ai/types";
@@ -42,6 +42,7 @@ export type ChatRoomData = {
   state: ChatRoomState;
   messages: ChatMessageView[];
   passRemaining: number | null;
+  passRefundStatus: PassRefundStatus | null;
   isMember: boolean;
 };
 
@@ -57,6 +58,8 @@ export type SendChatResult =
         | "free_used"
         | "need_login"
         | "pass_empty"
+        | "in_progress"
+        | "released"
         | "ai_failed"
         | "invalid"
         | "free_limit";
@@ -129,6 +132,8 @@ type PassRow = {
   questionsUsed: number;
   expiresAt: string | null;
 };
+
+type PassRefundStatus = "refund_pending" | "partially_refunded";
 
 type RoomFacts = {
   state: ChatRoomState;
@@ -243,6 +248,7 @@ function emptyRoom(
     state: "need_birth",
     messages: [],
     passRemaining: null,
+    passRefundStatus: null,
     isMember,
   };
 }
@@ -627,6 +633,16 @@ async function buildRoom(
 ) {
   const passes = userId ? await loadPasses(db, userId) : [];
   const facts = describeRoom(thread, userId !== null, passes, Date.now());
+  let passRefundStatus: PassRefundStatus | null = null;
+  if (thread && !facts.reveal) {
+    if (passes.some((pass) => pass.paymentStatus === "refund_pending")) {
+      passRefundStatus = "refund_pending";
+    } else if (
+      passes.some((pass) => pass.paymentStatus === "partially_refunded")
+    ) {
+      passRefundStatus = "partially_refunded";
+    }
+  }
   const messages = thread
     ? await loadMessageViews(db, thread.id, facts.reveal, owner)
     : [];
@@ -636,6 +652,7 @@ async function buildRoom(
     state: facts.state,
     messages,
     passRemaining: facts.passRemaining,
+    passRefundStatus,
     isMember: userId !== null,
   } satisfies ChatRoomData;
 }
@@ -795,13 +812,6 @@ async function clearFree(db: ChatDb, threadId: string) {
   if (error) logCode(errorCode(error));
 }
 
-function consumedPassId(data: unknown) {
-  if (!Array.isArray(data) || data.length < 1) return null;
-  const row = data[0];
-  if (!row || typeof row !== "object") return null;
-  return readUuid((row as { pass_id?: unknown }).pass_id);
-}
-
 async function settleStalePassUses(db: ChatDb, userId: string) {
   try {
     const { error } = await db.rpc("settle_stale_saju_chat_pass_uses", {
@@ -814,20 +824,67 @@ async function settleStalePassUses(db: ChatDb, userId: string) {
   }
 }
 
-async function consumePass(
+async function beginPassUse(
   db: ChatDb,
   userId: string,
   threadId: string,
   requestId: string,
 ) {
-  const { data, error } = await db.rpc("consume_saju_chat_pass_use", {
+  const { data, error } = await db.rpc("begin_saju_chat_pass_use", {
     p_request_id: requestId,
     p_user_id: userId,
     p_thread_id: threadId,
     p_now: new Date().toISOString(),
   });
   if (error) failDb(error);
-  return consumedPassId(data);
+  if (Array.isArray(data)) {
+    if (data.length === 0) return null;
+    const row = data[0] as { use_state?: unknown; pass_id?: unknown } | null;
+    switch (row?.use_state) {
+      case "started":
+      case "in_progress":
+      case "committed":
+      case "released":
+        if (readUuid(row.pass_id)) return row.use_state;
+    }
+  }
+  logCode("pass_use_row");
+  throw new Error("saju-chat");
+}
+
+async function loadCommittedRoom(
+  db: ChatDb,
+  thread: ThreadRow,
+  owner: { kind: "member"; userId: string },
+  requestId: string,
+): Promise<SendChatResult> {
+  const { data, error } = await whereMessageOwner(
+    db
+      .from("saju_chat_messages")
+      .select(ownedMessageColumns)
+      .eq("thread_id", thread.id)
+      .eq("role", "assistant")
+      .eq("pass_request_id", requestId),
+    owner,
+  ).maybeSingle();
+  if (error) failDb(error);
+  const row = readMessage(data);
+  const answer = row?.role === "assistant" ? messageView(row, false) : null;
+  if (!answer) {
+    logCode("pass_answer_row");
+    return { ok: false, error: "ai_failed" };
+  }
+  const room = await buildRoom(
+    db,
+    thread.characterKey,
+    owner.userId,
+    thread,
+    owner,
+  );
+  if (!room.messages.some((message) => message.id === answer.id)) {
+    room.messages.push(answer);
+  }
+  return { ok: true, room };
 }
 
 async function releasePass(db: ChatDb, requestId: string) {
@@ -999,12 +1056,17 @@ export async function askChatQuestion(
   characterKey: unknown,
   requestedThreadId: unknown,
   question: unknown,
+  requestedId: unknown,
+  allowPass: boolean,
 ): Promise<SendChatResult> {
   const key = readCharacter(characterKey);
   const threadId = readUuid(requestedThreadId);
   if (!key || !threadId) return { ok: false, error: "thread_unavailable" };
   const text = readQuestion(question);
-  if (!text) return { ok: false, error: "invalid" };
+  const requestId = readUuid(requestedId);
+  if (!text || !requestId || typeof allowPass !== "boolean") {
+    return { ok: false, error: "invalid" };
+  }
   const owner = await readChatOwner();
   if (owner.kind !== "member" && owner.kind !== "guest") {
     return { ok: false, error: "thread_unavailable" };
@@ -1012,7 +1074,7 @@ export async function askChatQuestion(
   const user = owner.kind === "member" ? owner.userId : null;
   const db = adminDb();
   let claimed = false;
-  let requestId: string | null = null;
+  let startedRequestId: string | null = null;
   let committed = false;
   let freeAttemptHash: string | null = null;
   try {
@@ -1035,23 +1097,32 @@ export async function askChatQuestion(
     }
 
     if (!claimed) {
-      if (!user) return { ok: false, error: "need_login" };
+      // 응답을 잃은 무료 질문을 다시 보내도 상담권을 차감하지 않는다.
+      if (!allowPass) return { ok: false, error: "thread_unavailable" };
+      if (owner.kind !== "member") return { ok: false, error: "need_login" };
+      const user = owner.userId;
       await settleStalePassUses(db, user);
-      requestId = randomUUID();
-      const passId = await consumePass(db, user, thread.id, requestId);
-      if (!passId) {
+      const useState = await beginPassUse(db, user, thread.id, requestId);
+      if (useState === null) {
         const bought = await everPaid(db, user);
         return { ok: false, error: bought ? "pass_empty" : "free_used" };
       }
+      if (useState === "in_progress" || useState === "released") {
+        return { ok: false, error: useState };
+      }
+      if (useState === "committed") {
+        return await loadCommittedRoom(db, thread, owner, requestId);
+      }
+      startedRequestId = requestId;
     }
 
     const saveError = await composeAnswer(db, thread, text, {
-      requestId,
+      requestId: startedRequestId,
       owner,
     });
     if (saveError) {
       if (claimed) await clearFree(db, threadId);
-      if (requestId) await releasePass(db, requestId);
+      if (startedRequestId) await releasePass(db, startedRequestId);
       return { ok: false, error: saveError };
     }
     committed = true;
@@ -1071,7 +1142,7 @@ export async function askChatQuestion(
   } catch (error) {
     logCaught(error);
     if (claimed && !committed) await clearFree(db, threadId);
-    if (requestId) await releasePass(db, requestId);
+    if (startedRequestId && !committed) await releasePass(db, startedRequestId);
     return { ok: false, error: "ai_failed" };
   }
 }

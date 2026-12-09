@@ -15,7 +15,7 @@ const otherUserId = "10000000-0000-4000-8000-000000000099";
 const productId = "20000000-0000-4000-8000-000000000001";
 const phone = "010-1234-5678";
 const orderColumns =
-  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, personal_purged_at, payment_status, paid_at, expires_at, report_status, product_id, user_id";
+  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, personal_purged_at, payment_method, payment_status, paid_at, expires_at, report_status, product_id, user_id";
 
 function load(specifier, adapters = {}) {
   const cache = new Map();
@@ -223,6 +223,7 @@ function orderRow(overrides = {}) {
       month: pillar("甲", "子"),
       year: pillar("乙", "亥"),
     },
+    payment_method: "portone_test",
     payment_status: "paid",
     paid_at: "2026-12-03T01:00:00.000Z",
     expires_at: "2027-12-03T01:00:00.000Z",
@@ -277,6 +278,7 @@ function unknownTimeView(report = null) {
     characterKey: "seonnyeo",
     targetYear: 2027,
     customerName: "홍길동",
+    paymentMethod: "portone_test",
     paidAt: "2026-12-03T01:00:00.000Z",
     expiresAt: "2027-12-03T01:00:00.000Z",
     reportStatus: "ready",
@@ -521,6 +523,40 @@ test("결제 전이면 not_paid, 기간이 지났으면 expired다", async () =>
       memory.calls.some((call) => call.table === "saju_products"),
       false,
     );
+  });
+});
+
+test("무통장 결과지는 미결제·만료·타인 주문이면 본문 조회 전에 차단한다", async () => {
+  await withSecret(async () => {
+    for (const [changes, error] of [
+      [
+        { payment_status: "pending", paid_at: null, expires_at: null },
+        "not_paid",
+      ],
+      [
+        { payment_status: "cancelled", paid_at: null, expires_at: null },
+        "not_paid",
+      ],
+      [{ expires_at: new Date().toISOString() }, "expired"],
+      [{ user_id: otherUserId }, "no_access"],
+    ]) {
+      resetMemory();
+      signIn(userId);
+      allowCookie();
+      memory.order = orderRow({
+        user_id: userId,
+        payment_method: "bank_transfer",
+        ...changes,
+      });
+      assert.deepEqual(
+        (await captureErrors(() => viewApi.getSajuReportView(orderId))).result,
+        { ok: false, error },
+      );
+      assert.deepEqual(
+        memory.calls.map(({ table }) => table),
+        ["saju_orders"],
+      );
+    }
   });
 });
 

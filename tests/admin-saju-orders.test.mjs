@@ -5,7 +5,8 @@ import test from "node:test";
 
 const ts = createRequire(import.meta.url)("typescript");
 const root = new URL("../", import.meta.url);
-const read = (file) => readFileSync(new URL(file, root), "utf8").replace(/\r\n/g, "\n");
+const read = (file) =>
+  readFileSync(new URL(file, root), "utf8").replace(/\r\n/g, "\n");
 
 function load(file, adapters = {}) {
   const exports = {};
@@ -24,18 +25,10 @@ function load(file, adapters = {}) {
 
 const rules = load("lib/admin/saju-order-rules.ts");
 const statuses = ["pending", "paid", "cancelled", "refunded"];
-const methods = ["portone_test", "bank_transfer"];
-const actions = ["confirm", "cancel", "refund"];
+const methods = ["portone_test", "portone_live", "bank_transfer"];
 const id = "11111111-1111-4111-8111-111111111111";
+const adminId = "22222222-2222-4222-8222-222222222222";
 const version = "2026-12-03T00:00:00.000Z";
-
-function allowed(status, method, action) {
-  if (action === "confirm")
-    return status === "pending" && method === "bank_transfer";
-  if (action === "cancel") return status === "pending";
-  if (action === "refund") return status === "paid";
-  return false;
-}
 
 function formOf(values) {
   const form = new FormData();
@@ -44,7 +37,7 @@ function formOf(values) {
 }
 
 function harness({
-  admin = { userId: id, email: "admin@example.invalid" },
+  admin = { userId: adminId, email: "admin@example.invalid" },
   row = {
     payment_status: "pending",
     payment_method: "bank_transfer",
@@ -52,11 +45,12 @@ function harness({
   },
   readError = null,
   writeResult = { data: [{ id }], error: null },
-  generateResult = { ok: false, error: "db_error" },
+  generateResult = { ok: true, status: "ready" },
   generateError = null,
 } = {}) {
   const calls = [];
   const order = [];
+  const callbacks = [];
   function query() {
     const ops = [];
     const api = {
@@ -80,7 +74,7 @@ function harness({
         return Promise.resolve(
           readError
             ? { data: null, error: readError }
-            : { data: row, error: null },
+            : { data: row && { ...row }, error: null },
         );
       },
       then(resolve, reject) {
@@ -104,6 +98,11 @@ function harness({
         calls.push(["revalidate", path]);
       },
     },
+    "next/server": {
+      after(callback) {
+        callbacks.push(callback);
+      },
+    },
     "@/lib/supabase/server": {
       async createClient() {
         order.push("session");
@@ -113,7 +112,37 @@ function harness({
     "@/lib/supabase/admin": {
       createAdminClient() {
         order.push("service");
-        return client("service");
+        return {
+          rpc(name, args) {
+            calls.push(["rpc", name, args]);
+            return {
+              returns() {
+                return this;
+              },
+              async single() {
+                if (
+                  row.payment_method !== "bank_transfer" ||
+                  !["pending", "paid"].includes(row.payment_status)
+                ) {
+                  return { data: null, error: { code: "P0001" } };
+                }
+                const newlyPaid = row.payment_status === "pending";
+                if (newlyPaid) {
+                  row.payment_status = "paid";
+                  row.updated_at = "2026-12-09T00:00:00.000Z";
+                }
+                return {
+                  data: {
+                    order_id: id,
+                    payment_status: "paid",
+                    newly_paid: newlyPaid,
+                  },
+                  error: null,
+                };
+              },
+            };
+          },
+        };
       },
     },
     "./auth": {
@@ -132,129 +161,74 @@ function harness({
       },
     },
   });
-  return { ...action, calls, order };
-}
-
-async function at(iso, run) {
-  const RealDate = Date;
-  class FixedDate extends RealDate {
-    constructor(...args) {
-      if (args.length === 0) super(iso);
-      else super(...args);
-    }
-  }
-  FixedDate.now = () => RealDate.parse(iso);
-  FixedDate.parse = RealDate.parse;
-  FixedDate.UTC = RealDate.UTC;
-  globalThis.Date = FixedDate;
-  try {
-    return await run();
-  } finally {
-    globalThis.Date = RealDate;
-  }
+  return { ...action, calls, order, callbacks, row };
 }
 
 test("결제 상태 전환은 가능한 조합만 허용한다", () => {
-  const now = new Date("2026-12-03T03:04:05.000Z");
   for (const status of statuses) {
     for (const method of methods) {
-      for (const action of actions) {
+      for (const [action, requiredStatus, nextStatus] of [
+        ["cancel", "pending", "cancelled"],
+        ["refund", "paid", "refunded"],
+      ]) {
         const result = rules.sajuOrderTransition(
           { payment_status: status, payment_method: method },
           action,
-          now,
         );
-        const ok = allowed(status, method, action);
+        const ok = status === requiredStatus;
         assert.equal(result.ok, ok, `${action} ${method} ${status}`);
         if (!ok) {
           assert.equal(typeof result.error, "string");
           continue;
         }
-        if (action === "confirm") {
-          assert.equal(result.expectStatus, "pending");
-          assert.equal(result.patch.payment_status, "paid");
-          assert.equal(result.patch.paid_at, now.toISOString());
-          assert.equal(typeof result.patch.expires_at, "string");
-        }
-        if (action === "cancel") {
-          assert.equal(result.expectStatus, "pending");
-          assert.deepEqual(result.patch, { payment_status: "cancelled" });
-        }
-        if (action === "refund") {
-          assert.equal(result.expectStatus, "paid");
-          assert.deepEqual(result.patch, { payment_status: "refunded" });
-        }
+        assert.equal(result.expectStatus, requiredStatus);
+        assert.deepEqual(result.patch, { payment_status: nextStatus });
       }
     }
   }
   const unknown = rules.sajuOrderTransition(
     { payment_status: "pending", payment_method: "bank_transfer" },
     "ship",
-    now,
   );
   assert.equal(unknown.ok, false);
 });
 
-test("입금 확인은 결제 시각과 1년 열람 기한을 함께 넣는다", () => {
-  const leap = new Date("2028-02-29T00:00:00.000+09:00");
-  const result = rules.sajuOrderTransition(
-    { payment_status: "pending", payment_method: "bank_transfer" },
-    "confirm",
-    leap,
+function confirm(run, values = {}) {
+  return run.changeSajuOrder(
+    { success: false, message: "" },
+    formOf({ id, action: "confirm", version, ...values }),
   );
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.patch, {
-    payment_status: "paid",
-    paid_at: "2028-02-28T15:00:00.000Z",
-    expires_at: "2029-02-27T15:00:00.000Z",
-  });
-  const end = new Date("2028-02-29T23:59:59.009+09:00");
-  assert.equal(
-    rules.addOneSeoulYear(end).toISOString(),
-    "2029-02-28T14:59:59.009Z",
-  );
-  const march = new Date("2028-02-29T15:00:00.000Z");
-  assert.equal(
-    rules.addOneSeoulYear(march).toISOString(),
-    "2029-02-28T15:00:00.000Z",
-  );
-  const ordinary = new Date("2026-05-10T08:30:00.000+09:00");
-  assert.equal(
-    rules.addOneSeoulYear(ordinary).toISOString(),
-    "2027-05-09T23:30:00.000Z",
-  );
-});
+}
 
-test("입금 확인 액션은 대기 상태에 두 시각을 한 번에 조건부로 저장한다", async () => {
-  await at("2028-02-29T00:00:00.000+09:00", async () => {
-    const { changeSajuOrder, calls, order } = harness();
-    const result = await changeSajuOrder(
-      { success: false, message: "" },
-      formOf({ id, action: "confirm", version }),
-    );
-    assert.equal(result.success, true);
-    assert.deepEqual(order, ["admin", "session", "service"]);
-    const write = calls.find((call) => call.kind === "write");
-    assert.deepEqual(write.ops.find((op) => op[0] === "update")[1], {
-      payment_status: "paid",
-      paid_at: "2028-02-28T15:00:00.000Z",
-      expires_at: "2029-02-27T15:00:00.000Z",
-    });
-    assert.deepEqual(
-      write.ops.filter((op) => op[0] === "eq"),
-      [
-        ["eq", "id", id],
-        ["eq", "payment_status", "pending"],
-        ["eq", "updated_at", version],
-        ["eq", "payment_method", "bank_transfer"],
-      ],
-    );
-    assert.equal(
-      calls.filter((call) => call[0] === "from" && call[1] === "service")
-        .length,
-      1,
-    );
+test("기한이 지난 무통장 대기도 담당 관리자 ID로 확인하고 응답 뒤 결과지를 한 번 만든다", async () => {
+  const run = harness({
+    row: {
+      payment_status: "pending",
+      payment_method: "bank_transfer",
+      deposit_due_at: "2026-12-01T00:00:00.000Z",
+      updated_at: version,
+    },
   });
+  const result = await confirm(run, { p_admin_id: id });
+  assert.equal(result.success, true);
+  assert.equal(run.row.payment_status, "paid");
+  assert.deepEqual(run.order, ["admin", "session", "service"]);
+  assert.deepEqual(
+    run.calls.filter((call) => call[0] === "rpc"),
+    [
+      [
+        "rpc",
+        "confirm_saju_order_deposit",
+        { p_order_id: id, p_admin_id: adminId },
+      ],
+    ],
+  );
+  assert.equal(run.callbacks.length, 1);
+  await run.callbacks[0]();
+  assert.deepEqual(
+    run.calls.filter((call) => call[0] === "generate"),
+    [["generate", id]],
+  );
 });
 
 test("권한이 없으면 주문을 읽거나 고치지 않는다", async () => {
@@ -268,8 +242,14 @@ test("권한이 없으면 주문을 읽거나 고치지 않는다", async () => 
   assert.deepEqual(calls, []);
 });
 
-test("취소와 환불은 결제 상태만 세션으로 바꾸고 입금 확인은 무통장 대기만 연다", async () => {
-  const cancel = harness();
+test("포트원 주문의 취소와 환불은 기존 세션 경로에서 결제 상태만 바꾼다", async () => {
+  const cancel = harness({
+    row: {
+      payment_status: "pending",
+      payment_method: "portone_test",
+      updated_at: version,
+    },
+  });
   const cancelled = await cancel.changeSajuOrder(
     { success: false, message: "" },
     formOf({ id, action: "cancel", version }),
@@ -304,38 +284,86 @@ test("취소와 환불은 결제 상태만 세션으로 바꾸고 입금 확인�
     ],
   );
 
-  const blocked = harness({
-    row: {
-      payment_status: "pending",
-      payment_method: "portone_test",
-      updated_at: version,
-    },
-  });
-  const denied = await blocked.changeSajuOrder(
-    { success: false, message: "" },
-    formOf({ id, action: "confirm", version }),
-  );
-  assert.equal(denied.success, false);
-  assert.deepEqual(blocked.order, ["admin", "session"]);
-  assert.equal(
-    blocked.calls.some((call) => call.kind === "write"),
-    false,
-  );
+  assert.equal(cancel.callbacks.length, 0);
+  assert.equal(refund.callbacks.length, 0);
 });
 
-test("같은 입금 확인을 다시 누르면 한 번만 바뀐 것으로 본다", async () => {
-  const { changeSajuOrder, calls } = harness({
-    writeResult: { data: [], error: null },
+test("포트원 주문의 입금 확인은 서비스 권한을 쓰기 전에 거절한다", async () => {
+  for (const payment_method of ["portone_test", "portone_live"]) {
+    const run = harness({
+      row: { payment_method, payment_status: "pending", updated_at: version },
+    });
+    assert.equal((await confirm(run)).success, false);
+    assert.deepEqual(run.order, ["admin", "session"]);
+    assert.equal(run.callbacks.length, 0);
+  }
+});
+
+test("취소·환불 주문의 입금 확인은 거절되고 결과지도 만들지 않는다", async () => {
+  for (const payment_status of ["cancelled", "refunded"]) {
+    const run = harness({
+      row: {
+        payment_status,
+        payment_method: "bank_transfer",
+        updated_at: version,
+      },
+    });
+    assert.equal((await confirm(run)).success, false);
+    assert.equal(run.row.payment_status, payment_status);
+    assert.equal(run.calls.filter((call) => call[0] === "rpc").length, 1);
+    assert.equal(run.callbacks.length, 0);
+  }
+});
+
+test("동시 입금 확인과 이전 화면에서의 재요청은 결과지를 한 번만 예약한다", async () => {
+  const run = harness();
+  const results = await Promise.all([confirm(run), confirm(run)]);
+  assert.ok(results.every((result) => result.success));
+  assert.deepEqual(await confirm(run), {
+    success: true,
+    message: "이미 입금이 확인된 주문입니다.",
   });
-  const result = await changeSajuOrder(
-    { success: false, message: "" },
-    formOf({ id, action: "confirm", version }),
-  );
-  assert.equal(result.success, false);
-  assert.equal(result.message, rules.sajuOrderConflictMessage);
+  assert.equal(run.callbacks.length, 1);
+  assert.equal(run.calls.filter((call) => call[0] === "rpc").length, 3);
+});
+
+test("입금 확인 후 결과지 생성이 예외로 끝나도 결제는 확정 상태다", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const run = harness({ generateError: new Error("interrupted") });
+  assert.equal((await confirm(run)).success, true);
+  await run.callbacks[0]();
+  assert.equal(run.row.payment_status, "paid");
+  assert.equal((await confirm(run)).message, "이미 입금이 확인된 주문입니다.");
+  assert.equal(run.callbacks.length, 1);
+});
+
+test("주문 목록과 상세는 기한에 따라 무통장 입금 상태를 표시한다", () => {
+  const due = "2026-12-09T09:00:00+09:00";
+  const now = Date.parse(due);
+  const row = { payment_method: "bank_transfer", deposit_due_at: due };
+  for (const [payment_status, time, label] of [
+    ["pending", now - 1, "입금 대기"],
+    ["pending", now, "입금 기한 지남"],
+    ["paid", now, "입금 확인"],
+    ["cancelled", now, "취소"],
+    ["refunded", now, "환불"],
+  ]) {
+    assert.equal(
+      rules.sajuPaymentStatusLabel({ ...row, payment_status }, time),
+      label,
+    );
+  }
+  const pending = { ...row, payment_status: "pending" };
   assert.equal(
-    calls.some((call) => call[0] === "revalidate"),
-    false,
+    rules.sajuPaymentStatusLabel({ ...pending, deposit_due_at: null }, now),
+    "입금 대기",
+  );
+  assert.equal(
+    rules.sajuPaymentStatusLabel(
+      { ...pending, payment_method: "portone_test" },
+      now,
+    ),
+    "대기",
   );
 });
 
@@ -456,10 +484,10 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴에 /admin/sa
 const payments = ["pending", "paid", "cancelled", "refunded"];
 const reportStatuses = ["none", "generating", "ready", "failed"];
 
-test("결과지 버튼은 결제 완료이면서 없거나 실패한 주문만 보여 준다", () => {
+test("포트원 결과지 버튼은 결제 완료이면서 없거나 실패한 주문만 보여 준다", () => {
   for (const payment of payments) {
     for (const report of reportStatuses) {
-      const button = rules.sajuReportButton(payment, report);
+      const button = rules.sajuReportButton(payment, report, "portone_test");
       if (payment === "paid" && report === "none") {
         assert.deepEqual(button, { label: "결과지 만들기", again: false });
       } else if (payment === "paid" && report === "failed") {
@@ -472,6 +500,20 @@ test("결과지 버튼은 결제 완료이면서 없거나 실패한 주문만 �
   }
   assert.equal(rules.sajuReportButton("paid", "shipped"), null);
   assert.equal(rules.sajuReportButton("unknown", "none"), null);
+});
+
+test("입금 확인된 주문은 결과지가 없거나 생성이 끊긴 경우에도 다시 만들 수 있다", () => {
+  for (const status of ["none", "generating", "failed"]) {
+    assert.deepEqual(rules.sajuReportButton("paid", status, "bank_transfer"), {
+      label: "결과지 다시 만들기",
+      again: true,
+    });
+  }
+  assert.equal(rules.sajuReportButton("paid", "ready", "bank_transfer"), null);
+  assert.equal(
+    rules.sajuReportButton("pending", "none", "bank_transfer"),
+    null,
+  );
 });
 
 test("결과지 다시 만들기는 관리자 확인 뒤에 생성하고 결과 문구를 돌려준다", async () => {

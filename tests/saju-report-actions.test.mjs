@@ -16,6 +16,20 @@ const limitMessage =
 const statusMessage =
   "결과지 상태를 확인하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 const missingOrderMessage = "주문을 찾지 못했어요.";
+const memberId = "22222222-2222-4222-8222-222222222222";
+const otherMemberId = "33333333-3333-4333-8333-333333333333";
+
+function paidRow(overrides = {}) {
+  return {
+    user_id: null,
+    payment_method: "portone_test",
+    payment_status: "paid",
+    paid_at: "2026-12-03T00:00:00.000Z",
+    expires_at: "2099-12-03T00:00:00.000Z",
+    report_status: "ready",
+    ...overrides,
+  };
+}
 
 function loadTree(specifier, adapters = {}) {
   const cache = new Map();
@@ -65,7 +79,8 @@ const state = {
   access: true,
   generateResult: { ok: true, status: "ready" },
   generateImpl: null,
-  dbResult: { data: { report_status: "ready" }, error: null },
+  dbResult: { data: paidRow(), error: null },
+  userId: null,
   calls: [],
 };
 
@@ -74,7 +89,8 @@ function reset(patch = {}) {
   state.access = true;
   state.generateResult = { ok: true, status: "ready" };
   state.generateImpl = null;
-  state.dbResult = { data: { report_status: "ready" }, error: null };
+  state.dbResult = { data: paidRow(), error: null };
+  state.userId = null;
   state.calls = [];
   Object.assign(state, patch);
 }
@@ -135,6 +151,20 @@ const { finalizeSajuPayment, getSajuReportStatus, retrySajuReport } = loadTree(
     "./access": { grantSajuAccess, hasSajuAccess },
     "./report": { generateSajuReport },
     "@/lib/supabase/admin": { createAdminClient },
+    "@/lib/supabase/server": {
+      async createClient() {
+        return {
+          auth: {
+            async getUser() {
+              return {
+                data: { user: state.userId ? { id: state.userId } : null },
+                error: null,
+              };
+            },
+          },
+        };
+      },
+    },
   },
 );
 
@@ -186,10 +216,10 @@ test("결제 확인이 성공하면 권한을 준 뒤 결과지를 만든다", a
       reportStatus: "ready",
     });
   });
-  assert.deepEqual(names(), ["confirm", "grant", "generate"]);
+  assert.deepEqual(names(), ["confirm", "admin", "read", "grant", "generate"]);
   assert.equal(state.calls[0].orderId, orderId);
-  assert.deepEqual(state.calls[1].orderIds, [orderId]);
-  assert.equal(state.calls[2].orderId, orderId);
+  assert.deepEqual(state.calls[3].orderIds, [orderId]);
+  assert.equal(state.calls[4].orderId, orderId);
   assert.deepEqual(logs, []);
 });
 
@@ -202,8 +232,8 @@ test("이미 결제된 주문도 권한을 주고 결과지를 만든다", async
     ok: true,
     reportStatus: "ready",
   });
-  assert.deepEqual(names(), ["confirm", "grant", "generate"]);
-  assert.deepEqual(state.calls[1].orderIds, [orderId]);
+  assert.deepEqual(names(), ["confirm", "admin", "read", "grant", "generate"]);
+  assert.deepEqual(state.calls[3].orderIds, [orderId]);
 });
 
 test("결과지 생성 결과는 준비·생성 중·실패로 나눈다", async () => {
@@ -227,7 +257,13 @@ test("결과지 생성 결과는 준비·생성 중·실패로 나눈다", async
         reportStatus,
       });
     });
-    assert.deepEqual(names(), ["confirm", "grant", "generate"]);
+    assert.deepEqual(names(), [
+      "confirm",
+      "admin",
+      "read",
+      "grant",
+      "generate",
+    ]);
   }
 });
 
@@ -243,7 +279,7 @@ test("결과지 생성이 예외면 실패로 돌려준다", async () => {
       reportStatus: "failed",
     });
   });
-  assert.deepEqual(names(), ["confirm", "grant", "generate"]);
+  assert.deepEqual(names(), ["confirm", "admin", "read", "grant", "generate"]);
   const text = JSON.stringify(logs);
   assert.equal(text.includes("010-1234-5678"), false);
   assert.equal(text.includes("홍길동"), false);
@@ -265,11 +301,11 @@ test("권한이 있으면 결과지 상태만 읽는다", async () => {
   for (const reportStatus of ["none", "generating", "ready", "failed"]) {
     reset({
       dbResult: {
-        data: {
+        data: paidRow({
           report_status: reportStatus,
           customer_name: "홍길동",
           customer_phone: "010-1234-5678",
-        },
+        }),
         error: null,
       },
     });
@@ -279,7 +315,10 @@ test("권한이 있으면 결과지 상태만 읽는다", async () => {
     });
     assert.deepEqual(names(), ["access", "admin", "read"]);
     assert.equal(state.calls[2].table, "saju_orders");
-    assert.equal(state.calls[2].columns, "report_status");
+    assert.equal(
+      state.calls[2].columns,
+      "user_id, payment_method, payment_status, paid_at, expires_at, personal_purged_at, report_status",
+    );
     assert.equal(state.calls[2].column, "id");
     assert.equal(state.calls[2].value, orderId);
   }
@@ -353,7 +392,7 @@ test("한도에 걸리면 추가 결제 없이 문의 안내를 한다", async (
     result = await retrySajuReport(orderId);
   });
   assert.deepEqual(result, { ok: false, message: limitMessage });
-  assert.deepEqual(names(), ["access", "generate"]);
+  assert.deepEqual(names(), ["access", "admin", "read", "generate"]);
   assert.equal(JSON.stringify(logs).includes("0507-1498-0232"), false);
   assert.deepEqual(logs, [
     ["error", "saju_report_action", { orderId, code: "limit_reached" }],
@@ -388,7 +427,7 @@ test("다시 만들기도 같은 상태로 나눈다", async () => {
     await withConsole(async () => {
       assert.deepEqual(await retrySajuReport(orderId), expected);
     });
-    assert.deepEqual(names(), ["access", "generate"]);
+    assert.deepEqual(names(), ["access", "admin", "read", "generate"]);
   }
 });
 
@@ -423,8 +462,8 @@ test("주문 아이디가 잘못되면 아무것도 부르지 않는다", async 
   reset();
   await finalizeSajuPayment(`  ${orderId.toUpperCase()}  `);
   assert.equal(state.calls[0].orderId, orderId);
-  assert.deepEqual(state.calls[1].orderIds, [orderId]);
-  assert.equal(state.calls[2].orderId, orderId);
+  assert.deepEqual(state.calls[3].orderIds, [orderId]);
+  assert.equal(state.calls[4].orderId, orderId);
 });
 
 test("액션은 서버 전용이고 구간 설정을 두지 않는다", () => {
@@ -450,9 +489,75 @@ test("액션은 서버 전용이고 구간 설정을 두지 않는다", () => {
   assert.equal(source.includes("customer_name"), false);
   assert.equal(source.includes("customer_phone"), false);
   assert.equal(source.includes("lookup-"), false);
-  assert.equal(source.includes("report-view"), false);
   assert.equal(source.includes("usage-log"), false);
   assert.equal(source.includes("@/lib/payments"), false);
   assert.equal(source.includes("@/lib/saju"), false);
   assert.equal(source.includes('@/lib/ai"'), false);
+});
+
+test("대기·취소·환불·만료 주문은 쿠키가 있어도 상태를 주거나 다시 만들지 않는다", async () => {
+  for (const changes of [
+    { payment_status: "pending" },
+    { payment_status: "cancelled" },
+    { payment_status: "refunded" },
+    { expires_at: new Date().toISOString() },
+    { expires_at: null },
+  ]) {
+    reset({
+      dbResult: {
+        data: paidRow({ payment_method: "bank_transfer", ...changes }),
+        error: null,
+      },
+    });
+    assert.deepEqual(await getSajuReportStatus(orderId), {
+      ok: false,
+      message: noAccessMessage,
+    });
+    assert.deepEqual(await retrySajuReport(orderId), {
+      ok: false,
+      message: noAccessMessage,
+    });
+    assert.equal(names().includes("generate"), false);
+  }
+});
+
+test("유효한 무통장 회원 주문은 본인 세션으로만 상태 확인과 재생성이 된다", async () => {
+  const dbResult = {
+    data: paidRow({ user_id: memberId, payment_method: "bank_transfer" }),
+    error: null,
+  };
+  reset({ dbResult, access: false, userId: memberId });
+  assert.deepEqual(await getSajuReportStatus(orderId), {
+    ok: true,
+    reportStatus: "ready",
+  });
+  assert.deepEqual(await retrySajuReport(orderId), {
+    ok: true,
+    reportStatus: "ready",
+  });
+
+  reset({ dbResult, userId: otherMemberId });
+  assert.deepEqual(await getSajuReportStatus(orderId), {
+    ok: false,
+    message: noAccessMessage,
+  });
+  assert.deepEqual(await retrySajuReport(orderId), {
+    ok: false,
+    message: noAccessMessage,
+  });
+  assert.equal(names().includes("generate"), false);
+});
+
+test("포트원 복귀로 무통장 주문이나 만료된 결제에 쿠키를 발급하지 않는다", async () => {
+  for (const changes of [
+    { payment_method: "bank_transfer" },
+    { expires_at: "2000-01-01T00:00:00Z" },
+  ]) {
+    reset({ dbResult: { data: paidRow(changes), error: null } });
+    assert.deepEqual(await finalizeSajuPayment(orderId), {
+      ok: false,
+      message: noAccessMessage,
+    });
+    assert.deepEqual(names(), ["confirm", "admin", "read"]);
+  }
 });

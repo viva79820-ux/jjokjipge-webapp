@@ -25,7 +25,7 @@ function load(file) {
   return exports;
 }
 
-test("robots.txt는 전체를 허용하고 관리자, 마이페이지, API, 인증만 막는다", () => {
+test("robots.txt는 관리자, 마이페이지, API, 인증, 장바구니, 주문 조회를 막는다", () => {
   const source = read("app/robots.ts").toString("utf8");
   assert.equal(source.includes("export const dynamic"), false);
   assert.equal(source.includes("export const revalidate"), false);
@@ -35,10 +35,39 @@ test("robots.txt는 전체를 허용하고 관리자, 마이페이지, API, 인�
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/mypage", "/api", "/auth"],
+      disallow: [
+        "/admin",
+        "/mypage",
+        "/api",
+        "/auth",
+        "/shop/cart",
+        "/shop/order/lookup",
+      ],
     },
     sitemap: "https://angelsaju.com/sitemap.xml",
   });
+});
+
+test("검색 로봇이 AI 사주 개인 화면의 noindex를 읽을 수 있다", () => {
+  const { rules } = load("app/robots.ts").default();
+  const blocked = (path) =>
+    rules.disallow.some((prefix) => path.startsWith(prefix));
+  for (const path of [
+    "/ai-saju/me",
+    "/ai-saju/report/order-id",
+    "/ai-saju/pay/return",
+    "/ai-saju/chat/orders/order-id",
+    "/ai-saju/chat/history",
+    "/ai-saju/chat/history/passes",
+    "/ai-saju/chat/mago",
+    "/ai-saju/chat/pay/return",
+    "/ai-saju",
+    "/ai-saju/chat",
+    "/ai-saju/characters/mago",
+    "/ai-saju/start/newyear",
+  ]) {
+    assert.ok(!blocked(path), path);
+  }
 });
 
 test("클래스 분야 필터는 이름이 있는 그룹이다", () => {

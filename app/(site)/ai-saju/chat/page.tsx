@@ -12,7 +12,7 @@ import {
 import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -42,9 +42,23 @@ const chatCharacters = [
   })),
 ];
 
-export const metadata: Metadata = {
-  title: `AI 사주 대화 | ${siteConfig.name}`,
-};
+export async function generateMetadata(
+  _props: unknown,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  const title = `AI 사주 대화 | ${siteConfig.name}`;
+  const description = "누구에게 물어볼까요? AI가 만든 가상 상담사입니다.";
+  const url = "/ai-saju/chat";
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { ...(await parent).openGraph, title, description, url },
+    ...(!isAiSajuChatEnabled() && {
+      robots: { index: false, follow: false },
+    }),
+  };
+}
 
 export default async function AiSajuChatPage() {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
@@ -121,7 +135,8 @@ export default async function AiSajuChatPage() {
       <section className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5">
         <p className="text-body font-extrabold">첫 답 한 줄은 무료예요</p>
         <p className="text-caption">
-          이어지는 답은 상담권이 필요해요. 9,900원 · 질문 10개 · 결제 후 14일
+          이어지는 답은 상담권이 필요해요. 9,900원. 입금 확인 후 발급되며,
+          발급일부터 14일 동안 질문 10개를 쓸 수 있어요.
         </p>
       </section>
       <p className="text-caption text-muted">

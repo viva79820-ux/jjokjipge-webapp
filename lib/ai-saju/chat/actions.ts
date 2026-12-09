@@ -27,9 +27,17 @@ export async function sendChatQuestionAction(
   characterKey: SajuChatCharacterKey,
   threadId: string,
   question: string,
+  requestId: string,
+  allowPass = true,
 ): Promise<SendChatResult | { ok: false; error: "disabled" }> {
   if (!isAiSajuChatEnabled()) return { ok: false, error: "disabled" };
-  return askChatQuestion(characterKey, threadId, question);
+  return askChatQuestion(
+    characterKey,
+    threadId,
+    question,
+    requestId,
+    allowPass,
+  );
 }
 
 export async function reopenChatRoomAction(

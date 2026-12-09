@@ -964,9 +964,17 @@ export function ProductEditor({
               checked={!requiresShipping}
               onChange={(event) => setRequiresShipping(!event.target.checked)}
               aria-invalid={Boolean(errors.requires_shipping)}
+              aria-describedby={`${prefix}-requires_shipping-hint`}
             />
             배송 없는 상품(타로 상담 등)
           </label>
+          <p
+            id={`${prefix}-requires_shipping-hint`}
+            className="text-caption text-muted"
+          >
+            타로 상담처럼 주문 때 생년월일·질문 등 상담 정보를 받는 상품만
+            선택하세요. 체크하면 주문서에서 상담 정보와 동의를 받습니다.
+          </p>
           {errors.requires_shipping && (
             <p role="alert" className="text-caption text-error">
               {errors.requires_shipping}

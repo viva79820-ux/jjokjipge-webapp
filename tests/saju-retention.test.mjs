@@ -155,12 +155,6 @@ function reportPayload(extra = {}) {
   };
 }
 
-function assertReportOnlyCall() {
-  assert.deepEqual(rpcState.calls, [
-    { name: "purge_saju_retention", args: undefined },
-  ]);
-}
-
 function assertIntegerCounts(data) {
   assert.deepEqual(Object.keys(data), responseKeys);
   for (const value of Object.values(data)) {
@@ -289,7 +283,7 @@ test("파기 건수를 기록하고 타로 상담에는 한국 시간 기준 1�
   }
 });
 
-test("타로 상담 파기 실패와 잘못된 건수는 코드만 남기고 기존 정리는 성공한다", async () => {
+test("타로 상담 파기만 실패하면 사주 파기 건수와 오류 코드만 남기고 500을 돌려준다", async () => {
   const previous = process.env.CRON_SECRET;
   process.env.CRON_SECRET = cronValue;
   const request = new Request("http://localhost/api/cron/saju-retention", {
@@ -320,8 +314,9 @@ test("타로 상담 파기 실패와 잘못된 건수는 코드만 남기고 기
         rpcState.explodeOn = "purge_order_consult_requests";
       }
       const { result, logged } = await capture(() => GET(request));
-      assert.equal(result.status, 200);
-      assert.deepEqual(result.data, counts);
+      assert.equal(result.status, 500);
+      assert.equal(result.body, null);
+      assert.equal(result.headers["Cache-Control"], "no-store");
       assert.deepEqual(
         rpcState.calls.map((call) => call.name),
         [
@@ -331,7 +326,12 @@ test("타로 상담 파기 실패와 잘못된 건수는 코드만 남기고 기
         ],
       );
       assert.deepEqual(logged, [
-        ["error", "order_consult_retention_purge_failed", code],
+        [
+          "error",
+          "saju_retention_purge_failed",
+          "purge_order_consult_requests",
+          code,
+        ],
         ["info", "saju_retention_purge", counts],
       ]);
     }
@@ -341,79 +341,71 @@ test("타로 상담 파기 실패와 잘못된 건수는 코드만 남기고 기
   }
 });
 
-test("결과지 파기가 없거나 실패하면 500과 짧은 코드만 남기고 대화 파기는 부르지 않는다", async () => {
+test("결과지 파기가 실패해도 타로 파기를 실행하고 500을 돌려준다", async () => {
   const previous = process.env.CRON_SECRET;
   process.env.CRON_SECRET = cronValue;
   const url = "http://localhost/api/cron/saju-retention";
   const header = { authorization: `Bearer ${cronValue}` };
   try {
-    resetRpc({
-      data: null,
-      error: {
-        code: "PGRST202",
-        message: "홍길동 010-9999-0000 birth 1990",
-        details: "customer_name",
-      },
-    });
-    const missing = await capture(() =>
-      GET(new Request(url, { headers: header })),
-    );
-    assert.equal(missing.result.status, 500);
-    assert.equal(missing.result.body, null);
-    assert.deepEqual(missing.logged, [
-      ["error", "saju_retention_purge_failed", "PGRST202"],
-    ]);
-    assertReportOnlyCall();
-    assertNoPersonal(missing.logged);
-
-    resetRpc({
-      data: {
-        lookup_attempts_deleted: 1.5,
-        unpaid_orders_deleted: 0,
-        personal_purged: 0,
-        old_orders_deleted: 0,
-        customer_phone: "010-0000-0000",
-      },
-      error: null,
-    });
-    const bad = await capture(() => GET(new Request(url, { headers: header })));
-    assert.equal(bad.result.status, 500);
-    assert.equal(bad.result.body, null);
-    assert.deepEqual(bad.logged, [
-      ["error", "saju_retention_purge_failed", "failed"],
-    ]);
-    assertReportOnlyCall();
-    assertNoPersonal(bad.logged);
-
-    resetRpc();
-    rpcState.explode = new Error("customer_name 홍길동 birth 1990-05-13");
-    const thrown = await capture(() =>
-      GET(new Request(url, { headers: header })),
-    );
-    assert.equal(thrown.result.status, 500);
-    assert.equal(thrown.result.body, null);
-    assert.deepEqual(thrown.logged, [
-      ["error", "saju_retention_purge_failed", "failed"],
-    ]);
-    assertReportOnlyCall();
-    assertNoPersonal(thrown.logged);
+    for (const [payload, code] of [
+      [
+        {
+          data: null,
+          error: {
+            code: "PGRST202",
+            message: "홍길동 010-9999-0000 birth 1990",
+            details: "customer_name",
+          },
+        },
+        "PGRST202",
+      ],
+      [reportPayload({ lookup_attempts_deleted: 1.5 }), "failed"],
+      [new Error("customer_name 홍길동 birth 1990-05-13"), "failed"],
+    ]) {
+      resetRpc(payload);
+      rpcState.byName = {
+        purge_order_consult_requests: { data: 2, error: null },
+      };
+      if (payload instanceof Error) {
+        rpcState.explode = payload;
+        rpcState.explodeOn = "purge_saju_retention";
+      }
+      const { result, logged } = await capture(() =>
+        GET(new Request(url, { headers: header })),
+      );
+      assert.equal(result.status, 500);
+      assert.equal(result.body, null);
+      assert.deepEqual(
+        rpcState.calls.map((call) => call.name),
+        ["purge_saju_retention", "purge_order_consult_requests"],
+      );
+      assert.deepEqual(logged, [
+        ["error", "saju_retention_purge_failed", "purge_saju_retention", code],
+        ["info", "saju_retention_purge", { order_consult_requests_deleted: 2 }],
+      ]);
+      assertNoPersonal(logged);
+    }
   } finally {
     if (previous === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = previous;
   }
 });
 
-test("대화 파기가 실패하면 500과 chat_purge_failed를 남기고 결과지 건수를 로그에 남긴다", async () => {
+test("대화 파기가 실패해도 타로 파기를 실행하고 성공한 건수를 남긴다", async () => {
   const previous = process.env.CRON_SECRET;
   process.env.CRON_SECRET = cronValue;
   const url = "http://localhost/api/cron/saju-retention";
   const header = { authorization: `Bearer ${cronValue}` };
-  const expectedLog = [
-    ["info", "saju_retention_purge", reportCounts],
-    ["error", "saju_retention_purge_failed", "chat_purge_failed"],
+  const expectedLog = (code) => [
+    ["error", "saju_retention_purge_failed", "purge_saju_chat_retention", code],
+    [
+      "info",
+      "saju_retention_purge",
+      { ...reportCounts, order_consult_requests_deleted: 2 },
+    ],
   ];
   try {
-    resetRpc();
+    resetRpc({ data: 2, error: null });
     rpcState.byName = {
       purge_saju_retention: reportPayload(),
       purge_saju_chat_retention: {
@@ -431,10 +423,14 @@ test("대화 파기가 실패하면 500과 chat_purge_failed를 남기고 결과
     assert.equal(missing.result.status, 500);
     assert.deepEqual(missing.result.data, { code: "chat_purge_failed" });
     assert.equal(missing.result.headers["Cache-Control"], "no-store");
-    assert.deepEqual(missing.logged, expectedLog);
+    assert.deepEqual(missing.logged, expectedLog("PGRST202"));
     assert.deepEqual(
       rpcState.calls.map((call) => call.name),
-      ["purge_saju_retention", "purge_saju_chat_retention"],
+      [
+        "purge_saju_retention",
+        "purge_saju_chat_retention",
+        "purge_order_consult_requests",
+      ],
     );
     assertNoPersonal(missing.logged);
     assertNoPersonal(missing.result.data);
@@ -443,7 +439,7 @@ test("대화 파기가 실패하면 500과 chat_purge_failed를 남기고 결과
       false,
     );
 
-    resetRpc();
+    resetRpc({ data: 2, error: null });
     rpcState.byName = {
       purge_saju_retention: reportPayload(),
       purge_saju_chat_retention: {
@@ -460,14 +456,14 @@ test("대화 파기가 실패하면 500과 chat_purge_failed를 남기고 결과
     const bad = await capture(() => GET(new Request(url, { headers: header })));
     assert.equal(bad.result.status, 500);
     assert.deepEqual(bad.result.data, { code: "chat_purge_failed" });
-    assert.deepEqual(bad.logged, expectedLog);
-    for (const value of Object.values(bad.logged[0][2])) {
+    assert.deepEqual(bad.logged, expectedLog("failed"));
+    for (const value of Object.values(bad.logged[1][2])) {
       assert.equal(Number.isSafeInteger(value), true);
     }
     assertNoPersonal(bad.logged);
     assert.equal(JSON.stringify(bad.result.data).includes("본문"), false);
 
-    resetRpc();
+    resetRpc({ data: 2, error: null });
     rpcState.byName = {
       purge_saju_retention: reportPayload(),
     };
@@ -478,10 +474,14 @@ test("대화 파기가 실패하면 500과 chat_purge_failed를 남기고 결과
     );
     assert.equal(thrown.result.status, 500);
     assert.deepEqual(thrown.result.data, { code: "chat_purge_failed" });
-    assert.deepEqual(thrown.logged, expectedLog);
+    assert.deepEqual(thrown.logged, expectedLog("failed"));
     assert.deepEqual(
       rpcState.calls.map((call) => call.name),
-      ["purge_saju_retention", "purge_saju_chat_retention"],
+      [
+        "purge_saju_retention",
+        "purge_saju_chat_retention",
+        "purge_order_consult_requests",
+      ],
     );
     assertNoPersonal(thrown.logged);
     assertNoPersonal(thrown.result.data);
@@ -491,22 +491,62 @@ test("대화 파기가 실패하면 500과 chat_purge_failed를 남기고 결과
   }
 });
 
-test("매일 한국 새벽 4시 실행이 기존 크론 뒤에 추가된다", () => {
+test("대화와 타로 파기가 모두 실패하면 두 오류 코드와 결과지 건수를 남긴다", async () => {
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = cronValue;
+  try {
+    resetRpc();
+    rpcState.byName = {
+      purge_saju_retention: reportPayload(),
+      purge_saju_chat_retention: {
+        data: null,
+        error: { code: "PGRST202", message: "홍길동" },
+      },
+      purge_order_consult_requests: {
+        data: null,
+        error: { code: "57014", details: "010-9999-0000" },
+      },
+    };
+    const { result, logged } = await capture(() =>
+      GET(
+        new Request("http://localhost/api/cron/saju-retention", {
+          headers: { authorization: `Bearer ${cronValue}` },
+        }),
+      ),
+    );
+    assert.equal(result.status, 500);
+    assert.deepEqual(logged, [
+      [
+        "error",
+        "saju_retention_purge_failed",
+        "purge_saju_chat_retention",
+        "PGRST202",
+      ],
+      [
+        "error",
+        "saju_retention_purge_failed",
+        "purge_order_consult_requests",
+        "57014",
+      ],
+      ["info", "saju_retention_purge", reportCounts],
+    ]);
+    assertNoPersonal(logged);
+  } finally {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  }
+});
+
+test("사주 파기 크론은 매일 한국 새벽 4시에 실행된다", () => {
   const config = JSON.parse(read("vercel.json"));
-  assert.deepEqual(config.crons, [
-    { path: "/api/cron/expire-reservations", schedule: "0 * * * *" },
-    { path: "/api/lectures/storage-check", schedule: "0 18 * * *" },
-    { path: "/api/cron/saju-retention", schedule: "0 19 * * *" },
-  ]);
+  assert.deepEqual(
+    config.crons.filter(({ path }) => path === "/api/cron/saju-retention"),
+    [{ path: "/api/cron/saju-retention", schedule: "0 19 * * *" }],
+  );
   const route = read("app/api/cron/saju-retention/route.ts").replace(
     /\r\n/g,
     "\n",
   );
-  const handler = route.slice(route.indexOf("export async function GET"));
-  const reportAt = handler.indexOf('"purge_saju_retention"');
-  const chatAt = handler.indexOf("readChatCounts(");
-  assert.equal(reportAt >= 0, true);
-  assert.equal(chatAt > reportAt, true);
   assert.equal(route.includes("free_attempts_deleted"), true);
   assert.equal(
     /export const (dynamic|revalidate|runtime|maxDuration)/.test(route),
@@ -590,6 +630,7 @@ function paidOrder(overrides) {
     },
     chart: { year: { stem: "甲", branch: "子" } },
     personal_purged_at: null,
+    payment_method: "portone_test",
     payment_status: "paid",
     paid_at: "2026-12-03T01:00:00.000Z",
     expires_at: "2027-12-03T01:00:00.000Z",
@@ -755,7 +796,18 @@ test("다시 만들기와 관리자 상세는 파기 문구를 보여 준다", a
   const { retrySajuReport } = loadTree("../lib/ai-saju/report-actions.ts", {
     "@/lib/supabase/admin": {
       createAdminClient() {
-        throw new Error("unused");
+        return viewAdmin();
+      },
+    },
+    "@/lib/supabase/server": {
+      async createClient() {
+        return {
+          auth: {
+            async getUser() {
+              return { data: { user: { id: userId } }, error: null };
+            },
+          },
+        };
       },
     },
     "./access": {
@@ -771,10 +823,11 @@ test("다시 만들기와 관리자 상세는 파기 문구를 보여 준다", a
     },
     "./report": {
       async generateSajuReport() {
-        return { ok: false, error: "purged" };
+        assert.fail("파기된 사용자 주문의 재생성은 호출하면 안 된다");
       },
     },
   });
+  viewOrder = paidOrder({ personal_purged_at: "2026-12-04T19:00:00.000Z" });
   const guest = await capture(() => retrySajuReport(orderId));
   assert.deepEqual(guest.result, { ok: false, message: retentionMessage });
   assert.deepEqual(guest.logged, [

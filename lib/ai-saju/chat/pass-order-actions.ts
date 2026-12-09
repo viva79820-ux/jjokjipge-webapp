@@ -5,12 +5,16 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { isAiSajuChatEnabled } from "@/lib/ai-saju/feature";
+import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { isSajuChatCharacterKey } from "./character-key";
 
 const amount = 9_900;
 const currency = "KRW";
 const orderColumns = "id,payment_id,amount,currency";
+const bankOrderColumns = "id,deposit_due_at";
+const depositWindowMs = 24 * 60 * 60 * 1_000;
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -34,15 +38,47 @@ type ChatPassOrderResult =
       error: "disabled" | "invalid_request" | "login_required" | "order_failed";
     };
 
+type BankPassOrderRow = { id: string; deposit_due_at: string };
+
+type BankPassOrderResult =
+  | { ok: true; orderId: string; depositDueAt: string }
+  | {
+      ok: false;
+      error:
+        | "disabled"
+        | "invalid_request"
+        | "invalid_depositor"
+        | "login_required"
+        | "account_unavailable"
+        | "order_failed";
+    };
+
+function isRequestKey(value: unknown): value is string {
+  return (
+    typeof value === "string" && value.length === 36 && uuidPattern.test(value)
+  );
+}
+
+function validatedDepositorName(value: unknown) {
+  if (typeof value !== "string") return null;
+  const name = value.trim();
+  if (
+    Array.from(name).length > 20 ||
+    /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u.test(name) ||
+    !/[\p{L}\p{N}\p{P}\p{S}]/u.test(
+      name.replace(/[\p{Default_Ignorable_Code_Point}\u2800]/gu, ""),
+    )
+  ) {
+    return null;
+  }
+  return name;
+}
+
 export async function createSajuChatPassOrder(
   requestKey: unknown,
 ): Promise<ChatPassOrderResult> {
   if (!isAiSajuChatEnabled()) return { ok: false, error: "disabled" };
-  if (
-    typeof requestKey !== "string" ||
-    requestKey.length !== 36 ||
-    !uuidPattern.test(requestKey)
-  ) {
+  if (!isRequestKey(requestKey)) {
     return { ok: false, error: "invalid_request" };
   }
   const key = requestKey.toLowerCase();
@@ -68,6 +104,7 @@ export async function createSajuChatPassOrder(
           payment_id: `saju-chat-${orderId}`,
           amount,
           currency,
+          payment_method: "portone_test",
           payment_status: "pending",
         },
         { onConflict: "request_key", ignoreDuplicates: true },
@@ -83,6 +120,7 @@ export async function createSajuChatPassOrder(
         .select(orderColumns)
         .eq("request_key", key)
         .eq("user_id", user.id)
+        .eq("payment_method", "portone_test")
         .eq("payment_status", "pending")
         .maybeSingle<ChatPassOrderRow>();
       if (error) return { ok: false, error: "order_failed" };
@@ -104,6 +142,86 @@ export async function createSajuChatPassOrder(
       paymentId: order.payment_id,
       amount: order.amount,
       currency: order.currency,
+    };
+  } catch {
+    return { ok: false, error: "order_failed" };
+  }
+}
+
+export async function createSajuChatBankPassOrder(
+  requestKey: unknown,
+  depositorName: unknown,
+  characterKey: unknown,
+): Promise<BankPassOrderResult> {
+  if (!isAiSajuChatEnabled()) return { ok: false, error: "disabled" };
+  if (
+    !isRequestKey(requestKey) ||
+    typeof characterKey !== "string" ||
+    !isSajuChatCharacterKey(characterKey)
+  ) {
+    return { ok: false, error: "invalid_request" };
+  }
+  const name = validatedDepositorName(depositorName);
+  if (name === null) return { ok: false, error: "invalid_depositor" };
+
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user?.id || user.is_anonymous) {
+      return { ok: false, error: "login_required" };
+    }
+
+    const key = requestKey.toLowerCase();
+    const orders = createAdminClient().from("saju_chat_orders");
+    const accountReady = readBankTransferAccount().status === "confirmed";
+    if (accountReady) {
+      const now = Date.now();
+      const { data, error } = await orders
+        .upsert(
+          {
+            user_id: user.id,
+            request_key: key,
+            payment_method: "bank_transfer",
+            payment_id: null,
+            payment_status: "pending",
+            amount,
+            currency,
+            depositor_name: name,
+            character_key: characterKey,
+            created_at: new Date(now).toISOString(),
+            deposit_due_at: new Date(now + depositWindowMs).toISOString(),
+          },
+          { onConflict: "request_key", ignoreDuplicates: true },
+        )
+        .select(bankOrderColumns)
+        .maybeSingle<BankPassOrderRow>();
+      if (error) return { ok: false, error: "order_failed" };
+      if (data) {
+        return {
+          ok: true,
+          orderId: data.id,
+          depositDueAt: data.deposit_due_at,
+        };
+      }
+    }
+
+    // 계좌 설정이 빠졌더라도 이미 만든 주문은 같은 주소에서 확인한다.
+    const { data, error } = await orders
+      .select(bankOrderColumns)
+      .eq("request_key", key)
+      .eq("user_id", user.id)
+      .eq("payment_method", "bank_transfer")
+      .maybeSingle<BankPassOrderRow>();
+    if (error) return { ok: false, error: "order_failed" };
+    if (data) {
+      return { ok: true, orderId: data.id, depositDueAt: data.deposit_due_at };
+    }
+    return {
+      ok: false,
+      error: accountReady ? "order_failed" : "account_unavailable",
     };
   } catch {
     return { ok: false, error: "order_failed" };

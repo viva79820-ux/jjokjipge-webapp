@@ -1,0 +1,496 @@
+// 실행: node tests/saju-bank-order.browser.mjs
+// 별도 설치한 Playwright는 PLAYWRIGHT_MODULE에 패키지 경로를 지정한다.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import { basename, dirname, join, resolve, sep } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
+const root = fileURLToPath(new URL("../", import.meta.url));
+const tmp = resolve(root, "tmp");
+const screenshots = join(root, "screenshots", "saju-bank-order");
+const host = "127.0.0.1";
+const product = {
+  id: "20000000-0000-4000-8000-000000000001",
+  slug: "love-marriage",
+  name: "모형 연애 사주",
+  character_key: "seonnyeo",
+  summary: "결과지 주문 검증용 상품",
+  list_price: 50000,
+  price: 39800,
+  toc: ["연애 풀이"],
+  is_visible: true,
+  sort_order: 0,
+};
+const mockAccount = {
+  bank: "모형은행",
+  number: "0000-0000-0000",
+  holder: "모형예금주",
+};
+const previousCardOrderId = "40000000-0000-4000-8000-000000000099";
+const orders = [];
+const lookupMember = { id: randomUUID(), aud: "authenticated" };
+const encode = (value) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
+const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+const lookupSession = {
+  access_token: [
+    encode({ alg: "HS256", typ: "JWT" }),
+    encode({ sub: lookupMember.id, exp: expiresAt }),
+    Buffer.from("fixture-signature").toString("base64url"),
+  ].join("."),
+  refresh_token: "fixture-refresh",
+  expires_at: expiresAt,
+  user: lookupMember,
+};
+let lookupOrder;
+let usePreviousCardOrder = false;
+let cardRequests = 0;
+
+function json(res, status, body) {
+  if (Array.isArray(body)) {
+    const range = body.length ? `0-${body.length - 1}` : "*";
+    res.setHeader("Content-Range", `${range}/${body.length}`);
+  }
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+const database = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://fixture.invalid");
+  if (url.pathname === "/rest/v1/saju_products") {
+    return json(res, 200, [product]);
+  }
+  if (url.pathname === "/rest/v1/saju_orders" && req.method === "GET") {
+    const owner = url.searchParams.get("user_id");
+    if (owner === `eq.${lookupMember.id}` || owner === "is.null") {
+      return json(res, 200, lookupOrder ? [lookupOrder] : []);
+    }
+    const requestKey = url.searchParams.get("request_key")?.slice(3);
+    const id = url.searchParams.get("id")?.slice(3);
+    if (usePreviousCardOrder && requestKey) {
+      return json(res, 200, [
+        {
+          id: previousCardOrderId,
+          order_no: "A-20261209-0099",
+          request_key: requestKey,
+          product_name: product.name,
+          amount: product.price,
+          payment_method: "portone_test",
+          payment_status: "pending",
+        },
+      ]);
+    }
+    return json(
+      res,
+      200,
+      orders.filter(
+        (order) => order.request_key === requestKey || order.id === id,
+      ),
+    );
+  }
+  if (url.pathname === "/rest/v1/saju_orders" && req.method === "POST") {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const payload = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    const order = {
+      id: randomUUID(),
+      order_no: `A-20261209-${String(orders.length + 1).padStart(4, "0")}`,
+      payment_status: "pending",
+      ...payload,
+    };
+    orders.push(order);
+    return json(res, 201, order);
+  }
+  if (
+    url.pathname === "/auth/v1/user" &&
+    req.headers.authorization === `Bearer ${lookupSession.access_token}`
+  ) {
+    return json(res, 200, lookupMember);
+  }
+  if (url.pathname.startsWith("/auth/")) return json(res, 401, {});
+  return json(res, 200, []);
+});
+
+async function listen(server) {
+  server.listen(0, host);
+  await once(server, "listening");
+  return server.address().port;
+}
+
+async function stop(child) {
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const stopped = once(child, "exit");
+  child.kill();
+  await stopped;
+}
+
+function copySource(target) {
+  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root })
+    .toString("utf8")
+    .split("\0")
+    .filter((file) => file && !/^\.env(?:\.|$)/i.test(basename(file)));
+  for (const file of files) {
+    const output = join(target, file);
+    mkdirSync(dirname(output), { recursive: true });
+    copyFileSync(join(root, file), output);
+  }
+  symlinkSync(
+    join(root, "node_modules"),
+    join(target, "node_modules"),
+    "junction",
+  );
+}
+
+async function checkWording(page, wording) {
+  const text = page.getByText(wording, { exact: true });
+  await text.scrollIntoViewIfNeeded();
+  assert.ok(await text.isVisible(), wording);
+  const { fits, lines, pageFits } = await text.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = [...range.getClientRects()];
+    return {
+      fits: rects.every(
+        (rect) =>
+          rect.left >= Math.max(0, bounds.left) - 1 &&
+          rect.right <= Math.min(window.innerWidth, bounds.right) + 1,
+      ),
+      lines: new Set(rects.map((rect) => Math.round(rect.top))).size,
+      pageFits: document.documentElement.scrollWidth === window.innerWidth,
+    };
+  });
+  assert.ok(fits && pageFits && lines > 0, wording);
+  console.log(`360px (${lines}줄) ${wording}`);
+}
+
+async function fillOrder(page, startUrl, checkReportWording = false) {
+  assert.equal((await page.goto(startUrl)).status(), 200);
+  await page.getByLabel("년", { exact: true }).fill("1992");
+  await page.getByLabel("월", { exact: true }).fill("8");
+  await page.getByLabel("일", { exact: true }).fill("15");
+  await page.getByRole("checkbox", { name: "태어난 시간을 몰라요" }).check();
+  await page.getByText("여성", { exact: true }).click();
+  await page.getByRole("checkbox", { name: /개인정보 수집·이용 동의/ }).check();
+  await page.getByRole("button", { name: "무료 풀이 보기" }).click();
+  await page.getByRole("heading", { name: "무료 미리보기" }).waitFor();
+  if (checkReportWording) {
+    await checkWording(page, "입금 확인일부터 1년 동안 다시 볼 수 있어요.");
+  }
+  await page.getByRole("button", { name: "결과지 주문하기" }).click();
+  await page
+    .getByRole("heading", { name: "결과지 주문", exact: true })
+    .waitFor();
+  await page.getByText(/주문한 뒤 24시간 안에 입금/).waitFor();
+  if (checkReportWording) {
+    await checkWording(
+      page,
+      "결과지를 열람할 수 있게 되기 전까지 취소를 요청하면 전액 환불해 드려요. 결과지를 열람할 수 있게 되면 청약철회가 제한될 수 있어요.",
+    );
+    await checkWording(
+      page,
+      "입금 확인일부터 1년 동안 다시 볼 수 있어요. 입금자명은 입금 확인일부터 1년 뒤 파기해요. 결제 기록은 법에 따라 5년",
+    );
+    await checkWording(
+      page,
+      "결과지를 만들지 못하면 다시 만들어 드리거나 환불해 드려요.",
+    );
+  }
+  await page.getByLabel("이름", { exact: true }).fill("모형 주문자");
+  assert.equal(
+    await page.getByLabel("입금자명", { exact: true }).inputValue(),
+    "모형 주문자",
+  );
+  await page.getByLabel("휴대폰 번호", { exact: true }).fill("01000000000");
+  await page.getByRole("checkbox", { name: "모두 동의해요" }).check();
+}
+
+async function checkLookup(browser, base, member) {
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 850 },
+    isMobile: true,
+    hasTouch: true,
+    timezoneId: "America/Los_Angeles",
+  });
+  await context.route("**/*", (route) =>
+    new URL(route.request().url()).origin === base
+      ? route.continue()
+      : route.abort(),
+  );
+  if (member) {
+    await context.addCookies([
+      {
+        name: "sb-127-auth-token",
+        value: "base64-" + encode(lookupSession),
+        url: base,
+      },
+    ]);
+  }
+  const page = await context.newPage();
+  const url = `${base}/ai-saju/me`;
+  const states = [
+    ["pending", "2099-01-01T15:30:00.000Z", "입금 대기"],
+    [
+      "pending",
+      "2020-01-01T15:30:00.000Z",
+      "입금 기한이 지났어요. 이미 입금하셨다면 확인 후 결과지를 만들어 드려요",
+    ],
+    ["cancelled", "2020-01-01T15:30:00.000Z", "취소된 주문이에요"],
+  ];
+  for (const [status, dueAt, label] of states) {
+    lookupOrder = {
+      id: randomUUID(),
+      order_no: "A-20261209-0001",
+      product_name: product.name,
+      payment_method: "bank_transfer",
+      payment_status: status,
+      deposit_due_at: dueAt,
+      amount: product.price,
+      depositor_name: "모형 입금자",
+    };
+    let response = await page.goto(url);
+    assert.equal(response.status(), 200);
+    if (!member) {
+      await page.getByLabel("이름", { exact: true }).fill("모형 주문자");
+      await page.getByLabel("휴대폰 번호").pressSequentially("01000000000");
+      const submitted = page.waitForResponse(
+        (res) => res.url() === url && res.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "결과지 찾기" }).click();
+      response = await submitted;
+    }
+    const order = page.locator("article").filter({ hasText: product.name });
+    await order.getByText(label, { exact: true }).waitFor();
+    const serialized = await response.text();
+    const canPay = label === "입금 대기";
+    assert.equal(serialized.includes(mockAccount.number), canPay, label);
+    if (canPay) {
+      for (const detail of [
+        mockAccount.number,
+        "39,800원",
+        lookupOrder.depositor_name,
+        "2099년 1월 2일 00:30 (한국 시간)",
+      ]) {
+        await order.getByText(detail).waitFor();
+      }
+    } else {
+      assert.equal(await order.getByText("입금 안내").count(), 0);
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      360,
+    );
+  }
+  await context.close();
+  console.log(
+    `360px ${member ? "회원" : "비회원"} 결과지 주문 조회 3가지 통과`,
+  );
+}
+
+mkdirSync(tmp, { recursive: true });
+mkdirSync(screenshots, { recursive: true });
+const copy = mkdtempSync(join(tmp, "saju-bank-order-"));
+let app;
+let browser;
+try {
+  copySource(copy);
+  const databasePort = await listen(database);
+  const portProbe = createServer();
+  const appPort = await listen(portProbe);
+  portProbe.close();
+  await once(portProbe, "close");
+  const base = `http://${host}:${appPort}`;
+  const startUrl = `${base}/ai-saju/start/${product.slug}`;
+  const inherited = Object.fromEntries(
+    Object.keys(process.env)
+      .filter((key) =>
+        /^(path|pathext|systemroot|windir|comspec|temp|tmp|userprofile|appdata|localappdata)$/i.test(
+          key,
+        ),
+      )
+      .map((key) => [key, process.env[key]]),
+  );
+  const env = {
+    ...inherited,
+    CI: "1",
+    NEXT_TELEMETRY_DISABLED: "1",
+    AI_SAJU_ENABLED: "1",
+    AI_PROVIDER: "mock",
+    NEXT_PUBLIC_SUPABASE_URL: `http://${host}:${databasePort}`,
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
+    SUPABASE_SECRET_KEY: "fixture-secret",
+    SAJU_ACCESS_SECRET: "fixture-access-only-for-mock-orders",
+    NEXT_PUBLIC_PORTONE_STORE_ID: "mock-store",
+    NEXT_PUBLIC_PORTONE_CHANNEL_KEY: "mock-channel",
+    BANK_TRANSFER_BANK_NAME: mockAccount.bank,
+    BANK_TRANSFER_ACCOUNT_NUMBER: mockAccount.number,
+    BANK_TRANSFER_ACCOUNT_HOLDER: mockAccount.holder,
+  };
+  const windows = process.platform === "win32";
+  const build = spawn(
+    windows ? "cmd.exe" : "npm",
+    windows ? ["/d", "/c", "npm run build"] : ["run", "build"],
+    { cwd: copy, env, windowsHide: true, stdio: "inherit" },
+  );
+  assert.equal((await once(build, "exit"))[0], 0, "모형 빌드");
+  app = spawn(
+    process.execPath,
+    [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "-H",
+      host,
+      "-p",
+      String(appPort),
+    ],
+    { cwd: copy, env, windowsHide: true, stdio: "inherit" },
+  );
+  for (let attempt = 0; ; attempt += 1) {
+    if (
+      await fetch(startUrl)
+        .then((res) => res.ok)
+        .catch(() => false)
+    )
+      break;
+    assert.ok(attempt < 80 && app.exitCode === null, "모형 서버 시작");
+    await delay(250);
+  }
+
+  browser = await chromium.launch({
+    channel: "chrome",
+    headless: true,
+    env: inherited,
+  });
+  for (const width of [360, 560]) {
+    const context = await browser.newContext({
+      viewport: { width, height: 850 },
+      isMobile: width === 360,
+      hasTouch: width === 360,
+      timezoneId: "America/Los_Angeles",
+    });
+    await context.route("**/*", async (route) => {
+      const url = route.request().url();
+      if (new URL(url).origin === base) return route.continue();
+      if (url === "https://cdn.portone.io/v2/browser-sdk.js") {
+        cardRequests += 1;
+        return route.fulfill({
+          contentType: "application/javascript",
+          body: `window.PortOne = { requestPayment: async (input) => {
+            window.mockCardRequest = input;
+            return { code: "cancelled", message: "사용자가 결제를 취소하였습니다." };
+          } };`,
+        });
+      }
+      return route.abort();
+    });
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on("pageerror", (error) => pageErrors.push(error.message));
+    if (width === 360) {
+      assert.equal((await page.goto(`${base}/ai-saju`)).status(), 200);
+      await checkWording(page, "입금 확인일부터 1년 다시 보기");
+    }
+    await fillOrder(page, startUrl, width === 360);
+    await page.getByLabel("입금자명", { exact: true }).fill(" 모형 입금자 ");
+    await page.getByRole("button", { name: "결과지 주문하기" }).click();
+    const receipt = page.locator("section").filter({
+      has: page.getByRole("heading", { name: "결과지 주문을 접수했어요" }),
+    });
+    await receipt.waitFor();
+    const order = orders.at(-1);
+    assert.equal(orders.length, width === 360 ? 1 : 2);
+    assert.equal(order.payment_method, "bank_transfer");
+    assert.equal(
+      order.deposit_due_at,
+      new Date(Date.parse(order.created_at) + 86_400_000).toISOString(),
+    );
+    assert.equal(order.depositor_name, "모형 입금자");
+    const deadline = new Intl.DateTimeFormat("ko-KR", {
+      timeZone: "Asia/Seoul",
+      dateStyle: "long",
+      timeStyle: "short",
+    }).format(new Date(order.deposit_due_at));
+    for (const text of [
+      order.order_no,
+      "39,800원",
+      order.depositor_name,
+      mockAccount.number,
+      mockAccount.holder,
+      deadline,
+      "한국 시간",
+      "입금 대기",
+    ]) {
+      await receipt.getByText(text, { exact: false }).waitFor();
+    }
+    assert.equal(
+      await receipt
+        .getByRole("link", { name: "내 정보로 가기" })
+        .getAttribute("href"),
+      "/ai-saju/me",
+    );
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
+    assert.equal(await page.evaluate(() => window.scrollY), 0);
+    assert.deepEqual(pageErrors, []);
+    assert.equal(cardRequests, 0);
+    await page.screenshot({ path: join(screenshots, `receipt-${width}.png`) });
+
+    if (width === 560) {
+      order.payment_status = "paid";
+      await page.goto(`${base}/ai-saju/pay/return?paymentId=saju-${order.id}`);
+      await page.getByText("이 주문은 카드 결제로 확인할 수 없어요.").waitFor();
+      assert.equal(
+        (await context.cookies()).some(({ name }) => name === "saju_access"),
+        false,
+      );
+
+      usePreviousCardOrder = true;
+      await fillOrder(page, startUrl);
+      await page.getByRole("button", { name: "결과지 주문하기" }).click();
+      await page.getByText("결제를 취소했어요.").waitFor();
+      const card = await page.evaluate(() => window.mockCardRequest);
+      assert.equal(cardRequests, 1);
+      assert.equal(card.payMethod, "CARD");
+      assert.equal(card.paymentId, `saju-${previousCardOrderId}`);
+      assert.equal(card.redirectUrl, `${base}/ai-saju/pay/return`);
+      assert.equal(card.totalAmount, product.price);
+      assert.equal(orders.length, 2);
+      assert.deepEqual(pageErrors, []);
+    }
+    await context.close();
+    console.log(`${width}px 무료 풀이 → 무통장 주문 → 접수 안내 통과`);
+  }
+  console.log(
+    "입금 확인 주문의 포트원 복귀 차단 및 기존 테스트 카드 분기 통과",
+  );
+  await checkLookup(browser, base, true);
+  await checkLookup(browser, base, false);
+} finally {
+  await browser?.close();
+  await stop(app);
+  database.closeAllConnections();
+  database.close();
+  assert.ok(resolve(copy).startsWith(`${tmp}${sep}saju-bank-order-`));
+  rmSync(copy, {
+    recursive: true,
+    force: true,
+    maxRetries: 5,
+    retryDelay: 200,
+  });
+}

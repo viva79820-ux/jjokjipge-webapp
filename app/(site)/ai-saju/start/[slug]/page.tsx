@@ -6,18 +6,34 @@ import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getAiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { siteConfig } from "@/lib/site-config";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata(
+  { params }: { params: Promise<{ slug: string }> },
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
   await connection();
-  if (!isAiSajuEnabled()) return { title: `AI 사주 | ${siteConfig.name}` };
+  if (!isAiSajuEnabled()) {
+    return {
+      title: `AI 사주 | ${siteConfig.name}`,
+      robots: { index: false, follow: false },
+    };
+  }
   const product = await getAiSajuProduct((await params).slug);
   if (!product) notFound();
-  return { title: `${product.displayName} | ${siteConfig.name}` };
+  const names = await getSajuCharacterNames();
+  const summary = product.summary.trim().replace(/\s+/g, " ");
+  const intro =
+    summary.length > 100 ? `${summary.slice(0, 99).trimEnd()}…` : summary;
+  const title = `${product.displayName} | ${siteConfig.name}`;
+  const description = `${names[product.characterKey]} · ${intro || "정보 입력 · 무료 미리보기"}`;
+  const url = `/ai-saju/start/${product.slug}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { ...(await parent).openGraph, title, description, url },
+  };
 }
 
 async function StartPage({ params }: { params: Promise<{ slug: string }> }) {

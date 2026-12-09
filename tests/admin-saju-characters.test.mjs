@@ -120,22 +120,24 @@ function form(name = updatedName, version = initialVersion) {
   return data;
 }
 
-test("이름은 유니코드 1~30자이며 앞뒤 공백과 제어문자를 거절한다", () => {
+test("이름은 유니코드 1~30자이며 앞뒤 공백을 빼고 제어문자를 거절한다", () => {
   const { parseSajuCharacterForm } = fixture();
   for (const name of ["가", "🌙".repeat(30), updatedName]) {
-    assert.deepEqual(parseSajuCharacterForm(form(name)), {
-      value: { key: "mago", name, updated_at: initialVersion },
-    });
+    assert.deepEqual(
+      parseSajuCharacterForm(form(` \u200B\u200C${name}\u200D\u2060\uFEFF　`)),
+      {
+        value: { key: "mago", name, updated_at: initialVersion },
+      },
+    );
   }
-  for (const name of [
-    "",
-    "가".repeat(31),
-    " 가",
-    "가　",
-    "가\n나",
-    "가\u0085나",
-  ]) {
+  for (const name of ["가".repeat(31), "가\n나", "가\u0085나"]) {
     assert.equal(parseSajuCharacterForm(form(name)).nameInvalid, true);
+  }
+  for (const name of ["", "   ", "\u200B\u200C\u200D\u2060\uFEFF", "\u3164"]) {
+    assert.deepEqual(parseSajuCharacterForm(form(name)), {
+      message: "이름에 보이는 글자를 넣어 주세요.",
+      nameInvalid: true,
+    });
   }
   const duplicate = form();
   duplicate.append("name", "중복");
@@ -149,7 +151,7 @@ test("잘못된 키와 수정 시각은 DB에 보내지 않는다", async () => 
   for (const data of [
     invalidKey,
     form(updatedName, "yesterday"),
-    form(" 가"),
+    form("\u200B"),
   ]) {
     assert.equal(
       (await updateSajuCharacterName(initialState, data)).success,

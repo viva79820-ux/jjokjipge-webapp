@@ -1,3 +1,5 @@
+import type { SajuPaymentMethod } from "@/lib/ai-saju/report-view";
+
 export const REPORT_STATUS_POLL_MS = 5_000;
 export const REPORT_STATUS_DELAY_MS = 180_000;
 
@@ -49,6 +51,28 @@ export const reportStatusCopy = {
 } as const;
 
 export const reportStatusPaymentNote = "테스트 결제 완료 · 실제 청구 없음";
+
+export function reportPaymentNote(paymentMethod: SajuPaymentMethod) {
+  return paymentMethod === "bank_transfer"
+    ? "입금 확인 완료"
+    : reportStatusPaymentNote;
+}
+
+export function reportStatusBody(
+  phase: ReportStatusPhase,
+  paymentMethod: SajuPaymentMethod,
+) {
+  if (paymentMethod === "bank_transfer") {
+    if (phase === "delayed") {
+      return "입금 확인이 끝났어요. 다시 입금할 필요 없이 결과지 상태를 확인해 주세요.";
+    }
+    if (phase === "failed") {
+      return "입금 확인이 끝났어요. 다시 만들거나 환불을 문의할 수 있어요.";
+    }
+  }
+  return reportStatusCopy[phase].body;
+}
+
 export const reportStatusCheckLabel = "결과지 상태 확인";
 export const reportStatusRetryLabel = "다시 만들기 · 추가 결제 없음";
 export const reportStatusLaterLabel = "나중에 내 정보에서 보기";

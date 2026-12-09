@@ -6,19 +6,13 @@ import { AdminAccessDenied } from "@/components/admin/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ProductAdminFilter } from "@/components/products/admin-filter";
-import {
-  ProductDeletedCleanup,
-  ProductEditor,
-} from "@/components/products/editor";
 import { ProductCartActions } from "@/components/products/add-to-cart";
 import { ShopCartLink } from "@/components/products/cart-link";
 import { CharmBand } from "@/components/products/charm-band";
 import { ProductPhoto } from "@/components/products/photo";
 import { ShopPolicyNotice } from "@/components/products/policy-notice";
 import { cartMessages } from "@/lib/products/cart";
-import { cleanupAction } from "@/lib/products/cleanup";
 import {
-  adminProductDetail,
   adminProductList,
   publicProductDetail,
   publicProductList,
@@ -42,6 +36,16 @@ import {
 
 const filterFocus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+const productListPhotoSizes = `(max-width: 767px) and (min-resolution: 3dppx) calc((50vw - 24px) * 2 / 3), ${productGridSizes}`;
+
+// Match the shop gutters and use about 2x density on 3x phones.
+const productDetailPhotoSizes = [
+  "(hover: hover) and (pointer: fine) min(calc(100vw - 32px), 528px)",
+  "(min-width: 768px) min(calc(100vw - 48px), 976px)",
+  "(min-resolution: 3dppx) calc((100vw - 32px) * 2 / 3)",
+  "calc(100vw - 32px)",
+].join(", ");
 
 export function ShopListHeading() {
   return (
@@ -116,6 +120,7 @@ function ProductCard({
   row,
   href,
   admin = false,
+  eagerPhoto = false,
 }: {
   row: PublicProductSummary & {
     is_published?: boolean;
@@ -123,6 +128,7 @@ function ProductCard({
   };
   href: string;
   admin?: boolean;
+  eagerPhoto?: boolean;
 }) {
   return (
     <article className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
@@ -132,7 +138,8 @@ function ProductCard({
           alt={row.image_alt || `${row.name} 사진`}
           missing={!row.image_path}
           variant={admin ? "square" : "strip"}
-          sizes={admin ? appContentSizes : productGridSizes}
+          sizes={admin ? appContentSizes : productListPhotoSizes}
+          eager={eagerPhoto}
         />
         <div className="space-y-2 p-3 @3xl/app:p-4">
           <h2
@@ -200,6 +207,9 @@ export async function ProductListPage({
       productListUrl(admin, pages, filters.status, "", filters.category),
     );
   const charms = admin ? null : await publicProductList(1, "charm");
+  const firstPhotoId = admin
+    ? undefined
+    : result.data.find((row) => row.image_path)?.id;
   return (
     <div className="space-y-7 wrap-anywhere">
       {admin && (
@@ -243,6 +253,7 @@ export async function ProductListPage({
             key={row.id}
             row={row}
             admin={admin}
+            eagerPhoto={row.id === firstPhotoId}
             href={
               admin
                 ? productEditUrl(row.id, filters.page, filters.status)
@@ -309,6 +320,8 @@ export async function ProductDetailPage({
         src={publicImageUrl(row.image_path)}
         alt={row.image_alt || `${row.name} 사진`}
         missing={!row.image_path}
+        sizes={productDetailPhotoSizes}
+        eager
       />
       <header className="space-y-3">
         {shopCategoryLabel(row.name) ? (
@@ -345,67 +358,5 @@ export async function ProductDetailPage({
           : "장바구니에서 무통장입금으로 주문할 수 있습니다."}
       </p>
     </article>
-  );
-}
-
-export async function ProductEditorPage({
-  params,
-  searchParams,
-}: {
-  params?: Promise<{ id: string }>;
-  searchParams: Promise<ProductQuery>;
-}) {
-  await connection();
-  const admin = await requireAdmin();
-  if (!admin) return <AdminAccessDenied />;
-  const filters = productFilters(await searchParams, true);
-  if (!filters)
-    return (
-      <div role="alert" className="space-y-3">
-        <p>목록 조건이 올바르지 않습니다.</p>
-        <Button href="/admin/shop-products" variant="secondary">
-          상품 목록
-        </Button>
-      </div>
-    );
-  if (!params)
-    return (
-      <ProductEditor
-        initial={null}
-        page={filters.page}
-        status={filters.status}
-        initialMessage=""
-      />
-    );
-  const productId = (await params).id;
-  const loaded = await adminProductDetail(productId);
-  if (!loaded) return <AdminAccessDenied />;
-  if ("missing" in loaded)
-    return (
-      <ProductDeletedCleanup
-        id={productId}
-        page={filters.page}
-        status={filters.status}
-      />
-    );
-  if ("error" in loaded) throw Error("상품을 불러오지 못했습니다.");
-  return (
-    <ProductEditor
-      key={loaded.row.id}
-      initial={loaded.row}
-      page={filters.page}
-      status={filters.status}
-      initialMessage={filters.result === "saved" ? "상품을 저장했습니다." : ""}
-      initialCleanup={
-        loaded.row.image_path
-          ? cleanupAction(
-              loaded.row.image_path,
-              admin.userId,
-              undefined,
-              loaded.row,
-            )
-          : undefined
-      }
-    />
   );
 }

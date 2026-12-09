@@ -73,15 +73,8 @@ function Glyph({
 
 function UnknownHour() {
   return (
-    <span
-      aria-label="시간 미입력"
-      className="flex flex-1 items-center justify-center rounded-input border border-dashed border-border px-1 text-center text-caption font-bold text-muted"
-    >
-      <span>
-        시간
-        <br />
-        미입력
-      </span>
+    <span className="flex flex-1 items-center justify-center rounded-input border border-dashed border-border px-1 text-center text-caption font-bold text-muted break-keep">
+      시간 미입력
     </span>
   );
 }
@@ -284,7 +277,7 @@ export function PreviewStep({
                 {product.displayName} 결과지
               </p>
               <p className="text-caption text-muted">
-                결제 후 1년 동안 다시 볼 수 있어요
+                입금 확인일부터 1년 동안 다시 볼 수 있어요.
               </p>
             </div>
             <div className="shrink-0 text-right">
@@ -301,14 +294,11 @@ export function PreviewStep({
               className="min-h-13 w-full py-2"
             >
               <span className="min-w-0 text-center wrap-anywhere break-keep">
-                {salePrice} 결과지 · 테스트 결제로 이동
+                결과지 주문하기
               </span>
             </Button>
-            <p className="text-center text-fine font-bold text-muted">
-              <span className="rounded-md bg-halo px-1.5 text-foreground">
-                테스트 결제
-              </span>{" "}
-              실제 청구 없음
+            <p className="text-center text-caption font-bold text-muted">
+              무통장입금 · {salePrice}
             </p>
           </div>
         </>

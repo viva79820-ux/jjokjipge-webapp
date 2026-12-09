@@ -12,6 +12,7 @@ import type {
   ChatRoomState,
 } from "@/components/ai-saju/chat/types";
 import type { SajuInput } from "@/lib/saju/types";
+import type { ChatRoomData } from "@/lib/ai-saju/chat/service";
 import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 
 export type ChatAlert =
@@ -20,6 +21,9 @@ export type ChatAlert =
   | "free_used"
   | "free_limit"
   | "pass_empty"
+  | "in_progress"
+  | "released"
+  | "answer_check_timeout"
   | "ai_failed"
   | "invalid"
   | "disabled";
@@ -35,8 +39,11 @@ type PassPurchase = {
   message: string | null;
 };
 
+const passValidityCopy =
+  "입금 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.";
+
 const refundCopy =
-  "질문 10개 · 결제 후 14일 · 질문을 하나도 안 쓰면 14일 안에 전액 환불";
+  "14일 안에 사용한 질문이 없으면 전액, 일부 사용했다면 청약철회 기간 안에 답변을 받지 않은 질문 수에 비례해 환불해 드려요.";
 
 const privacyNotice =
   "이름·연락처, 다른 사람의 개인정보나 건강처럼 민감한 내용은 적지 마세요.";
@@ -110,7 +117,9 @@ function FollowUpLock({
       ) : (
         <LoginLink href={loginHref} />
       )}
-      <p className="text-caption text-muted">{refundCopy}</p>
+      <p className="text-caption text-muted">
+        {passValidityCopy} {refundCopy}
+      </p>
     </section>
   );
 }
@@ -212,15 +221,17 @@ function ChatAlertCard({
       </section>
     );
   }
-  const message =
-    alert === "ai_failed"
-      ? "답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요."
-      : alert === "invalid"
-        ? "질문은 1~300자로 적어 주세요."
-        : "지금은 대화를 쓸 수 없어요.";
+  const messages = {
+    ai_failed: "답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
+    invalid: "질문은 1~300자로 적어 주세요.",
+    disabled: "지금은 대화를 쓸 수 없어요.",
+    in_progress: "답변을 만드는 중이에요.",
+    released: "질문권은 차감되지 않았어요. 다시 보내 주세요.",
+    answer_check_timeout: "잠시 후 대화를 새로 고쳐 주세요.",
+  };
   return (
     <p role="alert" className="text-label text-error">
-      {message}
+      {messages[alert]}
     </p>
   );
 }
@@ -266,9 +277,7 @@ function PassEmpty({
   return (
     <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5">
       <h2 className="text-body font-extrabold">상담권이 끝났어요</h2>
-      <p className="text-label leading-[21px]">
-        다시 사면 질문 10개를 결제 후 14일 동안 쓸 수 있어요.
-      </p>
+      <p className="text-label leading-[21px]">{passValidityCopy}</p>
       {isMember ? (
         <PassButton purchase={purchase} />
       ) : (
@@ -292,9 +301,11 @@ export function ChatRoom({
   state,
   suggestedQuestions,
   passRemaining,
+  passRefundStatus,
   isMember = true,
   alert = null,
   pendingQuestion = null,
+  checkingAnswer = false,
   sending = false,
   inputDisabled = false,
   draftValue,
@@ -314,9 +325,11 @@ export function ChatRoom({
   state: ChatRoomState;
   suggestedQuestions: readonly string[];
   passRemaining?: number;
+  passRefundStatus?: ChatRoomData["passRefundStatus"];
   isMember?: boolean;
   alert?: ChatAlert | null;
   pendingQuestion?: string | null;
+  checkingAnswer?: boolean;
   sending?: boolean;
   inputDisabled?: boolean;
   draftValue?: string;
@@ -427,6 +440,17 @@ export function ChatRoom({
           <p className="text-caption font-bold text-brand-deep">
             남은 질문 {passRemaining}개
           </p>
+        ) : passRefundStatus ? (
+          <div className="space-y-1">
+            <p className="text-caption font-bold text-brand-deep">
+              남은 질문 0개
+            </p>
+            <p className="text-caption text-muted">
+              {passRefundStatus === "refund_pending"
+                ? "환불을 처리하고 있어요"
+                : "남은 질문은 환불되었어요"}
+            </p>
+          </div>
         ) : null}
         {lowPass ? (
           <p
@@ -480,7 +504,11 @@ export function ChatRoom({
           purchase={purchase}
         />
         {pendingQuestion ? (
-          <PendingExchange avatar={messageAvatar} question={pendingQuestion} />
+          <PendingExchange
+            avatar={messageAvatar}
+            question={pendingQuestion}
+            checkingAnswer={checkingAnswer}
+          />
         ) : null}
         <div ref={bottomRef} />
         {state === "free_used" && !lockedAnswer ? (
@@ -560,9 +588,11 @@ function Messages({
 function PendingExchange({
   avatar,
   question,
+  checkingAnswer,
 }: {
   avatar: ReactNode;
   question: string;
+  checkingAnswer: boolean;
 }) {
   return (
     <>
@@ -575,7 +605,7 @@ function PendingExchange({
           role="status"
           className="max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body text-muted"
         >
-          생각하는 중…
+          {checkingAnswer ? "답변을 만드는 중이에요." : "생각하는 중…"}
         </p>
       </div>
     </>

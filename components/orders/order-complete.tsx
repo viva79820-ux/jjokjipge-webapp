@@ -39,6 +39,12 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
         {!order.requiresShipping && (
           <p className="text-body text-muted">상담 정보가 접수되었어요.</p>
         )}
+        {!order.requiresShipping && (
+          <p className="text-body text-muted">
+            입금이 확인된 날부터 2영업일 안에 주문하신 휴대폰 번호로 결과를 보내
+            드려요.
+          </p>
+        )}
       </header>
 
       <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">

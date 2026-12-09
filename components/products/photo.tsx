@@ -10,12 +10,14 @@ export function ProductPhoto({
   missing,
   sizes = appContentSizes,
   variant = "square",
+  eager = false,
 }: {
   src: string | null;
   alt: string;
   missing: boolean;
   sizes?: string;
   variant?: "square" | "strip" | "fill";
+  eager?: boolean;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const frame =
@@ -70,6 +72,8 @@ export function ProductPhoto({
         src={src}
         alt={alt}
         sizes={sizes}
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : undefined}
         className="object-cover"
         onError={() => setFailedSrc(src)}
       />

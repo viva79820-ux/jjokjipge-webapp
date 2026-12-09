@@ -20,13 +20,29 @@ import {
   CounselorDetailPending,
 } from "@/components/counselor/detail-header";
 import { Chip } from "@/components/ui/chip";
-import { counselorDetailPhotoSizes } from "@/lib/images";
+
+// Match the tablet photo's height limit and aim for a 2x file on 3x phones.
+const counselorDetailPhotoSizes = [
+  "(hover: hover) and (pointer: fine) min(100vw, 560px)",
+  "(min-width: 768px) min(100vw, 1024px, calc((100dvh - 128px) * 20 / 19))",
+  "(min-resolution: 3dppx) calc(100vw * 2 / 3)",
+  "min(100vw, 1024px)",
+].join(", ");
 
 type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const counselor = await getCounselor((await params).id);
   if (!counselor) notFound();
-  return { title: `${counselorHeading(counselor.name)} | ${siteConfig.name}` };
+  const name =
+    counselor.id === siteConfig.representativeCounselorId
+      ? "청남 선생님"
+      : counselorHeading(counselor.name);
+  const shortName = name.length > 36 ? `${name.slice(0, 35)}…` : name;
+  return {
+    title: `${name} | ${siteConfig.name}`,
+    description: `${shortName}의 상담 분야와 소개를 확인하세요. 선생님이 안내하는 전화상담 메뉴와 요금을 살펴보고, 상담을 신청하기 전에 이용 후기도 확인할 수 있습니다.`,
+    alternates: { canonical: `/consult/${counselor.id}` },
+  };
 }
 
 export default function CounselorPage({ params }: Props) {
@@ -63,6 +79,7 @@ async function CounselorContent({ params }: Props) {
         src={counselor.imageUrl}
         alt={`${heading} 사진`}
         sizes={counselorDetailPhotoSizes}
+        eager
         imageClassName="object-cover object-[center_12%]"
         className="mx-auto aspect-[20/19] w-full @3xl/app:w-[min(100%,calc((100dvh-128px)*20/19))]"
       />

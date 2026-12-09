@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-function loadTree(specifier) {
+function loadTree(specifier, fixtures = {}) {
   const cache = new Map();
   function resolveFile(name, parent) {
     const raw = name.startsWith("@/")
@@ -32,8 +32,9 @@ function loadTree(specifier) {
     const commonjs = { exports: {} };
     cache.set(filename, commonjs);
     const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
-    new Function("require", "exports", "module", compiled)(
+    new Function("require", "exports", "module", "process", compiled)(
       (name) => {
+        if (Object.hasOwn(fixtures, name)) return fixtures[name];
         if (name === "server-only") return {};
         if (name.startsWith(".") || name.startsWith("@/")) {
           return instantiate(resolveFile(name, parent));
@@ -42,6 +43,7 @@ function loadTree(specifier) {
       },
       commonjs.exports,
       commonjs,
+      fixtures.process ?? process,
     );
     return commonjs.exports;
   }
@@ -68,6 +70,7 @@ const staticUrls = [
   `${origin}/contents`,
   `${origin}/reviews`,
   `${origin}/support`,
+  `${origin}/notices`,
   `${origin}/terms`,
   `${origin}/privacy`,
   `${origin}/refund-policy`,
@@ -159,6 +162,50 @@ test("조회가 실패하면 정적 주소만 내보낸다", async () => {
     }),
   );
   assert.deepEqual(urls, staticUrls);
+});
+
+test("AI 사주 사이트맵은 두 스위치와 판매 중인 상품을 따른다", async () => {
+  const env = {};
+  let productReads = 0;
+  const empty = async () => ({ data: [], count: 0 });
+  const sitemap = loadTree("../app/sitemap.ts", {
+    "next/cache": { cacheLife() {} },
+    process: { env },
+    "@/lib/ai-saju/character-names": { sajuCharacterKeys: ["mago", "todak"] },
+    "@/lib/ai-saju/products": {
+      async getAiSajuProducts() {
+        productReads += 1;
+        return [{ slug: "newyear" }];
+      },
+    },
+    "@/lib/classes/data": { publicClassList: empty },
+    "@/lib/data/counselors": { listPublicCounselors: async () => [] },
+    "@/lib/lectures/public": { listPublicLectures: async () => [] },
+    "@/lib/notices/data": { noticeList: empty },
+    "@/lib/products/data": { publicProductList: empty },
+  }).default;
+  const publicPaths = [
+    "/ai-saju",
+    "/ai-saju/characters/mago",
+    "/ai-saju/characters/todak",
+    "/ai-saju/start/newyear",
+  ];
+
+  for (const [enabled, chatEnabled, expected] of [
+    ["0", "0", []],
+    ["0", "1", []],
+    ["1", "0", publicPaths],
+    ["1", "1", [...publicPaths, "/ai-saju/chat"]],
+  ]) {
+    env.AI_SAJU_ENABLED = enabled;
+    env.AI_SAJU_CHAT_ENABLED = chatEnabled;
+    const urls = urlsOf(await sitemap());
+    assert.deepEqual(
+      urls.filter((url) => url.startsWith(`${origin}/ai-saju`)).sort(),
+      expected.map((path) => `${origin}${path}`).sort(),
+    );
+  }
+  assert.equal(productReads, 2);
 });
 
 test("사이트맵 조회는 공개 목록 함수를 캐시하고 구간 설정을 쓰지 않는다", () => {

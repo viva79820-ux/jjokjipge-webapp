@@ -7,6 +7,7 @@ export const sajuPaymentStatusLabels = {
 
 export const sajuPaymentMethodLabels = {
   portone_test: "포트원 테스트",
+  portone_live: "포트원 실결제",
   bank_transfer: "무통장",
 } as const;
 
@@ -76,6 +77,21 @@ export function sajuLabel<T extends string>(
   value: string,
 ) {
   return Object.hasOwn(labels, value) ? labels[value as T] : "알 수 없음";
+}
+
+export function sajuPaymentStatusLabel(
+  row: SajuTransitionRow & { deposit_due_at: string | null },
+  now: number,
+) {
+  if (row.payment_method === "bank_transfer") {
+    if (row.payment_status === "pending") {
+      return row.deposit_due_at && Date.parse(row.deposit_due_at) <= now
+        ? "입금 기한 지남"
+        : "입금 대기";
+    }
+    if (row.payment_status === "paid") return "입금 확인";
+  }
+  return sajuLabel(sajuPaymentStatusLabels, row.payment_status);
 }
 
 export function sajuOrderLookup(value: string) {
@@ -154,44 +170,13 @@ export function safeSajuOrderReturn(value: string | string[] | undefined) {
   }
 }
 
-const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
-
-// 결제 시각에 1년을 더할 때는 한국 표준시(UTC+9) 달력을 쓴다.
-// 이 구간에는 서머타임이 없다. 다음 해에 같은 날이 없으면 그달 마지막 날이다.
-export function addOneSeoulYear(paidAt: Date) {
-  const wall = new Date(paidAt.getTime() + SEOUL_OFFSET_MS);
-  const year = wall.getUTCFullYear() + 1;
-  const month = wall.getUTCMonth();
-  const day = Math.min(
-    wall.getUTCDate(),
-    new Date(Date.UTC(year, month + 1, 0)).getUTCDate(),
-  );
-  return new Date(
-    Date.UTC(
-      year,
-      month,
-      day,
-      wall.getUTCHours(),
-      wall.getUTCMinutes(),
-      wall.getUTCSeconds(),
-      wall.getUTCMilliseconds(),
-    ) - SEOUL_OFFSET_MS,
-  );
-}
-
 export type SajuTransitionRow = {
   payment_status: SajuPaymentStatus;
   payment_method: SajuPaymentMethod;
 };
 
 export type SajuOrderUpdate =
-  | {
-      payment_status: "paid";
-      paid_at: string;
-      expires_at: string;
-    }
-  | { payment_status: "cancelled" }
-  | { payment_status: "refunded" };
+  { payment_status: "cancelled" } | { payment_status: "refunded" };
 
 export type SajuOrderTransition =
   | {
@@ -204,29 +189,7 @@ export type SajuOrderTransition =
 export function sajuOrderTransition(
   row: SajuTransitionRow,
   action: string,
-  now: Date,
 ): SajuOrderTransition {
-  if (!Number.isFinite(now.getTime()))
-    return { ok: false, error: "확인 시각이 올바르지 않습니다." };
-  if (action === "confirm") {
-    if (
-      row.payment_method !== "bank_transfer" ||
-      row.payment_status !== "pending"
-    )
-      return {
-        ok: false,
-        error: "무통장입금으로 결제 대기 중인 주문만 입금 확인할 수 있습니다.",
-      };
-    return {
-      ok: true,
-      expectStatus: "pending",
-      patch: {
-        payment_status: "paid",
-        paid_at: now.toISOString(),
-        expires_at: addOneSeoulYear(now).toISOString(),
-      },
-    };
-  }
   if (action === "cancel") {
     if (row.payment_status !== "pending")
       return {
@@ -356,8 +319,17 @@ export function readChart(value: unknown): SajuChartView | null {
   };
 }
 
-export function sajuReportButton(paymentStatus: string, reportStatus: string) {
+export function sajuReportButton(
+  paymentStatus: string,
+  reportStatus: string,
+  paymentMethod?: SajuPaymentMethod,
+) {
   if (paymentStatus !== "paid") return null;
+  if (
+    paymentMethod === "bank_transfer" &&
+    (reportStatus === "none" || reportStatus === "generating")
+  )
+    return { label: "결과지 다시 만들기", again: true };
   if (reportStatus === "none") return { label: "결과지 만들기", again: false };
   if (reportStatus === "failed")
     return { label: "결과지 다시 만들기", again: true };

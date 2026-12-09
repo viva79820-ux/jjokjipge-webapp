@@ -147,15 +147,21 @@ function ConsultDatePart({
   maxLength,
   error,
   disabled,
+  errorBelowRow,
 }: (typeof dateParts | typeof timeParts)[number] & {
   error?: string;
   disabled?: boolean;
+  errorBelowRow?: boolean;
 }) {
   const [value, setValue] = useState("");
   const id = `order-${name}`;
   return (
     <div className="min-w-0 flex-[1_1_5em]">
-      <Field id={id} label={label} error={disabled ? undefined : error}>
+      <Field
+        id={id}
+        label={label}
+        error={disabled || errorBelowRow ? undefined : error}
+      >
         <input
           id={id}
           name={name}
@@ -191,6 +197,9 @@ function OrderConsultFields({
       <h2 id="order-consult-title" className="text-title font-bold">
         상담 정보
       </h2>
+      <p className="text-caption text-muted">
+        만 14세 미만은 온라인으로 주문할 수 없어요.
+      </p>
       <div className="space-y-4 rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-label font-bold">생년월일</legend>
@@ -200,9 +209,11 @@ function OrderConsultFields({
                 key={part.name}
                 {...part}
                 error={errorFor(part.name)}
+                errorBelowRow={part.name === "birthDay"}
               />
             ))}
           </div>
+          <FieldError id="order-birthDay" error={errorFor("birthDay")} />
         </fieldset>
         <Field
           id="order-calendar"
@@ -278,7 +289,7 @@ function OrderConsultFields({
           error={errorFor("question")}
         >
           <p id="order-question-hint" className="text-caption text-muted">
-            다른 사람의 이름·연락처 등 개인정보는 적지 마세요
+            다른 사람의 개인정보나 민감한 정보는 적지 마세요
           </p>
           <textarea
             id="order-question"
@@ -752,6 +763,12 @@ export function OrderCheckout() {
             <p className="mt-1 text-caption text-muted">
               주문 접수 후 안내되는 계좌로 입금해 주세요.
             </p>
+            {!requiresShipping && (
+              <p className="mt-1 text-caption text-muted">
+                입금이 확인된 날부터 2영업일 안에 주문하신 휴대폰 번호로 결과를
+                보내 드려요.
+              </p>
+            )}
           </div>
         </section>
 

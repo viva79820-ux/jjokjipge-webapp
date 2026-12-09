@@ -66,7 +66,7 @@ test("content shell stays outside the list query", () => {
   const admin = between(
     pages,
     "export async function AdminContentListPage",
-    "export async function AdminContentEditorPage",
+    "",
   );
   assert.equal(page.includes("connection("), false);
   assert.match(page, /<ContentPageIntro \/>/);
@@ -87,27 +87,30 @@ test("notice detail drops instant false and keeps the admin gate first", () => {
   const page = read("app/(site)/notices/[id]/page.tsx");
   const pages = read("components/notices/pages.tsx");
   const detail = between(pages, "export async function NoticeDetailPage", "");
+  const editor = read("components/notices/editor-page.tsx");
   assert.equal(page.includes("export const instant"), false);
   assert.equal(page.includes("connection("), false);
   assert.match(page, /noticeDetail\(/);
   assert.match(page, /row\.title/);
   assert.match(page, /fallback=\{<NoticeBackFallback/);
   assert.match(page, /fallback=\{<NoticeDetailSkeleton/);
-  const guard = detail.search(/requireAdmin\s*\(/);
-  const readNotice = detail.search(/noticeDetail\s*\(/);
+  const guard = editor.search(/requireAdmin\s*\(/);
+  const readNotice = editor.search(/noticeDetail\s*\(/);
   assert.ok(guard >= 0 && guard < readNotice);
-  assert.match(detail, /await connection\(\)/);
-  assert.match(detail, /if \(admin\)/);
-  const adminBranch = detail.slice(
-    detail.indexOf("if (admin)"),
-    detail.indexOf("if (!params) notFound()"),
-  );
-  assert.match(adminBranch, /await connection\(\)/);
-  const guest = detail.slice(detail.indexOf("if (!params) notFound()"));
-  assert.equal(guest.includes("connection("), false);
-  assert.equal(guest.includes("requireAdmin("), false);
+  assert.match(editor, /await connection\(\)/);
+  assert.equal(detail.includes("connection("), false);
+  assert.equal(detail.includes("requireAdmin("), false);
   const skeleton = read("components/notices/detail-skeleton.tsx");
   assert.match(skeleton, /목록으로 돌아가기/);
   assert.match(skeleton, /bg-surface-muted/);
   assert.equal(skeleton.includes("원"), false);
+});
+
+test("public content and notice modules do not import admin editors", () => {
+  for (const area of ["contents", "notices"]) {
+    const pages = read(`components/${area}/pages.tsx`);
+    const editor = read(`components/${area}/editor-page.tsx`);
+    assert.doesNotMatch(pages, /from ["']\.\/editor(?:-page)?["']/);
+    assert.match(editor, /from ["']\.\/editor["']/);
+  }
 });

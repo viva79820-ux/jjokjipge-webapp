@@ -50,7 +50,7 @@ test("스위치가 꺼지면 결과지로 보내지 않고 잘못된 주문은 �
 test("열 수 없는 결과지는 안내와 링크만 보여 준다", () => {
   assert.match(
     access,
-    /결과지를 열려면 결제할 때 입력한 이름과 휴대폰 번호로 확인해 주세요/,
+    /회원은 로그인 후 내 정보에서 확인해 주세요\. 비회원은 주문할 때 입력한 이름과 휴대폰 번호로 조회해 주세요\./,
   );
   assert.match(access, /결제가 확인되면 결과지가 열려요/);
   assert.match(access, /다시 보기 기간\(1년\)이 끝난 결과지예요/);
@@ -198,9 +198,6 @@ test("결과지 주소만 공통 머리줄을 숨기고 기존 판정은 그대�
   assert.equal(paths.isCounselorDetailPath("/consult/x"), true);
   assert.equal(paths.isCounselorDetailPath("/consult"), false);
   const layout = read("app/(site)/ai-saju/layout.tsx");
-  const gate = read("components/ai-saju/report/ai-saju-tab-gate.tsx");
   assert.match(layout, /<Suspense fallback=\{null\}>/);
   assert.match(layout, /<AiSajuTabGate \/>/);
-  assert.match(gate, /isAiSajuReportPath\(pathname\)\) return null/);
-  assert.match(gate, /<AiSajuTabs \/>/);
 });

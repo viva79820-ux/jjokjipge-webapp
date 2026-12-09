@@ -1,4 +1,5 @@
 import { siteConfig } from "@/lib/site-config";
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import { HomeBanner } from "@/components/home/banner";
 import { HomeCategories } from "@/components/home/categories";
@@ -16,14 +17,22 @@ import {
 } from "@/components/home/skeleton";
 import { HomeStoreBand } from "@/components/home/store-band";
 import { HomeStoreMenu } from "@/components/home/store-menu";
+import { SiteHeaderSpace } from "@/components/home/site-header-space";
 import { HomeNoticePopup } from "@/components/notices/home-popup";
 import { getCounselors } from "@/lib/data/counselors";
 import { homeBannerCounselors } from "@/lib/home/counselors";
 import { loadHomeNoticeLine } from "@/lib/notices/data";
 
+export const metadata: Metadata = {
+  description:
+    "쪽집게천사 운세통에서 사주·타로 전화상담 선생님과 동성로 매장을 살펴보세요. 상담 분야와 이용 방법을 확인하고 클래스, 천사샵, 공지사항으로 이동할 수 있습니다.",
+  alternates: { canonical: "/" },
+};
+
 export default function Home() {
   return (
     <>
+      <SiteHeaderSpace />
       <h1 id="home-start" tabIndex={-1} className="sr-only">
         {siteConfig.name} 홈
       </h1>

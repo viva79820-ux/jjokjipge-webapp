@@ -106,16 +106,34 @@ test("결제·만료 날짜는 서울 기준이고 기간이 지나면 안내한
   }
 });
 
-test("1건은 결과지로 바로 가고 2건 이상은 목록이다", () => {
-  assert.match(form, /orders\?\.length === 1/);
+test("비회원의 포트원 단건만 바로 열고 무통장 주문은 목록에 남긴다", () => {
+  const paid = {
+    id: orderId,
+    paymentMethod: "portone_test",
+    paymentStatus: "paid",
+    expiresAt: readyUntil,
+  };
+  const bank = { ...paid, paymentMethod: "bank_transfer" };
+  assert.equal(text.automaticReportPath([paid], now), text.reportPath(orderId));
+  assert.equal(text.automaticReportPath([paid, bank], now), null);
+  assert.equal(text.automaticReportPath([bank], now), null);
+  assert.equal(text.orderReportPath(bank, now), text.reportPath(orderId));
+  assert.equal(text.orderReportPath(bank, Date.parse(readyUntil)), null);
+  assert.equal(
+    text.orderReportPath({ ...bank, paymentStatus: "pending" }, now),
+    null,
+  );
+  assert.equal(
+    text.orderReportPath({ ...bank, paymentStatus: "cancelled" }, now),
+    null,
+  );
+  assert.match(form, /result && !member/);
   assert.match(form, /router\.push\(path\)/);
-  assert.match(form, /orders\.length > 1/);
   assert.match(form, /<OrderList/);
   assert.equal(text.listHeading(2), "내 결과지 2건");
   assert.equal(text.reportPath(orderId), `/ai-saju/report/${orderId}`);
   assert.equal(text.reportPath("not-an-id"), null);
-  assert.match(list, /reportPath\(order\.id\)/);
-  assert.equal(list.includes("orderNo"), false);
+  assert.match(list, /orderReportPath\(order, now\)/);
   const pushes = [...form.matchAll(/router\.push\(([^)]*)\)/g)].map(
     (match) => match[1],
   );
@@ -182,17 +200,31 @@ function effectBodies(source) {
   return bodies;
 }
 
-test("기준 시각은 effect가 아니라 결과지 찾기를 보낼 때 기록한다", () => {
+test("상태와 기한은 서버의 조회 시각을 기준으로 표시한다", () => {
   const bodies = effectBodies(form);
   assert.equal(bodies.length, 1);
   assert.match(bodies[0], /router\.push\(path\)/);
-  for (const body of bodies) {
-    assert.equal(body.includes("setListedAt"), false);
-  }
-  const submitAt = form.indexOf("onSubmit={");
-  const recorded = form.slice(submitAt, submitAt + 120);
-  assert.equal(submitAt > 0, true);
-  assert.match(recorded, /setListedAt\(now \?\? Date\.now\(\)\)/);
+  assert.match(form, /now=\{listing\.checkedAt\}/);
   assert.match(form, /action=\{formAction\}/);
   assert.equal(form.includes("eslint-disable"), false);
+});
+
+test("무통장 상태 네 가지와 한국 시간으로 입금 기한을 표시한다", () => {
+  const dueAt = "2026-12-31T15:30:00.000Z";
+  const bank = { paymentMethod: "bank_transfer" };
+  const pending = { ...bank, paymentStatus: "pending", deposit: { dueAt } };
+  assert.equal(text.bankPaymentLabel(pending), "입금 대기");
+  assert.equal(
+    text.bankPaymentLabel({ ...pending, deposit: null }),
+    "입금 기한이 지났어요. 이미 입금하셨다면 확인 후 결과지를 만들어 드려요",
+  );
+  assert.equal(
+    text.bankPaymentLabel({ ...bank, paymentStatus: "paid" }),
+    "입금 확인 완료",
+  );
+  assert.equal(
+    text.bankPaymentLabel({ ...bank, paymentStatus: "cancelled" }),
+    "취소된 주문이에요",
+  );
+  assert.equal(text.formatDepositDue(dueAt), "2027년 1월 1일 00:30");
 });

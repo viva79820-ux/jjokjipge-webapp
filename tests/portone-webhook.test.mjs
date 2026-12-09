@@ -116,6 +116,7 @@ function routeModel(options = {}) {
   const order = {
     id: orderId,
     payment_id: chatPaymentId,
+    payment_method: "portone_test",
     payment_status: "pending",
     amount: 9900,
     currency: "KRW",

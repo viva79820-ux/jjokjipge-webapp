@@ -98,6 +98,8 @@ function load(specifier, adapters) {
 
 const harness = {
   calls: [],
+  requestIds: [],
+  sendError: null,
   sendGate: null,
   startGate: null,
   sendResult: { ok: false, error: "invalid" },
@@ -108,8 +110,10 @@ const harness = {
 };
 
 const actions = {
-  async sendChatQuestionAction(characterKey, threadId, text) {
+  async sendChatQuestionAction(characterKey, threadId, text, requestId) {
     harness.calls.push({ type: "send", characterKey, threadId, text });
+    harness.requestIds.push(requestId);
+    if (harness.sendError) throw harness.sendError;
     if (harness.sendGate) await harness.sendGate;
     return harness.sendResult;
   },
@@ -128,6 +132,7 @@ const { ChatRoomClient } = load(
   "../components/ai-saju/chat/chat-room-client.tsx",
   {
     "@/lib/ai-saju/chat/actions": actions,
+    "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/lib/ai-saju/chat/pass-order-actions": {
       async createSajuChatPassOrder(key) {
         harness.checkoutRequests.push(key);
@@ -313,6 +318,8 @@ test("사주 폼은 제출을 받으면 대화 버튼을 켜고 글자 수를 �
 
 function resetHarness() {
   harness.calls.length = 0;
+  harness.requestIds.length = 0;
+  harness.sendError = null;
   harness.checkoutRequests.length = 0;
   harness.paymentWindows.length = 0;
   harness.sendGate = null;
@@ -322,7 +329,7 @@ function resetHarness() {
   harness.reopenResult = null;
 }
 
-async function mount(initial) {
+async function mount(initial, paymentMethod) {
   resetHarness();
   const document = installClassDom();
   const scrolls = [];
@@ -341,7 +348,9 @@ async function mount(initial) {
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(React.createElement(ChatRoomClient, { initial }));
+    root.render(
+      React.createElement(ChatRoomClient, { initial, paymentMethod }),
+    );
   });
   const labeled = (label) =>
     find(container, (node) => node.getAttribute?.("aria-label") === label);
@@ -565,7 +574,7 @@ test("방을 다시 열어도 작성한 질문은 남고 새로 눌러야 전송
 });
 
 test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는 ID로 복귀한다", async () => {
-  const view = await mount(room({ state: "free_used" }));
+  const view = await mount(room({ state: "free_used" }), "portone_test");
   const navigations = [];
   const originalLocation = window.location;
   window.location = {
@@ -724,6 +733,38 @@ test("보내는 동안 질문과 생각을 보여주고 입력과 버튼을 막�
   assert.ok(view.scrolls.length > beforeScroll);
   assert.ok(view.scrolls.every((item) => item && item.block === "end"));
   await view.unmount();
+});
+
+test("네트워크 실패는 ID를 유지하고 차감이 복구됐으면 다음 전송에 새 ID를 쓴다", async () => {
+  const view = await mount(room({ state: "pass_active", passRemaining: 2 }));
+  try {
+    harness.sendError = new Error("network");
+    await view.typeInto(view.labeled("질문 입력"), question);
+    await view.submitQuestion();
+    assert.equal(view.labeled("질문 입력").value, question);
+    assert.match(view.text(), /답을 만들지 못했어요/);
+    const [first] = harness.requestIds;
+    assert.match(first, /^[0-9a-f-]{36}$/);
+
+    harness.sendError = null;
+    harness.sendResult = { ok: false, error: "released" };
+    await view.submitQuestion();
+    assert.equal(harness.requestIds[1], first);
+    assert.match(
+      view.text(),
+      /질문권은 차감되지 않았어요\. 다시 보내 주세요\./,
+    );
+
+    harness.sendResult = {
+      ok: true,
+      room: room({ state: "pass_active", passRemaining: 1 }),
+    };
+    await view.submitQuestion();
+    assert.notEqual(harness.requestIds[2], first);
+    assert.equal(view.labeled("질문 입력").value, "");
+  } finally {
+    await view.unmount();
+  }
 });
 
 test("빈 질문은 보내지 않는다", async () => {

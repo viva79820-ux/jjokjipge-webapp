@@ -1,7 +1,10 @@
 import "server-only";
 
-/** PG가 정해지면 이 값만 바꾼다. */
-export const PAYMENT_METHOD_DEFAULT = "portone_test";
+export const PAYMENT_METHOD_DEFAULT = "bank_transfer";
+
+export function depositDueAtFrom(orderedAt: Date) {
+  return new Date(orderedAt.getTime() + 24 * 60 * 60 * 1000).toISOString();
+}
 
 function seoulYearMonth(now: Date) {
   const parts = new Intl.DateTimeFormat("en-US", {

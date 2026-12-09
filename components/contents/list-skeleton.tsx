@@ -4,6 +4,10 @@ export function ContentListSkeleton() {
       <p className="sr-only">콘텐츠를 불러오고 있습니다.</p>
       <div
         aria-hidden="true"
+        className="h-[18px] w-12 rounded-full bg-surface-muted"
+      />
+      <div
+        aria-hidden="true"
         className="grid min-w-0 grid-cols-1 gap-2.5 @3xl/app:grid-cols-2"
       >
         {["1", "2", "3"].map((key) => (
