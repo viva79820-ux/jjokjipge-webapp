@@ -132,6 +132,7 @@ const { ChatRoomClient } = load(
   "../components/ai-saju/chat/chat-room-client.tsx",
   {
     "@/lib/ai-saju/chat/actions": actions,
+    "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/lib/ai-saju/chat/pass-order-actions": {
       async createSajuChatPassOrder(key) {
         harness.checkoutRequests.push(key);
@@ -328,7 +329,7 @@ function resetHarness() {
   harness.reopenResult = null;
 }
 
-async function mount(initial) {
+async function mount(initial, paymentMethod) {
   resetHarness();
   const document = installClassDom();
   const scrolls = [];
@@ -347,7 +348,9 @@ async function mount(initial) {
   document.body.appendChild(container);
   const root = createRoot(container);
   await act(async () => {
-    root.render(React.createElement(ChatRoomClient, { initial }));
+    root.render(
+      React.createElement(ChatRoomClient, { initial, paymentMethod }),
+    );
   });
   const labeled = (label) =>
     find(container, (node) => node.getAttribute?.("aria-label") === label);
@@ -571,7 +574,7 @@ test("방을 다시 열어도 작성한 질문은 남고 새로 눌러야 전송
 });
 
 test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는 ID로 복귀한다", async () => {
-  const view = await mount(room({ state: "free_used" }));
+  const view = await mount(room({ state: "free_used" }), "portone_test");
   const navigations = [];
   const originalLocation = window.location;
   window.location = {
