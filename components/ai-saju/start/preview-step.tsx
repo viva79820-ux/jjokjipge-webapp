@@ -73,15 +73,8 @@ function Glyph({
 
 function UnknownHour() {
   return (
-    <span
-      aria-label="시간 미입력"
-      className="flex flex-1 items-center justify-center rounded-input border border-dashed border-border px-1 text-center text-caption font-bold text-muted"
-    >
-      <span>
-        시간
-        <br />
-        미입력
-      </span>
+    <span className="flex flex-1 items-center justify-center rounded-input border border-dashed border-border px-1 text-center text-caption font-bold text-muted break-keep">
+      시간 미입력
     </span>
   );
 }

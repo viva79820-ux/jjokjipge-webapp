@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, type FocusEvent } from "react";
 import { Button } from "@/components/ui/button";
 import {
   previewSaju,
@@ -15,8 +15,18 @@ const actionBarClass =
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
-const fieldClass =
-  "h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground placeholder:text-muted disabled:bg-background";
+const radioLabelFocus =
+  "scroll-mb-12 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
+
+const fieldClass = `h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground placeholder:text-muted disabled:bg-background ${focus}`;
+
+const checkboxClass = `size-5 accent-brand ${focus}`;
+
+function revealFocusedRadio({ currentTarget }: FocusEvent<HTMLInputElement>) {
+  if (currentTarget.matches(":focus-visible")) {
+    currentTarget.labels?.[0]?.scrollIntoView({ block: "nearest" });
+  }
+}
 
 export function showsLeapMonth(calendar: "solar" | "lunar") {
   return calendar === "lunar";
@@ -124,7 +134,7 @@ export function InputStep({
                 return (
                   <label
                     key={value}
-                    className={`flex h-11 cursor-pointer items-center justify-center rounded-full text-label ${focus} ${selected ? "bg-brand font-bold text-on-brand" : "bg-transparent font-semibold text-brand-deep"}`}
+                    className={`flex h-11 cursor-pointer items-center justify-center rounded-full text-label ${radioLabelFocus} ${selected ? "bg-brand font-bold text-on-brand" : "bg-transparent font-semibold text-brand-deep"}`}
                   >
                     <input
                       type="radio"
@@ -132,6 +142,7 @@ export function InputStep({
                       value={value}
                       checked={selected}
                       onChange={() => update({ calendar: value })}
+                      onFocus={revealFocusedRadio}
                       className="sr-only"
                     />
                     {label}
@@ -177,7 +188,7 @@ export function InputStep({
                   onChange={(event) =>
                     update({ leapMonth: event.target.checked })
                   }
-                  className="size-5 accent-brand"
+                  className={checkboxClass}
                 />
                 윤달
               </label>
@@ -221,7 +232,7 @@ export function InputStep({
                 onChange={(event) =>
                   update({ timeUnknown: event.target.checked })
                 }
-                className="size-5 accent-brand"
+                className={checkboxClass}
               />
               태어난 시간을 몰라요
             </label>
@@ -243,7 +254,7 @@ export function InputStep({
                 return (
                   <label
                     key={value}
-                    className={`flex h-12 cursor-pointer items-center justify-center rounded-input text-body ${focus} ${selected ? "border-2 border-brand bg-brand-soft font-extrabold text-brand-deep" : "border border-border bg-surface font-semibold text-muted"}`}
+                    className={`flex h-12 cursor-pointer items-center justify-center rounded-input text-body ${radioLabelFocus} ${selected ? "border-2 border-brand bg-brand-soft font-extrabold text-brand-deep" : "border border-border bg-surface font-semibold text-muted"}`}
                   >
                     <input
                       type="radio"
@@ -251,6 +262,7 @@ export function InputStep({
                       value={value}
                       checked={selected}
                       onChange={() => update({ gender: value })}
+                      onFocus={revealFocusedRadio}
                       className="sr-only"
                     />
                     {label}
@@ -268,7 +280,7 @@ export function InputStep({
               name="consent"
               checked={birthForm.consent}
               onChange={(event) => update({ consent: event.target.checked })}
-              className="size-5 accent-brand"
+              className={checkboxClass}
             />
             (필수) 개인정보 수집·이용 동의
           </label>
