@@ -133,7 +133,7 @@ export default async function AiSajuChatPage() {
         ))}
       </div>
       <section className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5">
-        <p className="text-body font-extrabold">첫 답 한 줄은 무료예요</p>
+        <p className="text-body font-extrabold">상담사마다 첫 질문 1회 무료</p>
         <p className="text-caption">
           이어지는 답은 상담권이 필요해요. 9,900원. 입금 확인 후 발급되며,
           발급일부터 14일 동안 질문 10개를 쓸 수 있어요.
