@@ -202,9 +202,9 @@ export function ChatBirthForm({
       className="flex flex-col gap-4"
       onSubmit={handleSubmit}
     >
-      <h2 className="text-body font-extrabold">
+      <h1 className="text-body font-extrabold">
         사주 정보를 먼저 입력해 주세요
-      </h2>
+      </h1>
       <div className="flex flex-col gap-5.5 rounded-card border border-border bg-surface px-4 py-5">
         <fieldset
           aria-describedby={errors.date ? `${errorId}-date` : undefined}
