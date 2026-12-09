@@ -10,11 +10,13 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { formatTime } from "@/lib/admin/reservation-rules";
 import {
   changeSajuOrder,
   retrySajuReport,
 } from "@/lib/admin/saju-order-actions";
 import {
+  sajuPaymentStatusLabel,
   sajuReportButton,
   type SajuPaymentMethod,
   type SajuPaymentStatus,
@@ -29,6 +31,45 @@ const labels = {
 };
 type Choice = keyof typeof labels;
 
+function DepositDetails({
+  amount,
+  depositorName,
+  depositDueAt,
+  status,
+}: {
+  amount: number;
+  depositorName: string | null;
+  depositDueAt: string | null;
+  status: string;
+}) {
+  const overdue = status === "입금 기한 지남";
+  return (
+    <dl className="grid grid-cols-2 gap-x-3 gap-y-2 wrap-anywhere">
+      <div className="min-w-0">
+        <dt className="text-caption text-muted">금액</dt>
+        <dd className="font-semibold">{formatWon(amount)}</dd>
+      </div>
+      <div className="min-w-0">
+        <dt className="text-caption text-muted">입금자명</dt>
+        <dd className="font-semibold">{depositorName ?? "기록 없음"}</dd>
+      </div>
+      <div className="col-span-2 min-w-0">
+        <dt className="text-caption text-muted">입금 기한(한국 시간)</dt>
+        <dd className="flex flex-wrap items-baseline gap-x-2 font-semibold">
+          <span>{formatTime(depositDueAt)}</span>
+          {depositDueAt && (
+            <span
+              className={`text-caption ${overdue ? "text-error" : "text-muted"}`}
+            >
+              {overdue ? "기한 지남" : "기한 이내"}
+            </span>
+          )}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 export function SajuOrderControls({
   id,
   version,
@@ -38,6 +79,8 @@ export function SajuOrderControls({
   orderNo,
   amount,
   depositorName,
+  depositDueAt,
+  paymentLabel,
 }: {
   id: string;
   version: string;
@@ -47,10 +90,13 @@ export function SajuOrderControls({
   orderNo: string;
   amount: number;
   depositorName: string | null;
+  depositDueAt: string | null;
+  paymentLabel: string;
 }) {
   const [selection, setSelection] = useState<{
     choice: Choice;
     version: string;
+    openedAt: number;
   } | null>(null);
   const [reportChoice, setReportChoice] = useState<{
     label: string;
@@ -99,7 +145,7 @@ export function SajuOrderControls({
   function open(choice: Choice) {
     if (busy || submitting.current) return;
     setReportChoice(null);
-    setSelection({ choice, version });
+    setSelection({ choice, version, openedAt: Date.now() });
     setError("");
     setNotice("");
     setReportNotice("");
@@ -172,8 +218,10 @@ export function SajuOrderControls({
 
   return (
     <>
-      <section className="space-y-3 rounded-card border border-border bg-surface p-4">
-        <h2 className="text-title font-bold">결제 상태 변경</h2>
+      <section className="space-y-2 rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
+        <h2 className="text-subtitle font-bold">
+          {canConfirm ? "무통장 입금 대조" : "결제 상태 변경"}
+        </h2>
         {notice && (
           <p
             ref={noticeRef}
@@ -183,6 +231,14 @@ export function SajuOrderControls({
           >
             {notice}
           </p>
+        )}
+        {canConfirm && (
+          <DepositDetails
+            amount={amount}
+            depositorName={depositorName}
+            depositDueAt={depositDueAt}
+            status={paymentLabel}
+          />
         )}
         {canConfirm || canCancel || canRefund ? (
           <div className="flex flex-wrap gap-2">
@@ -251,22 +307,25 @@ export function SajuOrderControls({
               <input type="hidden" name="action" value={selection.choice} />
               {selection.choice === "confirm" ? (
                 <>
-                  <dl className="grid gap-2 wrap-anywhere">
+                  <dl className="wrap-anywhere">
                     <div>
-                      <dt className="text-sm text-muted">주문번호</dt>
+                      <dt className="text-caption text-muted">주문번호</dt>
                       <dd className="font-semibold">{orderNo}</dd>
                     </div>
-                    <div>
-                      <dt className="text-sm text-muted">입금자명</dt>
-                      <dd className="font-semibold">
-                        {depositorName ?? "기록 없음"}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-sm text-muted">금액</dt>
-                      <dd className="font-semibold">{formatWon(amount)}</dd>
-                    </div>
                   </dl>
+                  <DepositDetails
+                    amount={amount}
+                    depositorName={depositorName}
+                    depositDueAt={depositDueAt}
+                    status={sajuPaymentStatusLabel(
+                      {
+                        payment_status: paymentStatus,
+                        payment_method: paymentMethod,
+                        deposit_due_at: depositDueAt,
+                      },
+                      selection.openedAt,
+                    )}
+                  />
                   <p className="text-sm text-muted">
                     실제 입금 내역과 대조해 주세요. 확인하면 결제가 확정되고
                     결과지 만들기가 시작됩니다.

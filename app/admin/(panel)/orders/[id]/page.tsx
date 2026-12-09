@@ -141,6 +141,8 @@ async function Detail({ params, searchParams }: Props) {
         status={row.status}
         requiresShipping={requiresShipping}
         orderNo={row.order_no}
+        total={row.total}
+        customerName={row.customer_name}
       />
     </div>
   );

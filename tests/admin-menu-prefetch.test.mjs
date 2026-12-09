@@ -19,6 +19,7 @@ function loadMenuTabs() {
   const exports = {};
   const stubs = {
     "@/components/ui/drag-row": {},
+    "lucide-react": {},
     "next/link": {},
     "next/navigation": {},
     react: {},

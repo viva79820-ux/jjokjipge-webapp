@@ -33,6 +33,23 @@ async function Dashboard() {
   return (
     <div className="space-y-7 @3xl/app:space-y-9">
       <h1 className="text-xl font-bold">대시보드</h1>
+      <section className="space-y-3 rounded-card border border-border bg-surface p-4">
+        <h2 className="text-subtitle font-bold">입금·상담권 관리</h2>
+        <div className="grid gap-2 @3xl/app:grid-cols-3">
+          <Button
+            variant="secondary"
+            href="/admin/orders?status=pending_payment"
+          >
+            천사샵 입금 대기 주문
+          </Button>
+          <Button variant="secondary" href="/admin/saju-orders?status=pending">
+            AI 사주 결과지 입금 대기
+          </Button>
+          <Button variant="secondary" href="/admin/saju-chat">
+            AI 사주 상담권 관리
+          </Button>
+        </div>
+      </section>
       <p className="text-sm text-muted">
         모든 날짜와 시각은 한국 시간(Asia/Seoul) 기준입니다.
       </p>
@@ -48,13 +65,13 @@ async function Dashboard() {
           </Button>
         </section>
         <section className="rounded-card border border-border bg-surface p-4">
-          <h2 className="font-bold">입금 대기</h2>
+          <h2 className="font-bold">입금 대기 예약</h2>
           <p className="my-2 text-2xl font-bold">{data.pending}건</p>
           <Button
             variant="secondary"
             href="/admin/reservations?status=pending_payment"
           >
-            입금 대기 보기
+            입금 대기 예약 보기
           </Button>
         </section>
       </div>
