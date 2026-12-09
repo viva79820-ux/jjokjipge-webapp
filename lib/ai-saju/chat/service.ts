@@ -42,6 +42,7 @@ export type ChatRoomData = {
   state: ChatRoomState;
   messages: ChatMessageView[];
   passRemaining: number | null;
+  passRefundStatus: PassRefundStatus | null;
   isMember: boolean;
 };
 
@@ -131,6 +132,8 @@ type PassRow = {
   questionsUsed: number;
   expiresAt: string | null;
 };
+
+type PassRefundStatus = "refund_pending" | "partially_refunded";
 
 type RoomFacts = {
   state: ChatRoomState;
@@ -245,6 +248,7 @@ function emptyRoom(
     state: "need_birth",
     messages: [],
     passRemaining: null,
+    passRefundStatus: null,
     isMember,
   };
 }
@@ -629,6 +633,16 @@ async function buildRoom(
 ) {
   const passes = userId ? await loadPasses(db, userId) : [];
   const facts = describeRoom(thread, userId !== null, passes, Date.now());
+  let passRefundStatus: PassRefundStatus | null = null;
+  if (thread && !facts.reveal) {
+    if (passes.some((pass) => pass.paymentStatus === "refund_pending")) {
+      passRefundStatus = "refund_pending";
+    } else if (
+      passes.some((pass) => pass.paymentStatus === "partially_refunded")
+    ) {
+      passRefundStatus = "partially_refunded";
+    }
+  }
   const messages = thread
     ? await loadMessageViews(db, thread.id, facts.reveal, owner)
     : [];
@@ -638,6 +652,7 @@ async function buildRoom(
     state: facts.state,
     messages,
     passRemaining: facts.passRemaining,
+    passRefundStatus,
     isMember: userId !== null,
   } satisfies ChatRoomData;
 }

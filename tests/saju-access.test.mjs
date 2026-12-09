@@ -699,7 +699,8 @@ test("회원 조회와 새로고침은 본인 주문만 표시하고 열람은 �
     ],
   );
   assert(Date.parse(result.orders[2].deposit.dueAt) > result.checkedAt);
-  assert(Date.parse(result.orders[3].deposit.dueAt) < result.checkedAt);
+  assert.deepEqual(result.bank, bank);
+  assert.equal(result.orders[3].deposit, null);
   assert.deepEqual(orderCalls()[0].filters, [
     { op: "eq", column: "user_id", value: memberId },
   ]);
@@ -753,9 +754,17 @@ test("비회원은 이름·번호가 맞는 비회원 주문만 조회하고 결
   assert.equal(jar.sets, 0);
 
   resetMemory();
-  memory.orders = [cancelled];
-  const cancelledOnly = await lookup.lookupSajuOrders(null, input);
-  assert(cancelledOnly.ok && cancelledOnly.bank === null);
+  const late = bankOrder(5, {
+    deposit_due_at: new Date(Date.now()).toISOString(),
+  });
+  memory.orders = [late, cancelled];
+  const withoutPayableOrders = await lookup.lookupSajuOrders(null, input);
+  assert(withoutPayableOrders.ok);
+  assert.equal(withoutPayableOrders.bank, null);
+  assert.equal(
+    withoutPayableOrders.orders.find(({ id }) => id === late.id).deposit,
+    null,
+  );
   assert.equal(memory.accountReads, 0);
   assert.equal(jar.sets, 0);
 });

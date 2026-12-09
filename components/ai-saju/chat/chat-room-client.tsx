@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { BankPassOrderForm } from "@/components/ai-saju/chat/bank-pass-order-form";
 import { ChatRoom, type ChatAlert } from "@/components/ai-saju/chat/chat-room";
 import {
   reopenChatRoomAction,
@@ -54,9 +55,11 @@ type QuestionRequest = {
 export function ChatRoomClient({
   initial,
   characterName,
+  paymentMethod = "bank_transfer",
 }: {
   initial: ChatRoomData;
   characterName: string;
+  paymentMethod?: "bank_transfer" | "portone_test";
 }) {
   const [room, setRoom] = useState(initial);
   const [draft, setDraft] = useState("");
@@ -71,8 +74,9 @@ export function ChatRoomClient({
   const checkoutRequestKey = useRef<string>(null);
   const [checkoutPending, setCheckoutPending] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
+  const [bankOrderOpen, setBankOrderOpen] = useState(false);
 
-  async function purchasePass() {
+  async function purchaseWithPortone() {
     if (!room.isMember || checkoutInFlight.current) return;
     checkoutInFlight.current = true;
     setCheckoutPending(true);
@@ -248,31 +252,49 @@ export function ChatRoomClient({
   }
 
   return (
-    <ChatRoom
-      character={room.characterKey}
-      characterName={characterName}
-      messages={room.messages}
-      state={room.state}
-      suggestedQuestions={suggestedQuestions(room.characterKey)}
-      passRemaining={room.passRemaining ?? undefined}
-      isMember={room.isMember}
-      alert={alert}
-      onReopen={reopen}
-      pendingQuestion={pendingQuestion}
-      checkingAnswer={checkingAnswer}
-      sending={isPending || pendingQuestion !== null}
-      draftValue={draft}
-      onDraftChange={setDraft}
-      onSubmit={ask}
-      onSuggestedQuestion={ask}
-      purchase={{
-        start: purchasePass,
-        pending: checkoutPending,
-        message: checkoutMessage,
-      }}
-      onBirthSubmit={submitBirth}
-      birthPending={isPending}
-      birthError={birthError}
-    />
+    <>
+      <ChatRoom
+        character={room.characterKey}
+        characterName={characterName}
+        messages={room.messages}
+        state={room.state}
+        suggestedQuestions={suggestedQuestions(room.characterKey)}
+        passRemaining={room.passRemaining ?? undefined}
+        passRefundStatus={room.passRefundStatus}
+        isMember={room.isMember}
+        alert={alert}
+        onReopen={reopen}
+        pendingQuestion={pendingQuestion}
+        checkingAnswer={checkingAnswer}
+        sending={isPending || pendingQuestion !== null}
+        draftValue={draft}
+        onDraftChange={setDraft}
+        onSubmit={ask}
+        onSuggestedQuestion={ask}
+        purchase={
+          paymentMethod === "portone_test"
+            ? {
+                start: purchaseWithPortone,
+                pending: checkoutPending,
+                message: checkoutMessage,
+              }
+            : {
+                start: () => setBankOrderOpen(true),
+                pending: false,
+                message: null,
+              }
+        }
+        onBirthSubmit={submitBirth}
+        birthPending={isPending}
+        birthError={birthError}
+      />
+      {paymentMethod === "bank_transfer" && room.isMember ? (
+        <BankPassOrderForm
+          characterKey={room.characterKey}
+          open={bankOrderOpen}
+          onClose={() => setBankOrderOpen(false)}
+        />
+      ) : null}
+    </>
   );
 }

@@ -42,6 +42,21 @@ const mockAccount = {
 };
 const previousCardOrderId = "40000000-0000-4000-8000-000000000099";
 const orders = [];
+const lookupMember = { id: randomUUID(), aud: "authenticated" };
+const encode = (value) =>
+  Buffer.from(JSON.stringify(value)).toString("base64url");
+const expiresAt = Math.floor(Date.now() / 1000) + 3600;
+const lookupSession = {
+  access_token: [
+    encode({ alg: "HS256", typ: "JWT" }),
+    encode({ sub: lookupMember.id, exp: expiresAt }),
+    Buffer.from("fixture-signature").toString("base64url"),
+  ].join("."),
+  refresh_token: "fixture-refresh",
+  expires_at: expiresAt,
+  user: lookupMember,
+};
+let lookupOrder;
 let usePreviousCardOrder = false;
 let cardRequests = 0;
 
@@ -60,6 +75,10 @@ const database = createServer(async (req, res) => {
     return json(res, 200, [product]);
   }
   if (url.pathname === "/rest/v1/saju_orders" && req.method === "GET") {
+    const owner = url.searchParams.get("user_id");
+    if (owner === `eq.${lookupMember.id}` || owner === "is.null") {
+      return json(res, 200, lookupOrder ? [lookupOrder] : []);
+    }
     const requestKey = url.searchParams.get("request_key")?.slice(3);
     const id = url.searchParams.get("id")?.slice(3);
     if (usePreviousCardOrder && requestKey) {
@@ -95,6 +114,12 @@ const database = createServer(async (req, res) => {
     };
     orders.push(order);
     return json(res, 201, order);
+  }
+  if (
+    url.pathname === "/auth/v1/user" &&
+    req.headers.authorization === `Bearer ${lookupSession.access_token}`
+  ) {
+    return json(res, 200, lookupMember);
   }
   if (url.pathname.startsWith("/auth/")) return json(res, 401, {});
   return json(res, 200, []);
@@ -152,6 +177,88 @@ async function fillOrder(page, startUrl) {
   );
   await page.getByLabel("휴대폰 번호", { exact: true }).fill("01000000000");
   await page.getByRole("checkbox", { name: "모두 동의해요" }).check();
+}
+
+async function checkLookup(browser, base, member) {
+  const context = await browser.newContext({
+    viewport: { width: 360, height: 850 },
+    isMobile: true,
+    hasTouch: true,
+    timezoneId: "America/Los_Angeles",
+  });
+  await context.route("**/*", (route) =>
+    new URL(route.request().url()).origin === base
+      ? route.continue()
+      : route.abort(),
+  );
+  if (member) {
+    await context.addCookies([
+      {
+        name: "sb-127-auth-token",
+        value: "base64-" + encode(lookupSession),
+        url: base,
+      },
+    ]);
+  }
+  const page = await context.newPage();
+  const url = `${base}/ai-saju/me`;
+  const states = [
+    ["pending", "2099-01-01T15:30:00.000Z", "입금 대기"],
+    [
+      "pending",
+      "2020-01-01T15:30:00.000Z",
+      "입금 기한이 지났어요. 이미 입금하셨다면 확인 후 결과지를 만들어 드려요",
+    ],
+    ["cancelled", "2020-01-01T15:30:00.000Z", "취소된 주문이에요"],
+  ];
+  for (const [status, dueAt, label] of states) {
+    lookupOrder = {
+      id: randomUUID(),
+      order_no: "A-20261209-0001",
+      product_name: product.name,
+      payment_method: "bank_transfer",
+      payment_status: status,
+      deposit_due_at: dueAt,
+      amount: product.price,
+      depositor_name: "모형 입금자",
+    };
+    let response = await page.goto(url);
+    assert.equal(response.status(), 200);
+    if (!member) {
+      await page.getByLabel("이름", { exact: true }).fill("모형 주문자");
+      await page.getByLabel("휴대폰 번호").pressSequentially("01000000000");
+      const submitted = page.waitForResponse(
+        (res) => res.url() === url && res.request().method() === "POST",
+      );
+      await page.getByRole("button", { name: "결과지 찾기" }).click();
+      response = await submitted;
+    }
+    const order = page.locator("article").filter({ hasText: product.name });
+    await order.getByText(label, { exact: true }).waitFor();
+    const serialized = await response.text();
+    const canPay = label === "입금 대기";
+    assert.equal(serialized.includes(mockAccount.number), canPay, label);
+    if (canPay) {
+      for (const detail of [
+        mockAccount.number,
+        "39,800원",
+        lookupOrder.depositor_name,
+        "2099년 1월 2일 00:30 (한국 시간)",
+      ]) {
+        await order.getByText(detail).waitFor();
+      }
+    } else {
+      assert.equal(await order.getByText("입금 안내").count(), 0);
+    }
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      360,
+    );
+  }
+  await context.close();
+  console.log(
+    `360px ${member ? "회원" : "비회원"} 결과지 주문 조회 3가지 통과`,
+  );
 }
 
 mkdirSync(tmp, { recursive: true });
@@ -328,6 +435,8 @@ try {
   console.log(
     "입금 확인 주문의 포트원 복귀 차단 및 기존 테스트 카드 분기 통과",
   );
+  await checkLookup(browser, base, true);
+  await checkLookup(browser, base, false);
 } finally {
   await browser?.close();
   await stop(app);

@@ -53,7 +53,7 @@ export type SajuLookupOrder = {
   | {
       paymentMethod: "bank_transfer";
       paymentStatus: "pending";
-      deposit: { dueAt: string; depositorName: string; amount: number };
+      deposit: { dueAt: string; depositorName: string; amount: number } | null;
     }
   | { paymentMethod: "bank_transfer"; paymentStatus: "cancelled" }
 );
@@ -165,7 +165,8 @@ function readOrder(row: unknown, now: number): SajuLookupOrder | null {
         ...identity,
         paymentMethod: "bank_transfer",
         paymentStatus: "pending",
-        deposit: { dueAt, depositorName, amount },
+        deposit:
+          Date.parse(dueAt) > now ? { dueAt, depositorName, amount } : null,
       };
     }
   }
@@ -234,7 +235,9 @@ async function loadOrders(query: RowQuery): Promise<LookupResult> {
     ok: true,
     orders,
     checkedAt,
-    bank: orders.some((order) => order.paymentStatus === "pending")
+    bank: orders.some(
+      (order) => order.paymentStatus === "pending" && order.deposit !== null,
+    )
       ? readBankTransferAccount()
       : null,
   };

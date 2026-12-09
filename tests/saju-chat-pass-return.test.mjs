@@ -122,6 +122,7 @@ function model(options = {}) {
     id: orderId,
     user_id: member.id,
     payment_id: paymentId,
+    payment_method: "portone_test",
     payment_status: "pending",
     amount: 9900,
     currency: "KRW",

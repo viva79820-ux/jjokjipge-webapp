@@ -51,6 +51,7 @@ function readOrder(db: AdminDb, orderId: string) {
     .from("saju_chat_orders")
     .select("payment_id, payment_status, amount, currency")
     .eq("id", orderId)
+    .eq("payment_method", "portone_test")
     .maybeSingle();
 }
 
@@ -85,6 +86,7 @@ export async function confirmSajuChatPassPayment(
       .from("saju_chat_orders")
       .update({ payment_status: "paid", paid_at: verified.paidAt })
       .eq("id", orderId)
+      .eq("payment_method", "portone_test")
       .eq("payment_status", "pending")
       .eq("payment_id", order.payment_id)
       .eq("amount", passAmount)
