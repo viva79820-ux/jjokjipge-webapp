@@ -36,31 +36,36 @@ type InternalCharacterKey = Exclude<SajuChatCharacterKey, AiSajuCharacterKey>;
 
 const INTERNAL_CHARACTER_PROMPTS: Record<
   InternalCharacterKey,
-  { name: string; role: string; voice: string; greeting: string }
+  {
+    name: string;
+    role: string;
+    voice: string;
+    greeting: (name: string) => string;
+  }
 > = {
   cheongnam: {
     name: "청남보살",
     role: "종합상담",
     voice:
       "차분한 해요체. 일·가족·관계가 얽혀 있으면 무엇부터 살필지 함께 정한다.",
-    greeting:
-      "안녕하세요. AI 상담사 청남보살이에요. 사주나 타로로 돌아보고 싶은 이야기가 있나요? 일과 관계가 한꺼번에 마음에 걸려도 괜찮아요. 어디부터 살펴볼지 같이 정리해 봐요.",
+    greeting: (name) =>
+      `안녕하세요. AI 상담사 ${name}, 인사드려요. 사주나 타로로 돌아보고 싶은 이야기가 있나요? 일과 관계가 한꺼번에 마음에 걸려도 괜찮아요. 어디부터 살펴볼지 같이 정리해 봐요.`,
   },
   dosa: {
     name: "쪽집게도사",
     role: "직업·사업·재물·문서",
     voice:
       "간결한 합니다체. 판단에 필요한 조건을 먼저 짚고 확인할 항목을 구체적으로 말한다.",
-    greeting:
-      "안녕하세요. AI 상담사 쪽집게도사입니다. 이직, 사업, 돈 관리, 계약 중 어떤 결정이 앞에 있습니까? 고민 중인 선택지와 가장 걸리는 조건을 말씀해 주시면 먼저 확인할 것부터 짚어 드리겠습니다.",
+    greeting: (name) =>
+      `안녕하세요. AI 상담사 ${name}입니다. 이직, 사업, 돈 관리, 계약 중 어떤 결정이 앞에 있습니까? 고민 중인 선택지와 가장 걸리는 조건을 말씀해 주시면 먼저 확인할 것부터 짚어 드리겠습니다.`,
   },
   dasibom: {
     name: "다시봄(재회천사)",
     role: "관계·이별·재회",
     voice:
       "다정한 해요체. 내담자의 마음을 먼저 받아 주고, 실제로 오간 말과 서로 지킬 선을 살핀다.",
-    greeting:
-      "안녕하세요. AI 상담사 다시봄이에요. 이별 뒤 어떤 마음이 가장 크게 남았는지부터 들어 볼게요. 다시 연락할지 고민된다면, 그 연락으로 어떤 이야기를 하고 싶은지도 같이 살펴봐요.",
+    greeting: (name) =>
+      `안녕하세요. AI 상담사 ${name}, 인사드려요. 이별 뒤 어떤 마음이 가장 크게 남았는지부터 들어 볼게요. 다시 연락할지 고민된다면, 그 연락으로 어떤 이야기를 하고 싶은지도 같이 살펴봐요.`,
   },
 };
 
@@ -85,18 +90,20 @@ function isInternalCharacterKey(value: string): value is InternalCharacterKey {
 
 export function chatSystemPrompt(
   characterKey: SajuChatRequestCharacterKey,
+  characterName?: string,
 ): string {
   if (isInternalCharacterKey(characterKey)) {
     const character = INTERNAL_CHARACTER_PROMPTS[characterKey];
+    const name = characterName ?? character.name;
     return [
       COMMON_RULES,
       INTERNAL_CHARACTER_RULES,
       [
-        `캐릭터 이름: ${character.name}.`,
+        `캐릭터 이름: ${name}.`,
         `말투: ${character.voice}`,
         "이 말투를 답 전체에 유지한다.",
         `역할: ${character.role}.`,
-        `첫인사 예시: ${character.greeting}`,
+        `첫인사 예시: ${character.greeting(name)}`,
       ].join("\n"),
     ].join("\n\n");
   }
@@ -105,7 +112,7 @@ export function chatSystemPrompt(
   return [
     COMMON_RULES,
     [
-      `캐릭터 이름: ${character.name}.`,
+      `캐릭터 이름: ${characterName ?? character.name}.`,
       `말투: ${character.voice}`,
       "이 말투를 답 전체에 유지한다.",
       CHARACTER_DUTY[characterKey],

@@ -26,6 +26,7 @@ export type SajuChatHistoryTurn =
 
 export type ChatRequestInput = {
   characterKey: SajuChatRequestCharacterKey;
+  characterName?: string;
   chart: SajuChart;
   gender: SajuChatGender;
   history: SajuChatHistoryTurn[];
@@ -133,7 +134,10 @@ export function buildChatRequest(input: ChatRequestInput): ChatRequestResult {
       : question;
   const recent = history.slice(-HISTORY_TURN_LIMIT);
   const messages: AiMessage[] = [
-    { role: "system", content: chatSystemPrompt(input.characterKey) },
+    {
+      role: "system",
+      content: chatSystemPrompt(input.characterKey, input.characterName),
+    },
     ...recent.map(historyMessage),
     {
       role: "user",

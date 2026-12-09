@@ -78,6 +78,8 @@ const state = {
   inserts: [],
   clients: 0,
   insertError: null,
+  characterNames: [],
+  characterReadFails: false,
 };
 
 const ai = { calls: [], results: [], useRealMock: false };
@@ -91,6 +93,8 @@ function reset() {
   state.inserts = [];
   state.clients = 0;
   state.insertError = null;
+  state.characterNames = [];
+  state.characterReadFails = false;
   ai.calls = [];
   ai.results = [];
   ai.useRealMock = false;
@@ -346,7 +350,23 @@ const traditionalProduct = {
 };
 const { validateJsonSchema } = loadTree("../lib/ai/validate.ts");
 const { generateSajuReport } = loadTree("../lib/ai-saju/report/generate.ts", {
+  "next/cache": { cacheLife() {}, cacheTag() {} },
   "@/lib/supabase/admin": { createAdminClient },
+  "@/lib/supabase/public": {
+    createPublicClient: () => ({
+      from(table) {
+        assert.equal(table, "saju_characters");
+        return {
+          async select(columns) {
+            assert.equal(columns, "key, name");
+            return state.characterReadFails
+              ? { data: null, error: { code: "read_failed" } }
+              : { data: state.characterNames, error: null };
+          },
+        };
+      },
+    }),
+  },
   "@/lib/ai": { generateJson },
   "@/lib/ai-saju/usage-log": { recordAiUsage, isMonthlyLimitReached },
 });
@@ -475,7 +495,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
   assert.equal(usage.entries.length, 1);
   assert.equal(usage.entries[0].kind, "report");
   assert.equal(usage.entries[0].orderId, ORDER_ID);
-  assert.equal(usage.entries[0].promptVersion, "report-v3");
+  assert.equal(usage.entries[0].promptVersion, "report-v4");
   assert.equal(usage.entries[0].result.ok, true);
   assert.deepEqual(state.inserts, [
     {
@@ -486,7 +506,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
       input_tokens: 1200,
       output_tokens: 800,
       cost_usd: 0.011,
-      prompt_version: "report-v3",
+      prompt_version: "report-v4",
     },
   ]);
   assert.deepEqual(
@@ -509,6 +529,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
 });
 
 test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => {
+  state.characterNames = [{ key: "seonnyeo", name: "달빛 상담사" }];
   seed({
     product: {
       slug: "love-marriage",
@@ -524,11 +545,14 @@ test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => 
   assert.deepEqual(result, { ok: true, status: "ready" });
   assert.equal(usage.entries.length, 1);
   assert.equal(state.inserts.length, 1);
-  assert.equal(state.inserts[0].prompt_version, "report-v3");
+  assert.equal(state.inserts[0].prompt_version, "report-v4");
+  assert.match(ai.calls[0].messages[0].content, /캐릭터: 달빛 상담사\./);
+  assert.doesNotMatch(ai.calls[0].messages[0].content, /선녀보살/);
 });
 
 test("결제된 정통 종합사주는 도사 결과지 5장을 저장하고 재시도해도 1건만 유지한다", async () => {
   await withMockProvider(async () => {
+    state.characterReadFails = true;
     seed({ product: traditionalProduct });
     ai.useRealMock = true;
 
@@ -537,7 +561,7 @@ test("결제된 정통 종합사주는 도사 결과지 5장을 저장하고 재
     assert.deepEqual(result, { ok: true, status: "ready" });
     assert.equal(orderRow().report_status, "ready");
     assert.equal(ai.calls.length, 1);
-    assert.match(ai.calls[0].messages[0].content, /캐릭터: 도사/);
+    assert.match(ai.calls[0].messages[0].content, /캐릭터: 쪽집게도사\./);
     assert.match(ai.calls[0].messages[0].content, /상품: 정통 종합사주/);
     const row = state.reports.get(ORDER_ID);
     assertStoredReport(row);
@@ -888,7 +912,7 @@ test("mock 고정 답은 신년 결과지 검사를 통과하고 저장 제약�
     assert.equal(state.inserts.length, 1);
     const row = state.inserts[0];
     assertStoredReport(row);
-    assert.equal(row.prompt_version, "report-v3");
+    assert.equal(row.prompt_version, "report-v4");
     assert.equal(validateJsonSchema(REPORT_SCHEMA, row.content), null);
     assert.deepEqual(
       validateReportContent(row.content, NEWYEAR_TOC, "newyear"),

@@ -8,6 +8,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { listSajuProducts } from "@/lib/admin/saju-products";
 import { sajuCharacterLabel } from "@/lib/admin/saju-product-rules";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { formatWon } from "@/lib/products/rules";
 
 const description = "결과지 상품의 이름, 가격, 소개, 노출을 관리합니다.";
@@ -30,7 +31,10 @@ export default function Page() {
 
 async function Body() {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
-  const rows = await listSajuProducts();
+  const [rows, names] = await Promise.all([
+    listSajuProducts(),
+    getSajuCharacterNames(),
+  ]);
   if (!rows) return <AdminAccessDenied />;
   return (
     <div className="space-y-4 wrap-anywhere">
@@ -51,7 +55,8 @@ async function Body() {
                 <Badge>{row.is_visible ? "노출" : "숨김"}</Badge>
               </div>
               <p className="text-caption text-muted">
-                {sajuCharacterLabel(row.character_key)} · {row.character_key}
+                {sajuCharacterLabel(row.character_key, names)} ·{" "}
+                {row.character_key}
               </p>
               <p>
                 <span className="text-caption text-muted">판매가 </span>

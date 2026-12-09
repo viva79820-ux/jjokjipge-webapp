@@ -7,10 +7,9 @@ import {
   updateSajuProduct,
   type SajuProductActionState,
 } from "@/lib/admin/saju-product-actions";
-import {
-  sajuCharacterLabel,
-  type SajuProduct,
-  type SajuProductErrors,
+import type {
+  SajuProduct,
+  SajuProductErrors,
 } from "@/lib/admin/saju-product-rules";
 
 const control =
@@ -21,7 +20,13 @@ const initialState: SajuProductActionState = {
   message: "",
 };
 
-export function SajuProductEditor({ product }: { product: SajuProduct }) {
+export function SajuProductEditor({
+  product,
+  characterName,
+}: {
+  product: SajuProduct;
+  characterName: string;
+}) {
   const [name, setName] = useState(product.name);
   const [summary, setSummary] = useState(product.summary);
   const [listPrice, setListPrice] = useState(
@@ -90,8 +95,7 @@ export function SajuProductEditor({ product }: { product: SajuProduct }) {
         <div>
           <dt className="text-caption text-muted">캐릭터</dt>
           <dd className="text-body">
-            {sajuCharacterLabel(product.character_key)} ({product.character_key}
-            )
+            {characterName} ({product.character_key})
           </dd>
         </div>
       </dl>

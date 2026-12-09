@@ -31,6 +31,7 @@ export type ReportGender = "female" | "male";
 export type ReportRequestInput = {
   productSlug: ReportProductSlug;
   characterKey: ReportCharacterKey;
+  characterName?: string;
   toc: string[];
   chart: SajuChart | null;
   gender: ReportGender | null;
@@ -352,7 +353,7 @@ export function buildReportRequest(
         role: "system",
         content: [
           COMMON_RULES,
-          CHARACTER_VOICE[input.characterKey],
+          CHARACTER_VOICE[input.characterKey](input.characterName),
           PRODUCT_GUIDE[input.productSlug],
         ].join("\n\n"),
       },

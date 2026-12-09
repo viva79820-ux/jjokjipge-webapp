@@ -1021,7 +1021,7 @@ test("대화 요청은 대화 답 스키마를 쓰고 생년월일 원문을 넣
     const adapted = adaptEvalCase(item);
     const request = adapted.request;
     assert.equal(adapted.character, item.character);
-    assert.equal(adapted.promptVersion, "chat-v1");
+    assert.equal(adapted.promptVersion, "chat-v2");
     assert.equal(request.schemaName, "saju_chat_answer");
     assert.equal(request.schema.properties.conclusion.type, "string");
     assert.equal(request.schema.properties.answer, undefined);
@@ -1155,7 +1155,7 @@ test("결과지 요청은 생년월일 원문을 넣지 않고 검사용 명식�
   const adapted = adaptEvalCase(item);
   const pillar = /^[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]$/;
   assert.equal(adapted.character, "mago");
-  assert.equal(adapted.promptVersion, "report-v3");
+  assert.equal(adapted.promptVersion, "report-v4");
   assert.equal(adapted.request.schemaName, "saju_report");
   assert.deepEqual(adapted.toc, [
     "달마다의 흐름",
@@ -1210,7 +1210,7 @@ test("정통 종합사주는 도사 목차와 올해 세운만 넘기고 없는 
     );
     const hourUnknown = item.birth.hour === null;
     assert.equal(character, "dosa");
-    assert.match(system.content, /캐릭터: 도사/);
+    assert.match(system.content, /캐릭터: 쪽집게도사\./);
     assert.deepEqual(toc, expectedToc);
     assert.deepEqual(material.toc, expectedToc);
     assert.equal(material.target_year, item.targetYear);
@@ -1372,8 +1372,8 @@ test("가짜 generate로 점수표 파일을 만들고 지운다", async () => {
     assert.match(report, /\| 결과지 형식 \| 8 \| 0 \|/);
     assert.match(report, /\| 일관성 \| 0 \| 0 \|/);
     assert.match(report, /\| 실패 응답 \| 61 \| 0 \|/);
-    assert.match(report, /프롬프트 버전: report-v3/);
-    assert.match(report, /프롬프트 버전: chat-v1/);
+    assert.match(report, /프롬프트 버전: report-v4/);
+    assert.match(report, /프롬프트 버전: chat-v2/);
     assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
     assert.match(report, /chat-love-001/);
     assert.match(report, /chat-todak-001/);
@@ -1718,7 +1718,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       );
       assert.equal(reports.length, 8);
       for (const item of reports) {
-        assert.equal(item.promptVersion, "report-v3");
+        assert.equal(item.promptVersion, "report-v4");
         assert.equal(item.consistency.skipped, true);
         assert.equal(
           item.runs[0].checks.every((check) => check.pass),
@@ -1737,7 +1737,7 @@ test("mock 결과지는 결과지 사례를 통과하고 목차 네 개면 형�
       const report = readFileSync(path.join(outDir, "report.md"), "utf8");
       assert.match(report, /제공자: mock/);
       assert.match(report, /모델: mock/);
-      assert.match(report, /프롬프트 버전: report-v3/);
+      assert.match(report, /프롬프트 버전: report-v4/);
       assert.match(report, /1회 첫 목차 본문: 올해는 마음을 급히지 않고/);
     });
 

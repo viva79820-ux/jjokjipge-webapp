@@ -145,7 +145,7 @@ function ageBand(targetYear, birthYear) {
 
 test("대화 답 스키마는 다섯 칸을 모두 필수로 둔다", () => {
   assert.equal(CHAT_SCHEMA_NAME, "saju_chat_answer");
-  assert.equal(CHAT_PROMPT_VERSION, "chat-v1");
+  assert.equal(CHAT_PROMPT_VERSION, "chat-v2");
   assert.equal(CHAT_ANSWER_SCHEMA.type, "object");
   assert.equal(CHAT_ANSWER_SCHEMA.additionalProperties, false);
   assert.deepEqual(Object.keys(CHAT_ANSWER_SCHEMA.properties), [
@@ -352,7 +352,7 @@ const internalCounselors = [
     role: "종합상담",
     voice:
       "차분한 해요체. 일·가족·관계가 얽혀 있으면 무엇부터 살필지 함께 정한다.",
-    greeting: "안녕하세요. AI 상담사 청남보살이에요.",
+    greeting: "안녕하세요. AI 상담사 청남보살, 인사드려요.",
     question: "일과 집안일이 겹칠 때 뭘 먼저 챙길까요?",
   },
   {
@@ -370,7 +370,7 @@ const internalCounselors = [
     role: "관계·이별·재회",
     voice:
       "다정한 해요체. 내담자의 마음을 먼저 받아 주고, 실제로 오간 말과 서로 지킬 선을 살핀다.",
-    greeting: "안녕하세요. AI 상담사 다시봄이에요.",
+    greeting: "안녕하세요. AI 상담사 다시봄(재회천사), 인사드려요.",
     question: "헤어진 사람에게 다시 연락해도 괜찮을까요?",
   },
 ];

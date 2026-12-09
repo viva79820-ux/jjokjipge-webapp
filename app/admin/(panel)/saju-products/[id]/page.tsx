@@ -5,7 +5,9 @@ import {
   AdminPageSkeleton,
   gateAdminPage,
 } from "@/components/admin/admin-skeleton";
+import { sajuCharacterLabel } from "@/lib/admin/saju-product-rules";
 import { getSajuProduct } from "@/lib/admin/saju-products";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { SajuProductEditor } from "../editor";
 
 type Props = { params: Promise<{ id: string }> };
@@ -24,7 +26,16 @@ export default function Page(props: Props) {
 
 async function Body({ params }: Props) {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
-  const row = await getSajuProduct((await params).id);
+  const { id } = await params;
+  const [row, names] = await Promise.all([
+    getSajuProduct(id),
+    getSajuCharacterNames(),
+  ]);
   if (!row) notFound();
-  return <SajuProductEditor product={row} />;
+  return (
+    <SajuProductEditor
+      product={row}
+      characterName={sajuCharacterLabel(row.character_key, names)}
+    />
+  );
 }
