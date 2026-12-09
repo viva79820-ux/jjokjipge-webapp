@@ -21,6 +21,10 @@ const otherId = "10000000-0000-4000-8000-000000000002";
 const bankName = "가상은행";
 const accountNumber = "0000-0000-0000";
 const holder = "가상예금주";
+const validity =
+  "입금 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.";
+const refund =
+  "14일 안에 사용한 질문이 없으면 전액, 일부 사용했다면 청약철회 기간 안에 답변을 받지 않은 질문 수에 비례해 환불해 드려요.";
 const orders = new Map();
 const encode = (value) =>
   Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -186,17 +190,53 @@ try {
     );
   }
 
+  async function checkCopy(locator, width) {
+    await locator.waitFor();
+    if (width !== 360) return;
+    await locator.scrollIntoViewIfNeeded();
+    const { wrapped, fits } = await locator.evaluate((element) => ({
+      wrapped:
+        element.clientHeight > parseFloat(getComputedStyle(element).lineHeight),
+      fits:
+        element.scrollWidth <= element.clientWidth &&
+        element.scrollHeight <= element.clientHeight,
+    }));
+    assert.deepEqual({ wrapped, fits }, { wrapped: true, fits: true });
+  }
+
   let recentOrderPath;
   for (const width of [360, 560]) {
     const context = await contextFor(width, member);
     const page = await context.newPage();
     const screenshots = (state) =>
       page.screenshot({ path: resolve(appDir, `${width}-${state}.png`) });
+    if (width === 360) {
+      await page.goto(`${base}/ai-saju/chat`);
+      await checkCopy(
+        page.getByText(
+          `이어지는 답은 상담권이 필요해요. 9,900원. ${validity}`,
+          {
+            exact: true,
+          },
+        ),
+        width,
+      );
+      await checkFrame(page, width);
+      await screenshots("list");
+    }
     await page.goto(`${base}/ai-saju/chat/${character}`);
+    await checkCopy(
+      page.getByText(`${validity} ${refund}`, { exact: true }),
+      width,
+    );
+    await checkFrame(page, width);
+    if (width === 360) await screenshots("no-pass");
     await page.getByRole("button", { name: "상담권 9,900원" }).last().click();
     const dialog = page.getByRole("dialog", { name: "상담권 무통장입금 주문" });
+    await dialog.getByText("9,900원", { exact: true }).waitFor();
     await dialog.getByText("주문 후 24시간").waitFor();
-    await dialog.getByText("입금 확인 후 상담권이 발급돼요.").waitFor();
+    await checkCopy(dialog.getByText(validity, { exact: true }), width);
+    await checkCopy(dialog.getByText(refund, { exact: true }), width);
     assert.equal(await dialog.getByText(accountNumber).count(), 0);
     const widthInside = await dialog.evaluate(
       (element) => element.getBoundingClientRect().width,
