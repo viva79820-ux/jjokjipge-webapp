@@ -357,7 +357,7 @@ function createAdminClient() {
       if (fn === "settle_stale_saju_chat_pass_uses") {
         return { data: 0, error: null };
       }
-      if (fn === "consume_saju_chat_pass_use") return consumePass(args);
+      if (fn === "begin_saju_chat_pass_use") return beginPassUse(args);
       if (fn === "save_saju_chat_pass_answer") {
         const pass = state.passes.find(
           (item) => item.requestId === args.p_request_id,
@@ -390,7 +390,7 @@ function createAdminClient() {
   };
 }
 
-function consumePass(args) {
+function beginPassUse(args) {
   const now = Date.parse(args.p_now);
   const candidates = state.passes.filter((pass) => {
     if (pass.user_id !== args.p_user_id) return false;
@@ -407,7 +407,10 @@ function consumePass(args) {
   pass.questions_used += 1;
   pass.requestId = args.p_request_id;
   const remaining = pass.questions_total - pass.questions_used;
-  return { data: [{ pass_id: pass.id, remaining }], error: null };
+  return {
+    data: [{ pass_id: pass.id, remaining, use_state: "started" }],
+    error: null,
+  };
 }
 
 async function createClient() {
@@ -457,10 +460,14 @@ const adapters = {
 
 const limit = load("../lib/ai-saju/lookup-limit.ts", adapters);
 const free = load("../lib/ai-saju/chat/free-limit.ts", adapters);
-const { startChatThreadAction, sendChatQuestionAction } = load(
+const { startChatThreadAction, sendChatQuestionAction: sendQuestion } = load(
   "../lib/ai-saju/chat/actions.ts",
   adapters,
 );
+
+function sendChatQuestionAction(key, threadId, text) {
+  return sendQuestion(key, threadId, text, randomUUID());
+}
 
 function signIn() {
   session.data = { user: { id: memberId } };
