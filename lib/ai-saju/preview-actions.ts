@@ -9,7 +9,8 @@ import type {
   SajuInput,
 } from "@/lib/saju";
 import { sajuErrorMessage } from "./order-rules";
-import { buildPreviewText } from "./preview-text";
+import { targetYearFor } from "./order-data";
+import { buildPreviewText, NEW_YEAR_PREVIEW_YEAR } from "./preview-text";
 import type { PreviewCharacterKey, PreviewText } from "./preview-text";
 import {
   isSajuStartProductSlug,
@@ -181,7 +182,7 @@ function birthLabel(input: SajuInput, gender: "female" | "male") {
 }
 
 /**
- * 무료 미리보기. 명식을 계산하고 규칙 문장으로 짧은 오행 풀이를 돌려준다.
+ * 무료 미리보기. 명식을 계산하고 규칙 문장으로 풀이를 돌려준다.
  * 입력과 결과는 저장하지 않는다.
  */
 export async function previewSaju(
@@ -205,7 +206,10 @@ export async function previewSaju(
 
   const pillars = pillarsOf(birth.chart);
   const characterKey = SAJU_START_CHARACTERS[productSlug];
-  const text = buildPreviewText(birth.chart, characterKey);
+  const showNewYear =
+    productSlug === "newyear" &&
+    targetYearFor(productSlug) === NEW_YEAR_PREVIEW_YEAR;
+  const text = buildPreviewText(birth.chart, characterKey, showNewYear);
   if (!pillars || !text) {
     return { ok: false, errors: { birth: sajuErrorMessage("invalid_date") } };
   }
