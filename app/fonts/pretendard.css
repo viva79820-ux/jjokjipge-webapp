@@ -1,0 +1,11 @@
+@import "./pretendardvariable-dynamic-subset.css";
+
+/* 기존 next/font/local이 생성하던 Arial 보정값 */
+@font-face {
+  font-family: "Pretendard Fallback";
+  src: local("Arial");
+  ascent-override: 93.76%;
+  descent-override: 23.75%;
+  line-gap-override: 0%;
+  size-adjust: 101.55%;
+}

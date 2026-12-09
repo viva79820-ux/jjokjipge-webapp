@@ -9,7 +9,7 @@
 @custom-variant keyboard (&:where(html[data-keyboard-focus] *));
 
 @theme inline {
-  --font-sans: var(--font-pretendard);
+  --font-sans: "Pretendard Variable", "Pretendard Fallback", sans-serif;
   --container-app: 1024px;
   --container-pc: 560px;
   --spacing-phone-fab: 54px;
