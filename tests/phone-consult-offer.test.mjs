@@ -64,7 +64,6 @@ const {
   phoneConsultOffer,
   phoneConsultPriceView,
   phoneConsultTimeNote,
-  tarotOpeningLabel,
   won,
 } = offerModule;
 
@@ -161,30 +160,27 @@ test("할인 안내는 저장된 판매가와 같을 때만 20%로 붙는다", (
   );
 });
 
-test("타로 1셔플은 오픈가 문구만 보여주고 기존 5,000원 인하로 보이지 않는다", () => {
+test("타로 1셔플은 저장 가격이 8,000원일 때만 20% 할인을 보여준다", () => {
   for (const counselorId of [cheongnam, gayeon]) {
-    const opening = phoneConsultOffer(counselorId, {
+    const offer = phoneConsultOffer(counselorId, {
       name: "타로 1셔플",
       price: 8000,
     });
-    assert.equal(opening?.kind, "opening");
-    assert.equal(opening.label, "예정 정상가 10,000원 · 오픈가 8,000원");
-    assert.equal(opening.label, tarotOpeningLabel);
-    assert.equal(opening.plannedPrice, 10000);
-    assert.equal(opening.openingPrice, 8000);
-    assert.equal(JSON.stringify(opening).includes("5000"), false);
-    assert.equal(JSON.stringify(opening).includes("5,000"), false);
+    assert.deepEqual(offer, {
+      kind: "percent",
+      name: "타로 1셔플",
+      listPrice: 10000,
+      salePrice: 8000,
+      percent: 20,
+    });
     const current = phoneConsultPriceView(counselorId, {
       name: "타로 1셔플",
-      price: 5000,
+      price: 10000,
     });
     assert.equal(current.offer, null);
-    assert.equal(current.payable, 5000);
-    assert.equal(current.payableLabel, "5,000원");
-    assert.equal(JSON.stringify(current).includes(tarotOpeningLabel), false);
+    assert.equal(current.payable, 10000);
+    assert.equal(current.payableLabel, "10,000원");
   }
-  assert.equal(read("../lib/phone-consult-offer.ts").includes("5000"), false);
-  assert.equal(read("../lib/phone-consult-offer.ts").includes("5,000"), false);
 });
 
 test("예약 요약 금액은 저장된 판매가와 같다", () => {
@@ -195,14 +191,13 @@ test("예약 요약 금액은 저장된 판매가와 같다", () => {
   assert.equal(sale.payable, 24000);
   assert.equal(sale.payableLabel, "24,000원");
   assert.equal(sale.offer.salePrice, sale.payable);
-  const opening = phoneConsultPriceView(gayeon, {
+  const tarot = phoneConsultPriceView(gayeon, {
     name: "타로 1셔플",
     price: 8000,
   });
-  assert.equal(opening.payable, 8000);
-  assert.equal(opening.payableLabel, "8,000원");
-  assert.equal(opening.offer.openingPrice, opening.payable);
-  assert.equal(opening.offer.label, tarotOpeningLabel);
+  assert.equal(tarot.payable, 8000);
+  assert.equal(tarot.payableLabel, "8,000원");
+  assert.equal(tarot.offer.salePrice, tarot.payable);
   const unchanged = phoneConsultPriceView(cheongnam, {
     name: "1인사주",
     price: 30000,
@@ -394,12 +389,7 @@ test("로컬 모형은 요약 금액과 같은 금액을 예약으로 제출한�
       Date.parse(saved.ends_at) - Date.parse(saved.starts_at),
       30 * 60 * 1000,
     );
-    if (product.name === "타로 1셔플") {
-      assert.equal(view.offer.label, tarotOpeningLabel);
-      assert.equal(saved.price, 8000);
-    } else {
-      assert.equal(view.offer.salePrice, saved.price);
-    }
+    assert.equal(view.offer.salePrice, saved.price);
   }
 });
 
