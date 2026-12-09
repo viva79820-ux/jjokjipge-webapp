@@ -228,7 +228,11 @@ test("비밀값이 없거나 다르면 401이고 함수를 부르지 않는다",
   }
 });
 
-test("맞는 비밀값이면 결과지와 대화 파기 건수 여덟 개만 응답하고 로그에 남긴다", async () => {
+test("파기 건수를 기록하고 타로 상담에는 한국 시간 기준 1년 전을 넘긴다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2028-02-29T04:12:34.567+09:00"),
+  });
   const previous = process.env.CRON_SECRET;
   process.env.CRON_SECRET = cronValue;
   resetRpc();
@@ -243,6 +247,7 @@ test("맞는 비밀값이면 결과지와 대화 파기 건수 여덟 개만 응
       },
       error: null,
     },
+    purge_order_consult_requests: { data: 0, error: null },
   };
   try {
     const { result, logged } = await capture(() =>
@@ -262,13 +267,74 @@ test("맞는 비밀값이면 결과지와 대화 파기 건수 여덟 개만 응
     assert.deepEqual(rpcState.calls, [
       { name: "purge_saju_retention", args: undefined },
       { name: "purge_saju_chat_retention", args: undefined },
+      {
+        name: "purge_order_consult_requests",
+        args: { p_before: "2027-02-27T19:12:34.567Z" },
+      },
     ]);
     assert.equal(rpcState.clients, 1);
-    assert.deepEqual(logged, [["info", "saju_retention_purge", counts]]);
-    assertIntegerCounts(logged[0][2]);
+    assert.deepEqual(logged, [
+      [
+        "info",
+        "saju_retention_purge",
+        { ...counts, order_consult_requests_deleted: 0 },
+      ],
+    ]);
     assertNoPersonal(logged);
     assertNoPersonal(result.data);
     assert.equal(JSON.stringify(result.data).includes("본문"), false);
+  } finally {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  }
+});
+
+test("타로 상담 파기 실패와 잘못된 건수는 코드만 남기고 기존 정리는 성공한다", async () => {
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = cronValue;
+  const request = new Request("http://localhost/api/cron/saju-retention", {
+    headers: { authorization: `Bearer ${cronValue}` },
+  });
+  const counts = { ...reportCounts, ...chatCounts };
+  try {
+    for (const [payload, code] of [
+      [
+        { data: null, error: { code: "PGRST202", message: "홍길동" } },
+        "PGRST202",
+      ],
+      [
+        { data: null, error: { code: "57014", details: "010-9999-0000" } },
+        "57014",
+      ],
+      [{ data: -1, error: null }, "failed"],
+      [new Error("홍길동"), "failed"],
+    ]) {
+      resetRpc();
+      rpcState.byName = {
+        purge_saju_retention: reportPayload(),
+        purge_saju_chat_retention: { data: chatCounts, error: null },
+        purge_order_consult_requests: payload,
+      };
+      if (payload instanceof Error) {
+        rpcState.explode = payload;
+        rpcState.explodeOn = "purge_order_consult_requests";
+      }
+      const { result, logged } = await capture(() => GET(request));
+      assert.equal(result.status, 200);
+      assert.deepEqual(result.data, counts);
+      assert.deepEqual(
+        rpcState.calls.map((call) => call.name),
+        [
+          "purge_saju_retention",
+          "purge_saju_chat_retention",
+          "purge_order_consult_requests",
+        ],
+      );
+      assert.deepEqual(logged, [
+        ["error", "order_consult_retention_purge_failed", code],
+        ["info", "saju_retention_purge", counts],
+      ]);
+    }
   } finally {
     if (previous === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = previous;

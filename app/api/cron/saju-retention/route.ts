@@ -86,6 +86,32 @@ async function readChatCounts(admin: AdminClient): Promise<ChatCounts | null> {
   }
 }
 
+function orderConsultCutoff(now: Date) {
+  const seoulOffsetMs = 9 * 60 * 60 * 1000;
+  const seoul = new Date(now.getTime() + seoulOffsetMs);
+  const year = seoul.getUTCFullYear() - 1;
+  const month = seoul.getUTCMonth();
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  seoul.setUTCFullYear(year, month, Math.min(seoul.getUTCDate(), lastDay));
+  return new Date(seoul.getTime() - seoulOffsetMs).toISOString();
+}
+
+async function purgeOrderConsultRequests(admin: AdminClient, now: Date) {
+  try {
+    const { data, error } = await admin.rpc("purge_order_consult_requests", {
+      p_before: orderConsultCutoff(now),
+    });
+    if (error) throw error;
+    if (typeof data === "number" && Number.isSafeInteger(data) && data >= 0) {
+      return data;
+    }
+    throw new Error();
+  } catch (error) {
+    console.error("order_consult_retention_purge_failed", safeCode(error));
+    return null;
+  }
+}
+
 export async function GET(request: Request) {
   if (
     !authorizationMatches(
@@ -96,6 +122,7 @@ export async function GET(request: Request) {
     return quiet(401);
   }
   try {
+    const now = new Date();
     const admin = createAdminClient();
     const { data, error } = await admin.rpc("purge_saju_retention");
     if (error) {
@@ -110,7 +137,13 @@ export async function GET(request: Request) {
     const chatCounts = await readChatCounts(admin);
     if (!chatCounts) return chatFailed(reportCounts);
     const counts = { ...reportCounts, ...chatCounts };
-    console.info("saju_retention_purge", counts);
+    const deleted = await purgeOrderConsultRequests(admin, now);
+    console.info(
+      "saju_retention_purge",
+      deleted === null
+        ? counts
+        : { ...counts, order_consult_requests_deleted: deleted },
+    );
     return NextResponse.json(counts, {
       headers: { "Cache-Control": "no-store" },
     });

@@ -246,7 +246,7 @@ $env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
 
 요청의 `Authorization`은 `Bearer ` 뒤에 `CRON_SECRET`이다. 비교는 `authorizationMatches`(`lib/reservations/cron-auth.ts`)다. 비밀이 없거나 헤더가 다르면 401이고 본문은 없다. 이 주소로 직접 부르지 않는다. 운영 데이터베이스의 개인정보를 지운다. 확인은 Vercel → Settings → Cron Jobs 로그다.
 
-성공하면 서버가 두 함수를 차례로 부른다. 먼저 `purge_saju_retention`, 이어서 `purge_saju_chat_retention`이다. 둘 다 `createAdminClient().rpc`다. 응답 JSON과 정보 로그 `saju_retention_purge`는 0 이상 정수 8개다.
+서버는 `createAdminClient().rpc`로 `purge_saju_retention`과 `purge_saju_chat_retention`을 차례로 부른 뒤 `purge_order_consult_requests`를 부른다. 응답 JSON에는 결과지·대화 파기 건수 8개가 들어간다. 정보 로그 `saju_retention_purge`에는 성공한 파기의 건수를 0 이상 정수로 남긴다.
 
 | 키 | 하는 일 |
 | --- | --- |
@@ -258,6 +258,7 @@ $env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
 | `unpaid_passes_deleted` | 대화. `pending` 또는 `cancelled`이고 `paid_at`이 없으며 만든 지 30일이 지난 상담권을 지운다 |
 | `old_passes_deleted` | 대화. `paid_at`이 5년이 지난 상담권을 지운다 |
 | `free_attempts_deleted` | 대화. `created_at` 기준 24시간이 지난 무료 대화 시도 기록을 지운다 |
+| `order_consult_requests_deleted` | 천사샵. 실행 시각에서 한국 시간 기준으로 1년을 뺀 시각보다 오래된 주문의 타로 상담 정보 삭제 건수다. 함수 호출이 실패하면 이 항목을 생략하고 `order_consult_retention_purge_failed`에 오류 코드만 남긴다 |
 
 상담권 주문(`saju_chat_orders`)도 정리한다. `paid_at`이 없고 `created_at` 기준 30일이 지났거나, `paid_at` 기준 5년이 지난 주문이 대상이다. 발급된 상담권이 없는 주문에도 같은 기준을 적용한다. 상담권 주문 삭제 건수는 별도 로그 항목으로 집계하지 않는다.
 
