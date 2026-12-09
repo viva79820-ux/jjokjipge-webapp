@@ -71,7 +71,10 @@ export function ContentChannelNav({
 }) {
   const selected = (value: Channel | "") => known && channel === value;
   return (
-    <nav aria-label="콘텐츠 채널" className="flex flex-wrap gap-2">
+    <nav
+      aria-label="콘텐츠 채널"
+      className="flex flex-wrap gap-2 min-[360px]:flex-nowrap min-[360px]:overflow-x-auto min-[360px]:scrollbar-none"
+    >
       <Link
         href={publicListUrl(1, "")}
         aria-current={selected("") ? "page" : undefined}
@@ -157,13 +160,14 @@ export async function ContentListPage({
         </div>
       )}
       <div className="grid min-w-0 grid-cols-1 gap-2.5 @3xl/app:grid-cols-2">
-        {result.rows.map((row) => {
+        {result.rows.map((row, index) => {
           const body = (
             <>
               <ContentThumbnail
                 src={row.thumbnail_url}
                 alt={row.thumbnail_alt}
                 channel={row.channel}
+                listLoading={index < 3 ? "eager" : "lazy"}
               />
               <span className="flex w-full min-w-0 max-w-full flex-1 flex-col items-start gap-1.5 min-[282px]:w-auto">
                 <ContentChannelBadge channel={row.channel} />
