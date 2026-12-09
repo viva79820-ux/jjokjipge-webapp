@@ -9,6 +9,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: `AI 사주 내 정보 | ${siteConfig.name}`,
+  robots: { index: false, follow: false },
 };
 
 export default function AiSajuMePage() {

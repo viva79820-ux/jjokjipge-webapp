@@ -7,6 +7,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: `결제 확인 | ${siteConfig.name}`,
+  robots: { index: false, follow: false },
 };
 
 export default function AiSajuPayReturnPage() {

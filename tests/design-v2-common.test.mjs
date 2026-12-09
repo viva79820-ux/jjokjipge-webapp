@@ -85,7 +85,7 @@ test("상단 탭은 지정 순서로 두고 넓으면 너비를 채우며 AI 사
   assert.equal(tabs.includes("flex-1 shrink-0"), false);
   const page = read("app/(site)/ai-saju/page.tsx");
   const soon = read("components/ai-saju/coming-soon.tsx");
-  assert.match(page, /title: `AI 사주 \| \$\{siteConfig\.name\}`/);
+  assert.match(page, /const title = `AI 사주 \| \$\{siteConfig\.name\}`/);
   assert.match(
     page,
     /if \(!isAiSajuEnabled\(\)\) return <AiSajuComingSoon \/>/,

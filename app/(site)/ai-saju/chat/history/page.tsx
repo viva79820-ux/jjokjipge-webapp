@@ -15,6 +15,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: `이전 대화 | ${siteConfig.name}`,
+  robots: { index: false, follow: false },
 };
 
 type HistorySearch = {
