@@ -2,15 +2,9 @@ import { KeyboardFocus } from "@/components/keyboard-focus";
 import { publicAbsoluteOrigin } from "@/lib/site-origin";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
-import localFont from "next/font/local";
+import "./fonts/pretendard.css";
 import "./globals.css";
 
-const pretendard = localFont({
-  src: "./fonts/PretendardVariable.woff2",
-  weight: "100 900",
-  display: "swap",
-  variable: "--font-pretendard",
-});
 const absoluteOrigin = publicAbsoluteOrigin();
 export const metadata: Metadata = {
   ...(absoluteOrigin ? { metadataBase: new URL(absoluteOrigin) } : {}),
@@ -23,7 +17,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="ko" className={pretendard.variable}>
+    <html lang="ko">
       <body className="bg-background font-sans text-body text-foreground">
         <KeyboardFocus />
         {children}
