@@ -15,8 +15,13 @@ import {
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { PaymentWaiting } from "@/components/ai-saju/pay/payment-waiting";
+import { BankTransferAccount } from "@/components/payments/bank-transfer-account";
 import { Button } from "@/components/ui/button";
-import { createSajuOrder } from "@/lib/ai-saju/order-actions";
+import {
+  createSajuOrder,
+  type SajuOrderState,
+} from "@/lib/ai-saju/order-actions";
+import type { SajuOrderErrors } from "@/lib/ai-saju/order-rules";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { finalizeSajuPayment } from "@/lib/ai-saju/report-actions";
@@ -42,14 +47,20 @@ export const paymentCancelledMessage = "결제를 취소했어요.";
 const phoneLengthMessage = "휴대폰 번호 11자리를 입력해 주세요.";
 const unexpectedMessage = "잠시 후 다시 시도해 주세요.";
 
-type PayField =
-  "productSlug" | "name" | "phone" | "gender" | "birth" | "consent";
+type SavedOrder = Extract<SajuOrderState, { ok: true }>;
+type BankOrder = Extract<SavedOrder, { paymentMethod: "bank_transfer" }>;
 
-type PayErrors = Partial<Record<PayField, string>>;
+const seoulDeadline = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  dateStyle: "long",
+  timeStyle: "short",
+});
 
-type SavedOrder = {
-  orderId: string;
-  orderNo: string;
+const bankOrderStatus = {
+  pending: "입금 대기",
+  paid: "입금 확인",
+  cancelled: "주문 취소",
+  refunded: "환불 완료",
 };
 
 export type PayStepProps = {
@@ -58,6 +69,7 @@ export type PayStepProps = {
   birthForm: AiSajuBirthForm;
   preview: SajuPreview;
   onBack: () => void;
+  onBackBlockedChange: (blocked: boolean) => void;
 };
 
 export function canStartSajuPayment(
@@ -149,21 +161,91 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
+function BankOrderReceipt({ order }: { order: BankOrder }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const awaitingDeposit = order.paymentStatus === "pending";
+  const hasDepositDetails =
+    order.depositorName !== null && order.depositDueAt !== null;
+
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, behavior: "instant" });
+    heading.current?.focus({ preventScroll: true });
+  }, []);
+
+  return (
+    <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4">
+      <div>
+        <p className="text-label font-bold text-brand">
+          {bankOrderStatus[order.paymentStatus]}
+        </p>
+        <h2 ref={heading} tabIndex={-1} className="mt-1 text-title">
+          {awaitingDeposit ? "결과지 주문을 접수했어요" : "결과지 주문 내역"}
+        </h2>
+        {awaitingDeposit ? (
+          <p className="mt-1 text-body break-keep text-muted">
+            {hasDepositDetails
+              ? "주문한 뒤 24시간 안에 적어 주신 입금자명으로 입금해 주세요. 입금을 확인하면 결과지 만들기를 시작해요."
+              : "이 주문의 입금 안내는 고객센터에 문의해 주세요."}
+          </p>
+        ) : null}
+      </div>
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-input bg-background p-3 text-body">
+        <dt className="font-bold">주문번호</dt>
+        <dd className="wrap-anywhere">{order.orderNo}</dd>
+        <dt className="font-bold">입금 금액</dt>
+        <dd className="text-price font-extrabold text-pink">
+          {salePriceLabel(order.amount)}
+        </dd>
+        {order.depositorName !== null ? (
+          <>
+            <dt className="font-bold">입금자명</dt>
+            <dd className="wrap-anywhere">{order.depositorName}</dd>
+          </>
+        ) : null}
+        {order.depositDueAt !== null ? (
+          <>
+            <dt className="font-bold">입금 기한</dt>
+            <dd>
+              <time dateTime={order.depositDueAt}>
+                {seoulDeadline.format(new Date(order.depositDueAt))}
+              </time>{" "}
+              <span className="whitespace-nowrap">(한국 시간)</span>
+            </dd>
+          </>
+        ) : null}
+        {awaitingDeposit && hasDepositDetails ? (
+          <>
+            <dt className="pt-2 font-bold">입금 계좌</dt>
+            <dd>
+              <BankTransferAccount account={order.account} />
+            </dd>
+          </>
+        ) : null}
+      </dl>
+      <Button href="/ai-saju/me" variant="secondary" className="w-full">
+        내 정보로 가기
+      </Button>
+    </section>
+  );
+}
+
 export function PayStep({
   product,
   characterName,
   birthForm,
   preview,
   onBack,
+  onBackBlockedChange,
 }: PayStepProps) {
   const router = useRouter();
-  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
+  const [requestKey] = useState(() => crypto.randomUUID());
   const [amount, setAmount] = useState(product.price);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [depositorName, setDepositorName] = useState<string | null>(null);
   const [withdrawalAgreed, setWithdrawalAgreed] = useState(false);
   const [privacyAgreed, setPrivacyAgreed] = useState(false);
-  const [errors, setErrors] = useState<PayErrors>({});
+  const [errors, setErrors] = useState<SajuOrderErrors>({});
   const [formMessage, setFormMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState<SavedOrder | null>(null);
@@ -210,7 +292,7 @@ export function PayStep({
   }, [saved]);
 
   useEffect(() => {
-    if (!saved) return;
+    if (!saved || saved.paymentMethod !== "portone_test") return;
     let active = true;
     void finalizeSajuPayment(saved.orderId).then((result) => {
       if (!active || !mounted.current) return;
@@ -226,7 +308,7 @@ export function PayStep({
     };
   }, [attempt, router, saved]);
 
-  function clearError(field: PayField) {
+  function clearError(field: keyof SajuOrderErrors) {
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
@@ -234,60 +316,71 @@ export function PayStep({
     event.preventDefault();
     if (!ready || lock.current) return;
     lock.current = true;
+    onBackBlockedChange(true);
     setPending(true);
     setFormMessage(null);
     setErrors({});
     const form = new FormData(event.currentTarget);
+    let keepLocked = false;
     try {
       const created = await createSajuOrder(null, form);
       if (!mounted.current) return;
       if (!created.ok) {
         if ("code" in created) {
-          setRequestKey(crypto.randomUUID());
           setAmount(created.currentAmount);
         } else {
           setErrors(created.errors ?? {});
         }
         setFormMessage(created.message);
-        lock.current = false;
-        setPending(false);
         return;
       }
       if (created.amount !== amount) {
         setFormMessage(unexpectedMessage);
-        lock.current = false;
-        setPending(false);
         return;
       }
-      const paid = await requestSajuPayment({
-        paymentId: created.paymentId,
-        orderName: created.orderName,
-        amount: created.amount,
-        customerName: name.trim(),
-        customerPhone: phone,
-        redirectUrl: `${window.location.origin}/ai-saju/pay/return`,
-      });
-      if (!mounted.current) return;
-      if (!paid.ok) {
-        if (paid.reason === "config_missing") {
-          setFormMessage(configMissingMessage);
-        } else if (paid.reason === "cancelled") {
-          setFormMessage(paymentCancelledMessage);
-        } else if (paid.message) {
-          setFormMessage(paid.message);
+      if (created.paymentMethod === "portone_test") {
+        if (created.paymentStatus === "pending") {
+          const paid = await requestSajuPayment({
+            paymentId: created.paymentId,
+            orderName: created.orderName,
+            amount: created.amount,
+            customerName: name.trim(),
+            customerPhone: phone,
+            redirectUrl: `${window.location.origin}/ai-saju/pay/return`,
+          });
+          if (!mounted.current) return;
+          if (!paid.ok) {
+            if (paid.reason === "config_missing") {
+              setFormMessage(configMissingMessage);
+            } else if (paid.reason === "cancelled") {
+              setFormMessage(paymentCancelledMessage);
+            } else {
+              setFormMessage(paid.message || unexpectedMessage);
+            }
+            return;
+          }
+        } else if (created.paymentStatus !== "paid") {
+          setFormMessage("이 주문은 카드 결제로 진행할 수 없어요.");
+          return;
         }
+        setConfirming(true);
+        onBackBlockedChange(false);
+      }
+      keepLocked = true;
+      setSaved(created);
+    } catch {
+      if (mounted.current) setFormMessage(unexpectedMessage);
+    } finally {
+      if (mounted.current && !keepLocked) {
         lock.current = false;
         setPending(false);
-        return;
+        onBackBlockedChange(false);
       }
-      setConfirming(true);
-      setSaved({ orderId: created.orderId, orderNo: created.orderNo });
-    } catch {
-      if (!mounted.current) return;
-      setFormMessage(unexpectedMessage);
-      lock.current = false;
-      setPending(false);
     }
+  }
+
+  if (saved?.paymentMethod === "bank_transfer") {
+    return <BankOrderReceipt order={saved} />;
   }
 
   if (saved) {
@@ -383,12 +476,13 @@ export function PayStep({
             {salePrice}
           </span>
         </div>
-        <p className="flex items-center gap-2 rounded-input bg-halo/40 px-3 py-2.5 text-label">
-          <span className="inline-flex min-h-6 shrink-0 items-center rounded-full bg-halo px-2 text-fine font-extrabold">
-            테스트 결제
-          </span>
-          실제로 청구되지 않아요.
-        </p>
+        <div className="rounded-input bg-brand-soft px-3 py-2.5 text-label text-brand-deep">
+          <p className="font-bold">무통장입금</p>
+          <p className="mt-1 break-keep">
+            주문한 뒤 24시간 안에 입금해 주세요. 입금을 확인하면 결과지 만들기를
+            시작해요.
+          </p>
+        </div>
         <FieldError message={errors.productSlug} />
         <FieldError message={errors.gender} />
         <FieldError message={errors.birth} />
@@ -423,6 +517,7 @@ export function PayStep({
             onChange={(event) => {
               setName(event.target.value);
               clearError("name");
+              if (depositorName === null) clearError("depositorName");
             }}
             className={`${fieldClass} ${focus}`}
           />
@@ -481,11 +576,33 @@ export function PayStep({
           </div>
           <FieldError message={errors.phone ?? typedPhoneError} />
         </div>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="saju-pay-depositor" className="text-label font-bold">
+            입금자명
+          </label>
+          <input
+            id="saju-pay-depositor"
+            name="depositorName"
+            value={depositorName ?? name}
+            disabled={pending}
+            aria-invalid={Boolean(errors.depositorName)}
+            aria-describedby="saju-pay-depositor-hint"
+            onChange={(event) => {
+              setDepositorName(event.target.value);
+              clearError("depositorName");
+            }}
+            className={`${fieldClass} ${focus}`}
+          />
+          <p id="saju-pay-depositor-hint" className="text-caption text-muted">
+            실제 입금할 이름을 적어 주세요. 20자까지 쓸 수 있어요.
+          </p>
+          <FieldError message={errors.depositorName} />
+        </div>
       </section>
       <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-4">
         <h2 className="text-subtitle">청약철회·환불 안내</h2>
         <p className="text-label">
-          결과지는 결제 직후 만들어지는 디지털 콘텐츠예요.{" "}
+          결과지는 입금 확인 후 만들어지는 디지털 콘텐츠예요.{" "}
           <b>
             결과지 제공이 시작되면 전자상거래법에 따라 청약철회(결제 취소)가
             제한돼요.
@@ -546,14 +663,14 @@ export function PayStep({
         </label>
         <dl className="mt-1 ml-8 grid grid-cols-[minmax(44px,max-content)_1fr] gap-x-2 gap-y-1.5 rounded-input bg-background p-3 text-caption">
           <dt className="font-bold">항목</dt>
-          <dd>이름, 휴대폰 번호 (02의 생년월일·시간·성별 포함)</dd>
+          <dd>이름, 휴대폰 번호, 입금자명, 생년월일·시간·성별</dd>
           <dt className="font-bold">목적</dt>
           <dd>결과지 작성, 다시 보기, 주문 확인</dd>
           <dt className="font-bold">보관</dt>
           <dd>결제 후 1년. 결제 기록은 법에 따라 5년</dd>
         </dl>
         <p className="mt-2 ml-8 text-caption text-muted">
-          동의하지 않으면 결제할 수 없어요.
+          동의해야 주문할 수 있어요.
         </p>
         <FieldError message={errors.consent} />
       </section>
@@ -567,18 +684,15 @@ export function PayStep({
             {formMessage}
           </p>
         ) : null}
-        <p className="text-center text-fine font-bold break-keep text-muted">
-          <span className="rounded-md bg-halo px-1.5 text-foreground">
-            테스트 결제
-          </span>{" "}
-          포트원 테스트 모드 · 실제 청구 없음
+        <p className="text-center text-caption font-bold text-muted">
+          무통장입금 · {salePrice}
         </p>
         <Button
           type="submit"
           disabled={!ready || pending}
           className="min-h-13 w-full py-2 text-center break-keep disabled:opacity-60"
         >
-          {salePrice} 테스트 결제하기
+          결과지 주문하기
         </Button>
       </div>
     </form>

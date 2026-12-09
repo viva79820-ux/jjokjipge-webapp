@@ -2,7 +2,7 @@ import { formatPhone } from "@/lib/reservations/rules";
 import { calculateSaju } from "@/lib/saju";
 import type { SajuChart, SajuError, SajuInput } from "@/lib/saju";
 
-export const SAJU_CONSENT_VERSION = "2026-12-saju-v1";
+export const SAJU_CONSENT_VERSION = "2026-12-saju-v2";
 
 const NAME_REQUIRED = "이름을 입력해 주세요.";
 const NAME_TOO_LONG = "이름은 30자까지 쓸 수 있어요.";
@@ -27,7 +27,13 @@ export type SajuOrderValue = {
 
 export type SajuOrderErrors = Partial<
   Record<
-    "productSlug" | "name" | "phone" | "gender" | "birth" | "consent",
+    | "productSlug"
+    | "name"
+    | "phone"
+    | "gender"
+    | "birth"
+    | "consent"
+    | "depositorName",
     string
   >
 >;
@@ -191,4 +197,23 @@ export function parseLookupForm(
     ok: true,
     value: { customerName: name.value, customerPhone: phone },
   };
+}
+
+export function parseSajuDepositorName(value: unknown) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (
+    /\p{Cc}/u.test(name) ||
+    !/(?![\p{Default_Ignorable_Code_Point}\u2800])[\p{L}\p{N}\p{S}\p{P}]/u.test(
+      name,
+    )
+  ) {
+    return {
+      ok: false as const,
+      message: "입금자명에 보이는 글자를 넣어 주세요.",
+    };
+  }
+  if (Array.from(name).length > 20) {
+    return { ok: false as const, message: "입금자명은 20자까지 쓸 수 있어요." };
+  }
+  return { ok: true as const, value: name };
 }

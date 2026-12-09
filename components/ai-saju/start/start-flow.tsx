@@ -37,7 +37,7 @@ export type AiSajuBirthForm = {
 const steps = [
   { id: "input", label: "1 정보 입력" },
   { id: "preview", label: "2 무료 미리보기" },
-  { id: "pay", label: "3 결제" },
+  { id: "pay", label: "3 결과지 주문" },
 ] as const;
 
 export function emptyBirthForm(productSlug: string): AiSajuBirthForm {
@@ -160,6 +160,7 @@ export function StartFlow({
     emptyBirthForm(product.slug),
   );
   const [preview, setPreview] = useState<SajuPreview | null>(null);
+  const [checkoutBackBlocked, setCheckoutBackBlocked] = useState(false);
   const canPay =
     isSajuStartProductSlug(product.slug) &&
     SAJU_START_CHARACTERS[product.slug] === product.characterKey;
@@ -168,7 +169,7 @@ export function StartFlow({
       ? "정보 입력"
       : step === "preview"
         ? "무료 미리보기"
-        : "결제";
+        : "결과지 주문";
 
   return (
     <div data-ai-saju-start={product.slug}>
@@ -179,7 +180,7 @@ export function StartFlow({
         onBack={
           step === "preview"
             ? () => setStep("input")
-            : step === "pay"
+            : step === "pay" && !checkoutBackBlocked
               ? () => setStep("preview")
               : undefined
         }
@@ -228,6 +229,7 @@ export function StartFlow({
             birthForm={birthForm}
             preview={preview}
             onBack={() => setStep("preview")}
+            onBackBlockedChange={setCheckoutBackBlocked}
           />
         ) : null}
       </div>

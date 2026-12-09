@@ -59,6 +59,7 @@ const {
   SAJU_CONSENT_VERSION,
   normalizeKoreanMobile,
   parseLookupForm,
+  parseSajuDepositorName,
   parseSajuOrderForm,
   sajuErrorMessage,
 } = loadTree("../lib/ai-saju/order-rules.ts");
@@ -105,6 +106,25 @@ test("휴대폰 번호는 숫자만 남겨 010-0000-0000으로 만든다", () =>
   assert.equal(normalizeKoreanMobile("01112345678"), null);
 });
 
+test("입금자명은 양끝 공백을 빼고 보이는 글자와 20자 제한을 확인한다", () => {
+  for (const name of ["가", "가".repeat(20), "모형 입금자", "테스트😀"]) {
+    assert.deepEqual(parseSajuDepositorName(`  ${name}  `), {
+      ok: true,
+      value: name,
+    });
+  }
+  for (const name of [
+    "",
+    " \t ",
+    "\u200b\u3164\u2800",
+    "가\u0000나",
+    "가".repeat(21),
+    null,
+  ]) {
+    assert.equal(parseSajuDepositorName(name).ok, false);
+  }
+});
+
 test("양력과 시간이 있으면 주문 값과 명식을 만든다", () => {
   const value = valueOf(form());
   assert.deepEqual(Object.keys(value).sort(), [
@@ -121,7 +141,7 @@ test("양력과 시간이 있으면 주문 값과 명식을 만든다", () => {
   assert.equal(value.customerPhone, "010-1234-5678");
   assert.equal(value.gender, "female");
   assert.equal(value.consentVersion, SAJU_CONSENT_VERSION);
-  assert.equal(value.consentVersion, "2026-12-saju-v1");
+  assert.equal(value.consentVersion, "2026-12-saju-v2");
   assert.deepEqual(value.birthInput, {
     calendar: "solar",
     year: 1992,

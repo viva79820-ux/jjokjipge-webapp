@@ -301,14 +301,11 @@ export function PreviewStep({
               className="min-h-13 w-full py-2"
             >
               <span className="min-w-0 text-center wrap-anywhere break-keep">
-                {salePrice} 결과지 · 테스트 결제로 이동
+                결과지 주문하기
               </span>
             </Button>
-            <p className="text-center text-fine font-bold text-muted">
-              <span className="rounded-md bg-halo px-1.5 text-foreground">
-                테스트 결제
-              </span>{" "}
-              실제 청구 없음
+            <p className="text-center text-caption font-bold text-muted">
+              무통장입금 · {salePrice}
             </p>
           </div>
         </>
