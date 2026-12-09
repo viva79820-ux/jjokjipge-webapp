@@ -310,7 +310,7 @@ export function InputStep({
             <dt className="font-bold">보관</dt>
             <dd>
               {canPay
-                ? "결제 전에는 저장하지 않아요. 결제하면 결과지와 함께 1년 보관"
+                ? "결과지를 주문하기 전에는 입력한 정보를 저장하지 않아요"
                 : "무료 풀이에 입력한 정보는 저장하지 않아요."}
             </dd>
           </dl>
