@@ -11,7 +11,7 @@ import {
   defaultSajuCharacterNames,
   getSajuCharacterNames,
 } from "@/lib/ai-saju/character-names";
-import { recordAiUsage } from "@/lib/ai-saju/usage-log";
+import { isMonthlyLimitReached, recordAiUsage } from "@/lib/ai-saju/usage-log";
 import { calculateSaju } from "@/lib/saju";
 import type { SajuChart, SajuInput } from "@/lib/saju";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -57,6 +57,7 @@ export type SendChatResult =
         | "thread_unavailable"
         | "free_used"
         | "need_login"
+        | "monthly_limit"
         | "pass_empty"
         | "in_progress"
         | "released"
@@ -1097,12 +1098,12 @@ export async function askChatQuestion(
   try {
     let thread = await findSendThread(db, threadId, key, owner);
     if (!thread) return { ok: false, error: "thread_unavailable" };
-    // 새 방에서 상담권으로 보낸 요청도 IP 제한 해제 뒤에는 기존 답변을 돌려준다.
+    // 새 방에서 상담권으로 보낸 요청도 무료 제한이 풀린 뒤에는 기존 답변을 돌려준다.
     const passReplay =
       user && (!thread.freeQuestionUsed || !allowPass)
         ? await hasPassUse(db, user, threadId, requestId)
         : false;
-    let freeBlocked: ChatFreeLimitAlert | null = null;
+    let freeBlocked: ChatFreeLimitAlert | "monthly_limit" | null = null;
     if (!thread.freeQuestionUsed && !passReplay) {
       const gate = await allowChatFreeQuestion();
       if (!gate.ok) {
@@ -1115,6 +1116,10 @@ export async function askChatQuestion(
         if (!claimed) {
           thread = await findSendThread(db, threadId, key, owner);
           if (!thread) return { ok: false, error: "thread_unavailable" };
+        } else if (await isMonthlyLimitReached(undefined, logCode)) {
+          await clearFree(db, threadId);
+          claimed = false;
+          freeBlocked = "monthly_limit";
         }
       }
     }
