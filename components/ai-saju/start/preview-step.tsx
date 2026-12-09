@@ -228,45 +228,40 @@ export function PreviewStep({
               <p className="text-body">{newYear.overview}</p>
             </div>
             <div className={readingSectionClass}>
-              <h4 className="text-body font-bold">올해 잘 풀리는 쪽</h4>
-              <ul className="flex list-disc flex-col gap-1 pl-4 text-body">
-                {newYear.opportunities.map((line) => (
-                  <li key={line}>{line}</li>
+              <h4 className="text-body font-bold">올해 분야별 맛보기</h4>
+              <dl className="flex flex-col gap-2 text-body">
+                {newYear.fields.map(({ label, text }) => (
+                  <div key={label}>
+                    <dt className="inline font-bold">{label}</dt>{" "}
+                    <dd className="inline">{text}</dd>
+                  </div>
                 ))}
-              </ul>
+              </dl>
             </div>
             <div className={readingSectionClass}>
-              <h4 className="text-body font-bold">조심할 쪽</h4>
-              <ul className="flex list-disc flex-col gap-1 pl-4 text-body">
-                {newYear.cautions.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </div>
-            <div className={readingSectionClass}>
-              <h4 className="text-body font-bold">상반기·하반기 흐름 맛보기</h4>
+              <h4 className="text-body font-bold">상반기·하반기 흐름</h4>
               <p className="text-body">
                 <strong>상반기(2~7월)</strong> {newYear.firstHalf}
               </p>
               <p className="text-body">
                 <strong>하반기(8월~이듬해 1월)</strong> {newYear.secondHalf}
               </p>
-              <p className="text-body">
-                몇 월에 기회가 오고 달마다 뭘 하면 좋은지는 결과지에 다 적어
-                놨대이.
-              </p>
+              <p className="text-body font-semibold">{newYear.reportTeaser}</p>
             </div>
           </>
-        ) : null}
-        <div className={readingSectionClass}>
-          <h4 className="text-body font-bold">나를 뜻하는 글자</h4>
-          <p className="text-body">{preview.text.dayMaster}</p>
-        </div>
-        <div className={readingSectionClass}>
-          <h4 className="text-body font-bold">오행을 생활에 빗대어 보면</h4>
-          <p className="text-body">{preview.text.distribution}</p>
-          <p className="text-body">{preview.text.example}</p>
-        </div>
+        ) : (
+          <>
+            <div className={readingSectionClass}>
+              <h4 className="text-body font-bold">나를 뜻하는 글자</h4>
+              <p className="text-body">{preview.text.dayMaster}</p>
+            </div>
+            <div className={readingSectionClass}>
+              <h4 className="text-body font-bold">오행을 생활에 빗대어 보면</h4>
+              <p className="text-body">{preview.text.distribution}</p>
+              <p className="text-body">{preview.text.example}</p>
+            </div>
+          </>
+        )}
         {preview.text.zeroExplanation ? (
           <div className={readingSectionClass}>
             <h4 className="text-body font-bold">0글자는 어떤 뜻인가요?</h4>

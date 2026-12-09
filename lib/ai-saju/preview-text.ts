@@ -7,8 +7,9 @@ import {
 } from "@/lib/saju";
 import type { MonthFlow, SajuChart, TenGod } from "@/lib/saju";
 import {
-  newYearElementCopy,
-  newYearHeadlines,
+  elementScenes,
+  elementTurns,
+  newYearReportTeaser,
   tenGodCopy,
 } from "./newyear-preview-copy";
 import { previewElements } from "./preview-elements";
@@ -20,10 +21,10 @@ export type PreviewCharacterKey = "mago" | "seonnyeo" | "dosa";
 type NewYearPreview = {
   headline: string;
   overview: string;
-  opportunities: [string, string];
-  cautions: [string, string];
+  fields: { label: string; text: string }[];
   firstHalf: string;
   secondHalf: string;
+  reportTeaser: string;
 };
 
 export type PreviewText = {
@@ -110,7 +111,8 @@ function halfYearTheme(dayStem: string, months: MonthFlow[]) {
 function newYearReading(
   chart: SajuChart,
   dayName: string,
-  counts: { key: keyof SajuChart["elements"]; name: string; count: number }[],
+  most: { key: keyof SajuChart["elements"]; name: string; count: number },
+  hasGap: boolean,
 ) {
   const year = yearFlow(NEW_YEAR_PREVIEW_YEAR);
   const months = monthFlows(NEW_YEAR_PREVIEW_YEAR);
@@ -125,25 +127,20 @@ function newYearReading(
 
   const stem = tenGodCopy[stemGod];
   const branch = tenGodCopy[branchGod];
-  const most = counts.reduce((a, b) => (b.count > a.count ? b : a));
-  const least = counts.reduce((a, b) => (b.count < a.count ? b : a));
   const season = birthSeasons[chart.month.branch];
+  const scenes = elementScenes[most.key][hasGap ? "hasGap" : "allPresent"];
   const newYear: NewYearPreview = {
-    headline: newYearHeadlines[dayStem],
-    overview: `니는 사주로 보면 ${season}에 태어난 ${dayName}다. 정미(丁未)년은 ${stem.theme}, 또 ${branch.theme}에 눈을 둘 만하대이.`,
-    opportunities: [
-      stem.opportunity,
-      `${most.name} ${most.count}글자가 눈에 띄네. ${newYearElementCopy[most.key].more}`,
+    headline: stem.headlines[most.key],
+    overview: `니는 ${season}에 태어난 ${dayName}, 표에서 눈에 띄는 건 ${most.name} ${most.count}글자다. 정미(丁未)년엔 ${elementTurns[most.key]}${hasGap ? " 뜻밖에" : ""} ${branch.branch}`,
+    fields: [
+      { label: "일·공부", text: `${scenes.work} ${stem.work}` },
+      { label: "돈", text: `${scenes.money} ${stem.money}` },
+      { label: "사람·인연", text: `${scenes.people} ${stem.people}` },
+      { label: "마음", text: `${scenes.mind} ${stem.mind}` },
     ],
-    cautions: [
-      branch.caution,
-      `표에서 ${least.name} ${least.count}글자도 살펴보래이. ${newYearElementCopy[least.key].less}`,
-    ],
-    firstHalf: tenGodCopy[firstHalf].rhythm,
-    secondHalf:
-      firstHalf === secondHalf
-        ? tenGodCopy[secondHalf].opportunity
-        : tenGodCopy[secondHalf].rhythm,
+    firstHalf: `봄부터 한여름까진 ${tenGodCopy[firstHalf].spring}`,
+    secondHalf: `늦여름 지나 겨울로 갈수록 ${tenGodCopy[secondHalf].autumn}`,
+    reportTeaser: newYearReportTeaser,
   };
   return { newYear, dailyAction: stem.action };
 }
@@ -203,7 +200,10 @@ export function buildPreviewText(
 
   switch (characterKey) {
     case "mago": {
-      const yearly = showNewYear ? newYearReading(chart, name, counts) : null;
+      // 최다 오행이 여럿이면 오행 표에서 먼저 나오는 쪽의 장면을 쓴다.
+      const yearly = showNewYear
+        ? newYearReading(chart, name, most[0], absent.length > 0)
+        : null;
       return {
         dayMaster: `니가 태어난 날의 첫 글자, 일간은 ${name}이다. 사주에서는 ${image}에 빗댄다.`,
         distribution: `${distribution}다.`,
@@ -216,8 +216,9 @@ export function buildPreviewText(
             : `${zeroScope} 안 보인다는 뜻이다. 풀이할 때는 글자의 자리랑 태어난 계절도 같이 본대이.`
           : null,
         dailyAction:
+          yearly?.dailyAction ??
           "새로 시작하고 싶은 일이 있으면 오늘 해 볼 첫 단계 하나만 적어 보래이.",
-        ...yearly,
+        ...(yearly && { newYear: yearly.newYear }),
       };
     }
     case "seonnyeo":

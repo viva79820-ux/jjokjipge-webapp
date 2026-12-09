@@ -256,16 +256,16 @@ test("2027년 정미 세운의 정·미 십신을 일간 열 가지에 맞게 �
   });
   // 2024-02-04부터 열흘은 무토부터 시작한다. 미(未)의 본기는 기토(己)다.
   const expected = [
-    ["戊", "가르쳐 줄 사람", "함께 도전하기"],
-    ["己", "혼자 깊이 배우기", "비슷한 사람"],
-    ["庚", "인정받는 자리", "가르쳐 줄 사람"],
-    ["辛", "까다로운 일", "혼자 깊이 배우기"],
-    ["壬", "꾸준히 들어오는 돈", "인정받는 자리"],
-    ["癸", "돈의 흐름", "까다로운 일"],
-    ["甲", "새로운 방법", "꾸준히 들어오는 돈"],
-    ["乙", "꾸준한 연습", "돈의 흐름"],
-    ["丙", "함께 도전하기", "새로운 방법"],
-    ["丁", "비슷한 사람", "꾸준한 연습"],
+    ["戊", "경험자가", "맡을 몫"],
+    ["己", "낯선 자료", "같은 편"],
+    ["庚", "정식 담당", "막힌 곳"],
+    ["辛", "빠진 자리", "실마리"],
+    ["壬", "다음번에도", "정식으로 맡아"],
+    ["癸", "다른 곳에서 온 제안", "빈자리를 메워"],
+    ["甲", "다른 방법", "정해진 때마다"],
+    ["乙", "연습 삼아", "다음 일로 이어질 소식"],
+    ["丙", "같이 하자는", "굳어 있던 방식"],
+    ["丁", "비슷한 일을", "다시 해 달라"],
   ];
   const headlines = new Set();
   for (const [index, [stem, stemTheme, branchTheme]] of expected.entries()) {
@@ -277,19 +277,8 @@ test("2027년 정미 세운의 정·미 십신을 일간 열 가지에 맞게 �
     const reading = text.newYear;
     assert.ok(reading.headline);
     headlines.add(reading.headline);
-    assert.match(
-      reading.overview,
-      new RegExp(`정미.*${stemTheme}.*${branchTheme}`),
-    );
-    assert.equal(reading.opportunities.length, 2);
-    assert.equal(reading.cautions.length, 2);
-    assert.ok(reading.firstHalf);
-    assert.ok(reading.secondHalf);
-    assert.match(text.dailyAction, /보래이\.$/);
-    assert.doesNotMatch(
-      JSON.stringify(text),
-      /반드시|절대|질병|병에 걸|사고|죽음|사망|이혼|소송|주식|코인|투자|\d+\s*원/,
-    );
+    assert.ok(reading.fields[0].text.includes(stemTheme));
+    assert.match(reading.overview, new RegExp(`정미.*${branchTheme}`));
   }
   assert.equal(headlines.size, 10);
   assert.equal((await preview()).text.newYear, undefined);
@@ -297,6 +286,102 @@ test("2027년 정미 세운의 정·미 십신을 일간 열 가지에 맞게 �
     (await preview({ productSlug: "love-marriage" })).text.newYear,
     undefined,
   );
+});
+
+test("일간 10 × 최다 오행 5 × 0글자 유무 2 조합을 만들고 문장과 어미를 검증한다", () => {
+  const stems = [..."戊己庚辛壬癸甲乙丙丁"];
+  const keys = ["wood", "fire", "earth", "metal", "water"];
+  const labels = ["목(木)", "화(火)", "토(土)", "금(金)", "수(水)"];
+  const headlines = new Set();
+  const overviews = new Set();
+  const fields = [new Set(), new Set(), new Set(), new Set()];
+  for (const [index, stem] of stems.entries()) {
+    const { chart } = calculateSaju({
+      calendar: "solar",
+      year: 2024,
+      month: 2,
+      day: 4 + index,
+      hour: 10,
+      minute: 30,
+    });
+    assert.equal(chart.day.stem, stem);
+    for (const [main, label] of labels.entries()) {
+      for (const hasGap of [false, true]) {
+        const counts = hasGap ? [4, 2, 1, 1, 0] : [4, 1, 1, 1, 1];
+        const elements = Object.fromEntries(
+          keys.map((key, i) => [
+            key,
+            counts[(i - main + keys.length) % keys.length],
+          ]),
+        );
+        const { dailyAction, ...text } = buildPreviewText(
+          { ...chart, elements },
+          "mago",
+          true,
+        );
+        const {
+          headline,
+          overview,
+          fields: previews,
+          firstHalf,
+          secondHalf,
+          reportTeaser,
+        } = text.newYear;
+        headlines.add(headline);
+        overviews.add(overview);
+        assert.ok(overview.includes(stem));
+        assert.ok(overview.includes(`${label} 4글자`));
+        assert.match(overview, index === 0 ? /겨울에 태어난/ : /봄에 태어난/);
+        assert.equal(Boolean(text.zeroExplanation), hasGap);
+        assert.deepEqual(
+          previews.map(({ label }) => label),
+          ["일·공부", "돈", "사람·인연", "마음"],
+        );
+        previews.forEach(({ text }, i) => fields[i].add(text));
+        assert.match(firstHalf, /봄.*여름/);
+        assert.match(secondHalf, /여름.*겨울/);
+        assert.match(reportTeaser, /결과지에서 달마다/);
+        assert.match(dailyAction, /보래이\.$/);
+        assert.doesNotMatch(
+          JSON.stringify(text),
+          /보[라래]이|말그래이|해 봐라/,
+        );
+        assert.doesNotMatch(
+          JSON.stringify({ ...text, dailyAction }),
+          /반드시|절대|무조건|100%|질병|병에 걸|사고|죽음|사망|이혼|소송|주식|코인|투자|\d+\s*(?:원|만원)/,
+        );
+        const endings = [
+          headline,
+          overview,
+          ...previews.map(({ text }) => text),
+          firstHalf,
+          secondHalf,
+          reportTeaser,
+          text.zeroExplanation,
+          dailyAction,
+        ]
+          .filter(Boolean)
+          .flatMap((line) => line.match(/[^.!?]+[.!?]/g) ?? [])
+          .map(
+            (line) =>
+              line.match(/(보래이|[데대]이|겠다|아이가|끼다|다)[.!?]$/)?.[1],
+          )
+          .map((ending) => (ending === "대이" ? "데이" : ending));
+        assert.ok(endings.every(Boolean));
+        assert.ok(
+          endings.every(
+            (ending, index) =>
+              index < 2 ||
+              ending !== endings[index - 1] ||
+              ending !== endings[index - 2],
+          ),
+        );
+      }
+    }
+  }
+  assert.equal(headlines.size, 50);
+  assert.equal(overviews.size, 100);
+  for (const texts of fields) assert.equal(texts.size, 100);
 });
 
 test("2027년 신년 풀이에서 입춘 기준 계절과 양력·시각 미상·음력 윤달 오행을 보여 준다", async (t) => {
@@ -311,8 +396,8 @@ test("2027년 신년 풀이에서 입춘 기준 계절과 양력·시각 미상�
     day: "16",
   });
   assert.match(timed.text.newYear.overview, /여름에 태어난 임수/);
-  assert.match(timed.text.newYear.opportunities[1], /목\(木\) 3글자/);
-  assert.match(timed.text.newYear.cautions[1], /금\(金\) 0글자/);
+  assert.match(timed.text.newYear.overview, /목\(木\) 3글자/);
+  assert.match(timed.text.zeroExplanation, /금\(金\)/);
 
   const unknown = await preview({
     productSlug: "newyear",
@@ -338,12 +423,13 @@ test("2027년 신년 풀이에서 입춘 기준 계절과 양력·시각 미상�
   assert.match(leap.birthLabel, /음력 2020년 윤4월 1일/);
   assert.match(leap.text.newYear.overview, /여름에 태어난/);
   assert.equal(leap.elementTotal, 6);
-  assert.equal(timed.text.newYear.headline, unknown.text.newYear.headline);
-  assert.notEqual(
-    timed.text.newYear.opportunities[1],
-    unknown.text.newYear.opportunities[1],
+  const readings = [timed, unknown, leap].map(({ text }) => text.newYear);
+  assert.equal(new Set(readings.map(({ headline }) => headline)).size, 3);
+  assert.equal(new Set(readings.map(({ overview }) => overview)).size, 3);
+  assert.equal(
+    new Set(readings.map(({ fields }) => JSON.stringify(fields))).size,
+    3,
   );
-  assert.notEqual(timed.text.newYear.headline, leap.text.newYear.headline);
 });
 
 test("신년운세 상품 목차는 유료 결과지 생성 규칙의 섹션 제목과 순서가 같다", () => {
