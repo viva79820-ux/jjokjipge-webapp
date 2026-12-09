@@ -6,11 +6,11 @@ import "server-only";
 
 import { requestGemini } from "@/lib/ai/gemini";
 import { mockJson, setMockResponder } from "@/lib/ai/mock";
-import { requestOpenAi } from "@/lib/ai/openai";
+import { requestOpenAi, type OpenAiHttpError } from "@/lib/ai/openai";
 import { estimateCostUsd } from "@/lib/ai/pricing";
 import type {
   AiJsonRequest,
-  AiJsonResult,
+  AiJsonResult as BaseAiJsonResult,
   AiProviderName,
   AiUsage,
 } from "@/lib/ai/types";
@@ -19,11 +19,17 @@ import { validateJsonSchema } from "@/lib/ai/validate";
 export { setMockResponder };
 export type {
   AiJsonRequest,
-  AiJsonResult,
   AiMessage,
   AiProviderName,
   AiUsage,
 } from "@/lib/ai/types";
+
+type AiJsonFailure = Extract<BaseAiJsonResult<never>, { ok: false }> & {
+  openAiHttpError?: OpenAiHttpError;
+};
+
+export type AiJsonResult<T> =
+  Extract<BaseAiJsonResult<T>, { ok: true }> | AiJsonFailure;
 
 const defaultTimeoutMs = 60_000;
 
@@ -38,12 +44,12 @@ function elapsed(started: number): number {
 }
 
 function failure(
-  error: Extract<AiJsonResult<never>, { ok: false }>["error"],
+  error: AiJsonFailure["error"],
   message: string,
   provider: AiProviderName,
   model: string,
   started: number,
-): AiJsonResult<never> {
+): AiJsonFailure {
   return {
     ok: false,
     error,
@@ -176,7 +182,9 @@ export async function generateJson<T>(
   try {
     const usage = await callProvider(request, provider, controller.signal);
     if (!usage.ok) {
-      return failure(usage.error, usage.message, name, model, started);
+      const result = failure(usage.error, usage.message, name, model, started);
+      if (usage.openAiHttpError) result.openAiHttpError = usage.openAiHttpError;
+      return result;
     }
     const parsed = parseModelJson(usage.text);
     if (!parsed.ok) {
@@ -238,11 +246,15 @@ async function callProvider(
       inputTokens: number;
       outputTokens: number;
     }
-  | { ok: false; error: "provider_error" | "invalid_json"; message: string }
+  | {
+      ok: false;
+      error: "provider_error" | "invalid_json";
+      message: string;
+      openAiHttpError?: OpenAiHttpError;
+    }
 > {
   const limits = {
     maxOutputTokens: optionalTokenLimit(request.maxOutputTokens),
-    temperature: optionalNumber(request.temperature),
     signal,
   };
   if (provider === "mock") {
@@ -267,6 +279,7 @@ async function callProvider(
     apiKey: provider.apiKey,
     model: provider.model,
     ...limits,
+    temperature: optionalNumber(request.temperature),
   });
   if (!result.ok) return result;
   return { ok: true, ...result.data };

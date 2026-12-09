@@ -14,17 +14,60 @@ export type ProviderSuccess = {
   outputTokens: number;
 };
 
+export type OpenAiHttpError = {
+  status: number;
+  type: string | null;
+  code: string | null;
+  param: string | null;
+};
+
 export type ProviderResult =
   | { ok: true; data: ProviderSuccess }
-  | { ok: false; error: "provider_error" | "invalid_json"; message: string };
+  | {
+      ok: false;
+      error: "provider_error" | "invalid_json";
+      message: string;
+      openAiHttpError?: OpenAiHttpError;
+    };
 
 type CallOptions = {
   apiKey: string;
   model: string;
   maxOutputTokens?: number;
-  temperature?: number;
   signal: AbortSignal;
 };
+
+function safeField(value: unknown, pattern: RegExp, apiKey: string) {
+  return typeof value === "string" &&
+    value === value.trim() &&
+    pattern.test(value) &&
+    (!apiKey || !value.includes(apiKey))
+    ? value
+    : null;
+}
+
+async function readOpenAiHttpError(
+  response: Response,
+  apiKey: string,
+): Promise<OpenAiHttpError> {
+  const payload: unknown = await response.json().catch(() => null);
+  const error =
+    isJsonRecord(payload) && isJsonRecord(payload.error) ? payload.error : null;
+  const identifier = /^[a-z][a-z0-9_]{0,63}$/i;
+  const details = {
+    status: response.status,
+    type: safeField(error?.type, identifier, apiKey),
+    code: safeField(error?.code, identifier, apiKey),
+    param: safeField(error?.param, /^[a-z][a-z0-9_.[\]]{0,79}$/i, apiKey),
+  };
+  const requestId = safeField(
+    response.headers.get("x-request-id"),
+    /^(?!sk-)[a-z0-9][a-z0-9_.-]{0,99}$/i,
+    apiKey,
+  );
+  console.error("openai_http_error", { ...details, requestId });
+  return details;
+}
 
 function outputText(
   payload: Record<string, unknown>,
@@ -69,10 +112,6 @@ export async function requestOpenAi(
   if (options.maxOutputTokens !== undefined) {
     body.max_output_tokens = options.maxOutputTokens;
   }
-  if (options.temperature !== undefined) {
-    body.temperature = options.temperature;
-  }
-
   const response = await postJson(
     responsesUrl,
     {
@@ -81,9 +120,15 @@ export async function requestOpenAi(
     },
     body,
     options.signal,
+    (response) => readOpenAiHttpError(response, options.apiKey),
   );
   if (!response.ok) {
-    return { ok: false, error: "provider_error", message: response.message };
+    return {
+      ok: false,
+      error: "provider_error",
+      message: response.message,
+      openAiHttpError: response.httpError,
+    };
   }
   if (!isJsonRecord(response.payload)) {
     return {
