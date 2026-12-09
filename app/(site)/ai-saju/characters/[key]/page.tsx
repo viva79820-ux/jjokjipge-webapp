@@ -12,6 +12,7 @@ import {
   getAiSajuProduct,
   type AiSajuProductCharacterKey,
 } from "@/lib/ai-saju/product-detail";
+import { getTarotProduct } from "@/lib/ai-saju/tarot-products";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -44,15 +45,17 @@ async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {
   const chatOpen = isAiSajuChatEnabled();
   if (!isSajuCharacterKey(key)) notFound();
   const slug = isIntroOnlyCharacterKey(key) ? null : previewSlug[key];
-  const [product, names] = await Promise.all([
+  const [product, names, tarotProduct] = await Promise.all([
     slug ? getAiSajuProduct(slug) : null,
     loadCharacterNames(),
+    getTarotProduct(key),
   ]);
   return (
     <CharacterIntro
       characterKey={key}
       characterName={names[key]}
       product={product}
+      tarotProduct={tarotProduct}
       chatOpen={chatOpen}
     />
   );
