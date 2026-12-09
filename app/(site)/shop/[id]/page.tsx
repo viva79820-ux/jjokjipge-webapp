@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
+import { SiteHeaderSpace } from "@/components/home/site-header-space";
 import { ProductDetailPage } from "@/components/products/pages";
 import { ShopDetailSkeleton } from "@/components/products/shop-skeleton";
 import { publicProductDetail } from "@/lib/products/data";
@@ -37,8 +38,11 @@ export async function generateMetadata(
 
 export default function Page(props: { params: Promise<{ id: string }> }) {
   return (
-    <Suspense fallback={<ShopDetailSkeleton />}>
-      <ProductDetailPage {...props} />
-    </Suspense>
+    <>
+      <SiteHeaderSpace />
+      <Suspense fallback={<ShopDetailSkeleton />}>
+        <ProductDetailPage {...props} />
+      </Suspense>
+    </>
   );
 }

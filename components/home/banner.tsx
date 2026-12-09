@@ -16,6 +16,9 @@ import { RepresentativeBadge } from "@/components/counselor/representative-badge
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-brand";
 
+// A 384px image covers about twice the width of the cropped portrait.
+const bannerPhotoSizes = `(min-resolution: 3dppx) 128px, ${homeBannerPhotoSizes}`;
+
 export function HomeBanner({ counselors }: { counselors: Counselor[] }) {
   if (counselors.length === 0) return <HomeBannerFallback />;
   return <HomeBannerSlides counselors={counselors} />;
@@ -74,7 +77,7 @@ function HomeBannerSlides({ counselors }: { counselors: Counselor[] }) {
           className="cursor-grab overflow-hidden rounded-card active:cursor-grabbing"
         >
           <div className="flex touch-pan-y">
-            {counselors.map((counselor) => {
+            {counselors.map((counselor, slideIndex) => {
               const careers = visibleCareers(counselor.careers);
               const heading = counselorHeading(counselor.name);
               return (
@@ -90,7 +93,8 @@ function HomeBannerSlides({ counselors }: { counselors: Counselor[] }) {
                     <CounselorPhoto
                       src={counselor.imageUrl}
                       alt={`${heading} 사진`}
-                      sizes={homeBannerPhotoSizes}
+                      sizes={bannerPhotoSizes}
+                      eager={slideIndex === 0}
                       imageClassName="object-cover object-top"
                       className="h-full w-full"
                     />
