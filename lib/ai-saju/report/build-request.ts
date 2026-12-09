@@ -16,7 +16,12 @@ import {
   type SajuChart,
 } from "@/lib/saju";
 
-import { CHARACTER_VOICE, COMMON_RULES, PRODUCT_GUIDE } from "./prompt-text";
+import {
+  CHARACTER_VOICE,
+  COMMON_RULES,
+  NEWYEAR_TOC,
+  PRODUCT_GUIDE,
+} from "./prompt-text";
 import {
   REPORT_SCHEMA,
   REPORT_SCHEMA_NAME,
@@ -59,7 +64,7 @@ const PRODUCT = {
     includeMonths: false,
   },
   newyear: {
-    name: "신년 종합운",
+    name: "신년운세",
     yearCount: 1,
     includeMonths: true,
   },
@@ -264,10 +269,12 @@ export function buildReportRequest(
   if (input.toc.some((item) => typeof item !== "string")) {
     return reject("out_of_range");
   }
-  if (
-    traditional &&
-    TRADITIONAL_SAJU_TOC.some((heading, index) => heading !== input.toc[index])
-  ) {
+  const expectedToc = traditional
+    ? TRADITIONAL_SAJU_TOC
+    : input.productSlug === "newyear"
+      ? NEWYEAR_TOC
+      : null;
+  if (expectedToc?.some((heading, index) => heading !== input.toc[index])) {
     return reject("heading_mismatch");
   }
 
@@ -327,8 +334,17 @@ export function buildReportRequest(
     }
   }
 
+  // 화면과 주문은 같은 연도 선택 규칙을 쓴다. 결과지는 주문에 저장된 연도를 따른다.
+  const productName = product.includeMonths
+    ? `${input.targetYear}년 ${product.name}`
+    : product.name;
+  const productGuide =
+    input.productSlug === "newyear"
+      ? PRODUCT_GUIDE.newyear(productName)
+      : PRODUCT_GUIDE[input.productSlug];
+
   const material: Record<string, unknown> = {
-    product: product.name,
+    product: productName,
     toc: input.toc,
     gender: GENDER_LABEL[input.gender],
     age_band: band,
@@ -354,7 +370,7 @@ export function buildReportRequest(
         content: [
           COMMON_RULES,
           CHARACTER_VOICE[input.characterKey](input.characterName),
-          PRODUCT_GUIDE[input.productSlug],
+          productGuide,
         ].join("\n\n"),
       },
       {

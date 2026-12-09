@@ -12,17 +12,16 @@ export const introOnlyCharacters = {
   cheongnam: {
     name: "청남보살",
     portrait: "/images/ai-saju/cheongnam.png",
-    dutyLine:
-      "사주와 타로로 내 전반적인 운세와 궁합, 사업 고민을 함께 살펴봐요.",
-    fieldTags: ["종합사주", "타로", "궁합", "사업운", "인생상담"],
+    dutyLine: "사주로 일과 가족, 관계, 궁합, 사업 고민을 두루 살펴봐요.",
+    fieldTags: ["종합사주", "일", "가족", "관계", "궁합", "사업운"],
     phoneConsultHref: `/consult/${phoneConsultCounselorIds.cheongnam}`,
   },
   dasibom: {
     name: "다시봄(재회천사)",
     portrait: "/images/ai-saju/dasibom.png",
     dutyLine:
-      "이별이나 짝사랑으로 마음이 복잡할 때, 상대의 마음과 앞으로의 관계를 함께 살펴봐요.",
-    fieldTags: ["연애", "이별", "재회", "짝사랑", "속마음"],
+      "이별이나 짝사랑으로 마음이 복잡할 때, 오간 말과 관계를 함께 돌아봐요.",
+    fieldTags: ["연애", "이별", "재회", "짝사랑"],
   },
 } satisfies Record<string, IntroOnlyCharacter>;
 

@@ -445,7 +445,7 @@ test("신년운세 상품 목차는 유료 결과지 생성 규칙의 섹션 제
     migration.match(/'newyear',[\s\S]*?'(\[[^\r\n]*\])'::jsonb/)[1],
   );
   const headings = Array.from(
-    PRODUCT_GUIDE.newyear.matchAll(/^\d+\. ([^:]+):/gm),
+    PRODUCT_GUIDE.newyear("2027년 신년운세").matchAll(/^\d+\. ([^:]+):/gm),
     ([, heading]) => heading,
   );
   assert.equal(headings.length, 5);

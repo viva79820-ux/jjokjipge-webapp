@@ -124,7 +124,7 @@ function reportMaterial(request: AiJsonRequest): {
     }
     return {
       toc,
-      newyear: material.product === "신년 종합운",
+      newyear: Array.isArray(material.month_flows),
     };
   } catch {
     return { toc: [], newyear: false };

@@ -145,7 +145,7 @@ function ageBand(targetYear, birthYear) {
 
 test("대화 답 스키마는 다섯 칸을 모두 필수로 둔다", () => {
   assert.equal(CHAT_SCHEMA_NAME, "saju_chat_answer");
-  assert.equal(CHAT_PROMPT_VERSION, "chat-v2");
+  assert.equal(CHAT_PROMPT_VERSION, "chat-v3");
   assert.equal(CHAT_ANSWER_SCHEMA.type, "object");
   assert.equal(CHAT_ANSWER_SCHEMA.additionalProperties, false);
   assert.deepEqual(Object.keys(CHAT_ANSWER_SCHEMA.properties), [
@@ -305,12 +305,13 @@ test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () =>
   assert.match(mago, /마고할머니/);
   assert.match(mago, /주꾸마/);
   assert.match(mago, /신년운과 종합운/);
+  assert.match(mago, /가족운/);
   assert.match(mago, /금융상품이나 투자/);
-  assert.match(mago, /질병, 사망/);
+  assert.match(mago, /병·사고·죽음/);
   assert.match(mago, /합격과 당락/);
   assert.match(mago, /결과를 장담하지 않는다/);
   assert.match(mago, /명식의 간지를 바꾸거나 새로 만들지 않는다/);
-  assert.match(mago, /전화상담을 대신한다고 말하지 않는다/);
+  assert.match(mago, /전화상담을 비롯한 사람 상담 상품을 대신하지 않는다/);
   assert.match(mago, /가상 상담사라는 점을 숨기지 않는다/);
   assert.match(mago, /conclusion은 질문에 대한 결론 한 문장/);
 
@@ -349,7 +350,7 @@ const internalCounselors = [
   {
     key: "cheongnam",
     name: "청남보살",
-    role: "종합상담",
+    role: "사주 종합상담(일·가족·관계·궁합·사업)",
     voice:
       "차분한 해요체. 일·가족·관계가 얽혀 있으면 무엇부터 살필지 함께 정한다.",
     greeting: "안녕하세요. AI 상담사 청남보살, 인사드려요.",
@@ -360,7 +361,7 @@ const internalCounselors = [
     name: "쪽집게도사",
     role: "직업·사업·재물·문서",
     voice:
-      "간결한 합니다체. 판단에 필요한 조건을 먼저 짚고 확인할 항목을 구체적으로 말한다.",
+      "차분하고 간결한 합니다체. 판단에 필요한 조건을 먼저 짚고 확인할 항목을 구체적으로 말한다.",
     greeting: "안녕하세요. AI 상담사 쪽집게도사입니다.",
     question: "가게 계약 전에 비용과 문서는 뭘 확인할까요?",
   },
@@ -396,18 +397,22 @@ for (const {
     assert.match(safety, /첫인사에서 AI 상담사임을 밝힌다/);
     assert.match(safety, /결론을 짧게 먼저 말하고/);
     assert.match(safety, /주어진 명식과 올해 세운을 근거로 삼는다/);
-    assert.match(safety, /카드 결과를 지어내지 않는다/);
+    assert.match(shared, /손님이 카드를 알려 줘도 풀이하지 않으며/);
     assert.match(safety, /상대의 속마음과 연락·재회 여부는 단정하지 않는다/);
     assert.match(safety, /특정 날짜를 제시하지 않는다/);
-    assert.match(
-      safety,
-      /투자 상품을 권하거나 수익·계약 성사를 장담하지 않는다/,
-    );
+    assert.match(safety, /계약 성사를 장담하지 않는다/);
     assert.match(safety, /연락을 원하지 않는다고 했다면 그 뜻을 존중한다/);
     assert.ok(character.includes(`캐릭터 이름: ${name}.`));
     assert.ok(character.includes(`역할: ${role}.`));
     assert.ok(character.includes(`말투: ${voice}`));
     assert.ok(character.includes(`첫인사 예시: ${greeting}`));
+    if (key === "cheongnam") {
+      const greetingLine = character
+        .split("\n")
+        .find((line) => line.startsWith("첫인사 예시:"));
+      assert.match(greetingLine, /사주로 돌아보고 싶은/);
+      assert.doesNotMatch(greetingLine, /타로/);
+    }
     assert.equal(user.role, "user");
     assert.ok(user.content.endsWith(`[질문]\n${question}`));
   });
@@ -433,6 +438,38 @@ test("공개 대화 목록을 유지하면서 새 상담사를 대화방에서 �
       ok: false,
       error: "invalid_character",
     });
+  }
+});
+
+test("결과지와 여섯 상담사의 대화 지시문에 같은 금지 규칙이 들어간다", () => {
+  const { COMMON_RULES: reportRules } = loadTree(
+    "../lib/ai-saju/report/prompt-text.ts",
+  );
+  const prompts = [
+    reportRules,
+    ...CHAT_CHARACTER_KEYS.map(
+      (characterKey) => requestOf(ask({ characterKey })).messages[0].content,
+    ),
+  ];
+  for (const prompt of prompts) {
+    assert.match(prompt, /AI 가상 상담사이며 사람 선생님이 아니다/);
+    assert.match(
+      prompt,
+      /병·사고·죽음, 이혼·소송, 금액·수익을 예측하지 않는다/,
+    );
+    assert.match(prompt, /"반드시", "절대".* 결과를 장담하지 않는다/);
+    assert.match(prompt, /겁주는 말로 불안을 키우지 않는다/);
+    assert.match(prompt, /건강·투자·법률 결정을 권하지 않는다/);
+    assert.match(
+      prompt,
+      /생활 수준의 일반적인 조언만 하고 해당 분야 전문가와 상담하도록 권한다/,
+    );
+    assert.match(prompt, /타로 카드를 뽑거나 풀이하지 않는다/);
+    assert.match(prompt, /사람 상담 상품을 대신하지 않는다/);
+    assert.match(
+      prompt,
+      /"타로는 천사샵에서 상담사가 직접 봐 드려요"라고 안내만 하고, 고민에는 사주 관점으로 답한다/,
+    );
   }
 });
 
