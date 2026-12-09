@@ -354,8 +354,37 @@ function createAdminClient() {
       };
     },
     async rpc(fn, args) {
-      if (fn === "consume_saju_chat_pass") return consumePass(args);
-      if (fn === "release_saju_chat_pass") return releasePass(args);
+      if (fn === "settle_stale_saju_chat_pass_uses") {
+        return { data: 0, error: null };
+      }
+      if (fn === "consume_saju_chat_pass_use") return consumePass(args);
+      if (fn === "save_saju_chat_pass_answer") {
+        const pass = state.passes.find(
+          (item) => item.requestId === args.p_request_id,
+        );
+        if (!pass) return { data: null, error: { code: "P0001" } };
+        const now = Date.now();
+        const id = randomUUID();
+        state.messages.push(
+          {
+            id: randomUUID(),
+            thread_id: args.p_thread_id,
+            role: "user",
+            content: { text: args.p_question },
+            locked: false,
+            created_at: new Date(now).toISOString(),
+          },
+          {
+            id,
+            thread_id: args.p_thread_id,
+            role: "assistant",
+            content: args.p_answer,
+            locked: false,
+            created_at: new Date(now + 1).toISOString(),
+          },
+        );
+        return { data: id, error: null };
+      }
       return { data: null, error: { code: "42883" } };
     },
   };
@@ -376,14 +405,9 @@ function consumePass(args) {
   );
   const pass = candidates[0];
   pass.questions_used += 1;
-  return { data: [{ pass_id: pass.id, remaining: 1 }], error: null };
-}
-
-function releasePass(args) {
-  const pass = state.passes.find((item) => item.id === args.p_pass_id);
-  if (!pass) return { data: null, error: null };
-  if (pass.questions_used > 0) pass.questions_used -= 1;
-  return { data: pass.questions_used, error: null };
+  pass.requestId = args.p_request_id;
+  const remaining = pass.questions_total - pass.questions_used;
+  return { data: [{ pass_id: pass.id, remaining }], error: null };
 }
 
 async function createClient() {
