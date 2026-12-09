@@ -91,11 +91,9 @@ function StepList({ step, canPay }: { step: StartStep; canPay: boolean }) {
 function ProductLine({
   product,
   characterName,
-  eager,
 }: {
   product: AiSajuProduct;
   characterName: string;
-  eager: boolean;
 }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -104,7 +102,6 @@ function ProductLine({
         characterName={characterName}
         size={40}
         sizes="(min-resolution: 3dppx) 21px, (min-resolution: 2dppx) 40px, 80px"
-        eager={eager}
       />
       <p className="min-w-0 text-label font-extrabold wrap-anywhere">
         {product.displayName}{" "}
@@ -204,11 +201,7 @@ export function StartFlow({
           ) : null}
         </div>
         {step === "pay" ? null : (
-          <ProductLine
-            product={product}
-            characterName={characterName}
-            eager={step === "input"}
-          />
+          <ProductLine product={product} characterName={characterName} />
         )}
         {step === "input" ? (
           <InputStep

@@ -58,11 +58,9 @@ function StartLink({ slug, className }: { slug: string; className: string }) {
 export async function ProductCard({
   product,
   characterName,
-  eager = false,
 }: {
   product: AiSajuHomeProduct;
   characterName: string;
-  eager?: boolean;
 }) {
   const character = aiSajuCharacterByKey[product.characterKey];
   const year = await aiSajuNewyearYear();
@@ -83,7 +81,6 @@ export async function ProductCard({
           characterName={characterName}
           size={56}
           sizes={productAvatarSizes}
-          eager={eager}
         />
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="flex items-center gap-1.5 text-body font-extrabold">
@@ -138,7 +135,6 @@ export async function ProductCard({
             characterName={characterName}
             size={64}
             sizes={productAvatarSizes}
-            eager={eager}
           />
         </Link>
         <div className="flex min-w-0 flex-col gap-0.5">
