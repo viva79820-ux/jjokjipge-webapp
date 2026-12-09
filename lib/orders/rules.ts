@@ -1,3 +1,4 @@
+import { koreanDate } from "@/lib/booking-time";
 import { orderConfig } from "@/lib/order-config";
 import { formatPhone, isValidEmail } from "@/lib/reservations/rules";
 import type { OrderField, OrderLineInput, OrderState } from "./types";
@@ -9,6 +10,7 @@ export const noShippingOrderLabel = "배송 없음";
 export const withdrawalAcknowledgmentField = "withdrawalAcknowledgment";
 export const withdrawalAcknowledgmentMessage =
   "청약철회 제한 안내를 확인해 주세요.";
+export const consultQuestionMaxLength = 500;
 
 export function unrecognizedOrderState(error: unknown): OrderState | null {
   if (!error || typeof error !== "object") return null;
@@ -36,8 +38,90 @@ function scalar(form: FormData, key: string) {
     : null;
 }
 
-export function hasWithdrawalAcknowledgment(form: FormData) {
-  return scalar(form, withdrawalAcknowledgmentField) === "true";
+function numberPart(
+  value: string | null,
+  pattern: RegExp,
+  min: number,
+  max: number,
+) {
+  if (value === null || !pattern.test(value)) return null;
+  const number = Number(value);
+  return number >= min && number <= max ? number : null;
+}
+
+export function parseOrderConsult(form: FormData, now = new Date()) {
+  const errors: NonNullable<OrderState["errors"]> = {};
+  const year = numberPart(scalar(form, "birthYear"), /^\d{4}$/, 1900, 9999);
+  const month = numberPart(scalar(form, "birthMonth"), /^\d{1,2}$/, 1, 12);
+  const day = numberPart(scalar(form, "birthDay"), /^\d{1,2}$/, 1, 31);
+  if (year === null)
+    errors.birthYear = "1900년 이후의 출생 연도를 네 자리로 입력해 주세요.";
+  if (month === null)
+    errors.birthMonth = "태어난 월을 1~12 사이로 입력해 주세요.";
+  if (day === null) errors.birthDay = "태어난 일을 1~31 사이로 입력해 주세요.";
+
+  let birthDate = "";
+  if (year !== null && month !== null && day !== null) {
+    birthDate = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    const date = new Date(`${birthDate}T00:00:00Z`);
+    if (
+      !Number.isFinite(date.getTime()) ||
+      date.toISOString().slice(0, 10) !== birthDate
+    )
+      errors.birthDay = "실제로 있는 날짜를 입력해 주세요.";
+    else if (birthDate >= koreanDate(now))
+      errors.birthDay = "생년월일은 어제까지의 날짜로 입력해 주세요.";
+  }
+
+  const calendar = scalar(form, "calendar");
+  const validCalendar =
+    calendar === "solar" || calendar === "lunar" || calendar === "lunar_leap";
+  if (!validCalendar)
+    errors.calendar = "양력, 음력, 음력 윤달 중에서 골라 주세요.";
+
+  let birthTime: string | null = null;
+  const timeUnknown = scalar(form, "birthTimeUnknown");
+  if (!form.has("birthTimeUnknown")) {
+    const hour = numberPart(scalar(form, "birthHour"), /^\d{1,2}$/, 0, 23);
+    const minute = numberPart(scalar(form, "birthMinute"), /^\d{1,2}$/, 0, 59);
+    if (hour === null)
+      errors.birthHour = "시를 0~23 사이로 입력하거나 모름을 선택해 주세요.";
+    if (minute === null) errors.birthMinute = "분을 0~59 사이로 입력해 주세요.";
+    if (hour !== null && minute !== null)
+      birthTime = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00`;
+  } else if (
+    timeUnknown !== "on" ||
+    form.has("birthHour") ||
+    form.has("birthMinute")
+  ) {
+    errors.birthTimeUnknown = "태어난 시각을 입력하거나 모름을 선택해 주세요.";
+  }
+
+  const gender = scalar(form, "gender");
+  const validGender = gender === "female" || gender === "male";
+  if (!validGender) errors.gender = "성별을 선택해 주세요.";
+
+  const question =
+    scalar(form, "question")?.replace(/\r\n/g, "\n").trim() ?? "";
+  if (
+    !question ||
+    Array.from(question).length > consultQuestionMaxLength ||
+    /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/.test(question)
+  )
+    errors.question = "궁금한 점을 1~500자로 입력해 주세요.";
+
+  if (scalar(form, "consultConsent") !== "on")
+    errors.consultConsent = "상담 정보 수집·이용에 동의해 주세요.";
+  if (scalar(form, withdrawalAcknowledgmentField) !== "true")
+    errors.withdrawalAcknowledgment = withdrawalAcknowledgmentMessage;
+
+  return {
+    errors,
+    values:
+      !Object.keys(errors).length && validCalendar && validGender
+        ? { birthDate, calendar, birthTime, gender, question }
+        : null,
+  };
 }
 
 function cleanSingleLine(

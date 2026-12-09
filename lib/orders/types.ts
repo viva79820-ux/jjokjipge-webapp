@@ -31,7 +31,18 @@ export type OrderField =
   | "addressLine1"
   | "addressLine2"
   | "items"
-  | "privacyConsent";
+  | "privacyConsent"
+  | "birthYear"
+  | "birthMonth"
+  | "birthDay"
+  | "calendar"
+  | "birthHour"
+  | "birthMinute"
+  | "birthTimeUnknown"
+  | "gender"
+  | "question"
+  | "consultConsent"
+  | "withdrawalAcknowledgment";
 
 export type OrderState = {
   errors?: Partial<Record<OrderField, string>>;

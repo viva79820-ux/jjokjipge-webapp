@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  startTransition,
   useActionState,
   useEffect,
   useMemo,
@@ -25,10 +26,13 @@ import {
   type OrderDraft,
 } from "@/lib/orders/checkout-draft";
 import {
+  consultQuestionMaxLength,
+  orderInputMessage,
+  parseOrderConsult,
+  parseOrderForm,
   staleOrderMessage,
   unrecognizedOrderState,
   withdrawalAcknowledgmentField,
-  withdrawalAcknowledgmentMessage,
 } from "@/lib/orders/rules";
 import { loadCartProducts } from "@/lib/products/cart-actions";
 import {
@@ -47,11 +51,23 @@ import type { OrderField, OrderState } from "@/lib/orders/types";
 const initialState: OrderState = {};
 const inputClass =
   "min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3 text-body focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+const checkboxClass =
+  "mt-1 size-5 shrink-0 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
 
 async function submitOrder(
   previous: OrderState,
   formData: FormData,
 ): Promise<OrderState> {
+  if (formData.get("shippingMode") === "no-shipping") {
+    const order = parseOrderForm(formData, false);
+    if (order.stale) return { message: staleOrderMessage };
+    const consult = parseOrderConsult(formData);
+    if (!order.values || !consult.values)
+      return {
+        errors: { ...order.errors, ...consult.errors },
+        message: orderInputMessage,
+      };
+  }
   try {
     return await createOrder(previous, formData);
   } catch (error) {
@@ -93,17 +109,244 @@ function Field({
         {label}
       </label>
       {children}
-      {error ? (
-        <p id={`${id}-error`} role="alert" className="text-caption text-error">
-          {error}
-        </p>
-      ) : null}
+      <FieldError id={id} error={error} />
     </div>
   );
 }
 
-function errorFor(state: OrderState, field: OrderField) {
-  return state.errors?.[field];
+function FieldError({ id, error }: { id: string; error?: string }) {
+  if (!error) return null;
+  return (
+    <p id={`${id}-error`} role="alert" className="text-caption text-error">
+      {error}
+    </p>
+  );
+}
+
+function fieldErrorAttributes(id: string, error?: string, hintId?: string) {
+  return {
+    "aria-invalid": error ? true : undefined,
+    "aria-describedby":
+      [hintId, error && `${id}-error`].filter(Boolean).join(" ") || undefined,
+  };
+}
+
+const dateParts = [
+  { name: "birthYear", label: "년", maxLength: 4 },
+  { name: "birthMonth", label: "월", maxLength: 2 },
+  { name: "birthDay", label: "일", maxLength: 2 },
+] as const;
+const timeParts = [
+  { name: "birthHour", label: "시", maxLength: 2 },
+  { name: "birthMinute", label: "분", maxLength: 2 },
+] as const;
+
+function ConsultDatePart({
+  name,
+  label,
+  maxLength,
+  error,
+  disabled,
+}: (typeof dateParts | typeof timeParts)[number] & {
+  error?: string;
+  disabled?: boolean;
+}) {
+  const [value, setValue] = useState("");
+  const id = `order-${name}`;
+  return (
+    <div className="min-w-0 flex-[1_1_5em]">
+      <Field id={id} label={label} error={disabled ? undefined : error}>
+        <input
+          id={id}
+          name={name}
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={maxLength}
+          disabled={disabled}
+          required={!disabled}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          className={`${inputClass} disabled:bg-surface-muted`}
+          {...fieldErrorAttributes(id, disabled ? undefined : error)}
+        />
+      </Field>
+    </div>
+  );
+}
+
+function OrderConsultFields({
+  errorFor,
+}: {
+  errorFor: (field: OrderField) => string | undefined;
+}) {
+  const [calendar, setCalendar] = useState("solar");
+  const [timeUnknown, setTimeUnknown] = useState(false);
+  const [gender, setGender] = useState("");
+  const [question, setQuestion] = useState("");
+  const [consent, setConsent] = useState(false);
+
+  return (
+    <section aria-labelledby="order-consult-title" className="space-y-3">
+      <h2 id="order-consult-title" className="text-title font-bold">
+        상담 정보
+      </h2>
+      <div className="space-y-4 rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="text-label font-bold">생년월일</legend>
+          <div className="flex flex-wrap gap-2 text-body">
+            {dateParts.map((part) => (
+              <ConsultDatePart
+                key={part.name}
+                {...part}
+                error={errorFor(part.name)}
+              />
+            ))}
+          </div>
+        </fieldset>
+        <Field
+          id="order-calendar"
+          label="양력·음력 구분"
+          error={errorFor("calendar")}
+        >
+          <select
+            id="order-calendar"
+            name="calendar"
+            value={calendar}
+            onChange={(event) => setCalendar(event.target.value)}
+            className={`${inputClass} cursor-pointer`}
+            required
+            {...fieldErrorAttributes("order-calendar", errorFor("calendar"))}
+          >
+            <option value="solar">양력</option>
+            <option value="lunar">음력</option>
+            <option value="lunar_leap">음력 윤달</option>
+          </select>
+        </Field>
+        <fieldset className="min-w-0 space-y-2">
+          <legend className="text-label font-bold">태어난 시각</legend>
+          <div className="flex flex-wrap gap-2 text-body">
+            {timeParts.map((part) => (
+              <ConsultDatePart
+                key={part.name}
+                {...part}
+                disabled={timeUnknown}
+                error={errorFor(part.name)}
+              />
+            ))}
+          </div>
+          <div>
+            <label className="flex min-h-11 cursor-pointer items-start gap-3 text-body">
+              <input
+                id="order-birth-time-unknown"
+                name="birthTimeUnknown"
+                type="checkbox"
+                checked={timeUnknown}
+                onChange={(event) => setTimeUnknown(event.target.checked)}
+                className={checkboxClass}
+                {...fieldErrorAttributes(
+                  "order-birth-time-unknown",
+                  errorFor("birthTimeUnknown"),
+                )}
+              />
+              <span>모름</span>
+            </label>
+            <FieldError
+              id="order-birth-time-unknown"
+              error={errorFor("birthTimeUnknown")}
+            />
+          </div>
+        </fieldset>
+        <Field id="order-gender" label="성별" error={errorFor("gender")}>
+          <select
+            id="order-gender"
+            name="gender"
+            value={gender}
+            onChange={(event) => setGender(event.target.value)}
+            className={`${inputClass} cursor-pointer`}
+            required
+            {...fieldErrorAttributes("order-gender", errorFor("gender"))}
+          >
+            <option value="">성별 선택</option>
+            <option value="female">여성</option>
+            <option value="male">남성</option>
+          </select>
+        </Field>
+        <Field
+          id="order-question"
+          label="궁금한 점"
+          error={errorFor("question")}
+        >
+          <p id="order-question-hint" className="text-caption text-muted">
+            다른 사람의 이름·연락처 등 개인정보는 적지 마세요
+          </p>
+          <textarea
+            id="order-question"
+            name="question"
+            rows={4}
+            autoComplete="off"
+            required
+            value={question}
+            onChange={(event) =>
+              setQuestion(
+                Array.from(event.target.value)
+                  .slice(0, consultQuestionMaxLength)
+                  .join(""),
+              )
+            }
+            className={`${inputClass} block py-2`}
+            {...fieldErrorAttributes(
+              "order-question",
+              errorFor("question"),
+              "order-question-hint order-question-count",
+            )}
+          />
+          <p
+            id="order-question-count"
+            className="text-right text-caption text-muted"
+          >
+            {Array.from(question).length} / {consultQuestionMaxLength}자
+          </p>
+        </Field>
+        <div className="space-y-2">
+          <label className="flex min-h-11 cursor-pointer items-start gap-3 text-body">
+            <input
+              id="order-consult-consent"
+              name="consultConsent"
+              type="checkbox"
+              required
+              checked={consent}
+              onChange={(event) => setConsent(event.target.checked)}
+              className={checkboxClass}
+              {...fieldErrorAttributes(
+                "order-consult-consent",
+                errorFor("consultConsent"),
+              )}
+            />
+            <span>(필수) 상담 정보 수집·이용 동의</span>
+          </label>
+          <FieldError
+            id="order-consult-consent"
+            error={errorFor("consultConsent")}
+          />
+          <details className="rounded-input bg-brand-soft px-3 text-body">
+            <summary className="min-h-11 cursor-pointer py-2.5 font-bold text-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              상담 정보 수집·이용 안내
+            </summary>
+            <ul className="list-disc space-y-1 pb-3 pl-5">
+              <li>
+                수집 항목은 생년월일, 양력·음력 구분(윤달 포함), 태어난 시각
+                또는 모름, 성별, 궁금한 점입니다.
+              </li>
+              <li>타로 상담 결과 작성과 문자 안내에 이용합니다.</li>
+              <li>주문일로부터 1년 뒤 파기합니다.</li>
+              <li>동의하지 않으면 주문할 수 없습니다.</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function OrderSummary({
@@ -179,8 +422,9 @@ export function OrderCheckout() {
     orderDraftServerSnapshot,
   );
   const [state, action, pending] = useActionState(submitOrder, initialState);
-  const acknowledgment = useRef<HTMLInputElement>(null);
-  const [acknowledgmentMissing, setAcknowledgmentMissing] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [privacyConsent, setPrivacyConsent] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
 
   function commitDraft(patch: Partial<OrderDraft>) {
     publishOrderDraft({ ...draft, ...patch });
@@ -222,6 +466,15 @@ export function OrderCheckout() {
     forgetCheckoutDraft();
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [state.success]);
+
+  useEffect(() => {
+    if (!state.errors || state.message === staleOrderMessage) return;
+    const firstInvalid = formRef.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]:not(:disabled)',
+    );
+    firstInvalid?.focus({ preventScroll: true });
+    firstInvalid?.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [state]);
 
   if (state.success) return <OrderComplete order={state.success} />;
 
@@ -308,7 +561,7 @@ export function OrderCheckout() {
   const hideFieldErrors = state.message === staleOrderMessage;
   function shownError(field: OrderField) {
     if (hideFieldErrors) return undefined;
-    return errorFor(state, field);
+    return state.errors?.[field];
   }
   const items = JSON.stringify(
     lines.map((line) => ({ id: line.id, quantity: line.quantity })),
@@ -320,21 +573,23 @@ export function OrderCheckout() {
         <p className="text-body text-muted">
           {requiresShipping
             ? "배송지와 연락처를 확인한 뒤 무통장입금으로 주문해 주세요."
-            : "연락처를 확인한 뒤 무통장입금으로 주문해 주세요."}
+            : "연락처와 상담 정보를 확인한 뒤 무통장입금으로 주문해 주세요."}
         </p>
       </header>
 
       <OrderSummary viewed={viewed} />
 
       <form
-        action={action}
+        ref={formRef}
+        method="post"
         className="space-y-7"
         noValidate
         onSubmit={(event) => {
-          if (requiresShipping || acknowledgment.current?.checked) return;
           event.preventDefault();
-          setAcknowledgmentMissing(true);
-          acknowledgment.current?.focus();
+          if (pending) return;
+          const data = new FormData(event.currentTarget);
+          // 오류 응답 뒤에도 이미 입력한 값과 동의가 폼 초기화로 사라지지 않게 한다.
+          startTransition(() => action(data));
         }}
       >
         <input ref={assignRequestKey} type="hidden" name="requestKey" />
@@ -486,6 +741,8 @@ export function OrderCheckout() {
           </section>
         )}
 
+        {!requiresShipping && <OrderConsultFields errorFor={shownError} />}
+
         <section aria-labelledby="order-payment-title" className="space-y-3">
           <h2 id="order-payment-title" className="text-title font-bold">
             결제 방법
@@ -501,12 +758,17 @@ export function OrderCheckout() {
         <div className="space-y-2">
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-body">
             <input
+              id="order-privacy"
               type="checkbox"
               name="privacyConsent"
-              className="mt-1 size-5 accent-brand"
-              aria-describedby={
-                shownError("privacyConsent") ? "order-privacy-error" : undefined
-              }
+              required
+              checked={privacyConsent}
+              onChange={(event) => setPrivacyConsent(event.target.checked)}
+              className={checkboxClass}
+              {...fieldErrorAttributes(
+                "order-privacy",
+                shownError("privacyConsent"),
+              )}
             />
             <span>
               {requiresShipping
@@ -514,15 +776,7 @@ export function OrderCheckout() {
                 : "주문 처리를 위한 개인정보 수집·이용에 동의합니다."}
             </span>
           </label>
-          {shownError("privacyConsent") ? (
-            <p
-              id="order-privacy-error"
-              role="alert"
-              className="text-caption text-error"
-            >
-              {shownError("privacyConsent")}
-            </p>
-          ) : null}
+          <FieldError id="order-privacy" error={shownError("privacyConsent")} />
         </div>
 
         {!requiresShipping && (
@@ -530,32 +784,28 @@ export function OrderCheckout() {
             <ShopPolicyNotice requiresShipping={false} />
             <label className="flex min-h-11 cursor-pointer items-start gap-3 text-body">
               <input
-                ref={acknowledgment}
+                id="order-withdrawal"
                 type="checkbox"
                 name={withdrawalAcknowledgmentField}
                 value="true"
                 required
-                className="mt-1 size-5 shrink-0 scroll-mb-28 accent-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                aria-invalid={acknowledgmentMissing || undefined}
-                aria-describedby={
-                  acknowledgmentMissing ? "order-withdrawal-error" : undefined
-                }
-                onChange={() => setAcknowledgmentMissing(false)}
+                checked={acknowledged}
+                onChange={(event) => setAcknowledged(event.target.checked)}
+                className={checkboxClass}
+                {...fieldErrorAttributes(
+                  "order-withdrawal",
+                  shownError("withdrawalAcknowledgment"),
+                )}
               />
               <span>
                 (필수) 결과 안내를 시작하면 청약철회가 제한된다는 내용을
                 확인했습니다
               </span>
             </label>
-            {acknowledgmentMissing && (
-              <p
-                id="order-withdrawal-error"
-                role="alert"
-                className="text-caption text-error"
-              >
-                {withdrawalAcknowledgmentMessage}
-              </p>
-            )}
+            <FieldError
+              id="order-withdrawal"
+              error={shownError("withdrawalAcknowledgment")}
+            />
           </div>
         )}
 
