@@ -26,7 +26,16 @@ type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const counselor = await getCounselor((await params).id);
   if (!counselor) notFound();
-  return { title: `${counselorHeading(counselor.name)} | ${siteConfig.name}` };
+  const name =
+    counselor.id === siteConfig.representativeCounselorId
+      ? "청남 선생님"
+      : counselorHeading(counselor.name);
+  const shortName = name.length > 36 ? `${name.slice(0, 35)}…` : name;
+  return {
+    title: `${name} | ${siteConfig.name}`,
+    description: `${shortName}의 상담 분야와 소개를 확인하세요. 선생님이 안내하는 전화상담 메뉴와 요금을 살펴보고, 상담을 신청하기 전에 이용 후기도 확인할 수 있습니다.`,
+    alternates: { canonical: `/consult/${counselor.id}` },
+  };
 }
 
 export default function CounselorPage({ params }: Props) {
