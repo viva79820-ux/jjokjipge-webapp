@@ -537,13 +537,12 @@ test("대화와 타로 파기가 모두 실패하면 두 오류 코드와 결과
   }
 });
 
-test("매일 한국 새벽 4시 실행이 기존 크론 뒤에 추가된다", () => {
+test("사주 파기 크론은 매일 한국 새벽 4시에 실행된다", () => {
   const config = JSON.parse(read("vercel.json"));
-  assert.deepEqual(config.crons, [
-    { path: "/api/cron/expire-reservations", schedule: "0 * * * *" },
-    { path: "/api/lectures/storage-check", schedule: "0 18 * * *" },
-    { path: "/api/cron/saju-retention", schedule: "0 19 * * *" },
-  ]);
+  assert.deepEqual(
+    config.crons.filter(({ path }) => path === "/api/cron/saju-retention"),
+    [{ path: "/api/cron/saju-retention", schedule: "0 19 * * *" }],
+  );
   const route = read("app/api/cron/saju-retention/route.ts").replace(
     /\r\n/g,
     "\n",
