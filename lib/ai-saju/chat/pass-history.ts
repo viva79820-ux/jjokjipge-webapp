@@ -10,7 +10,13 @@ type PassRow = {
   expires_at: string | null;
   questions_total: number;
   questions_used: number;
-  payment_status: "pending" | "paid" | "cancelled" | "refunded";
+  payment_status:
+    | "pending"
+    | "paid"
+    | "cancelled"
+    | "refunded"
+    | "refund_pending"
+    | "partially_refunded";
 };
 
 function toHistoryItem(row: PassRow, now: number) {
@@ -25,6 +31,12 @@ function toHistoryItem(row: PassRow, now: number) {
       break;
     case "refunded":
       status = "환불";
+      break;
+    case "refund_pending":
+      status = "환불 처리 중";
+      break;
+    case "partially_refunded":
+      status = "부분 환불";
       break;
     case "paid":
       if (!row.expires_at || !(Date.parse(row.expires_at) > now)) {

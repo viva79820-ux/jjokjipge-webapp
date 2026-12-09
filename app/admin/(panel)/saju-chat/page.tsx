@@ -9,8 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import {
+  canReflectSajuChatFullRefund,
   getSajuChatOrder,
   getSajuChatPassList,
+  getSajuChatPendingDeposits,
   getSajuChatThreadSummary,
   parseSajuChatFilters,
   SAJU_CHAT_PAGE_SIZE,
@@ -27,6 +29,9 @@ import {
 } from "@/lib/admin/saju-chat";
 import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { formatWon } from "@/lib/products/rules";
+import { BankRefundForm } from "./bank-refund-form";
+import { DepositForm } from "./deposit-form";
+import { SajuChatPartialRefundForm } from "./partial-refund-form";
 import { SajuChatRefundForm } from "./refund-form";
 
 const description =
@@ -54,9 +59,10 @@ async function SajuChat({
   searchParams: Promise<SajuChatSearch>;
 }) {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
-  const { order, ...listSearch } = await searchParams;
+  const { order, depositPage, ...listSearch } = await searchParams;
   const filters = parseSajuChatFilters(listSearch);
-  if (!filters) return <InvalidFilters />;
+  const depositFilters = parseSajuChatFilters({ page: depositPage });
+  if (!filters || !depositFilters) return <InvalidFilters />;
   if (order !== undefined) {
     const result = await getSajuChatOrder(order);
     if (!result) return <AdminAccessDenied />;
@@ -71,13 +77,13 @@ async function SajuChat({
     );
   }
 
-  const passes = await getSajuChatPassList(filters);
-  if (!passes) return <AdminAccessDenied />;
-  const [summary, names] = await Promise.all([
+  const [passes, deposits, summary, names] = await Promise.all([
+    getSajuChatPassList(filters),
+    getSajuChatPendingDeposits(depositFilters.page),
     getSajuChatThreadSummary(),
     getSajuCharacterNames(),
   ]);
-  if (!summary) return <AdminAccessDenied />;
+  if (!passes || !deposits || !summary) return <AdminAccessDenied />;
   const pages = Math.max(1, Math.ceil(passes.count / SAJU_CHAT_PAGE_SIZE));
   if (filters.page > pages) return <InvalidFilters />;
   const listUrl = sajuChatListUrl(filters);
@@ -85,6 +91,11 @@ async function SajuChat({
     <div className="min-w-0 space-y-7">
       <h1 className="text-title font-bold">AI 대화</h1>
       <OrderLookup filters={filters} />
+      <PendingDeposits
+        deposits={deposits}
+        page={depositFilters.page}
+        listUrl={listUrl}
+      />
       <div className="space-y-4">
         <h2 className="text-title font-bold">상담권</h2>
         <p className="text-sm text-muted">{description}</p>
@@ -174,6 +185,26 @@ function OrderLookup({
 }) {
   const query = result && result.status !== "invalid" ? result.query : "";
   const order = result?.status === "found" ? result.order : null;
+  const partialRefund =
+    result?.status === "found" ? result.partialRefund : null;
+  const portoneFacts: [string, string][] =
+    order?.payment_method === "portone_test"
+      ? [
+          ["포트원 결제 ID", order.payment_id ?? "기록 없음"],
+          ["결제 금액", orderAmount(order)],
+          ["결제 상태", sajuChatPaymentStatusLabel(order.payment_status)],
+          ...(order.saju_chat_passes
+            ? [
+                [
+                  "상담권 상태",
+                  sajuChatPaymentStatusLabel(
+                    order.saju_chat_passes.payment_status,
+                  ),
+                ] as [string, string],
+              ]
+            : []),
+        ]
+      : [];
   return (
     <section className="min-w-0 space-y-3">
       <h2 className="text-title font-bold">상담권 주문 조회</h2>
@@ -212,37 +243,74 @@ function OrderLookup({
         <p className="text-sm text-muted">일치하는 상담권 주문이 없습니다.</p>
       )}
       {order && <OrderDetails order={order} />}
-      {order?.payment_status === "paid" && (
-        <SajuChatRefundForm key={order.id} orderId={order.id} />
+      {order?.payment_method === "bank_transfer" &&
+        order.payment_status === "pending" && (
+          <DepositForm key={order.id} order={order} />
+        )}
+      {order?.payment_method === "bank_transfer" && partialRefund && (
+        <BankRefundForm
+          key={partialRefund.refund?.id ?? order.id}
+          orderId={order.id}
+          paidAmount={order.amount}
+          details={partialRefund}
+        />
       )}
-      {order?.payment_status === "refunded" && (
-        <p role="status" className="text-sm text-brand">
-          전액 환불을 반영했습니다.
-        </p>
+      {order?.payment_method === "portone_test" && partialRefund && (
+        <SajuChatPartialRefundForm
+          key={`partial-${order.id}`}
+          orderId={order.id}
+          details={partialRefund}
+          facts={portoneFacts}
+        />
       )}
+      {order && canReflectSajuChatFullRefund(order) && (
+        <SajuChatRefundForm
+          key={order.id}
+          orderId={order.id}
+          facts={portoneFacts}
+        />
+      )}
+      {order?.payment_method === "portone_test" &&
+        order.payment_status === "refunded" && (
+          <p role="status" className="text-sm text-brand">
+            전액 환불을 반영했습니다.
+          </p>
+        )}
     </section>
   );
 }
 
-function OrderDetails({
-  order,
-}: {
-  order: Extract<SajuChatOrderLookup, { status: "found" }>["order"];
-}) {
+type ChatOrder = Extract<SajuChatOrderLookup, { status: "found" }>["order"];
+
+function orderAmount(order: ChatOrder) {
+  return order.currency === "KRW"
+    ? formatWon(order.amount)
+    : `${order.amount.toLocaleString("ko-KR")} ${order.currency}`;
+}
+
+function OrderDetails({ order }: { order: ChatOrder }) {
   const pass = order.saju_chat_passes;
   return (
     <dl className="grid min-w-0 gap-2 rounded-card border border-border bg-surface p-3 text-sm @3xl/app:p-4">
       <Fact label="주문 UUID">{order.id}</Fact>
-      <Fact label="포트원 결제 ID">{order.payment_id}</Fact>
+      <Fact label="결제 방법">
+        {order.payment_method === "bank_transfer" ? "무통장입금" : "포트원"}
+      </Fact>
+      {order.payment_method === "bank_transfer" ? (
+        <>
+          <Fact label="입금자명">{order.depositor_name}</Fact>
+          <Fact label="입금 기한 (한국 시간)">
+            {formatTime(order.deposit_due_at)}
+          </Fact>
+        </>
+      ) : (
+        <Fact label="포트원 결제 ID">{order.payment_id}</Fact>
+      )}
       <Fact label="결제 상태">
         <Badge>{sajuChatPaymentStatusLabel(order.payment_status)}</Badge>
       </Fact>
       <Fact label="금액">
-        <span className="font-extrabold text-pink">
-          {order.currency === "KRW"
-            ? formatWon(order.amount)
-            : `${order.amount.toLocaleString("ko-KR")} ${order.currency}`}
-        </span>
+        <span className="font-extrabold text-pink">{orderAmount(order)}</span>
       </Fact>
       <Fact label="승인 시각 (한국 시간)">{formatTime(order.paid_at)}</Fact>
       <Fact label="상담권 발급">
@@ -250,6 +318,7 @@ function OrderDetails({
       </Fact>
       {pass && (
         <>
+          <Fact label="상담권 번호">{pass.id.slice(0, 8)}</Fact>
           <Fact label="상담권 상태">
             <Badge>{sajuChatPaymentStatusLabel(pass.payment_status)}</Badge>
           </Fact>
@@ -259,6 +328,80 @@ function OrderDetails({
         </>
       )}
     </dl>
+  );
+}
+
+function PendingDeposits({
+  deposits,
+  page,
+  listUrl,
+}: {
+  deposits: NonNullable<Awaited<ReturnType<typeof getSajuChatPendingDeposits>>>;
+  page: number;
+  listUrl: string;
+}) {
+  const pages = Math.max(1, Math.ceil(deposits.count / SAJU_CHAT_PAGE_SIZE));
+  const pageUrl = (value: number) =>
+    `${listUrl}${listUrl.includes("?") ? "&" : "?"}depositPage=${value}`;
+
+  return (
+    <section className="min-w-0 space-y-3">
+      <h2 className="text-title font-bold">무통장 입금 대기 주문</h2>
+      {!deposits.data.length && (
+        <p className="text-label text-muted">
+          이 페이지에 입금 대기 주문이 없습니다.
+        </p>
+      )}
+      <ul className="grid gap-2">
+        {deposits.data.map((order) => (
+          <li
+            key={order.id}
+            className="min-w-0 space-y-3 rounded-card border border-border bg-surface p-3"
+          >
+            <dl className="grid gap-1 text-label">
+              <Fact label="주문 번호">{order.id.slice(0, 8)}</Fact>
+              <Fact label="회원">{order.memberLabel}</Fact>
+              <Fact label="입금자명">{order.depositor_name}</Fact>
+              <Fact label="금액">{formatWon(order.amount)}</Fact>
+              <Fact label="입금 기한 (한국 시간)">
+                {formatTime(order.deposit_due_at)}
+              </Fact>
+              <Fact label="상태">
+                <Badge>{order.overdue ? "입금 기한 지남" : "입금 대기"}</Badge>
+              </Fact>
+            </dl>
+            <DepositForm
+              order={{
+                id: order.id,
+                amount: order.amount,
+                depositor_name: order.depositor_name,
+                deposit_due_at: order.deposit_due_at,
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+      {(pages > 1 || page > 1) && (
+        <nav
+          aria-label="입금 대기 주문 목록 페이지"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {page > 1 && (
+            <Button
+              href={pageUrl(Math.min(page - 1, pages))}
+              variant="secondary"
+            >
+              이전
+            </Button>
+          )}
+          {page < pages && (
+            <Button href={pageUrl(page + 1)} variant="secondary">
+              다음
+            </Button>
+          )}
+        </nav>
+      )}
+    </section>
   );
 }
 

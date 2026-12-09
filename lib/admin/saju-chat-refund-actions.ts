@@ -23,7 +23,7 @@ export async function reflectSajuChatFullRefund(
     const db = createAdminClient();
     const { data: order, error: readError } = await db
       .from("saju_chat_orders")
-      .select("payment_id,payment_status,amount,currency")
+      .select("payment_id,payment_method,payment_status,amount,currency")
       .eq("id", orderId)
       .maybeSingle();
     if (readError)
@@ -33,6 +33,11 @@ export async function reflectSajuChatFullRefund(
       };
     if (!order)
       return { success: false, message: "상담권 주문을 찾을 수 없습니다." };
+    if (order.payment_method !== "portone_test")
+      return {
+        success: false,
+        message: "포트원으로 결제한 주문을 확인해 주세요.",
+      };
 
     if (order.payment_status !== "refunded") {
       if (order.payment_status !== "paid")

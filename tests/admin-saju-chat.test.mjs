@@ -9,7 +9,7 @@ const root = new URL("../", import.meta.url);
 const read = (file) =>
   readFileSync(new URL(file, root), "utf8").replace(/\r\n/g, "\n");
 
-function load(file, adapters = {}) {
+function load(file, adapters = {}, processStub = process) {
   const exports = {};
   const output = ts.transpileModule(read(file), {
     compilerOptions: {
@@ -17,10 +17,14 @@ function load(file, adapters = {}) {
       target: ts.ScriptTarget.ES2022,
     },
   }).outputText;
-  new Function("require", "exports", output)((name) => {
-    assert.ok(name in adapters, `${file}: ${name}`);
-    return adapters[name];
-  }, exports);
+  new Function("require", "exports", "process", output)(
+    (name) => {
+      assert.ok(name in adapters, `${file}: ${name}`);
+      return adapters[name];
+    },
+    exports,
+    processStub,
+  );
   return exports;
 }
 
@@ -35,6 +39,7 @@ function functionBody(source, name) {
 }
 
 const orderRules = load("lib/admin/saju-order-rules.ts");
+const refundInput = load("lib/admin/saju-chat-refund-input.ts");
 const { verifySajuChatFullRefund } = load("lib/payments/portone.ts", {
   "server-only": {},
 });
@@ -101,11 +106,12 @@ test("관리자가 아니면 상담권 주문, 상담권 목록과 대화방 요
     null,
   );
   assert.equal(await guarded.getSajuChatThreadSummary(now), null);
+  assert.equal(await guarded.getSajuChatPendingDeposits(1), null);
   assert.equal(
     await guarded.getSajuChatOrder("10000000-0000-4000-8000-000000000001"),
     null,
   );
-  assert.deepEqual(calls, ["admin", "admin", "admin"]);
+  assert.deepEqual(calls, ["admin", "admin", "admin", "admin"]);
 });
 
 test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾고 발급 여부를 구분한다", async () => {
@@ -114,6 +120,7 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
   const order = {
     id,
     payment_id: paymentId,
+    payment_method: "portone_test",
     payment_status: "paid",
     amount: 9900,
     currency: "KRW",
@@ -128,11 +135,21 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
       async fetch(input, init) {
         const url = new URL(input);
         assert.equal(url.origin, dbUrl);
+        if (url.pathname === "/rest/v1/saju_chat_pass_uses") {
+          assert.equal(init.method, "HEAD");
+          assert.equal(
+            url.searchParams.get("pass_id"),
+            `eq.${order.saju_chat_passes.id}`,
+          );
+          assert.equal(url.searchParams.get("status"), "eq.consumed");
+          calls.push("pass-uses");
+          return new Response(null, { headers: { "content-range": "*/1" } });
+        }
         assert.equal(url.pathname, "/rest/v1/saju_chat_orders");
         assert.equal(init.method, "GET");
         assert.equal(
           url.searchParams.get("select"),
-          "id,payment_id,payment_status,amount,currency,paid_at,saju_chat_passes(payment_status,questions_used,questions_total)",
+          "id,payment_id,payment_method,payment_status,depositor_name,deposit_due_at,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)",
         );
         const filters = [...url.searchParams].filter(
           ([key]) => key !== "select",
@@ -171,8 +188,10 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
     status: "found",
     query: id.toUpperCase(),
     order: { ...order, saju_chat_passes: null },
+    partialRefund: null,
   });
   order.saju_chat_passes = {
+    id: "11111111-1111-4111-8111-111111111111",
     payment_status: "paid",
     questions_used: 3,
     questions_total: 10,
@@ -181,6 +200,7 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
     status: "found",
     query: paymentId,
     order,
+    partialRefund: { refund: null, answered: 2, inProgress: 1, toRevoke: 7 },
   });
   const unmatched = `saju-chat-${id.toUpperCase()}`;
   assert.deepEqual(await getSajuChatOrder(unmatched), {
@@ -200,6 +220,7 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
     "admin",
     "service",
     ["payment_id", `eq.${paymentId}`],
+    "pass-uses",
     "admin",
     "service",
     ["payment_id", `eq.${unmatched}`],
@@ -222,7 +243,7 @@ test("상담권 목록의 연결 주문 링크는 필터와 페이지를 유지�
   assert.match(page, /pass \? "발급 완료" : "미발급"/);
 });
 
-test("상담권 상태 이름표는 결제 대기·결제 완료·취소·환불이다", () => {
+test("상담권 상태 이름표와 필터에 부분 환불 상태를 표시한다", () => {
   assert.equal(chat.sajuChatPaymentStatusLabels.pending, "결제 대기");
   assert.equal(chat.sajuChatPaymentStatusLabels.paid, "결제 완료");
   assert.equal(chat.sajuChatPaymentStatusLabels.cancelled, "취소");
@@ -232,8 +253,18 @@ test("상담권 상태 이름표는 결제 대기·결제 완료·취소·환불
     "pending",
     "cancelled",
     "refunded",
+    "refund_pending",
+    "partially_refunded",
   ]);
   assert.equal(chat.sajuChatPaymentStatusLabel("paid"), "결제 완료");
+  assert.equal(
+    chat.sajuChatPaymentStatusLabel("refund_pending"),
+    "환불 처리 중",
+  );
+  assert.equal(
+    chat.sajuChatPaymentStatusLabel("partially_refunded"),
+    "부분 환불",
+  );
   assert.equal(chat.sajuChatPaymentStatusLabel("other"), "알 수 없음");
 });
 
@@ -380,6 +411,7 @@ function refundFixture({
   const paymentId = `saju-chat-${id}`;
   const order = {
     payment_id: paymentId,
+    payment_method: "portone_test",
     payment_status: "paid",
     amount: 9_900,
     currency: "KRW",
@@ -399,7 +431,7 @@ function refundFixture({
           assert.equal(url.searchParams.get("id"), `eq.${id}`);
           assert.equal(
             url.searchParams.get("select"),
-            "payment_id,payment_status,amount,currency",
+            "payment_id,payment_method,payment_status,amount,currency",
           );
           return readError
             ? Response.json({ code: "42501" }, { status: 403 })
@@ -580,3 +612,651 @@ test("결제 완료·미발급 주문은 발급 없이 주문에만 환불을 �
   assert.equal(fixture.pass, null);
   assert.equal(fixture.writes, 1);
 });
+
+function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
+  const id = "abcdef00-0000-4000-8000-000000000001";
+  const adminId = "11111111-0000-4000-8000-000000000001";
+  const paymentId = `saju-chat-${id}`;
+  const order = {
+    id,
+    payment_id: paymentId,
+    payment_method: "portone_test",
+    amount: 9_900,
+    currency: "KRW",
+    payment_status: "paid",
+  };
+  const pass = {
+    id: "22222222-0000-4000-8000-000000000001",
+    payment_status: "paid",
+    questions_used: 3 + inProgress,
+    questions_total: 10,
+  };
+  const cancellation = {
+    id: "cancel-partial",
+    status: "SUCCEEDED",
+    totalAmount: 6_930,
+    requestedAt: now.toISOString(),
+  };
+  const payment = {
+    id: paymentId,
+    status: "PARTIAL_CANCELLED",
+    amount: { total: 9_900, cancelled: 6_930 },
+    currency: "KRW",
+    cancellations: [cancellation],
+  };
+  const calls = [];
+  let refund = null;
+  let lookupFails = false;
+  let partialAmountUnavailable = false;
+  let rpcError;
+  const db = createClient(
+    "https://partial-refund.example.test",
+    "fixture-key",
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        async fetch(input, init) {
+          const { pathname, searchParams } = new URL(input);
+          const name = pathname.split("/").at(-1);
+          calls.push(name);
+          if (init.method === "HEAD") {
+            assert.equal(name, "saju_chat_pass_uses");
+            assert.equal(searchParams.get("pass_id"), `eq.${pass.id}`);
+            assert.equal(searchParams.get("status"), "eq.consumed");
+            return new Response(null, {
+              headers: { "content-range": `*/${inProgress}` },
+            });
+          }
+          if (init.method === "GET") {
+            if (name === "saju_chat_orders") {
+              assert.equal(searchParams.get("id"), `eq.${id}`);
+              return Response.json([{ ...order, saju_chat_passes: pass }]);
+            }
+            assert.equal(name, "saju_chat_partial_refunds");
+            const voidLookup = searchParams.get("select")?.includes("!inner");
+            if (!voidLookup)
+              assert.equal(searchParams.get("voided_at"), "is.null");
+            const filter =
+              searchParams.get("id") ?? searchParams.get("order_id");
+            return Response.json(
+              refund &&
+                !refund.voided_at &&
+                (filter === `eq.${refund.id}` || filter === `eq.${id}`)
+                ? [
+                    {
+                      ...refund,
+                      saju_chat_orders: {
+                        payment_method: order.payment_method,
+                      },
+                    },
+                  ]
+                : [],
+            );
+          }
+
+          const args = JSON.parse(init.body);
+          const error = (message) =>
+            Response.json({ message, code: "P0001" }, { status: 400 });
+          if (rpcError) return error(rpcError);
+          if (name === "prepare_saju_chat_partial_refund") {
+            assert.equal(args.p_order_id, id);
+            assert.equal(args.p_admin_id, adminId);
+            assert.equal(args.p_received_at, "2025-12-01T04:01:00.000Z");
+            assert.equal(args.p_eligibility_basis, "접수 내역 확인");
+            assert.match(args.p_refund_id, /^[\da-f-]{36}$/);
+            refund ??= {
+              id: args.p_refund_id,
+              order_id: id,
+              received_at: args.p_received_at,
+              eligibility_basis: args.p_eligibility_basis,
+              applied_at: null,
+              voided_at: null,
+            };
+            assert.equal(args.p_refund_id, refund.id);
+            if (partialAmountUnavailable) {
+              refund.voided_at = now.toISOString();
+              pass.payment_status = "paid";
+              return Response.json([refund]);
+            }
+            refund.questions_to_revoke = inProgress ? null : 7;
+            refund.expected_amount = inProgress ? null : 6_930;
+            pass.payment_status = "refund_pending";
+            return Response.json([refund]);
+          }
+          assert.equal(args.p_refund_id, refund.id);
+          if (refund.applied_at || refund.voided_at)
+            return error("PARTIAL_REFUND_INVALID_STATE");
+          if (name === "void_saju_chat_partial_refund") {
+            assert.deepEqual(args, { p_refund_id: refund.id });
+            refund.voided_at = now.toISOString();
+            pass.payment_status = "paid";
+            return new Response(null, { status: 204 });
+          }
+          assert.equal(name, "apply_saju_chat_partial_refund");
+          assert.deepEqual(args, {
+            p_refund_id: refund.id,
+            p_payment_id: paymentId,
+            p_cancellation_id: cancellation.id,
+            p_cancelled_amount: 6_930,
+            p_cancelled_total: 6_930,
+          });
+          refund.portone_cancellation_id = args.p_cancellation_id;
+          refund.applied_at = now.toISOString();
+          pass.payment_status = "partially_refunded";
+          return new Response(null, { status: 204 });
+        },
+      },
+    },
+  );
+  const adapters = {
+    "./auth": {
+      async requireAdmin() {
+        calls.push("admin");
+        return admin ? { userId: adminId } : null;
+      },
+    },
+    "./saju-order-rules": orderRules,
+    "@/lib/supabase/admin": {
+      createAdminClient() {
+        calls.push("service");
+        return db;
+      },
+    },
+  };
+  const { getSajuChatOrder } = load("lib/admin/saju-chat.ts", {
+    ...adapters,
+    "server-only": {},
+    "@/lib/supabase/server": {},
+  });
+  const actions = load(
+    "lib/admin/saju-chat-partial-refund-actions.ts",
+    {
+      ...adapters,
+      "./saju-chat-refund-input": refundInput,
+      "next/cache": {
+        revalidatePath(path) {
+          assert.equal(path, "/admin/saju-chat");
+          calls.push("refresh");
+        },
+      },
+      "@portone/server-sdk/payment": {
+        PaymentClient() {
+          return {
+            async getPayment(options) {
+              calls.push("portone");
+              assert.deepEqual(options, { paymentId });
+              if (lookupFails) throw new Error("fixture error");
+              return payment;
+            },
+          };
+        },
+      },
+    },
+    { env: { PORTONE_API_SECRET: "fixture-portone" } },
+  );
+  function run(action, fields) {
+    const data = new FormData();
+    for (const [key, value] of Object.entries(fields)) data.set(key, value);
+    return actions[action]({ success: false, message: "" }, data);
+  }
+
+  return {
+    order,
+    pass,
+    payment,
+    cancellation,
+    calls,
+    refund: () => refund,
+    details: () => getSajuChatOrder(id),
+    finishQuestion() {
+      inProgress = 0;
+      pass.questions_used = 3;
+    },
+    failLookup() {
+      lookupFails = true;
+    },
+    rejectRpc(message) {
+      rpcError = message;
+    },
+    finishWithoutPartialAmount() {
+      inProgress = 0;
+      partialAmountUnavailable = true;
+    },
+    prepare(overrides) {
+      return run("prepareSajuChatPartialRefund", {
+        orderId: id,
+        receivedAt: "2025-12-01T13:01",
+        eligibilityBasis: " 접수 내역 확인 ",
+        ...overrides,
+      });
+    },
+    apply: () =>
+      run("applySajuChatPartialRefund", { refundId: refund?.id ?? id }),
+    void: () =>
+      run("voidSajuChatPartialRefund", { refundId: refund?.id ?? id }),
+  };
+}
+
+test("부분 환불 준비 후 진행 중 질문이 끝나야 금액을 확정하고 포트원 결과를 반영한다", async () => {
+  const fixture = partialRefundFixture({ inProgress: 1 });
+  assert.equal((await fixture.prepare()).success, true);
+  const pending = (await fixture.details()).partialRefund;
+  assert.deepEqual(
+    [pending.answered, pending.inProgress, pending.toRevoke],
+    [3, 1, 6],
+  );
+  assert.equal(pending.refund.expected_amount, null);
+  assert.match((await fixture.apply()).message, /먼저 확정/);
+  assert.equal(fixture.calls.includes("portone"), false);
+
+  fixture.finishQuestion();
+  const refundId = fixture.refund().id;
+  assert.equal(
+    (await fixture.prepare({ refundId, receivedAt: "", eligibilityBasis: "" }))
+      .success,
+    true,
+  );
+  const ready = (await fixture.details()).partialRefund;
+  assert.equal(ready.refund.id, refundId);
+  assert.equal(ready.refund.expected_amount, 6_930);
+  assert.deepEqual(
+    [ready.answered, ready.inProgress, ready.toRevoke],
+    [3, 0, 7],
+  );
+
+  // 배열 마지막에 더 오래된 실패 건이 있어도 요청 시각으로 마지막을 고른다.
+  fixture.payment.cancellations.push({
+    status: "FAILED",
+    requestedAt: "2026-12-03T04:00:00Z",
+  });
+  assert.equal((await fixture.apply()).success, true);
+  assert.equal(fixture.order.payment_status, "paid");
+  assert.equal(fixture.pass.payment_status, "partially_refunded");
+  const applied = (await fixture.details()).partialRefund;
+  assert.equal(applied.refund.portone_cancellation_id, "cancel-partial");
+  assert.equal(applied.refund.applied_at, now.toISOString());
+  assert.equal((await fixture.apply()).success, true);
+  assert.equal(fixture.calls.filter((call) => call === "portone").length, 1);
+  assert.equal(
+    fixture.calls.filter((call) => call === "apply_saju_chat_partial_refund")
+      .length,
+    1,
+  );
+  assert.equal((await fixture.void()).success, false);
+});
+
+test("포트원 조회가 실패하거나 검증 항목이 다르면 부분 환불을 반영하지 않는다", async (t) => {
+  const cases = [
+    ["조회 실패", (f) => f.failLookup(), /조회하지 못했습니다/],
+    [
+      "결제 ID",
+      (f) => {
+        f.payment.id = "another-payment";
+      },
+      /결제 ID/,
+    ],
+    [
+      "결제 상태",
+      (f) => {
+        f.payment.status = "CANCELLED";
+      },
+      /결제 상태/,
+    ],
+    [
+      "통화",
+      (f) => {
+        f.payment.currency = "USD";
+      },
+      /통화/,
+    ],
+    [
+      "원결제액",
+      (f) => {
+        f.payment.amount.total = 9_800;
+      },
+      /원결제액/,
+    ],
+    [
+      "취소 내역 누락",
+      (f) => {
+        f.payment.cancellations = [];
+      },
+      /취소 내역/,
+    ],
+    [
+      "마지막 취소 미완료",
+      (f) => {
+        f.payment.cancellations.unshift({
+          status: "REQUESTED",
+          requestedAt: "2026-12-05T04:00:00Z",
+        });
+      },
+      /마지막 포트원 취소 건/,
+    ],
+    [
+      "취소 ID 누락",
+      (f) => {
+        f.cancellation.id = " ";
+      },
+      /취소 ID/,
+    ],
+    [
+      "마지막 취소액",
+      (f) => {
+        f.cancellation.totalAmount = 5_940;
+      },
+      /마지막 포트원 취소 금액/,
+    ],
+    [
+      "누적 취소액",
+      (f) => {
+        f.payment.amount.cancelled = 7_920;
+      },
+      /누적 취소액/,
+    ],
+  ];
+  for (const [name, alter, message] of cases) {
+    await t.test(name, async () => {
+      const fixture = partialRefundFixture();
+      assert.equal((await fixture.prepare()).success, true);
+      fixture.calls.length = 0;
+      alter(fixture);
+      const state = await fixture.apply();
+      assert.equal(state.success, false);
+      assert.match(state.message, message);
+      assert.deepEqual(fixture.calls, [
+        "admin",
+        "service",
+        "saju_chat_partial_refunds",
+        "saju_chat_orders",
+        "portone",
+      ]);
+      assert.equal(fixture.refund().applied_at, null);
+    });
+  }
+});
+
+test("부분 환불 준비를 취소할 수 있고 취소한 건에는 반영할 수 없다", async () => {
+  const fixture = partialRefundFixture();
+  assert.equal((await fixture.prepare()).success, true);
+  assert.equal((await fixture.void()).success, true);
+  assert.equal(fixture.order.payment_status, "paid");
+  assert.equal(fixture.pass.payment_status, "paid");
+  assert.ok(fixture.refund().voided_at);
+  assert.match((await fixture.apply()).message, /상태가 바뀌었습니다/);
+  assert.equal(fixture.calls.includes("portone"), false);
+});
+
+test("진행 중 질문이 끝난 뒤 부분 환불 대상이 사라지면 준비 해제를 알린다", async () => {
+  const fixture = partialRefundFixture({ inProgress: 1 });
+  assert.equal((await fixture.prepare()).success, true);
+  fixture.finishWithoutPartialAmount();
+  const response = await fixture.prepare({ refundId: fixture.refund().id });
+  assert.equal(response.success, false);
+  assert.match(response.message, /답변 완료 질문과 남은 질문이 모두/);
+  assert.equal(fixture.pass.payment_status, "paid");
+  assert.equal(fixture.calls.at(-1), "refresh");
+});
+
+test("관리자 권한과 접수 정보 검증을 통과해야 부분 환불을 진행한다", async () => {
+  const denied = partialRefundFixture({ admin: false });
+  for (const action of [denied.prepare, denied.apply, denied.void]) {
+    assert.match((await action()).message, /관리자 권한/);
+  }
+  assert.deepEqual(denied.calls, ["admin", "admin", "admin"]);
+  const fixture = partialRefundFixture();
+  assert.match(
+    (await fixture.prepare({ receivedAt: "2025-02-30T13:01" })).message,
+    /접수 시각/,
+  );
+  assert.match(
+    (await fixture.prepare({ receivedAt: "2099-12-01T13:01" })).message,
+    /접수 시각/,
+  );
+  assert.match(
+    (await fixture.prepare({ eligibilityBasis: "  " })).message,
+    /판단한 근거/,
+  );
+  assert.equal(
+    fixture.calls.includes("prepare_saju_chat_partial_refund"),
+    false,
+  );
+});
+
+test("부분 환불 DB 오류는 관리자 화면에 한국어로 안내한다", async () => {
+  const fixture = partialRefundFixture();
+  fixture.rejectRpc("PARTIAL_REFUND_NOT_ELIGIBLE");
+  assert.match((await fixture.prepare()).message, /부분 환불 대상/);
+  fixture.rejectRpc(undefined);
+  await fixture.prepare();
+  fixture.rejectRpc("PARTIAL_REFUND_PAYMENT_MISMATCH");
+  assert.match((await fixture.apply()).message, /포트원 결과와 다릅니다/);
+  assert.equal(fixture.refund().applied_at, null);
+});
+
+test("주문이나 상담권이 부분 환불 상태이면 기존 전액 환불 폼을 숨긴다", () => {
+  const page = read("app/admin/(panel)/saju-chat/page.tsx");
+  assert.match(
+    page,
+    /canReflectSajuChatFullRefund\(order\) && \(\s*<SajuChatRefundForm/,
+  );
+  for (const status of ["refund_pending", "partially_refunded"]) {
+    assert.equal(
+      chat.canReflectSajuChatFullRefund({
+        payment_method: "portone_test",
+        payment_status: status,
+        saju_chat_passes: null,
+      }),
+      false,
+    );
+    assert.equal(
+      chat.canReflectSajuChatFullRefund({
+        payment_method: "portone_test",
+        payment_status: "paid",
+        saju_chat_passes: { payment_status: status },
+      }),
+      false,
+    );
+    assert.equal(
+      chat.sajuChatAvailability(pass({ payment_status: status }), now),
+      "unavailable",
+    );
+  }
+  assert.equal(
+    chat.canReflectSajuChatFullRefund({
+      payment_method: "portone_test",
+      payment_status: "paid",
+      saju_chat_passes: null,
+    }),
+    true,
+  );
+});
+
+function bankActionFixture({
+  admin = true,
+  paid = false,
+  cancelled = false,
+} = {}) {
+  const orderId = "abcdef00-0000-4000-8000-000000000001";
+  const adminId = "11111111-0000-4000-8000-000000000001";
+  const refundId = "22222222-0000-4000-8000-000000000001";
+  const passId = "33333333-0000-4000-8000-000000000001";
+  const calls = [];
+  let pass = paid ? { id: passId } : null;
+  let refund = null;
+  let inProgress = true;
+  const rpcError = (message) => Response.json({ message }, { status: 400 });
+  const db = createClient("https://bank-actions.example.test", "fixture", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      async fetch(input, init) {
+        const url = new URL(input);
+        const name = url.pathname.split("/").at(-1);
+        if (name === "saju_chat_orders")
+          return Response.json([{ payment_method: "bank_transfer" }]);
+        if (name === "saju_chat_partial_refunds")
+          return Response.json(refund ? [refund] : []);
+        const args = JSON.parse(init.body);
+        calls.push([name, args]);
+        assert.equal(args.p_admin_id, adminId);
+        assert.equal(
+          args.p_order_id ?? args.p_refund_id,
+          args.p_order_id ? orderId : refundId,
+        );
+        if (name === "confirm_saju_chat_order_deposit") {
+          if (cancelled) return rpcError("SAJU_CHAT_ORDER_NOT_PENDING");
+          pass ??= { id: passId };
+          return Response.json([pass]);
+        }
+        if (name.startsWith("prepare_")) {
+          const kind = name.includes("_full_") ? "full" : "partial";
+          assert.equal(args.p_refund_id, refundId);
+          assert.equal(args.p_received_at, "2025-12-01T04:01:00.000Z");
+          assert.equal(args.p_eligibility_basis, "가상 주문 확인");
+          refund ??= {
+            id: refundId,
+            refund_kind: kind,
+            received_at: args.p_received_at,
+            eligibility_basis: args.p_eligibility_basis,
+          };
+          refund.expected_amount = inProgress
+            ? null
+            : kind === "full"
+              ? 9900
+              : 6930;
+          return Response.json([refund]);
+        }
+        assert.equal(name, `apply_saju_chat_bank_${refund.refund_kind}_refund`);
+        if (refund.expected_amount === null)
+          return rpcError("BANK_REFUND_INVALID_STATE");
+        if (
+          args.p_refunded_amount !== refund.expected_amount ||
+          (refund.applied_at &&
+            args.p_bank_refund_reference !== refund.bank_refund_reference)
+        ) {
+          return rpcError("BANK_REFUND_PAYMENT_MISMATCH");
+        }
+        if (!refund.applied_at) {
+          refund.applied_at = now.toISOString();
+          refund.bank_refund_reference = args.p_bank_refund_reference;
+          refund.applied_by = args.p_admin_id;
+        }
+        return Response.json([refund]);
+      },
+    },
+  });
+  const actions = load("lib/admin/saju-chat-bank-actions.ts", {
+    "./auth": {
+      async requireAdmin() {
+        calls.push("admin");
+        return admin ? { userId: adminId } : null;
+      },
+    },
+    "./saju-order-rules": orderRules,
+    "./saju-chat-refund-input": refundInput,
+    "@/lib/supabase/admin": { createAdminClient: () => db },
+    "next/cache": {
+      revalidatePath: (path) => assert.equal(path, "/admin/saju-chat"),
+    },
+    "next/navigation": {
+      redirect: (path) => {
+        assert.equal(path, `/admin/saju-chat?order=${orderId}`);
+        throw new Error("redirect fixture");
+      },
+    },
+  });
+  function run(action, fields = {}) {
+    const data = new FormData();
+    for (const [key, value] of Object.entries({ orderId, refundId, ...fields }))
+      data.set(key, value);
+    // 폼에 관리자 ID가 있어도 세션에서 확인한 ID만 사용한다.
+    data.set("adminId", orderId);
+    return actions[action]({ success: false, message: "" }, data);
+  }
+  return {
+    calls,
+    pass: () => pass,
+    refund: () => refund,
+    finishQuestion: () => {
+      inProgress = false;
+    },
+    deposit: () => run("confirmSajuChatDeposit"),
+    prepare: (kind, retry = false) =>
+      run("prepareSajuChatBankRefund", {
+        refundKind: kind,
+        ...(retry
+          ? {}
+          : {
+              receivedAt: "2025-12-01T13:01",
+              eligibilityBasis: " 가상 주문 확인 ",
+            }),
+      }),
+    apply: (kind, amount, evidence) =>
+      run("applySajuChatBankRefund", {
+        refundKind: kind,
+        bankAmount: amount,
+        bankReference: evidence,
+      }),
+  };
+}
+
+test("비관리자는 입금 확인, 무통장 환불 접수와 송금 기록을 할 수 없다", async () => {
+  const fixture = bankActionFixture({ admin: false });
+  for (const result of [
+    await fixture.deposit(),
+    await fixture.prepare("full"),
+    await fixture.apply("full", "9900", "모형거래"),
+  ]) {
+    assert.match(result.message, /관리자 권한/);
+  }
+  assert.deepEqual(fixture.calls, ["admin", "admin", "admin"]);
+});
+
+test("입금 확인을 다시 눌러도 같은 상담권이 보이고 취소 주문은 거절된다", async () => {
+  const fixture = bankActionFixture();
+  await assert.rejects(fixture.deposit(), /redirect fixture/);
+  const first = fixture.pass();
+  assert.ok(first.id);
+  await assert.rejects(fixture.deposit(), /redirect fixture/);
+  assert.equal(fixture.pass(), first);
+  const cancelled = bankActionFixture({ cancelled: true });
+  assert.match((await cancelled.deposit()).message, /취소/);
+  assert.equal(cancelled.pass(), null);
+});
+
+for (const [kind, amount] of [
+  ["full", 9900],
+  ["partial", 6930],
+]) {
+  test(`무통장 ${kind} 환불은 금액 확정 뒤 같은 증빙만 재요청할 수 있다`, async () => {
+    const fixture = bankActionFixture({ paid: true });
+    assert.equal((await fixture.prepare(kind)).success, true);
+    assert.equal(fixture.refund().expected_amount, null);
+    assert.equal(
+      (await fixture.apply(kind, amount, "가상거래-1")).success,
+      false,
+    );
+    fixture.finishQuestion();
+    assert.equal((await fixture.prepare(kind, true)).success, true);
+    assert.equal(fixture.refund().expected_amount, amount);
+    assert.equal(
+      (await fixture.apply(kind, amount - 1, "가상거래-1")).success,
+      false,
+    );
+    assert.equal(fixture.refund().applied_at, undefined);
+    assert.equal(
+      (await fixture.apply(kind, amount, " 가상거래-1 ")).success,
+      true,
+    );
+    const record = { ...fixture.refund() };
+    assert.equal(
+      (await fixture.apply(kind, amount, "가상거래-1")).success,
+      true,
+    );
+    assert.match(
+      (await fixture.apply(kind, amount, "가상거래-2")).message,
+      /송금 증빙/,
+    );
+    assert.deepEqual(fixture.refund(), record);
+  });
+}
