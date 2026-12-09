@@ -16,17 +16,17 @@ export type AdminOrderSummary = {
   status: AdminOrderStatus;
   total: number;
   tracking_number: string | null;
+  requires_shipping: boolean;
   created_at: string;
 };
 
 const summaryColumns =
-  "id,order_no,customer_name,status,total,tracking_number,created_at";
+  "id,order_no,customer_name,status,total,tracking_number,requires_shipping,created_at";
 
 export type AdminOrderDetail = AdminOrderSummary & {
   updated_at: string;
   customer_phone: string;
   customer_email: string;
-  requires_shipping: boolean;
   postal_code: string | null;
   address_line1: string | null;
   address_line2: string | null;
@@ -44,6 +44,36 @@ export type AdminOrderDetail = AdminOrderSummary & {
     line_total: number;
   }[];
 };
+
+type OrderConsultRequest = {
+  // Keep the database text as-is, including dates in the lunar calendar.
+  birth_date: string;
+  calendar: "solar" | "lunar" | "lunar_leap";
+  birth_time: string | null;
+  gender: "female" | "male";
+  question: string;
+};
+
+export type OrderConsultResult =
+  { status: "success"; data: OrderConsultRequest | null } | { status: "error" };
+
+async function readOrderConsultRequest(
+  db: Awaited<ReturnType<typeof createClient>>,
+  orderId: string,
+): Promise<OrderConsultResult> {
+  try {
+    const { data, error } = await db
+      .from("order_consult_requests")
+      .select("birth_date,calendar,birth_time,gender,question")
+      .eq("order_id", orderId)
+      .returns<OrderConsultRequest[]>()
+      .maybeSingle();
+    if (error) return { status: "error" };
+    return { status: "success", data };
+  } catch {
+    return { status: "error" };
+  }
+}
 
 export async function getOrderList(filters: OrderFilters) {
   if (!(await requireAdmin())) return null;
@@ -88,5 +118,10 @@ export async function getOrderDetail(id: string) {
     .returns<AdminOrderDetail[]>()
     .maybeSingle();
   if (error) throw new Error("주문 상세를 불러오지 못했습니다.");
-  return data;
+  if (!data) return null;
+  const consultRequest =
+    data.requires_shipping === false
+      ? await readOrderConsultRequest(db, data.id)
+      : null;
+  return { ...data, consultRequest };
 }

@@ -1,4 +1,5 @@
 import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import type { AdminOrderSummary } from "@/lib/admin/orders";
@@ -26,7 +27,12 @@ export function OrderCards({
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="break-all font-bold">{row.order_no}</p>
-            <OrderStatusBadge status={row.status} />
+            <div className="flex flex-wrap items-center gap-2">
+              {row.requires_shipping === false ? (
+                <Badge>타로 상담</Badge>
+              ) : null}
+              <OrderStatusBadge status={row.status} />
+            </div>
           </div>
           <p className="mt-2 text-sm">{formatTime(row.created_at)}</p>
           <p className="mt-1 break-words text-sm">

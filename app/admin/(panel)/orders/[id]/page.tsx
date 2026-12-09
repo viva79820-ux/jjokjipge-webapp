@@ -5,6 +5,7 @@ import {
   AdminPageSkeleton,
   gateAdminPage,
 } from "@/components/admin/admin-skeleton";
+import { OrderConsultInfo } from "@/components/admin/order-consult-info";
 import { OrderControls } from "@/components/admin/order-controls";
 import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
 import { Button } from "@/components/ui/button";
@@ -110,6 +111,9 @@ async function Detail({ params, searchParams }: Props) {
           ))}
         </ul>
       </section>
+      {row.consultRequest ? (
+        <OrderConsultInfo result={row.consultRequest} />
+      ) : null}
       <div className="grid gap-3 @3xl/app:grid-cols-2">
         {groups.map((group) => (
           <section

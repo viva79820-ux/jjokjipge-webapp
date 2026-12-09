@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const ts = createRequire(import.meta.url)("typescript");
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
+const { renderToStaticMarkup } = require("react-dom/server");
+const jsxRuntime = require("react/jsx-runtime");
 const root = new URL("../", import.meta.url);
 
 function load(file, adapters = {}) {
@@ -16,6 +19,7 @@ function load(file, adapters = {}) {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
     },
   }).outputText;
   new Function("require", "exports", output)((name) => {
@@ -70,6 +74,8 @@ function storedOrder(patch = {}) {
         line_total: "24000.00",
       },
     ],
+    birth_date: "1994-03-08",
+    question: "관리자만 보는 질문",
     ...patch,
   };
 }
@@ -165,11 +171,13 @@ test("주문 조회는 주문번호와 이메일을 모두 일치시켜 필요�
     "비밀 주문자",
     "010-9999-0000",
     email,
+    "1994-03-08",
+    "관리자만 보는 질문",
   ])
     assert.equal(serialized.includes(secret), false, secret);
   assert.doesNotMatch(
     tool.calls.find(([name]) => name === "select")[1],
-    /customer_(?:name|phone|email)|request_key|user_id|product_id/,
+    /customer_(?:name|phone|email)|request_key|user_id|product_id|birth_date|question|order_consult_requests/,
   );
 });
 
@@ -375,6 +383,144 @@ test("관리자 아닌 목록·상세 조회도 주문 DB에 접근하지 않는
     null,
   );
   assert.equal(await orders.getOrderDetail(id), null);
+});
+
+const consultRequest = {
+  birth_date: "1994-03-08",
+  calendar: "solar",
+  birth_time: "09:05:00",
+  gender: "female",
+  question: "첫 번째 질문\n두 번째 질문",
+};
+
+const { OrderConsultInfo } = load("components/admin/order-consult-info.tsx", {
+  "server-only": {},
+  "react/jsx-runtime": jsxRuntime,
+});
+
+function renderConsultInfo(result) {
+  return renderToStaticMarkup(jsxRuntime.jsx(OrderConsultInfo, { result }));
+}
+
+function adminDetailHarness({ row, consult = null, consultError = null }) {
+  const queries = [];
+  const orders = load("lib/admin/orders.ts", {
+    "server-only": {},
+    "@/lib/supabase/server": {
+      createClient: async () => ({
+        from(table) {
+          const query = { table };
+          queries.push(query);
+          return {
+            select(columns) {
+              query.columns = columns;
+              return this;
+            },
+            eq(key, value) {
+              query.filter = [key, value];
+              return this;
+            },
+            order() {
+              return this;
+            },
+            returns() {
+              return this;
+            },
+            async maybeSingle() {
+              assert.ok(["orders", "order_consult_requests"].includes(table));
+              return table === "orders"
+                ? { data: row, error: null }
+                : { data: consult, error: consultError };
+            },
+          };
+        },
+      }),
+    },
+    "./auth": { requireAdmin: async () => ({}) },
+    "./order-rules": adminRules,
+  });
+  return { read: () => orders.getOrderDetail(id), queries };
+}
+
+test("배송 없는 주문 상세만 관리자 세션으로 해당 주문의 상담 정보를 읽는다", async () => {
+  const row = storedOrder({ requires_shipping: false });
+  const { read, queries } = adminDetailHarness({
+    row,
+    consult: consultRequest,
+  });
+  const result = await read();
+  assert.deepEqual(result.consultRequest, {
+    status: "success",
+    data: consultRequest,
+  });
+  assert.deepEqual(queries[1], {
+    table: "order_consult_requests",
+    columns: "birth_date,calendar,birth_time,gender,question",
+    filter: ["order_id", id],
+  });
+
+  const shipping = adminDetailHarness({
+    row: { ...row, requires_shipping: true },
+  });
+  assert.equal((await shipping.read()).consultRequest, null);
+  assert.deepEqual(
+    shipping.queries.map(({ table }) => table),
+    ["orders"],
+  );
+});
+
+test("상담 정보는 양력 생년월일, 시각, 성별과 줄바꿈을 표시한다", () => {
+  const html = renderConsultInfo({ status: "success", data: consultRequest });
+  assert.match(html, />1994\.03\.08 \(양력\)<.*>09:05<.*>여성</);
+  assert.match(html, /whitespace-pre-wrap[^>]*>첫 번째 질문\n두 번째 질문</);
+
+  const unknown = renderConsultInfo({
+    status: "success",
+    data: { ...consultRequest, birth_time: null, gender: "male" },
+  });
+  assert.match(unknown, />모름<.*>남성</);
+});
+
+test("관리자 주문 상세는 음력 2월 30일과 윤달 표기를 유지한다", async () => {
+  const row = storedOrder({ requires_shipping: false });
+  for (const [calendar, label] of [
+    ["lunar", "음력"],
+    ["lunar_leap", "음력 윤달"],
+  ]) {
+    const consult = { ...consultRequest, birth_date: "2027-02-30", calendar };
+    const { consultRequest: result } = await adminDetailHarness({
+      row,
+      consult,
+    }).read();
+    assert.ok(
+      renderConsultInfo(result).includes(`>2027.02.30 (${label})</dd>`),
+    );
+  }
+});
+
+test("형식이 잘못된 생년월일은 원문과 확인 안내를 표시한다", () => {
+  const birthDate = "2027-2-30";
+  const html = renderConsultInfo({
+    status: "success",
+    data: { ...consultRequest, birth_date: birthDate, calendar: "lunar" },
+  });
+  assert.ok(html.includes(`>${birthDate} (음력) · 형식 확인 필요</dd>`));
+});
+
+test("상담 행 없음과 읽기 실패는 주문 상세를 유지하고 다른 안내를 표시한다", async () => {
+  const row = storedOrder({ requires_shipping: false });
+  const missing = await adminDetailHarness({ row }).read();
+  assert.equal(missing.order_no, orderNo);
+  assert.match(renderConsultInfo(missing.consultRequest), /상담 정보 없음/);
+
+  const failed = await adminDetailHarness({
+    row,
+    consultError: { message: "DB 내부 오류" },
+  }).read();
+  assert.equal(failed.order_no, orderNo);
+  const html = renderConsultInfo(failed.consultRequest);
+  assert.match(html, /상담 정보를 불러오지 못했습니다/);
+  assert.doesNotMatch(html, /DB 내부 오류/);
 });
 
 test("잘못된 상태 전이와 오래된 화면은 변경을 기록하지 않는다", async () => {
