@@ -197,6 +197,9 @@ function OrderConsultFields({
       <h2 id="order-consult-title" className="text-title font-bold">
         상담 정보
       </h2>
+      <p className="text-caption text-muted">
+        만 14세 미만은 온라인으로 주문할 수 없어요.
+      </p>
       <div className="space-y-4 rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
         <fieldset className="min-w-0 space-y-2">
           <legend className="text-label font-bold">생년월일</legend>
@@ -760,6 +763,12 @@ export function OrderCheckout() {
             <p className="mt-1 text-caption text-muted">
               주문 접수 후 안내되는 계좌로 입금해 주세요.
             </p>
+            {!requiresShipping && (
+              <p className="mt-1 text-caption text-muted">
+                입금이 확인된 날부터 2영업일 안에 주문하신 휴대폰 번호로 결과를
+                보내 드려요.
+              </p>
+            )}
           </div>
         </section>
 

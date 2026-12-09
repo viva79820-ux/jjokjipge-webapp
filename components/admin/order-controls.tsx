@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { changeOrder } from "@/lib/admin/order-actions";
 import type { AdminOrderStatus } from "@/lib/admin/order-rules";
+import { formatWon } from "@/lib/products/rules";
 
 const labels = {
   confirm: "입금 확인",
@@ -27,12 +28,16 @@ export function OrderControls({
   status,
   requiresShipping,
   orderNo,
+  total,
+  customerName,
 }: {
   id: string;
   version: string;
   status: AdminOrderStatus;
   requiresShipping: boolean;
   orderNo: string;
+  total: number;
+  customerName: string;
 }) {
   const [selection, setSelection] = useState<{
     choice: Choice;
@@ -164,12 +169,29 @@ export function OrderControls({
             <input type="hidden" name="id" value={id} />
             <input type="hidden" name="version" value={selection.version} />
             <input type="hidden" name="action" value={selection.choice} />
-            <p className="break-words font-semibold">
-              {orderNo} 주문을 ‘{labels[selection.choice]}’ 처리하시겠습니까?
-            </p>
-            {selection.choice === "confirm" && (
-              <p className="text-sm text-muted">
-                실제 입금 내역을 확인한 뒤 처리해 주세요.
+            {selection.choice === "confirm" ? (
+              <>
+                <dl className="grid gap-2 wrap-anywhere">
+                  <div>
+                    <dt className="text-caption text-muted">주문번호</dt>
+                    <dd className="font-semibold">{orderNo}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-caption text-muted">총 입금액</dt>
+                    <dd className="font-semibold">{formatWon(total)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-caption text-muted">입금자 대조</dt>
+                    <dd className="font-semibold">{customerName}</dd>
+                  </div>
+                </dl>
+                <p className="text-caption text-muted">
+                  주문자명과 총 입금액을 실제 입금 내역과 대조해 주세요.
+                </p>
+              </>
+            ) : (
+              <p className="break-words font-semibold">
+                {orderNo} 주문을 ‘{labels[selection.choice]}’ 처리하시겠습니까?
               </p>
             )}
             {selection.choice === "ship" && (

@@ -39,8 +39,11 @@ type PassPurchase = {
   message: string | null;
 };
 
+const passValidityCopy =
+  "입금 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.";
+
 const refundCopy =
-  "질문 10개 · 결제 후 14일 · 질문을 하나도 안 쓰면 14일 안에 전액 환불";
+  "14일 안에 사용한 질문이 없으면 전액, 일부 사용했다면 청약철회 기간 안에 답변을 받지 않은 질문 수에 비례해 환불해 드려요.";
 
 const privacyNotice =
   "이름·연락처, 다른 사람의 개인정보나 건강처럼 민감한 내용은 적지 마세요.";
@@ -114,7 +117,9 @@ function FollowUpLock({
       ) : (
         <LoginLink href={loginHref} />
       )}
-      <p className="text-caption text-muted">{refundCopy}</p>
+      <p className="text-caption text-muted">
+        {passValidityCopy} {refundCopy}
+      </p>
     </section>
   );
 }
@@ -272,9 +277,7 @@ function PassEmpty({
   return (
     <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5">
       <h2 className="text-body font-extrabold">상담권이 끝났어요</h2>
-      <p className="text-label leading-[21px]">
-        다시 사면 질문 10개를 결제 후 14일 동안 쓸 수 있어요.
-      </p>
+      <p className="text-label leading-[21px]">{passValidityCopy}</p>
       {isMember ? (
         <PassButton purchase={purchase} />
       ) : (

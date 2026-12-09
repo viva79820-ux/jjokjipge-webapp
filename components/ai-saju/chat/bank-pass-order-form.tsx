@@ -118,7 +118,11 @@ export function BankPassOrderForm({
           />
         </label>
         <p className="text-caption text-muted">
-          입금 확인 후 상담권이 발급돼요.
+          입금 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.
+        </p>
+        <p className="text-caption text-muted">
+          14일 안에 사용한 질문이 없으면 전액, 일부 사용했다면 청약철회 기간
+          안에 답변을 받지 않은 질문 수에 비례해 환불해 드려요.
         </p>
         {error ? (
           <p role="alert" className="text-label text-error">

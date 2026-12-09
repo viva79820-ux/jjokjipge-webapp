@@ -155,7 +155,30 @@ function copySource(target) {
   );
 }
 
-async function fillOrder(page, startUrl) {
+async function checkWording(page, wording) {
+  const text = page.getByText(wording, { exact: true });
+  await text.scrollIntoViewIfNeeded();
+  assert.ok(await text.isVisible(), wording);
+  const { fits, lines, pageFits } = await text.evaluate((element) => {
+    const bounds = element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const rects = [...range.getClientRects()];
+    return {
+      fits: rects.every(
+        (rect) =>
+          rect.left >= Math.max(0, bounds.left) - 1 &&
+          rect.right <= Math.min(window.innerWidth, bounds.right) + 1,
+      ),
+      lines: new Set(rects.map((rect) => Math.round(rect.top))).size,
+      pageFits: document.documentElement.scrollWidth === window.innerWidth,
+    };
+  });
+  assert.ok(fits && pageFits && lines > 0, wording);
+  console.log(`360px (${lines}줄) ${wording}`);
+}
+
+async function fillOrder(page, startUrl, checkReportWording = false) {
   assert.equal((await page.goto(startUrl)).status(), 200);
   await page.getByLabel("년", { exact: true }).fill("1992");
   await page.getByLabel("월", { exact: true }).fill("8");
@@ -165,11 +188,28 @@ async function fillOrder(page, startUrl) {
   await page.getByRole("checkbox", { name: /개인정보 수집·이용 동의/ }).check();
   await page.getByRole("button", { name: "무료 풀이 보기" }).click();
   await page.getByRole("heading", { name: "무료 미리보기" }).waitFor();
+  if (checkReportWording) {
+    await checkWording(page, "입금 확인일부터 1년 동안 다시 볼 수 있어요.");
+  }
   await page.getByRole("button", { name: "결과지 주문하기" }).click();
   await page
     .getByRole("heading", { name: "결과지 주문", exact: true })
     .waitFor();
   await page.getByText(/주문한 뒤 24시간 안에 입금/).waitFor();
+  if (checkReportWording) {
+    await checkWording(
+      page,
+      "결과지를 열람할 수 있게 되기 전까지 취소를 요청하면 전액 환불해 드려요. 결과지를 열람할 수 있게 되면 청약철회가 제한될 수 있어요.",
+    );
+    await checkWording(
+      page,
+      "입금 확인일부터 1년 동안 다시 볼 수 있어요. 입금자명은 입금 확인일부터 1년 뒤 파기해요. 결제 기록은 법에 따라 5년",
+    );
+    await checkWording(
+      page,
+      "결과지를 만들지 못하면 다시 만들어 드리거나 환불해 드려요.",
+    );
+  }
   await page.getByLabel("이름", { exact: true }).fill("모형 주문자");
   assert.equal(
     await page.getByLabel("입금자명", { exact: true }).inputValue(),
@@ -360,7 +400,11 @@ try {
     const page = await context.newPage();
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
-    await fillOrder(page, startUrl);
+    if (width === 360) {
+      assert.equal((await page.goto(`${base}/ai-saju`)).status(), 200);
+      await checkWording(page, "입금 확인일부터 1년 다시 보기");
+    }
+    await fillOrder(page, startUrl, width === 360);
     await page.getByLabel("입금자명", { exact: true }).fill(" 모형 입금자 ");
     await page.getByRole("button", { name: "결과지 주문하기" }).click();
     const receipt = page.locator("section").filter({

@@ -602,10 +602,10 @@ export function PayStep({
       <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-4">
         <h2 className="text-subtitle">청약철회·환불 안내</h2>
         <p className="text-label">
-          결과지는 입금 확인 후 만들어지는 디지털 콘텐츠예요.{" "}
+          결과지를 열람할 수 있게 되기 전까지 취소를 요청하면 전액 환불해
+          드려요.{" "}
           <b>
-            결과지 제공이 시작되면 전자상거래법에 따라 청약철회(결제 취소)가
-            제한돼요.
+            결과지를 열람할 수 있게 되면 청약철회가 제한될 수 있어요.
           </b>
         </p>
         <p className="text-label">
@@ -667,7 +667,10 @@ export function PayStep({
           <dt className="font-bold">목적</dt>
           <dd>결과지 작성, 다시 보기, 주문 확인</dd>
           <dt className="font-bold">보관</dt>
-          <dd>결제 후 1년. 결제 기록은 법에 따라 5년</dd>
+          <dd>
+            입금 확인일부터 1년 동안 다시 볼 수 있어요. 입금자명은 입금
+            확인일부터 1년 뒤 파기해요. 결제 기록은 법에 따라 5년
+          </dd>
         </dl>
         <p className="mt-2 ml-8 text-caption text-muted">
           동의해야 주문할 수 있어요.

@@ -1,5 +1,6 @@
 "use client";
 
+import { MoveHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useLinkStatus } from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -108,9 +109,22 @@ function MenuLinks({
   onSelect?: (href: string | null) => void;
 }) {
   const pathIndex = pathname === undefined ? -1 : selectedMenuIndex(pathname);
+  const menuRef = useRef<HTMLElement>(null);
+  const [overflows, setOverflows] = useState(false);
   const press = useRef<{ href: string; x: number; y: number } | null>(null);
   const visualHref =
     pendingHref ?? (pathIndex >= 0 ? visibleMenus[pathIndex][1] : null);
+
+  useEffect(() => {
+    const row = menuRef.current?.querySelector(".admin-menu-links");
+    if (!row) return;
+    const observer = new ResizeObserver(() => {
+      setOverflows(row.scrollWidth > row.clientWidth);
+    });
+    observer.observe(row);
+    for (const link of row.children) observer.observe(link);
+    return () => observer.disconnect();
+  }, []);
 
   function select(href: string) {
     press.current = null;
@@ -137,6 +151,7 @@ function MenuLinks({
 
   return (
     <nav
+      ref={menuRef}
       aria-label="관리자 메뉴"
       className="border-b border-border px-4 @3xl/app:px-6"
       onPointerMove={moveTab}
@@ -145,7 +160,7 @@ function MenuLinks({
         onSelect?.(null);
       }}
     >
-      <DragRow selectedIndex={pathIndex}>
+      <DragRow selectedIndex={pathIndex} containerClassName="admin-menu-links">
         {visibleMenus.map(([label, href, prefetch]) => {
           const selected = href === visualHref;
           return (
@@ -163,6 +178,12 @@ function MenuLinks({
           );
         })}
       </DragRow>
+      {overflows && (
+        <p className="flex items-center justify-end gap-1 py-1 text-caption text-muted">
+          <MoveHorizontal aria-hidden="true" className="size-4 shrink-0" />
+          옆으로 밀어 메뉴 보기
+        </p>
+      )}
     </nav>
   );
 }

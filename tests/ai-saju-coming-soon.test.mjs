@@ -140,14 +140,11 @@ test("스위치가 꺼진 준비 중 화면은 검색에 올리지 않는다", (
   assert.match(meta, /if \(!isAiSajuEnabled\(\)\)/);
   assert.match(meta, /robots:\s*\{\s*index:\s*false,\s*follow:\s*false\s*\}/);
   const enabled = meta.slice(meta.lastIndexOf("return {"));
-  assert.match(
-    enabled,
-    /return \{ title: `AI 사주 \| \$\{siteConfig\.name\}` \}/,
-  );
+  assert.match(enabled, /alternates: \{ canonical: url \}/);
   assert.equal(enabled.includes("robots"), false);
 });
 
-test("사이트맵은 스위치가 켜지면 /ai-saju만 담고 꺼지면 뺀다", () => {
+test("사이트맵은 공개 후보 주소만 유지하고 꺼지면 AI 사주 주소를 모두 뺀다", () => {
   const sitemap = load("../lib/sitemap/entries.ts");
   const sample = [
     { url: "https://angelsaju.com/" },
@@ -170,9 +167,13 @@ test("사이트맵은 스위치가 켜지면 /ai-saju만 담고 꺼지면 뺀다
     1,
   );
   assert.equal(enabled.includes("https://angelsaju.com/ai-saju"), true);
-  assert.equal(
-    enabled.some((url) => new URL(url).pathname.startsWith("/ai-saju/")),
-    false,
+  assert.deepEqual(
+    enabled.filter((url) => new URL(url).pathname.startsWith("/ai-saju/")),
+    [
+      "https://angelsaju.com/ai-saju/start/newyear",
+      "https://angelsaju.com/ai-saju/chat",
+      "https://angelsaju.com/ai-saju/characters/mago",
+    ],
   );
   assert.equal(enabled.includes("https://angelsaju.com/ai-saju-extra"), true);
   assert.deepEqual(
@@ -201,11 +202,6 @@ test("사이트맵은 스위치가 켜지면 /ai-saju만 담고 꺼지면 뺀다
   assert.equal(
     on.some((url) => new URL(url).pathname.startsWith("/ai-saju/")),
     false,
-  );
-  const entriesSource = read("lib/sitemap/entries.ts");
-  assert.match(
-    entriesSource,
-    /대화 탭\(\/ai-saju\/chat\)은 2027-01-31 공식 오픈이라 사이트맵에 넣지 않는다\./,
   );
   const route = read("app/sitemap.ts");
   assert.match(route, /withoutDisabledAiSajuUrls\(/);

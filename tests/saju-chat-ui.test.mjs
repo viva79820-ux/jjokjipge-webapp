@@ -106,6 +106,10 @@ function renderRoom(props) {
 }
 
 const reason = "가을에 물길을 따라 움직이면 좋아요.";
+const validity =
+  "입금 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.";
+const refund =
+  "14일 안에 사용한 질문이 없으면 전액, 일부 사용했다면 청약철회 기간 안에 답변을 받지 않은 질문 수에 비례해 환불해 드려요.";
 
 test("잘못된 상담사 키는 찾지 않고 스위치가 꺼지면 풀이로 보낸다", () => {
   assert.match(page, /params: Promise<\{ character: string \}>/);
@@ -173,7 +177,7 @@ test("잠긴 답에는 이유 문장을 그리지 않는다", () => {
     ],
   });
   assert.match(html, /이어서 답변 받기/);
-  assert.match(html, /질문을 하나도 안 쓰면 14일 안에 전액 환불/);
+  assert.ok(html.includes(refund));
   assert.equal(html.includes(reason), false);
   assert.equal(html.includes("가을은 아직 이르다."), false);
   assert.equal(html.includes("지금 자리에서 실력을 쌓아라."), false);
@@ -225,7 +229,7 @@ test("잠긴 답에는 이유 문장을 그리지 않는다", () => {
   });
   assert.match(archive, /이어서 답변 받기/);
   assert.match(archive, /무료 답변 · 한 줄/);
-  assert.match(archive, /질문을 하나도 안 쓰면 14일 안에 전액 환불/);
+  assert.ok(archive.includes(refund));
   assert.match(archive, /href="\/ai-saju\/chat\/history"/);
   assert.match(archive, /aria-label="대화 목록"/);
   assert.match(archive, /이전 방 질문/);
@@ -421,15 +425,25 @@ test("추천 질문은 캐릭터마다 suggested.ts와 같다", () => {
   assert.equal(seonnyeo.includes("요즘 왜 이렇게 힘들까요?"), false);
 });
 
-test("상담권 안내는 14일이고 질문 입력창에 개인정보 안내가 있다", () => {
+test("상담권의 발급일 기준과 환불 범위, 질문 입력창의 개인정보 안내를 표시한다", () => {
   const picker = read("app/(site)/ai-saju/chat/page.tsx");
   const notice =
     "이름·연락처, 다른 사람의 개인정보나 건강처럼 민감한 내용은 적지 마세요.";
-  assert.match(picker, /9,900원 · 질문 10개 · 결제 후 14일/);
+  assert.ok(picker.replace(/\s+/g, " ").includes(`9,900원. ${validity}`));
   assert.equal(picker.includes("7일"), false);
-  assert.match(room, /결제 후 14일/);
-  assert.match(room, /질문을 하나도 안 쓰면 14일 안에 전액 환불/);
+  assert.doesNotMatch(picker + room, /결제 후 14일/);
   assert.equal(room.includes("7일"), false);
+
+  for (const state of ["free_used", "pass_empty"]) {
+    const html = renderRoom({
+      character: "mago",
+      state,
+      suggestedQuestions: [],
+      messages: [],
+    });
+    assert.ok(html.includes(validity), state);
+    assert.ok(html.includes(refund), state);
+  }
 
   for (const state of ["ready", "pass_active"]) {
     const html = renderRoom({

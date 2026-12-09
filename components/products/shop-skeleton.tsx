@@ -26,6 +26,7 @@ export function ShopDetailSkeleton() {
   return (
     <div role="status" className="space-y-7" data-shop-detail-skeleton="">
       <p className="sr-only">상품을 불러오고 있습니다.</p>
+      <div aria-hidden="true" className="h-11" />
       <div
         aria-hidden="true"
         className="aspect-square w-full rounded-card bg-surface-muted"
