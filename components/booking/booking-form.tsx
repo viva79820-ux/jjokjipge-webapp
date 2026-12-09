@@ -19,10 +19,7 @@ import type { BookingState } from "@/lib/reservations/types";
 import type { Counselor } from "@/lib/data/counselors";
 import { bookingConfig } from "@/lib/booking-config";
 import { dateLabel, timeLabel, type Slot } from "@/lib/booking-time";
-import {
-  OpeningPriceLabel,
-  PercentPrice,
-} from "@/components/counselor/product-price";
+import { PercentPrice } from "@/components/counselor/product-price";
 import {
   phoneConsultPriceView,
   phoneConsultTimeNote,
@@ -238,10 +235,7 @@ export function BookingForm({
                 <span className="block wrap-anywhere font-bold">
                   {item.name}
                 </span>
-                {priceView.offer?.kind === "opening" ? (
-                  <OpeningPriceLabel label={priceView.offer.label} />
-                ) : null}
-                {priceView.offer?.kind === "percent" ? (
+                {priceView.offer ? (
                   <span className="mt-2 block">
                     <PercentPrice offer={priceView.offer} align="start" />
                   </span>
@@ -531,12 +525,7 @@ export function BookingForm({
             {dateLabel(date)} ·{" "}
             {startsAt ? timeLabel(startsAt) : "시간을 선택해 주세요."}
           </p>
-          {summary.offer?.kind === "opening" ? (
-            <p className="mt-1 text-caption text-muted">
-              {summary.offer.label}
-            </p>
-          ) : null}
-          {summary.offer?.kind === "percent" ? (
+          {summary.offer ? (
             <p className="mt-1 text-caption text-muted">
               <span className="line-through">
                 {won(summary.offer.listPrice)}

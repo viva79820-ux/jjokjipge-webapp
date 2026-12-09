@@ -5,10 +5,7 @@ import Link from "next/link";
 import { Phone } from "lucide-react";
 import { appFixedBarClass } from "@/lib/app-frame";
 import { syncBookingSpace } from "@/components/counselor/counselor-detail-frame";
-import {
-  OpeningPriceLabel,
-  PercentPrice,
-} from "@/components/counselor/product-price";
+import { PercentPrice } from "@/components/counselor/product-price";
 import {
   phoneConsultPriceView,
   phoneConsultTimeNote,
@@ -91,11 +88,8 @@ function ProductPicker({
                     <span className="block text-base font-bold wrap-anywhere">
                       {product.name}
                     </span>
-                    {priceView.offer?.kind === "opening" ? (
-                      <OpeningPriceLabel label={priceView.offer.label} />
-                    ) : null}
                   </span>
-                  {priceView.offer?.kind === "percent" ? (
+                  {priceView.offer ? (
                     <PercentPrice offer={priceView.offer} />
                   ) : (
                     <span className="shrink-0 text-price font-extrabold text-pink">

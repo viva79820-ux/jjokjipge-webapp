@@ -4,7 +4,7 @@ export function PercentPrice({
   offer,
   align = "end",
 }: {
-  offer: Extract<PhoneConsultOffer, { kind: "percent" }>;
+  offer: PhoneConsultOffer;
   align?: "start" | "end";
 }) {
   const alignClass =
@@ -25,14 +25,6 @@ export function PercentPrice({
       <span aria-hidden="true" className="text-fine font-bold text-brand-deep">
         {offer.percent}%
       </span>
-    </span>
-  );
-}
-
-export function OpeningPriceLabel({ label }: { label: string }) {
-  return (
-    <span className="mt-0.5 block text-caption text-muted wrap-anywhere">
-      {label}
     </span>
   );
 }

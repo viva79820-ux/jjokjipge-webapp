@@ -7,8 +7,6 @@ export const phoneConsultCounselorIds = {
 
 export const phoneConsultTimeNote = "※개인상담샘에 따라 시간은 달라집니다";
 
-export const tarotOpeningLabel = "예정 정상가 10,000원 · 오픈가 8,000원";
-
 const counselorIds = new Set<string>(Object.values(phoneConsultCounselorIds));
 
 const percentOffers = [
@@ -24,30 +22,21 @@ const percentOffers = [
     salePrice: 56000,
     percent: 20,
   },
+  {
+    name: "타로 1셔플",
+    listPrice: 10000,
+    salePrice: 8000,
+    percent: 20,
+  },
 ] as const;
 
-const openingOffer = {
-  name: "타로 1셔플",
-  plannedPrice: 10000,
-  openingPrice: 8000,
-  label: tarotOpeningLabel,
-} as const;
-
-export type PhoneConsultOffer =
-  | {
-      kind: "percent";
-      name: (typeof percentOffers)[number]["name"];
-      listPrice: number;
-      salePrice: number;
-      percent: 20;
-    }
-  | {
-      kind: "opening";
-      name: typeof openingOffer.name;
-      plannedPrice: typeof openingOffer.plannedPrice;
-      openingPrice: typeof openingOffer.openingPrice;
-      label: typeof openingOffer.label;
-    };
+export type PhoneConsultOffer = {
+  kind: "percent";
+  name: (typeof percentOffers)[number]["name"];
+  listPrice: number;
+  salePrice: number;
+  percent: 20;
+};
 
 export function won(price: number) {
   return `${price.toLocaleString("ko-KR")}원`;
@@ -58,14 +47,9 @@ export function phoneConsultOffer(
   product: { name: string; price: number },
 ): PhoneConsultOffer | null {
   if (!counselorIds.has(counselorId)) return null;
-  const percent = percentOffers.find((item) => item.name === product.name);
-  if (percent) {
-    if (product.price !== percent.salePrice) return null;
-    return { kind: "percent", ...percent };
-  }
-  if (product.name !== openingOffer.name) return null;
-  if (product.price !== openingOffer.openingPrice) return null;
-  return { kind: "opening", ...openingOffer };
+  const offer = percentOffers.find((item) => item.name === product.name);
+  if (!offer || product.price !== offer.salePrice) return null;
+  return { kind: "percent", ...offer };
 }
 
 export function phoneConsultPriceView(
