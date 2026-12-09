@@ -97,7 +97,7 @@ export function CharacterIntro({
           {preview ? (
             <Link
               href={preview.href}
-              className={`inline-flex h-13 w-full cursor-pointer items-center justify-center rounded-full bg-brand px-5 text-body font-bold text-on-brand ${focus}`}
+              className={`inline-flex min-h-13 w-full cursor-pointer items-center justify-center rounded-full bg-brand px-5 py-2 text-center text-body font-bold text-on-brand ${focus}`}
             >
               {preview.label}
             </Link>

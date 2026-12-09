@@ -4,7 +4,13 @@
 // 저장하는 값은 주문의 birth_input과 같은 SajuInput이고, 검증도 calculateSaju와
 // sajuErrorMessage를 쓴다. 이름과 휴대폰은 받지 않는다.
 
-import { useState, type FormEvent } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { sajuErrorMessage } from "@/lib/ai-saju/order-rules";
@@ -13,6 +19,9 @@ import type { SajuError, SajuInput } from "@/lib/saju/types";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+const radioFocus =
+  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
 
 const fieldClass =
   "h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground placeholder:text-muted disabled:bg-background";
@@ -35,6 +44,7 @@ type FieldErrors = {
   gender?: string;
   date?: string;
   time?: string;
+  input?: keyof BirthDraft;
 };
 
 function emptyDraft(): BirthDraft {
@@ -91,10 +101,10 @@ function birthInputFrom(
   };
 }
 
-function FieldError({ message }: { message?: string }) {
+function FieldError({ id, message }: { id?: string; message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="text-caption text-error">
+    <p id={id} role="alert" className="text-caption text-error">
       {message}
     </p>
   );
@@ -114,8 +124,19 @@ export function ChatBirthForm({
 }) {
   const [draft, setDraft] = useState(emptyDraft);
   const [errors, setErrors] = useState<FieldErrors>({});
+  const errorId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
   const closed = !onSubmit;
   const leapMonthVisible = draft.calendar === "lunar";
+
+  useLayoutEffect(() => {
+    if (!errors.input) return;
+    const input = formRef.current?.querySelector<HTMLInputElement>(
+      `input[name="${errors.input}"]`,
+    );
+    input?.focus({ preventScroll: true });
+    input?.closest("fieldset")?.scrollIntoView({ block: "center" });
+  }, [errors]);
 
   function update(patch: Partial<BirthDraft>) {
     setDraft((current) => {
@@ -129,6 +150,7 @@ export function ChatBirthForm({
     event.preventDefault();
     if (!onSubmit || pending) return;
     const nextErrors: FieldErrors = {};
+    let invalidInput: keyof BirthDraft = "gender";
     const gender = draft.gender;
     const birth = birthInputFrom(draft);
     if (!birth.ok) {
@@ -137,17 +159,45 @@ export function ChatBirthForm({
           ? "time"
           : "date";
       nextErrors[field] = sajuErrorMessage(birth.error);
+      if (field === "time") {
+        const hour = wholeNumber(draft.hour);
+        invalidInput = draft.timeUnknown
+          ? "timeUnknown"
+          : birth.error === "nonexistent_time" ||
+              hour === null ||
+              hour < 0 ||
+              hour > 23
+            ? "hour"
+            : "minute";
+      } else {
+        const month = wholeNumber(draft.month);
+        if (birth.error === "invalid_leap_month") {
+          invalidInput = "leapMonth";
+        } else if (
+          birth.error === "out_of_range" ||
+          wholeNumber(draft.year) === null
+        ) {
+          invalidInput = "year";
+        } else {
+          invalidInput =
+            month === null || month < 1 || month > 12 ? "month" : "day";
+        }
+      }
     }
     if (gender !== "female" && gender !== "male") {
       nextErrors.gender = GENDER_REQUIRED;
     }
+    if (!birth.ok || gender === "") {
+      setErrors({ ...nextErrors, input: invalidInput });
+      return;
+    }
     setErrors(nextErrors);
-    if (!birth.ok || gender === "") return;
     await onSubmit(gender, birth.value);
   }
 
   return (
     <form
+      ref={formRef}
       autoComplete="off"
       className="flex flex-col gap-4"
       onSubmit={handleSubmit}
@@ -156,7 +206,10 @@ export function ChatBirthForm({
         사주 정보를 먼저 입력해 주세요
       </h2>
       <div className="flex flex-col gap-5.5 rounded-card border border-border bg-surface px-4 py-5">
-        <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
+        <fieldset
+          aria-describedby={errors.date ? `${errorId}-date` : undefined}
+          className="m-0 min-w-0 flex flex-col gap-2.5 border-0 p-0"
+        >
           <legend className="p-0 text-label font-bold">생년월일</legend>
           <div
             role="group"
@@ -173,7 +226,7 @@ export function ChatBirthForm({
               return (
                 <label
                   key={value}
-                  className={`flex h-11 cursor-pointer items-center justify-center rounded-full text-label ${focus} ${selected ? "bg-brand font-bold text-on-brand" : "bg-transparent font-semibold text-brand-deep"}`}
+                  className={`relative flex h-11 cursor-pointer items-center justify-center rounded-full text-label ${radioFocus} ${selected ? "bg-brand font-bold text-on-brand" : "bg-transparent font-semibold text-brand-deep"}`}
                 >
                   <input
                     type="radio"
@@ -235,9 +288,12 @@ export function ChatBirthForm({
               음력을 고르면 ‘윤달’ 선택이 나타나요.
             </p>
           )}
-          <FieldError message={errors.date} />
+          <FieldError id={`${errorId}-date`} message={errors.date} />
         </fieldset>
-        <fieldset className="m-0 flex flex-col gap-2.5 border-0 p-0">
+        <fieldset
+          aria-describedby={errors.time ? `${errorId}-time` : undefined}
+          className="m-0 min-w-0 flex flex-col gap-2.5 border-0 p-0"
+        >
           <legend className="p-0 text-label font-bold">태어난 시간</legend>
           <div
             className={`grid grid-cols-2 gap-2 ${draft.timeUnknown ? "opacity-45" : ""}`}
@@ -263,7 +319,7 @@ export function ChatBirthForm({
               onChange={(event) => update({ minute: event.target.value })}
             />
           </div>
-          <label className="flex h-11 items-center gap-2 rounded-input bg-brand-soft px-3 text-body font-bold text-brand-deep">
+          <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-input bg-brand-soft px-3 py-2 text-body font-bold text-brand-deep">
             <input
               type="checkbox"
               name="timeUnknown"
@@ -271,16 +327,19 @@ export function ChatBirthForm({
               onChange={(event) =>
                 update({ timeUnknown: event.target.checked })
               }
-              className="size-5 accent-brand"
+              className="size-5 shrink-0 accent-brand"
             />
             태어난 시간을 몰라요
           </label>
           <p className="text-caption text-muted">
             시간을 모르면 시주를 빼고 풀이해요.
           </p>
-          <FieldError message={errors.time} />
+          <FieldError id={`${errorId}-time`} message={errors.time} />
         </fieldset>
-        <fieldset className="m-0 border-0 p-0">
+        <fieldset
+          aria-describedby={errors.gender ? `${errorId}-gender` : undefined}
+          className="m-0 min-w-0 border-0 p-0"
+        >
           <legend className="p-0 text-label font-bold">성별</legend>
           <div className="grid grid-cols-2 gap-2">
             {(
@@ -293,7 +352,7 @@ export function ChatBirthForm({
               return (
                 <label
                   key={value}
-                  className={`flex h-12 cursor-pointer items-center justify-center rounded-input text-body ${focus} ${selected ? "border-2 border-brand bg-brand-soft font-extrabold text-brand-deep" : "border border-border bg-surface font-semibold text-muted"}`}
+                  className={`relative flex h-12 cursor-pointer items-center justify-center rounded-input text-body ${radioFocus} ${selected ? "border-2 border-brand bg-brand-soft font-extrabold text-brand-deep" : "border border-border bg-surface font-semibold text-muted"}`}
                 >
                   <input
                     type="radio"
@@ -308,7 +367,7 @@ export function ChatBirthForm({
               );
             })}
           </div>
-          <FieldError message={errors.gender} />
+          <FieldError id={`${errorId}-gender`} message={errors.gender} />
         </fieldset>
       </div>
       <p className="text-caption text-muted">

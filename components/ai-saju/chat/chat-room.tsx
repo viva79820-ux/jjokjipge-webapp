@@ -336,6 +336,7 @@ export function ChatRoom({
   const backHref = readOnly ? "/ai-saju/chat/history" : "/ai-saju/chat";
   const backLabel = readOnly ? "대화 목록" : "뒤로";
   const purchase = isMember && !readOnly ? passPurchase : undefined;
+  const enteringBirth = state === "need_birth" && !readOnly;
   const asking =
     !readOnly &&
     (state === "ready" || state === "pass_active") &&
@@ -363,8 +364,10 @@ export function ChatRoom({
   }
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, pendingQuestion]);
+    if (!enteringBirth) {
+      bottomRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [enteringBirth, messages, pendingQuestion]);
 
   return (
     <div
@@ -372,7 +375,9 @@ export function ChatRoom({
       data-chat-state={state}
       className="flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep"
     >
-      <header className="sticky top-[var(--spacing-site-header)] z-20 flex h-16 items-center gap-2 border-b border-border bg-surface px-2">
+      <header
+        className={`flex items-center gap-2 border-b border-border bg-surface px-2 ${enteringBirth ? "min-h-16 py-2" : "sticky top-[var(--spacing-site-header)] z-20 h-16"}`}
+      >
         <Link
           href={backHref}
           aria-label={backLabel}
@@ -395,7 +400,7 @@ export function ChatRoom({
             첫 답 한 줄 무료 · 이어지는 답은 상담권이 필요해요
           </p>
         ) : null}
-        {state === "need_birth" && !readOnly ? (
+        {enteringBirth ? (
           <section aria-label="사주 정보 입력">
             <ChatBirthForm
               onSubmit={onBirthSubmit}
@@ -492,7 +497,7 @@ export function ChatRoom({
           AI가 만든 참고용 답변이며 전화상담을 대체하지 않습니다.
         </p>
       </div>
-      {readOnly ? null : (
+      {!readOnly && !enteringBirth ? (
         <Composer
           state={state}
           draft={draft}
@@ -504,7 +509,7 @@ export function ChatRoom({
           onDraft={updateDraft}
           onSend={send}
         />
-      )}
+      ) : null}
     </div>
   );
 }
@@ -681,12 +686,7 @@ function Composer({
   onDraft: (value: string) => void;
   onSend: (text: string) => void;
 }) {
-  const placeholder =
-    state === "need_birth"
-      ? "사주 정보를 먼저 입력해 주세요"
-      : inputDisabled
-        ? "대화 준비 중"
-        : "질문을 입력해 주세요";
+  const placeholder = inputDisabled ? "대화 준비 중" : "질문을 입력해 주세요";
 
   return (
     <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-auto border-t border-border bg-surface px-4 pt-3 pb-4">
