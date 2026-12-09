@@ -4,7 +4,7 @@ import {
   AdminPageSkeleton,
   gateAdminPage,
 } from "@/components/admin/admin-skeleton";
-import { NoticeDetailPage } from "@/components/notices/pages";
+import { NoticeEditorPage } from "@/components/notices/editor-page";
 import type { Query } from "@/lib/notices/rules";
 
 type Props = {
@@ -24,5 +24,5 @@ export default function Page(props: Props) {
 
 async function Body(props: Props) {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
-  return <NoticeDetailPage {...props} admin />;
+  return <NoticeEditorPage {...props} />;
 }

@@ -95,8 +95,8 @@ const pageGates = [
     ["ProductEditorPage"],
   ],
   ["app/admin/(panel)/notices/page.tsx", "Body", ["NoticeListPage"]],
-  ["app/admin/(panel)/notices/new/page.tsx", "Body", ["NoticeDetailPage"]],
-  ["app/admin/(panel)/notices/[id]/page.tsx", "Body", ["NoticeDetailPage"]],
+  ["app/admin/(panel)/notices/new/page.tsx", "Body", ["NoticeEditorPage"]],
+  ["app/admin/(panel)/notices/[id]/page.tsx", "Body", ["NoticeEditorPage"]],
   ["app/admin/(panel)/counselors/page.tsx", "Body", ["CounselorAdminListPage"]],
   [
     "app/admin/(panel)/counselors/new/page.tsx",
@@ -168,7 +168,7 @@ const componentGates = [
     ["adminProductDetail"],
   ],
   ["components/notices/pages.tsx", "NoticeListPage", ["noticeList"]],
-  ["components/notices/pages.tsx", "NoticeDetailPage", ["noticeDetail"]],
+  ["components/notices/editor-page.tsx", "NoticeEditorPage", ["noticeDetail"]],
   [
     "components/admin/counselors/pages.tsx",
     "CounselorAdminListPage",
@@ -194,7 +194,11 @@ const componentGates = [
     "AdminContentListPage",
     ["adminContentList"],
   ],
-  ["components/contents/pages.tsx", "AdminContentEditorPage", ["adminContent"]],
+  [
+    "components/contents/editor-page.tsx",
+    "AdminContentEditorPage",
+    ["adminContent"],
+  ],
   ["components/classes/pages.tsx", "ClassListPage", ["adminClassList"]],
   [
     "components/classes/editor-page.tsx",

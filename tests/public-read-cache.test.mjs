@@ -279,7 +279,6 @@ test("손님 목록은 10개, 관리자 목록은 20개로 나눈다", async () 
   );
   const adminPage = pagesSource.slice(
     pagesSource.indexOf("export async function AdminContentListPage"),
-    pagesSource.indexOf("export async function AdminContentEditorPage"),
   );
   assert.match(publicPage, /result\.count \/ publicPageSize/);
   assert.equal(publicPage.includes("adminPageSize"), false);
