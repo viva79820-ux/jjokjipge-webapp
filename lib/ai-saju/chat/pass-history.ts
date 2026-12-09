@@ -32,9 +32,10 @@ type UnissuedOrderRow = BankOrderRow | { id: string; payment_status: "paid" };
 
 function toBankOrderItem(row: BankOrderRow, now: number) {
   const isPending = row.payment_status === "pending";
+  const isOverdue = isPending && Date.parse(row.deposit_due_at) <= now;
   const status = isPending
-    ? Date.parse(row.deposit_due_at) <= now
-      ? "입금 기한 지남(확인 중)"
+    ? isOverdue
+      ? "입금 기한 지남"
       : "입금 대기"
     : "미입금 취소";
 
@@ -45,6 +46,7 @@ function toBankOrderItem(row: BankOrderRow, now: number) {
     depositorName: row.depositor_name,
     depositDueAt: row.deposit_due_at,
     status,
+    isOverdue,
     canViewDepositGuide: isPending,
   };
 }

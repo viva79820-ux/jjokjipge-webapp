@@ -303,6 +303,7 @@ test("본인 무통장 주문의 입금 상태와 안내 링크 조건을 반환
     depositorName: "가상입금자",
     depositDueAt,
     status: "입금 대기",
+    isOverdue: false,
     canViewDepositGuide: true,
   });
   assert.deepEqual(
@@ -313,7 +314,7 @@ test("본인 무통장 주문의 입금 상태와 안내 링크 조건을 반환
     ]),
     [
       [pendingBankId, "입금 대기", true],
-      [overdueBankId, "입금 기한 지남(확인 중)", true],
+      [overdueBankId, "입금 기한 지남", true],
       [cancelledBankId, "미입금 취소", false],
     ],
   );
@@ -329,7 +330,8 @@ test("입금 기한과 현재 시각이 같으면 기한 지남으로 표시한�
   t.mock.method(Date, "now", () => Date.parse(depositDueAt));
   const { bankOrders } = await model().load();
   const order = bankOrders.find(({ id }) => id === pendingBankId);
-  assert.equal(order.status, "입금 기한 지남(확인 중)");
+  assert.equal(order.status, "입금 기한 지남");
+  assert.equal(order.isOverdue, true);
   assert.equal(order.canViewDepositGuide, true);
 });
 

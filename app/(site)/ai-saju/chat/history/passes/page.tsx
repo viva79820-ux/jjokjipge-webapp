@@ -114,12 +114,17 @@ async function PassHistory() {
               <PassTime value={order.depositDueAt} />
             </dd>
           </dl>
+          {order.isOverdue && (
+            <p className="text-body text-muted">
+              이미 입금하셨다면 확인 후 발급해 드려요.
+            </p>
+          )}
           {order.canViewDepositGuide && (
             <Button
               href={`/ai-saju/chat/orders/${order.id}`}
               variant="secondary"
             >
-              입금 안내 보기
+              주문 상태 보기
             </Button>
           )}
         </li>
