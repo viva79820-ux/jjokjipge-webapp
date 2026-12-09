@@ -163,7 +163,7 @@ const componentGates = [
   ],
   ["components/products/pages.tsx", "ProductListPage", ["adminProductList"]],
   [
-    "components/products/pages.tsx",
+    "components/products/editor-page.tsx",
     "ProductEditorPage",
     ["adminProductDetail"],
   ],
@@ -196,7 +196,11 @@ const componentGates = [
   ],
   ["components/contents/pages.tsx", "AdminContentEditorPage", ["adminContent"]],
   ["components/classes/pages.tsx", "ClassListPage", ["adminClassList"]],
-  ["components/classes/pages.tsx", "ClassEditorPage", ["adminClassDetail"]],
+  [
+    "components/classes/editor-page.tsx",
+    "ClassEditorPage",
+    ["adminClassDetail"],
+  ],
 ];
 
 const dataFns = [
