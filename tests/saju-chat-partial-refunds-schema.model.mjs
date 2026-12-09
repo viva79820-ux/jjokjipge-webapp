@@ -49,6 +49,7 @@ before(async () => {
     create role authenticated;
     create role service_role bypassrls;
     create table auth.users (id uuid primary key);
+    grant usage on schema private to service_role;
     create function private.is_admin() returns boolean language sql as 'select false';
     create function private.set_updated_at() returns trigger language plpgsql
     as $$ begin new.updated_at = now(); return new; end; $$;
@@ -64,7 +65,9 @@ before(async () => {
     "20261208130000_saju_chat_full_refund",
     "20261208150000_saju_chat_allow_character_keys",
     "20261209100000_saju_chat_pass_uses",
+    "20261209110000_saju_characters",
     "20261209150000_saju_chat_partial_refunds",
+    "20261209170000_saju_chat_bank_transfer",
   ]) {
     await admin.query(
       readFileSync(
