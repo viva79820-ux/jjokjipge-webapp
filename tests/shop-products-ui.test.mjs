@@ -930,6 +930,23 @@ test("저장소 조회와 수정 버전을 구분하고 재확인은 사진을 �
   assert.equal(api.world.products[0].image_path, otherPhoto);
 });
 
+test("관리자 상품 편집은 배송 없는 상품의 상담 정보 수집을 안내한다", () => {
+  const editor = readFileSync(
+    new URL("components/products/editor.tsx", root),
+    "utf8",
+  );
+  assert.match(
+    editor,
+    /aria-describedby=\{`\$\{prefix\}-requires_shipping-hint`\}/,
+  );
+  assert.match(editor, /id=\{`\$\{prefix\}-requires_shipping-hint`\}/);
+  assert.match(editor, /배송 없는 상품\(타로 상담 등\)/);
+  assert.match(
+    editor,
+    /타로 상담처럼 주문 때 생년월일·질문 등 상담 정보를 받는 상품만\s+선택하세요\. 체크하면 주문서에서 상담 정보와 동의를 받습니다\./,
+  );
+});
+
 test("고객 화면 문구에 구매 버튼을 만들지 않는다", () => {
   const pages = readFileSync(
     new URL("components/products/pages.tsx", root),
