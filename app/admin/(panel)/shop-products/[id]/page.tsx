@@ -4,7 +4,7 @@ import {
   AdminPageSkeleton,
   gateAdminPage,
 } from "@/components/admin/admin-skeleton";
-import { ProductEditorPage } from "@/components/products/pages";
+import { ProductEditorPage } from "@/components/products/editor-page";
 import type { ProductQuery } from "@/lib/products/rules";
 
 type Props = {

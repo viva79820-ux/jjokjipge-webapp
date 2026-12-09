@@ -3,7 +3,6 @@ import { Phone } from "lucide-react";
 import type { Counselor } from "@/lib/data/counselors";
 import { consultPriceLabel } from "@/lib/counselors/display";
 import { counselorHeading, displayChips } from "@/lib/counselors/rules";
-import { consultListPhotoSizes } from "@/lib/images";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { CounselorName } from "./name";
@@ -29,7 +28,7 @@ export function ConsultListCard({ counselor }: { counselor: Counselor }) {
           <CounselorPhoto
             src={counselor.imageUrl}
             alt={`${heading} 사진`}
-            sizes={consultListPhotoSizes}
+            sizes="(min-resolution: 3dppx) 85px, 112px"
             imageClassName="object-cover object-[center_18%]"
             className="size-28 rounded-xl"
           />

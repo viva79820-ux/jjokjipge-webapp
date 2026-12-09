@@ -10,6 +10,8 @@ const productId = "20000000-0000-4000-8000-000000000001";
 const requestKey = "30000000-0000-4000-8000-000000000001";
 const userId = "10000000-0000-4000-8000-000000000002";
 const orderNo = "O-20261125-0001";
+const underageMessage =
+  "만 14세 미만은 법정대리인 동의가 필요해 온라인으로 주문할 수 없어요. 매장으로 문의해 주세요.";
 
 function load(file, adapters = {}) {
   const exports = {};
@@ -519,7 +521,7 @@ test("배송 없는 주문은 상담 정보 누락·형식 오류·동의 누락
   assert.deepEqual(tool.calls, []);
 });
 
-test("양력은 1900년부터 한국 날짜 기준 어제까지의 실제 날짜만 받는다", async () => {
+test("양력은 1900년부터 한국 날짜 기준 어제까지의 실제 날짜만 검증한다", async () => {
   const now = new Date("2026-12-08T15:00:00Z");
   for (const [birthYear, birthMonth, birthDay] of [
     ["1900", "2", "29"],
@@ -534,7 +536,6 @@ test("양력은 1900년부터 한국 날짜 기준 어제까지의 실제 날짜
   for (const [birthYear, birthMonth, birthDay] of [
     ["1900", "1", "1"],
     ["2000", "2", "29"],
-    ["2026", "12", "8"],
   ]) {
     const form = consultForm({ birthYear, birthMonth, birthDay });
     const parsed = await rules.parseOrderConsult(form, now);
@@ -547,11 +548,96 @@ test("양력은 1900년부터 한국 날짜 기준 어제까지의 실제 날짜
   }
 });
 
+test("양력 생일 전날에는 만 14세 미만이고 한국 자정부터 주문할 수 있다", async () => {
+  const form = consultForm({
+    birthYear: "2012",
+    birthMonth: "12",
+    birthDay: "9",
+  });
+  const before = await rules.parseOrderConsult(
+    form,
+    new Date("2026-12-08T14:59:59Z"),
+  );
+  assert.deepEqual(before, {
+    errors: { birthDay: underageMessage },
+    values: null,
+  });
+  const birthday = await rules.parseOrderConsult(
+    form,
+    new Date("2026-12-08T15:00:00Z"),
+  );
+  assert.deepEqual(birthday.errors, {});
+  assert.equal(birthday.values?.birthDate, "2012-12-09");
+});
+
+test("음력과 음력 윤달은 양력으로 환산한 생일부터 주문할 수 있다", async () => {
+  for (const [calendar, birthMonth, dayBefore] of [
+    ["lunar", "2", "2026-02-21"],
+    ["lunar_leap", "4", "2026-05-20"],
+  ]) {
+    const form = consultForm({
+      calendar,
+      birthYear: "2012",
+      birthMonth,
+      birthDay: "1",
+    });
+    const before = await rules.parseOrderConsult(
+      form,
+      new Date(`${dayBefore}T14:59:59Z`),
+    );
+    assert.deepEqual(before, {
+      errors: { birthDay: underageMessage },
+      values: null,
+    });
+    const birthday = await rules.parseOrderConsult(
+      form,
+      new Date(`${dayBefore}T15:00:00Z`),
+    );
+    assert.deepEqual(birthday.errors, {});
+    assert.equal(birthday.values?.birthDate, `2012-0${birthMonth}-01`);
+  }
+});
+
+test("만 14세 미만 상담 주문은 DB 조회와 주문 함수 호출 전에 거절한다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-12-08T15:00:00Z"),
+  });
+  const tool = harness({ products: [{ requires_shipping: false }] });
+  for (const [calendar, birthMonth, birthDay] of [
+    ["solar", "12", "10"],
+    ["lunar", "11", "1"],
+    ["lunar_leap", "2", "1"],
+  ]) {
+    const form = consultForm({
+      calendar,
+      birthYear: calendar === "lunar_leap" ? "2023" : "2012",
+      birthMonth,
+      birthDay,
+    });
+    assert.deepEqual(await tool.createOrder({}, form), {
+      errors: { birthDay: underageMessage },
+      message: rules.orderInputMessage,
+    });
+  }
+  assert.deepEqual(tool.reads, []);
+  assert.deepEqual(tool.calls, []);
+
+  const missingMode = consultForm({ birthYear: "2016" });
+  missingMode.delete("shippingMode");
+  assert.deepEqual(await tool.createOrder({}, missingMode), {
+    errors: { birthDay: underageMessage },
+    message: rules.orderInputMessage,
+  });
+  assert.deepEqual(tool.reads, ["orders", "products"]);
+  assert.deepEqual(tool.calls, []);
+});
+
 test("음력 2월 30일이 있는 해에는 입력한 날짜를 문자열로 상담 함수에 보낸다", async () => {
   const tool = harness({ products: [{ requires_shipping: false }] });
   const form = consultForm({
     calendar: "lunar",
-    birthYear: "2023",
+    birthYear: "2004",
     birthMonth: "2",
     birthDay: "30",
   });
@@ -559,7 +645,7 @@ test("음력 2월 30일이 있는 해에는 입력한 날짜를 문자열로 상
   const [[name, args]] = tool.calls;
   assert.equal(name, "create_shop_consult_order");
   assert.equal(args.p_calendar, "lunar");
-  assert.equal(args.p_birth_date, "2023-02-30");
+  assert.equal(args.p_birth_date, "2004-02-30");
 });
 
 test("없는 음력 날짜와 윤달은 주문 함수 호출 전에 막는다", async () => {
@@ -638,7 +724,10 @@ test("음력은 양력으로 확인한 날짜도 한국 기준 어제까지여�
     form,
     new Date("2024-02-10T15:00:00Z"),
   );
-  assert.equal(yesterday.values?.birthDate, "2024-01-01");
+  assert.deepEqual(yesterday, {
+    errors: { birthDay: underageMessage },
+    values: null,
+  });
 });
 
 test("음력 검증 범위를 넘기면 사주 모듈이 지원하는 1900~2099년을 안내한다", async () => {
@@ -665,7 +754,7 @@ test("음력 윤달, 모르는 시각, 여러 줄과 500자 질문을 상담 함
   const question = "🔮".repeat(498) + "\n끝";
   const form = consultForm({
     calendar: "lunar_leap",
-    birthYear: "2023",
+    birthYear: "2004",
     birthDay: "1",
     birthTimeUnknown: "on",
     gender: "male",
@@ -677,7 +766,7 @@ test("음력 윤달, 모르는 시각, 여러 줄과 500자 질문을 상담 함
   const [[name, args]] = tool.calls;
   assert.equal(name, "create_shop_consult_order");
   assert.equal(args.p_calendar, "lunar_leap");
-  assert.equal(args.p_birth_date, "2023-02-01");
+  assert.equal(args.p_birth_date, "2004-02-01");
   assert.equal(args.p_birth_time, null);
   assert.equal(args.p_gender, "male");
   assert.equal(args.p_question, question);
@@ -770,6 +859,23 @@ test("고객 직접 조회 정책과 가짜 계좌·화면의 가격 전송이 �
     /name=["'](?:price|subtotal|shippingFee|total)["']/,
   );
   assert.match(checkout, /name="items"/);
+});
+
+test("주문서는 공통 상담 검증의 생년월일 오류와 처리방침에 맞춘 질문 안내를 표시한다", () => {
+  const checkout = readFileSync(
+    new URL("components/orders/order-checkout.tsx", root),
+    "utf8",
+  );
+  assert.match(checkout, /const consult = await parseOrderConsult\(formData\)/);
+  assert.match(
+    checkout,
+    /errors: \{ \.\.\.order\.errors, \.\.\.consult\.errors \}/,
+  );
+  assert.match(
+    checkout,
+    /<FieldError id="order-birthDay" error=\{errorFor\("birthDay"\)\} \/>/,
+  );
+  assert.match(checkout, /다른 사람의 개인정보나 민감한 정보는 적지 마세요/);
 });
 
 function memoryStorage(seed = []) {

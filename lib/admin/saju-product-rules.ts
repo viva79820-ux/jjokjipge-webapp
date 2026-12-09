@@ -112,9 +112,15 @@ export function parseSajuProductForm(form: FormData): {
   else if (nameControl.test(nameRaw))
     errors.name = "상품명에는 줄바꿈이나 제어문자를 넣을 수 없어요.";
   else {
-    name = nameRaw.trim();
-    if (charLength(name) < 1 || charLength(name) > 60)
-      errors.name = "상품명은 1~60자로 입력해 주세요.";
+    name = nameRaw.replace(
+      /^[\p{White_Space}\u200B-\u200D\u2060\uFEFF]+|[\p{White_Space}\u200B-\u200D\u2060\uFEFF]+$/gu,
+      "",
+    );
+    if (charLength(name) > 60) errors.name = "상품명은 1~60자로 입력해 주세요.";
+    else if (
+      !/(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{S}\p{P}]/u.test(name)
+    )
+      errors.name = "상품명에 보이는 글자를 넣어 주세요.";
   }
 
   let summary = "";

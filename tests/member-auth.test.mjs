@@ -1423,7 +1423,7 @@ test("callback and redirect allow only trusted origins and internal paths", asyn
       "utf8",
     ).replace(/\r\n/g, "\n");
     const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    assert.equal(layout.includes("publicAbsoluteOrigin"), true);
+    assert.match(layout, /metadataBase: new URL\(productionOrigin\)/);
     assert.equal(layout.includes("jjokjipge-webapp.vercel.app"), false);
     assert.equal(
       proxy.indexOf('request.headers.get("host")') <

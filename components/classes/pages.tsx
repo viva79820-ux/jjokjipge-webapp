@@ -7,12 +7,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ClassAdminFilter } from "@/components/classes/admin-filter";
 import { ClassDetailBody } from "@/components/classes/detail-body";
-import { ClassEditor } from "@/components/classes/editor";
 import { ClassInquiryBar } from "@/components/classes/inquiry-bar";
 import { ClassPoster } from "@/components/classes/poster";
 import { PublicClassCard } from "@/components/classes/public-card";
 import {
-  adminClassDetail,
   adminClassList,
   publicClassDetail,
   publicClassList,
@@ -70,8 +68,8 @@ async function CourseList({ field, page }: { field: string; page: number }) {
         </div>
       )}
       <div className="space-y-3">
-        {result.data.map((row) => (
-          <PublicClassCard key={row.id} row={row} />
+        {result.data.map((row, index) => (
+          <PublicClassCard key={row.id} row={row} eager={index === 0} />
         ))}
       </div>
       <ClassPager page={page} pages={pages} field={field} type="" />
@@ -96,8 +94,8 @@ async function VideoLectureList({
       <p className="text-caption text-muted">영상 강의 {rows.length}개</p>
       {!rows.length && <p role="status">공개된 영상 강의가 없습니다.</p>}
       <div className="space-y-3">
-        {window.rows.map((row) => (
-          <LectureCard key={row.id} row={row} />
+        {window.rows.map((row, index) => (
+          <LectureCard key={row.id} row={row} eager={index === 0} />
         ))}
       </div>
       <ClassPager page={page} pages={window.pages} field={field} type="video" />
@@ -265,7 +263,13 @@ export async function ClassListPage({
   );
 }
 
-function LectureCard({ row }: { row: PublicLectureSummary }) {
+function LectureCard({
+  row,
+  eager,
+}: {
+  row: PublicLectureSummary;
+  eager: boolean;
+}) {
   return (
     <article className="overflow-hidden rounded-card border border-border bg-surface">
       <Link
@@ -276,6 +280,7 @@ function LectureCard({ row }: { row: PublicLectureSummary }) {
           src={row.thumbnailUrl}
           alt={`${row.title} 썸네일`}
           fit="cover"
+          eager={eager}
         />
         <div className="space-y-2 p-3 @3xl/app:p-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -309,50 +314,5 @@ export async function ClassDetailPage({
       <ClassDetailBody row={row} />
       <ClassInquiryBar videoUrl={row.video_url} />
     </>
-  );
-}
-
-export async function ClassEditorPage({
-  params,
-  searchParams,
-}: {
-  params?: Promise<{ id: string }>;
-  searchParams: Promise<ClassQuery>;
-}) {
-  await connection();
-  if (!(await requireAdmin())) return <AdminAccessDenied />;
-  const filters = classFilters(await searchParams, true);
-  if (!filters)
-    return (
-      <div role="alert" className="space-y-3">
-        <p>목록 조건이 올바르지 않습니다.</p>
-        <Button href="/admin/classes" variant="secondary">
-          클래스 목록
-        </Button>
-      </div>
-    );
-  if (!params)
-    return (
-      <ClassEditor
-        initial={null}
-        page={filters.page}
-        status={filters.status}
-        initialMessage=""
-      />
-    );
-  const loaded = await adminClassDetail((await params).id);
-  if (!loaded) return <AdminAccessDenied />;
-  if ("missing" in loaded) notFound();
-  if ("error" in loaded) throw Error("클래스를 불러오지 못했습니다.");
-  return (
-    <ClassEditor
-      key={loaded.row.id}
-      initial={loaded.row}
-      page={filters.page}
-      status={filters.status}
-      initialMessage={
-        filters.result === "saved" ? "클래스를 저장했습니다." : ""
-      }
-    />
   );
 }

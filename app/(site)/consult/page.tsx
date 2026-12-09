@@ -6,7 +6,12 @@ import { ConsultSteps } from "@/components/counselor/consult-steps";
 import { consultFieldParam } from "@/lib/counselors/rules";
 import { getCounselors } from "@/lib/data/counselors";
 
-export const metadata: Metadata = { title: `전화상담 | ${siteConfig.name}` };
+export const metadata: Metadata = {
+  title: `전화상담 | ${siteConfig.name}`,
+  description:
+    "사주·타로 전화상담을 맡는 선생님을 분야별로 살펴보세요. 마음에 드는 선생님의 상세 화면에서 소개와 상담 메뉴를 확인하고, 전화상담 이용 방법도 알아볼 수 있습니다.",
+  alternates: { canonical: "/consult" },
+};
 type SearchParams = Promise<{ type?: string | string[] }>;
 
 async function FilteredCounselors({

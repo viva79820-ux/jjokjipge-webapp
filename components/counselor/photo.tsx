@@ -8,12 +8,14 @@ export function CounselorPhoto({
   src,
   alt,
   sizes,
+  eager = false,
   className = "",
   imageClassName = "object-contain",
 }: {
   src: string | null;
   alt: string;
   sizes: string;
+  eager?: boolean;
   className?: string;
   imageClassName?: string;
 }) {
@@ -30,6 +32,8 @@ export function CounselorPhoto({
         src={src}
         alt={alt}
         sizes={sizes}
+        loading={eager ? "eager" : "lazy"}
+        fetchPriority={eager ? "high" : undefined}
         quality={90}
         className={imageClassName}
         data-counselor-photo
