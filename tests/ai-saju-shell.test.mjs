@@ -2,13 +2,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const root = new URL("..", import.meta.url);
 const read = (path) =>
   readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
-const ts = createRequire(import.meta.url)("typescript");
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
 
-function load(file) {
+function load(file, imports = {}) {
   const exports = {};
   new Function(
     "require",
@@ -17,22 +20,32 @@ function load(file) {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2022,
+        jsx: ts.JsxEmit.ReactJSX,
       },
     }).outputText,
   )((name) => {
     if (name === "server-only") return {};
+    if (Object.hasOwn(imports, name)) return imports[name];
+    if (
+      name === "react" ||
+      name === "react/jsx-runtime" ||
+      name === "lucide-react"
+    ) {
+      return require(name);
+    }
     throw new Error(`unexpected import: ${name}`);
   }, exports);
   return exports;
 }
 
 const { isAiSajuChatEnabled, isAiSajuEnabled } = load("lib/ai-saju/feature.ts");
+const sitePaths = load("lib/site-path.ts");
 const {
   hidesSharedSiteChrome,
   hidesSiteBottomBar,
   isAiSajuPayReturnPath,
   isAiSajuSectionPath,
-} = load("lib/site-path.ts");
+} = sitePaths;
 const {
   aiSajuCharacterByKey,
   aiSajuCharacters,
@@ -152,17 +165,11 @@ test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
   const layout = read("app/(site)/ai-saju/layout.tsx");
   const chat = read("app/(site)/ai-saju/chat/page.tsx");
   const me = read("app/(site)/ai-saju/me/page.tsx");
-  assert.match(tabs, /label: "풀이", href: "\/ai-saju"/);
-  assert.match(tabs, /label: "대화", href: "\/ai-saju\/chat"/);
-  assert.match(tabs, /label: "내 정보", href: "\/ai-saju\/me"/);
   assert.match(tabs, /min-h-11/);
   assert.match(tabs, /appFixedBarClass/);
   assert.match(tabs, /aria-label="AI 사주 메뉴"/);
   assert.match(layout, /if \(!isAiSajuEnabled\(\)\) return children/);
   assert.match(layout, /<AiSajuTabGate \/>/);
-  const gate = read("components/ai-saju/report/ai-saju-tab-gate.tsx");
-  assert.match(gate, /<AiSajuTabs \/>/);
-  assert.match(gate, /isAiSajuReportPath/);
   assert.match(chat, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(me, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(chat, /누구에게 물어볼까요\?/);
@@ -174,6 +181,67 @@ test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
     /결과지 다시 보기/,
   );
   assert.equal(me.includes("다음 작업"), false);
+});
+
+test("AI 사주 하단 탭의 선택 표시와 밑줄은 현재 화면 경로를 따른다", () => {
+  const tabs = load("components/ai-saju/shell/ai-saju-tabs.tsx", {
+    "next/link": { default: (props) => createElement("a", props) },
+    "@/lib/app-frame": load("lib/app-frame.ts"),
+  });
+  let pathname = "/ai-saju";
+  const { AiSajuTabGate } = load(
+    "components/ai-saju/report/ai-saju-tab-gate.tsx",
+    {
+      "next/navigation": { usePathname: () => pathname },
+      "@/components/ai-saju/shell/ai-saju-tabs": tabs,
+      "@/lib/site-path": sitePaths,
+    },
+  );
+
+  const orderId = "00000000-0000-4000-8000-000000000000";
+  const routes = [
+    ["/ai-saju", "/ai-saju"],
+    ["/ai-saju/characters/cheongnam", null],
+    ["/ai-saju/chat/cheongnam", "/ai-saju/chat"],
+    ["/ai-saju/chat", "/ai-saju/chat"],
+    ["/ai-saju/me", "/ai-saju/me"],
+    ["/ai-saju/result", null],
+    ["/ai-saju/start/newyear", null],
+    ["/ai-saju/report/invalid", null],
+    [`/ai-saju/report/${orderId}`, "hidden"],
+  ];
+  for (const [route, selectedHref] of routes) {
+    pathname = route;
+    const markup = renderToStaticMarkup(createElement(AiSajuTabGate));
+    assert.ok(markup.includes(`data-pathname="${pathname}"`), pathname);
+    if (selectedHref === "hidden") {
+      assert.doesNotMatch(markup, /<nav\b/, pathname);
+      continue;
+    }
+    const links = [...markup.matchAll(/<a\b([^>]*)>(.*?)<\/a>/g)];
+    assert.deepEqual(
+      links.map(([, attrs, body]) => [
+        attrs.match(/\bhref="([^"]+)"/)?.[1],
+        body.replace(/<[^>]+>/g, ""),
+      ]),
+      [
+        ["/ai-saju", "풀이"],
+        ["/ai-saju/chat", "대화"],
+        ["/ai-saju/me", "내 정보"],
+      ],
+      pathname,
+    );
+    for (const [, attrs, body] of links) {
+      const href = attrs.match(/\bhref="([^"]+)"/)?.[1];
+      const active = href === selectedHref;
+      assert.equal(attrs.includes('aria-current="page"'), active, pathname);
+      assert.equal(
+        /<span class="[^"]*\bbg-brand"/.test(body),
+        active,
+        pathname,
+      );
+    }
+  }
 });
 
 test("캐릭터 문구는 고객 최종안을 따르고 아바타 경로를 유지한다", () => {
