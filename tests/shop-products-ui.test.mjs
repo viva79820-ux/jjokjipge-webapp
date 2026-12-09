@@ -513,8 +513,8 @@ test("고객 분류는 상품명으로 나누고 배송 안내는 환불 방침�
     new URL("../content/legal/refund-policy.md", import.meta.url),
     "utf8",
   ).replaceAll("\r\n", "\n");
-  assert.match(refund, /^버전 1\.1 · 시행일 2026년 12월 31일$/m);
-  assert.match(refund, /이 방침은 2026년 12월 31일부터 시행합니다\./);
+  assert.match(refund, /^버전 1\.2 · 시행일 2027년 1월 1일$/m);
+  assert.match(refund, /이 방침은 2027년 1월 1일부터 시행합니다\./);
   const shippingAt = refund.indexOf("## 천사샵 배송");
   const returnsAt = refund.indexOf("## 타로카드 등 실물 상품");
   assert.ok(shippingAt > 0 && returnsAt > shippingAt);
