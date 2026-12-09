@@ -156,11 +156,21 @@ function form(extra = {}) {
   return data;
 }
 
-test("빈 상품명은 저장하지 않는다", () => {
-  for (const name of ["", "   "]) {
+test("보이는 글자가 없는 상품명은 저장하지 않는다", () => {
+  for (const name of ["", "   ", "\u200B\u200C\u200D\u2060\uFEFF", "\u3164"]) {
     const result = parseSajuProductForm(form({ name }));
-    assert.ok(result.errors.name, name);
+    assert.equal(result.errors.name, "상품명에 보이는 글자를 넣어 주세요.");
     assert.equal(result.value, null);
+  }
+});
+
+test("상품명 앞뒤 공백을 빼고 정상 이름과 이모지를 저장한다", () => {
+  for (const name of ["연애·결혼 사주", "🌙"]) {
+    const result = parseSajuProductForm(
+      form({ name: ` \u200B\u200C${name}\u200D\u2060\uFEFF　` }),
+    );
+    assert.equal(result.errors.name, undefined);
+    assert.equal(result.value.name, name);
   }
 });
 

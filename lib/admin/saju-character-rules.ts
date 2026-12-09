@@ -28,18 +28,27 @@ export function parseSajuCharacterForm(
     return { message: "요청 내용을 다시 확인해 주세요." };
   }
 
-  const name = formText(form, "name");
-  if (!name || Array.from(name).length > 30) {
+  const nameRaw = formText(form, "name");
+  if (nameRaw === null) {
     return { message: "이름은 1~30자로 입력해 주세요.", nameInvalid: true };
   }
-  if (/\p{Cc}/u.test(name)) {
+  if (/\p{Cc}/u.test(nameRaw)) {
     return {
       message: "이름에 줄바꿈이나 제어문자를 넣을 수 없어요.",
       nameInvalid: true,
     };
   }
-  if (/^\p{White_Space}|\p{White_Space}$/u.test(name)) {
-    return { message: "이름의 앞뒤 공백을 빼 주세요.", nameInvalid: true };
+  const name = nameRaw.replace(
+    /^[\p{White_Space}\u200B-\u200D\u2060\uFEFF]+|[\p{White_Space}\u200B-\u200D\u2060\uFEFF]+$/gu,
+    "",
+  );
+  if (Array.from(name).length > 30) {
+    return { message: "이름은 1~30자로 입력해 주세요.", nameInvalid: true };
+  }
+  if (
+    !/(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{N}\p{S}\p{P}]/u.test(name)
+  ) {
+    return { message: "이름에 보이는 글자를 넣어 주세요.", nameInvalid: true };
   }
   return { value: { key, name, updated_at: updatedAt } };
 }
