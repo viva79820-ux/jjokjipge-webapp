@@ -43,9 +43,9 @@ export default async function AiSajuPage() {
         <h1 className="text-display font-extrabold">
           내 사주, 무료로 먼저 보기
         </h1>
-        <p className="text-body text-muted">
+        <h2 id="ai-saju-products" className="text-body text-muted">
           생년월일만 넣으면 사주 네 기둥과 오행 풀이를 무료로 보여 드려요.
-        </p>
+        </h2>
       </div>
       <p className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep pc:px-4">
         <Info size={18} aria-hidden="true" className="mt-px shrink-0" />
@@ -69,13 +69,18 @@ export default async function AiSajuPage() {
           지금 준비 중인 풀이예요
         </p>
       ) : (
-        products.map((product) => (
-          <ProductCard
-            key={product.id}
-            product={product}
-            characterName={characterNames[product.characterKey]}
-          />
-        ))
+        <section
+          aria-labelledby="ai-saju-products"
+          className="flex flex-col gap-4 pc:gap-4.5"
+        >
+          {products.map((product) => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              characterName={characterNames[product.characterKey]}
+            />
+          ))}
+        </section>
       )}
       <TodakCard characterName={characterNames.todak} />
       <CounselorDirectory
