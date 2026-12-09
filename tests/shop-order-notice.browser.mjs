@@ -34,8 +34,10 @@ const mock = createServer((req, res) => {
   }
   let data = [];
   if (url.pathname.endsWith("/products")) {
+    const idFilter = url.searchParams.get("id");
     data = [consultId, shippingId]
-      .filter((id) => url.searchParams.get("id")?.includes(id))
+      .filter((id) => !idFilter || idFilter.includes(id))
+      .filter(() => !url.searchParams.has("name"))
       .map((id) => ({
         id,
         name: id === consultId ? "모형 타로 상담" : "모형 배송 상품",
@@ -51,6 +53,12 @@ const mock = createServer((req, res) => {
         sort_order: 0,
         created_at: "2026-11-25T00:00:00Z",
       }));
+    if (req.headers.prefer?.includes("count=exact")) {
+      res.setHeader(
+        "Content-Range",
+        data.length ? `0-${data.length - 1}/${data.length}` : "*/0",
+      );
+    }
   } else if (url.pathname.endsWith("/rpc/create_shop_consult_order")) {
     data = [
       {
@@ -117,6 +125,14 @@ try {
     BANK_TRANSFER_ACCOUNT_NUMBER: "0000-0000",
     BANK_TRANSFER_ACCOUNT_HOLDER: "모형 주문",
   };
+  const lint = spawn("npm", ["run", "lint"], {
+    cwd: copy,
+    env,
+    shell: process.platform === "win32",
+    windowsHide: true,
+    stdio: "inherit",
+  });
+  assert.equal((await once(lint, "exit"))[0], 0, "깨끗한 사본 lint");
   const runNext = (...args) =>
     spawn(process.execPath, ["node_modules/next/dist/bin/next", ...args], {
       cwd: copy,
@@ -138,12 +154,41 @@ try {
     await delay(250);
   }
   browser = await chromium.launch({ channel: "chrome", headless: true });
+  const shop = new URL("/shop", url).href;
+  const badge = "사람 상담";
+  const humanNotice = "상담사가 직접 봐 드리는 상품이에요. AI 사주와는 달라요.";
   for (const id of [consultId, shippingId]) {
     const page = await browser.newPage({
       viewport: { width: 360, height: 900 },
       isMobile: true,
       hasTouch: true,
     });
+    const consult = id === consultId;
+    await page.goto(shop);
+    const card = page.locator(`article:has(a[href="/shop/${id}"])`);
+    await card.waitFor();
+    if (consult) await card.getByText(badge, { exact: true }).waitFor();
+    else assert.equal(await card.getByText(badge, { exact: true }).count(), 0);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      360,
+    );
+
+    await card.getByRole("link").click();
+    await page
+      .getByRole("heading", {
+        name: consult ? "모형 타로 상담" : "모형 배송 상품",
+        exact: true,
+      })
+      .waitFor();
+    const notice = page.getByText(humanNotice, { exact: true });
+    if (consult) await notice.waitFor();
+    else assert.equal(await notice.count(), 0);
+    assert.equal(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      360,
+    );
+
     await page.addInitScript((productId) => {
       localStorage.setItem(
         "jjokjipge:shop-cart",
@@ -151,7 +196,6 @@ try {
       );
     }, id);
     await page.goto(url);
-    const consult = id === consultId;
     await page
       .getByText(consult ? "모형 타로 상담" : "모형 배송 상품", {
         exact: true,
@@ -195,7 +239,7 @@ try {
     }
     await page.close();
   }
-  console.log("Chrome 360px 모형 주문 화면 검증 통과");
+  console.log("Chrome 360px 모형 천사샵 카드·상세·주문 검증 통과");
 } finally {
   await browser?.close();
   if (app?.exitCode === null && app.signalCode === null) {
