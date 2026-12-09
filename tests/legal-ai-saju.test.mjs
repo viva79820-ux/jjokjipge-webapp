@@ -6,9 +6,9 @@ const root = new URL("..", import.meta.url);
 const read = (path) =>
   readFileSync(new URL(path, root), "utf8").replaceAll("\r\n", "\n");
 
-const versionLine = /^버전 1\.1 · 시행일 2026년 12월 31일$/m;
+const versionLine = /^버전 1\.2 · 시행일 2027년 1월 1일$/m;
 
-test("환불 방침과 이용약관은 버전 1.1이고 AI 사주 조항이 있다", () => {
+test("환불 방침과 이용약관은 버전 1.2이고 AI 사주 조항이 있다", () => {
   const refund = read("content/legal/refund-policy.md");
   const terms = read("content/legal/terms-of-service.md");
 
@@ -19,7 +19,7 @@ test("환불 방침과 이용약관은 버전 1.1이고 AI 사주 조항이 있�
   assert.match(terms, /^## 제8조의2 \(AI 사주의 이용\)$/m);
   assert.match(
     terms,
-    /"AI 사주"란 이용자가 입력한 생년월일 등으로 회사의 계산 프로그램이 사주 명식을 계산하고, 인공지능\(AI\)이 그 결과를 바탕으로 풀이 글을 만들어 제공하는 서비스\(무료 미리보기와 유료 결과지\)를 말합니다\./,
+    /"AI 사주"란 이용자가 입력한 생년월일 등으로 회사의 계산 프로그램이 사주 명식을 계산하고, 인공지능\(AI\)이 그 결과를 바탕으로 풀이 글을 만들어 제공하는 서비스\(무료 미리보기, 유료 결과지, 캐릭터와의 대화 상담\)를 말합니다\./,
   );
   assert.match(
     terms,
