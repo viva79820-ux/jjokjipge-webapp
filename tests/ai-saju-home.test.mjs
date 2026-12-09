@@ -121,7 +121,7 @@ const love = {
 const yearProduct = {
   id: "22222222-2222-4222-8222-222222222222",
   slug: "newyear",
-  name: "신년 종합운",
+  name: "신년운세",
   character_key: "mago",
   summary: "",
   list_price: 89000,
@@ -134,11 +134,11 @@ const yearProduct = {
 test("신년 표시 이름은 10월부터 다음 해다", () => {
   assert.equal(
     products.aiSajuDisplayName("newyear", "신년 종합운", september),
-    "2026 신년 종합운",
+    "2026년 신년 종합운",
   );
   assert.equal(
-    products.aiSajuDisplayName("newyear", "신년 종합운", october),
-    "2027 신년 종합운",
+    products.aiSajuDisplayName("newyear", "신년운세", october),
+    "2027년 신년운세",
   );
   assert.equal(
     products.aiSajuDisplayName("love-marriage", "연애·결혼 사주", october),
@@ -199,8 +199,8 @@ test("보이는 상품만 정렬해 읽고 없으면 빈 목록이다", async ()
     {
       id: yearProduct.id,
       slug: "newyear",
-      name: "신년 종합운",
-      displayName: "2027 신년 종합운",
+      name: "신년운세",
+      displayName: "2027년 신년운세",
       characterKey: "mago",
       summary: "",
       listPrice: 89000,

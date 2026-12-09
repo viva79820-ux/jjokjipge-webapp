@@ -139,11 +139,11 @@ test("상품이 없으면 미리보기 버튼을 만들지 않는다", () => {
   assert.deepEqual(
     characterPreviewButton({
       slug: "newyear",
-      displayName: "2027 신년 종합운",
+      displayName: "2027년 신년운세",
     }),
     {
       href: "/ai-saju/start/newyear",
-      label: "2027 신년 종합운 무료 미리보기",
+      label: "2027년 신년운세 무료 미리보기",
     },
   );
   assert.deepEqual(
