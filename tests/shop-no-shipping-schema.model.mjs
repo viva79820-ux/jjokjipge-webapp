@@ -41,6 +41,15 @@ async function asRole(role, work) {
   }
 }
 
+async function asAdmin(work) {
+  await db.exec("set shop_test.admin = 'on'");
+  try {
+    return await asRole("authenticated", work);
+  } finally {
+    await db.exec("reset shop_test.admin");
+  }
+}
+
 async function createOrder({
   requestKey = randomUUID(),
   userId = null,
@@ -66,6 +75,24 @@ async function createOrder({
   });
 }
 
+async function updateOrderStatus(orderNumber, status, trackingNumber) {
+  const params = [orderNumber, status];
+  const trackingUpdate =
+    trackingNumber === undefined ? "" : ", tracking_number = $3";
+  if (trackingUpdate) params.push(trackingNumber);
+  const { rows } = await db.query(
+    `update public.orders
+     set status = $2${trackingUpdate}
+     where order_no = $1
+     returning status, tracking_number,
+       payment_confirmed_at is not null as payment_confirmed,
+       shipped_at is not null as shipped,
+       completed_at is not null as completed`,
+    params,
+  );
+  return rows[0];
+}
+
 async function permissions() {
   const { rows: tables } = await db.query(`
     select oid, relname, relacl::text, relrowsecurity
@@ -78,7 +105,7 @@ async function permissions() {
       pg_get_function_arguments(oid) as arguments, pg_get_function_result(oid) as result
     from pg_proc
     where pronamespace in ('public'::regnamespace, 'private'::regnamespace)
-      and proname in ('create_shop_order', 'order_request_matches')
+      and proname in ('create_shop_order', 'order_request_matches', 'enforce_order_transition')
     order by oid
   `);
   const { rows: policies } = await db.query(`
@@ -91,7 +118,12 @@ async function permissions() {
     where attrelid in ('public.products'::regclass, 'public.orders'::regclass, 'public.order_items'::regclass)
       and attacl is not null order by attrelid, attnum
   `);
-  return { tables, functions, policies, columns };
+  const { rows: triggers } = await db.query(`
+    select oid, tgfoid, tgenabled, pg_get_triggerdef(oid) as definition
+    from pg_trigger where tgrelid = 'public.orders'::regclass
+      and tgname = 'orders_enforce_transition'
+  `);
+  return { tables, functions, policies, columns, triggers };
 }
 
 let permissionsBefore;
@@ -226,12 +258,65 @@ test("배송 없는 상품만 주문하면 입금 대기와 null 주소, 배송�
     memberId,
   ]);
   assert.deepEqual((await asRole("authenticated", lookup)).rows, expected);
-  await db.exec("reset request.jwt.claim.sub; set shop_test.admin = 'on';");
-  try {
-    assert.deepEqual((await asRole("authenticated", lookup)).rows, expected);
-  } finally {
-    await db.exec("reset shop_test.admin");
-  }
+  await db.exec("reset request.jwt.claim.sub");
+  assert.deepEqual((await asAdmin(lookup)).rows, expected);
+});
+
+test("관리자는 배송 없는 주문을 송장 없이 완료할 수 있고 배송 중으로 바꿀 수 없다", async () => {
+  const { order_number: orderNumber } = await createOrder({
+    address: withoutAddress,
+    items: noShippingItems,
+  });
+  await asAdmin(async () => {
+    const update = (status, trackingNumber) =>
+      updateOrderStatus(orderNumber, status, trackingNumber);
+    const invalidTransition = {
+      code: "P0001",
+      message: "ORDER_STATUS_TRANSITION_INVALID",
+    };
+    await assert.rejects(update("completed"), invalidTransition);
+    assert.equal((await update("payment_confirmed")).payment_confirmed, true);
+    await assert.rejects(update("shipping"), invalidTransition);
+    await assert.rejects(update("shipping", "TEST-123"), invalidTransition);
+    await assert.rejects(update("completed", "TEST-123"), {
+      code: "P0001",
+      message: "ORDER_TRACKING_NUMBER_WITHOUT_SHIPPING",
+    });
+    assert.deepEqual(await update("completed"), {
+      status: "completed",
+      tracking_number: null,
+      payment_confirmed: true,
+      shipped: false,
+      completed: true,
+    });
+  });
+});
+
+test("배송 주문은 입금 확인 후 송장을 등록해 배송 중으로 바꾼 뒤 완료한다", async () => {
+  const { order_number: orderNumber } = existingOrder;
+  await asAdmin(async () => {
+    const update = (status, trackingNumber) =>
+      updateOrderStatus(orderNumber, status, trackingNumber);
+    const trackingRequired = {
+      code: "P0001",
+      message: "ORDER_TRACKING_NUMBER_REQUIRED",
+    };
+    assert.equal((await update("payment_confirmed")).payment_confirmed, true);
+    await assert.rejects(update("completed"), {
+      code: "P0001",
+      message: "ORDER_STATUS_TRANSITION_INVALID",
+    });
+    await assert.rejects(update("shipping"), trackingRequired);
+    assert.equal((await update("shipping", "TEST-123")).shipped, true);
+    await assert.rejects(update("completed", "TEST-456"), trackingRequired);
+    assert.deepEqual(await update("completed"), {
+      status: "completed",
+      tracking_number: "TEST-123",
+      payment_confirmed: true,
+      shipped: true,
+      completed: true,
+    });
+  });
 });
 
 test("배송 여부가 섞인 주문은 지정한 오류로 거절한다", async () => {
@@ -300,7 +385,7 @@ test("null 주소로 재전송하면 원래 주문을 돌려주고 다른 요청
   });
 });
 
-test("기존 테이블과 주문 함수의 권한, RLS, 함수 시그니처가 그대로다", async () => {
+test("기존 테이블과 주문 함수의 권한, RLS, 함수 시그니처와 트리거가 그대로다", async () => {
   assert.deepEqual(await permissions(), permissionsBefore);
   for (const role of ["anon", "authenticated"]) {
     await assert.rejects(

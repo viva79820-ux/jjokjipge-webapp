@@ -19,6 +19,103 @@ alter table public.orders
     );
 
 -- 함수 교체 시 소유자와 실행 권한을 유지한다. 공개 함수와 RLS는 그대로 쓴다.
+create or replace function private.enforce_order_transition()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.status = old.status then
+    if new.tracking_number is distinct from old.tracking_number then
+      raise exception using
+        errcode = 'P0001',
+        message = 'ORDER_TRACKING_NUMBER_WITHOUT_SHIPPING';
+    end if;
+    return new;
+  end if;
+
+  if old.status = 'pending_payment'
+    and new.status = 'payment_confirmed'
+  then
+    if new.tracking_number is not null then
+      raise exception using
+        errcode = 'P0001',
+        message = 'ORDER_TRACKING_NUMBER_WITHOUT_SHIPPING';
+    end if;
+    new.payment_confirmed_at := pg_catalog.now();
+    return new;
+  end if;
+
+  if old.status = 'payment_confirmed'
+    and new.status = 'shipping'
+    and old.requires_shipping
+    and new.requires_shipping
+  then
+    if new.tracking_number is null then
+      raise exception using
+        errcode = 'P0001',
+        message = 'ORDER_TRACKING_NUMBER_REQUIRED';
+    end if;
+    new.shipped_at := pg_catalog.now();
+    return new;
+  end if;
+
+  if old.status = 'payment_confirmed'
+    and new.status = 'completed'
+    and not old.requires_shipping
+    and not new.requires_shipping
+  then
+    if new.tracking_number is not null then
+      raise exception using
+        errcode = 'P0001',
+        message = 'ORDER_TRACKING_NUMBER_WITHOUT_SHIPPING';
+    end if;
+    new.completed_at := pg_catalog.now();
+    return new;
+  end if;
+
+  if old.status = 'shipping'
+    and new.status = 'completed'
+  then
+    if new.tracking_number is null
+      or new.tracking_number is distinct from old.tracking_number
+    then
+      raise exception using
+        errcode = 'P0001',
+        message = 'ORDER_TRACKING_NUMBER_REQUIRED';
+    end if;
+    new.completed_at := pg_catalog.now();
+    return new;
+  end if;
+
+  if old.status in ('pending_payment', 'payment_confirmed', 'shipping')
+    and new.status = 'cancelled'
+  then
+    if old.status <> 'shipping' and new.tracking_number is not null then
+      raise exception using
+        errcode = 'P0001',
+        message = 'ORDER_TRACKING_NUMBER_WITHOUT_SHIPPING';
+    end if;
+    if old.status = 'shipping'
+      and (
+        new.tracking_number is null
+        or new.tracking_number is distinct from old.tracking_number
+      )
+    then
+      raise exception using
+        errcode = 'P0001',
+        message = 'ORDER_TRACKING_NUMBER_REQUIRED';
+    end if;
+    new.cancelled_at := pg_catalog.now();
+    return new;
+  end if;
+
+  raise exception using
+    errcode = 'P0001',
+    message = 'ORDER_STATUS_TRANSITION_INVALID';
+end;
+$$;
+
 create or replace function private.order_request_matches(
   p_order_id uuid,
   p_user_id uuid,
@@ -379,5 +476,7 @@ $$;
 --    orders에 requires_shipping = false인 행이 없는지 확인한다.
 --    배송 없는 주문이 하나라도 생긴 뒤에는 되돌릴 수 없다. 주문 삭제나 주소 채우기로 진행하지 않는다.
 -- 3. 20261130093400_shop_price_shipping.sql의 두 private 함수 정의만 다시 적용한다.
--- 4. orders_requires_shipping_check를 제거하고 postal_code, address_line1에 NOT NULL을 복원한다.
--- 5. orders와 products의 requires_shipping을 제거하고 커밋한다. 상품의 배송 여부 설정도 사라진다.
+-- 4. 20261125013636_order_lookup_admin.sql의 private.enforce_order_transition() 정의만
+--    CREATE OR REPLACE FUNCTION으로 복원한다.
+-- 5. orders_requires_shipping_check를 제거하고 postal_code, address_line1에 NOT NULL을 복원한다.
+-- 6. orders와 products의 requires_shipping을 제거하고 커밋한다. 상품의 배송 여부 설정도 사라진다.
