@@ -20,6 +20,9 @@ export type ChatAlert =
   | "free_used"
   | "free_limit"
   | "pass_empty"
+  | "in_progress"
+  | "released"
+  | "answer_check_timeout"
   | "ai_failed"
   | "invalid"
   | "disabled";
@@ -212,15 +215,17 @@ function ChatAlertCard({
       </section>
     );
   }
-  const message =
-    alert === "ai_failed"
-      ? "답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요."
-      : alert === "invalid"
-        ? "질문은 1~300자로 적어 주세요."
-        : "지금은 대화를 쓸 수 없어요.";
+  const messages = {
+    ai_failed: "답을 만들지 못했어요. 잠시 뒤 다시 물어봐 주세요.",
+    invalid: "질문은 1~300자로 적어 주세요.",
+    disabled: "지금은 대화를 쓸 수 없어요.",
+    in_progress: "답변을 만드는 중이에요.",
+    released: "질문권은 차감되지 않았어요. 다시 보내 주세요.",
+    answer_check_timeout: "잠시 후 대화를 새로 고쳐 주세요.",
+  };
   return (
     <p role="alert" className="text-label text-error">
-      {message}
+      {messages[alert]}
     </p>
   );
 }
@@ -295,6 +300,7 @@ export function ChatRoom({
   isMember = true,
   alert = null,
   pendingQuestion = null,
+  checkingAnswer = false,
   sending = false,
   inputDisabled = false,
   draftValue,
@@ -317,6 +323,7 @@ export function ChatRoom({
   isMember?: boolean;
   alert?: ChatAlert | null;
   pendingQuestion?: string | null;
+  checkingAnswer?: boolean;
   sending?: boolean;
   inputDisabled?: boolean;
   draftValue?: string;
@@ -480,7 +487,11 @@ export function ChatRoom({
           purchase={purchase}
         />
         {pendingQuestion ? (
-          <PendingExchange avatar={messageAvatar} question={pendingQuestion} />
+          <PendingExchange
+            avatar={messageAvatar}
+            question={pendingQuestion}
+            checkingAnswer={checkingAnswer}
+          />
         ) : null}
         <div ref={bottomRef} />
         {state === "free_used" && !lockedAnswer ? (
@@ -560,9 +571,11 @@ function Messages({
 function PendingExchange({
   avatar,
   question,
+  checkingAnswer,
 }: {
   avatar: ReactNode;
   question: string;
+  checkingAnswer: boolean;
 }) {
   return (
     <>
@@ -575,7 +588,7 @@ function PendingExchange({
           role="status"
           className="max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body text-muted"
         >
-          생각하는 중…
+          {checkingAnswer ? "답변을 만드는 중이에요." : "생각하는 중…"}
         </p>
       </div>
     </>
