@@ -321,6 +321,10 @@ test("사주 정보가 없으면 입력 자리를 두고 질문은 열지 않는
   assert.match(html, /1년 뒤에 삭제돼요/);
   assert.match(
     html,
+    /1년 뒤에 삭제돼요\.<\/p><p>질문과 이 방의 최근 대화, 사주 명식·성별·나이대는 답변을 만들기 위해 AI 업체\(OpenAI, 미국\)로 보내요\. 생년월일 원문은 보내지 않지만, 질문에 직접 적은 내용은 그대로 전달돼요\.<\/p><a href="\/privacy"/,
+  );
+  assert.match(
+    html,
     /<button\b[^>]*\bdisabled\b[^>]*>대화 준비 중<\/button>/,
   );
   assert.equal(html.includes('name="name"'), false);

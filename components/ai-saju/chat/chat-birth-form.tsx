@@ -370,15 +370,22 @@ export function ChatBirthForm({
           <FieldError id={`${errorId}-gender`} message={errors.gender} />
         </fieldset>
       </div>
-      <p className="text-caption text-muted">
-        입력한 사주는 이 대화방에서만 쓰고, 마지막 이용 후 1년 뒤에 삭제돼요.{" "}
+      <div className="space-y-2 text-caption text-muted">
+        <p>
+          입력한 사주는 이 대화방에서만 쓰고, 마지막 이용 후 1년 뒤에 삭제돼요.
+        </p>
+        <p>
+          질문과 이 방의 최근 대화, 사주 명식·성별·나이대는 답변을 만들기 위해
+          AI 업체(OpenAI, 미국)로 보내요. 생년월일 원문은 보내지 않지만, 질문에
+          직접 적은 내용은 그대로 전달돼요.
+        </p>
         <Link
           href="/privacy"
           className={`inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2 ${focus}`}
         >
           개인정보 처리방침
         </Link>
-      </p>
+      </div>
       <FieldError message={error ?? undefined} />
       <Button
         type="submit"
