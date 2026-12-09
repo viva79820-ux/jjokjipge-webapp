@@ -1,8 +1,30 @@
-import { stemInfo } from "@/lib/saju";
-import type { SajuChart } from "@/lib/saju";
+import {
+  monthFlows,
+  stemInfo,
+  tenGodOfBranch,
+  tenGodOfStem,
+  yearFlow,
+} from "@/lib/saju";
+import type { MonthFlow, SajuChart, TenGod } from "@/lib/saju";
+import {
+  newYearElementCopy,
+  newYearHeadlines,
+  tenGodCopy,
+} from "./newyear-preview-copy";
 import { previewElements } from "./preview-elements";
 
+export const NEW_YEAR_PREVIEW_YEAR = 2027;
+
 export type PreviewCharacterKey = "mago" | "seonnyeo" | "dosa";
+
+type NewYearPreview = {
+  headline: string;
+  overview: string;
+  opportunities: [string, string];
+  cautions: [string, string];
+  firstHalf: string;
+  secondHalf: string;
+};
 
 export type PreviewText = {
   dayMaster: string;
@@ -10,6 +32,7 @@ export type PreviewText = {
   example: string;
   zeroExplanation: string | null;
   dailyAction: string;
+  newYear?: NewYearPreview;
 };
 
 const dayMasterImages: Record<string, string> = {
@@ -55,9 +78,80 @@ const elementExamples = [
   },
 ] as const;
 
+const birthSeasons: Readonly<Record<string, string>> = {
+  寅: "봄",
+  卯: "봄",
+  辰: "봄",
+  巳: "여름",
+  午: "여름",
+  未: "여름",
+  申: "가을",
+  酉: "가을",
+  戌: "가을",
+  亥: "겨울",
+  子: "겨울",
+  丑: "겨울",
+};
+
+// 결과지와 같은 입춘 기준으로 여섯 달씩 묶는다. 동률이면 먼저 나온 기운을 쓴다.
+function halfYearTheme(dayStem: string, months: MonthFlow[]) {
+  const counts = new Map<TenGod, number>();
+  for (const { pillar } of months) {
+    for (const god of [
+      tenGodOfStem(dayStem, pillar.stem),
+      tenGodOfBranch(dayStem, pillar.branch),
+    ]) {
+      if (god) counts.set(god, (counts.get(god) ?? 0) + 1);
+    }
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
+}
+
+function newYearReading(
+  chart: SajuChart,
+  dayName: string,
+  counts: { key: keyof SajuChart["elements"]; name: string; count: number }[],
+) {
+  const year = yearFlow(NEW_YEAR_PREVIEW_YEAR);
+  const months = monthFlows(NEW_YEAR_PREVIEW_YEAR);
+  if (!year || !months) return null;
+
+  const dayStem = chart.day.stem;
+  const stemGod = tenGodOfStem(dayStem, year.pillar.stem);
+  const branchGod = tenGodOfBranch(dayStem, year.pillar.branch);
+  const firstHalf = halfYearTheme(dayStem, months.slice(0, 6));
+  const secondHalf = halfYearTheme(dayStem, months.slice(6));
+  if (!stemGod || !branchGod || !firstHalf || !secondHalf) return null;
+
+  const stem = tenGodCopy[stemGod];
+  const branch = tenGodCopy[branchGod];
+  const most = counts.reduce((a, b) => (b.count > a.count ? b : a));
+  const least = counts.reduce((a, b) => (b.count < a.count ? b : a));
+  const season = birthSeasons[chart.month.branch];
+  const newYear: NewYearPreview = {
+    headline: newYearHeadlines[dayStem],
+    overview: `니는 사주로 보면 ${season}에 태어난 ${dayName}다. 정미(丁未)년은 ${stem.theme}, 또 ${branch.theme}에 눈을 둘 만하대이.`,
+    opportunities: [
+      stem.opportunity,
+      `${most.name} ${most.count}글자가 눈에 띄네. ${newYearElementCopy[most.key].more}`,
+    ],
+    cautions: [
+      branch.caution,
+      `표에서 ${least.name} ${least.count}글자도 살펴보래이. ${newYearElementCopy[least.key].less}`,
+    ],
+    firstHalf: tenGodCopy[firstHalf].rhythm,
+    secondHalf:
+      firstHalf === secondHalf
+        ? tenGodCopy[secondHalf].opportunity
+        : tenGodCopy[secondHalf].rhythm,
+  };
+  return { newYear, dailyAction: stem.action };
+}
+
 export function buildPreviewText(
   chart: SajuChart,
   characterKey: PreviewCharacterKey,
+  showNewYear = false,
 ): PreviewText | null {
   const stem = chart.day.stem;
   const info = stemInfo(stem);
@@ -108,17 +202,24 @@ export function buildPreviewText(
   const name = `${info.hangul}${element.label}(${stem}${element.hanja})`;
 
   switch (characterKey) {
-    case "mago":
+    case "mago": {
+      const yearly = showNewYear ? newYearReading(chart, name, counts) : null;
       return {
         dayMaster: `니가 태어난 날의 첫 글자, 일간은 ${name}이다. 사주에서는 ${image}에 빗댄다.`,
         distribution: `${distribution}다.`,
-        example: `${meanings}에 빗댄다. ${example} 보래이.`,
+        example: yearly
+          ? `${meanings}에 빗댄대이.`
+          : `${meanings}에 빗댄다. ${example} 보래이.`,
         zeroExplanation: absent.length
-          ? `${zeroScope} 안 보인다는 뜻이다. 풀이할 때는 글자의 자리랑 태어난 계절도 같이 본대이.`
+          ? yearly
+            ? `${zeroScope} 안 보인다는 뜻이다. 글자의 자리랑 계절도 같이 본대이.`
+            : `${zeroScope} 안 보인다는 뜻이다. 풀이할 때는 글자의 자리랑 태어난 계절도 같이 본대이.`
           : null,
         dailyAction:
           "새로 시작하고 싶은 일이 있으면 오늘 해 볼 첫 단계 하나만 적어 보래이.",
+        ...yearly,
       };
+    }
     case "seonnyeo":
       return {
         dayMaster: `태어난 날의 첫 글자인 일간은 ${name}이라고 불러요. 사주에서는 ${image}에 비유해요.`,

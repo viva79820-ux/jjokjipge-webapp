@@ -40,6 +40,7 @@ function loadTree(specifier) {
     const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
     new Function("require", "exports", "module", compiled)(
       (name) => {
+        if (name === "server-only") return {};
         if (name === "lunar-javascript") return require(name);
         if (name.startsWith("node:")) return require(name);
         if (name.startsWith(".") || name.startsWith("@/")) {
@@ -201,7 +202,11 @@ test("시각 미상은 시·분이 함께 와도 시주 없이 6글자만 세고
   assert.doesNotMatch(result.text.example, /시험|걸린 시간/);
 });
 
-test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상담사 말투를 유지한다", async () => {
+test("세 상품의 기존 풀이에서 명식과 최다 동률을 모두 보여 주고 말투를 유지한다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-09-30T14:59:59Z"),
+  });
   const date = { month: "6", day: "16" };
   const traditional = await preview(date);
   const newyear = await preview({ ...date, productSlug: "newyear" });
@@ -234,6 +239,7 @@ test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상�
   assert.equal(traditional.characterKey, "dosa");
   assert.match(traditional.text.dayMaster, /비유합니다\.$/);
   assert.equal(newyear.characterKey, "mago");
+  assert.equal(newyear.text.newYear, undefined);
   assert.match(newyear.text.dayMaster, /^니가/);
   assert.match(newyear.text.example, /보래이\.$/);
   assert.match(newyear.text.dailyAction, /보래이\.$/);
@@ -241,6 +247,123 @@ test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상�
   assert.match(love.text.dayMaster, /비유해요\.$/);
   assert.match(love.text.example, /비유해요\./);
   assert.match(love.text.dailyAction, /한 문장으로 적어 보세요\.$/);
+});
+
+test("2027년 정미 세운의 정·미 십신을 일간 열 가지에 맞게 풀어 쓴다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-09-30T15:00:00Z"),
+  });
+  // 2024-02-04부터 열흘은 무토부터 시작한다. 미(未)의 본기는 기토(己)다.
+  const expected = [
+    ["戊", "가르쳐 줄 사람", "함께 도전하기"],
+    ["己", "혼자 깊이 배우기", "비슷한 사람"],
+    ["庚", "인정받는 자리", "가르쳐 줄 사람"],
+    ["辛", "까다로운 일", "혼자 깊이 배우기"],
+    ["壬", "꾸준히 들어오는 돈", "인정받는 자리"],
+    ["癸", "돈의 흐름", "까다로운 일"],
+    ["甲", "새로운 방법", "꾸준히 들어오는 돈"],
+    ["乙", "꾸준한 연습", "돈의 흐름"],
+    ["丙", "함께 도전하기", "새로운 방법"],
+    ["丁", "비슷한 사람", "꾸준한 연습"],
+  ];
+  const headlines = new Set();
+  for (const [index, [stem, stemTheme, branchTheme]] of expected.entries()) {
+    const { pillars, text } = await preview({
+      day: String(4 + index),
+      productSlug: "newyear",
+    });
+    assert.equal(pillars[1].glyphs.stem.hanja, stem);
+    const reading = text.newYear;
+    assert.ok(reading.headline);
+    headlines.add(reading.headline);
+    assert.match(
+      reading.overview,
+      new RegExp(`정미.*${stemTheme}.*${branchTheme}`),
+    );
+    assert.equal(reading.opportunities.length, 2);
+    assert.equal(reading.cautions.length, 2);
+    assert.ok(reading.firstHalf);
+    assert.ok(reading.secondHalf);
+    assert.match(text.dailyAction, /보래이\.$/);
+    assert.doesNotMatch(
+      JSON.stringify(text),
+      /반드시|절대|질병|병에 걸|사고|죽음|사망|이혼|소송|주식|코인|투자|\d+\s*원/,
+    );
+  }
+  assert.equal(headlines.size, 10);
+  assert.equal((await preview()).text.newYear, undefined);
+  assert.equal(
+    (await preview({ productSlug: "love-marriage" })).text.newYear,
+    undefined,
+  );
+});
+
+test("2027년 신년 풀이에서 입춘 기준 계절과 양력·시각 미상·음력 윤달 오행을 보여 준다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2027-02-01T00:00:00Z"),
+  });
+  const timed = await preview({
+    productSlug: "newyear",
+    year: "1994",
+    month: "5",
+    day: "16",
+  });
+  assert.match(timed.text.newYear.overview, /여름에 태어난 임수/);
+  assert.match(timed.text.newYear.opportunities[1], /목\(木\) 3글자/);
+  assert.match(timed.text.newYear.cautions[1], /금\(金\) 0글자/);
+
+  const unknown = await preview({
+    productSlug: "newyear",
+    year: "1988",
+    month: "11",
+    day: "3",
+    timeUnknown: "on",
+    gender: "male",
+  });
+  assert.equal(unknown.elementTotal, 6);
+  assert.match(unknown.text.newYear.overview, /가을에 태어난/);
+
+  const leap = await preview({
+    productSlug: "newyear",
+    calendar: "lunar",
+    year: "2020",
+    month: "4",
+    day: "1",
+    leapMonth: "on",
+    timeUnknown: "on",
+    gender: "male",
+  });
+  assert.match(leap.birthLabel, /음력 2020년 윤4월 1일/);
+  assert.match(leap.text.newYear.overview, /여름에 태어난/);
+  assert.equal(leap.elementTotal, 6);
+  assert.equal(timed.text.newYear.headline, unknown.text.newYear.headline);
+  assert.notEqual(
+    timed.text.newYear.opportunities[1],
+    unknown.text.newYear.opportunities[1],
+  );
+  assert.notEqual(timed.text.newYear.headline, leap.text.newYear.headline);
+});
+
+test("신년운세 상품 목차는 유료 결과지 생성 규칙의 섹션 제목과 순서가 같다", () => {
+  const { PRODUCT_GUIDE } = loadTree("../lib/ai-saju/report/prompt-text.ts");
+  const migration = readFileSync(
+    new URL(
+      "../supabase/migrations/20261203130000_saju_products.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const toc = JSON.parse(
+    migration.match(/'newyear',[\s\S]*?'(\[[^\r\n]*\])'::jsonb/)[1],
+  );
+  const headings = Array.from(
+    PRODUCT_GUIDE.newyear.matchAll(/^\d+\. ([^:]+):/gm),
+    ([, heading]) => heading,
+  );
+  assert.equal(headings.length, 5);
+  assert.deepEqual(toc, headings);
 });
 
 test("다섯 오행의 값과 실제 글자 수가 맞을 때만 문안을 만든다", () => {
@@ -360,6 +483,7 @@ test("미리보기 파일은 DB와 로그를 부르지 않는다", () => {
   for (const path of [
     "../lib/ai-saju/preview-actions.ts",
     "../lib/ai-saju/preview-text.ts",
+    "../lib/ai-saju/newyear-preview-copy.ts",
   ]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8").replace(
       /\r\n/g,
