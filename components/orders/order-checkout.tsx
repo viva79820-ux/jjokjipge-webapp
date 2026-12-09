@@ -61,7 +61,7 @@ async function submitOrder(
   if (formData.get("shippingMode") === "no-shipping") {
     const order = parseOrderForm(formData, false);
     if (order.stale) return { message: staleOrderMessage };
-    const consult = parseOrderConsult(formData);
+    const consult = await parseOrderConsult(formData);
     if (!order.values || !consult.values)
       return {
         errors: { ...order.errors, ...consult.errors },

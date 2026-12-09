@@ -119,7 +119,7 @@ export async function createOrder(
 
   const displayedMode = formData.get("shippingMode");
   const displayedConsult =
-    displayedMode === "no-shipping" ? parseOrderConsult(formData) : null;
+    displayedMode === "no-shipping" ? await parseOrderConsult(formData) : null;
   if (displayedConsult && !displayedConsult.values)
     return { errors: displayedConsult.errors, message: orderInputMessage };
 
@@ -161,7 +161,7 @@ export async function createOrder(
 
     const consult = requiresShipping
       ? null
-      : (displayedConsult ?? parseOrderConsult(formData));
+      : (displayedConsult ?? (await parseOrderConsult(formData)));
     if (consult && !consult.values)
       return { errors: consult.errors, message: orderInputMessage };
 
