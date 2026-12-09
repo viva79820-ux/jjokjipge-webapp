@@ -140,10 +140,7 @@ test("8글자의 실제 오행과 단독 최다 및 0개를 보여 준다", asyn
     "여덟 글자에서 토(土)가 세 글자로 가장 많습니다.",
   );
   assert.match(result.text.dayMaster, /무토\(戊土\).*큰 산이나 넓은 땅/);
-  assert.match(
-    result.text.dailyAction,
-    /지금 시작할 일 하나와 나중에 할 일 하나/,
-  );
+  assert.match(result.text.dailyAction, /내일도 쓸 물건 하나/);
   assert.match(
     result.text.zeroExplanation,
     /표에 보이는 여덟 글자에서 금\(金\)/,
@@ -247,6 +244,139 @@ test("세 상품의 기존 풀이에서 명식과 최다 동률을 모두 보여
   assert.match(love.text.dayMaster, /비유해요\.$/);
   assert.match(love.text.example, /비유해요\./);
   assert.match(love.text.dailyAction, /한 문장으로 적어 보세요\.$/);
+});
+
+test("정통 종합사주 일간 10 × 최다 오행 5 조합을 생활 장면으로 풀어 쓴다", () => {
+  const stems = [..."戊己庚辛壬癸甲乙丙丁"];
+  const keys = ["wood", "fire", "earth", "metal", "water"];
+  const labels = ["일·직업", "재물", "사람·관계", "문서·계약"];
+  const forbidden =
+    /질병|발병|사고|죽음|사망|이혼|소송|반드시|절대|금액|\d[\d,]*\s*원|수익률|투자|진단|치료|서명하[라세]|건강|법률/;
+  const allFields = new Set();
+  const headlines = new Set();
+  for (const [index, stem] of stems.entries()) {
+    const base = calculateSaju({
+      calendar: "solar",
+      year: 2024,
+      month: 2,
+      day: 4 + index,
+      hour: 10,
+      minute: 30,
+    });
+    assert.equal(base.ok, true);
+    const { chart } = base;
+    assert.equal(chart.day.stem, stem);
+    for (const key of keys) {
+      const elements = { wood: 1, fire: 1, earth: 1, metal: 1, water: 1 };
+      elements[key] = 4;
+      const preview = buildPreviewText({ ...chart, elements }, "dosa");
+      const { headline, birthSeason, strengths, fatigue, fields } =
+        preview.traditional;
+      headlines.add(headline);
+      allFields.add(JSON.stringify(fields));
+      assert.match(headline, /사람입니다\.$/);
+      assert.doesNotMatch(headline, /사람입니다\..+/);
+      assert.match(birthSeason, index === 0 ? /겨울에 태어난/ : /봄에 태어난/);
+      assert.equal(strengths.length, 2);
+      assert.equal(fatigue.length, 2);
+      assert.deepEqual(
+        fields.map(({ label }) => label),
+        labels,
+      );
+      for (const { text } of fields) {
+        assert.match(text, /^[^.]+니다\.( [^.]+니다\.)?$/);
+      }
+      for (const line of [...strengths, ...fatigue, preview.dailyAction]) {
+        assert.match(line, /^[^.]+니다\.$/);
+      }
+      assert.match(preview.dailyAction, /보시면 좋겠습니다\.$/);
+      assert.doesNotMatch(
+        JSON.stringify({ ...preview.traditional, action: preview.dailyAction }),
+        forbidden,
+      );
+    }
+  }
+  assert.equal(headlines.size, 50);
+  assert.equal(allFields.size, 50);
+});
+
+test("정통 종합사주는 계절에 맞춰 총평을 바꾸고 최다 동률은 월지와 일간부터 살핀다", () => {
+  const input = {
+    calendar: "solar",
+    year: 1994,
+    month: 5,
+    day: 16,
+    hour: 10,
+    minute: 30,
+  };
+  const { chart } = calculateSaju(input);
+  assert.equal(chart.day.stem, "壬");
+  assert.equal(chart.month.branch, "巳");
+  const scenes = new Set();
+  for (const [month, season] of [
+    [3, "봄"],
+    [5, "여름"],
+    [9, "가을"],
+    [12, "겨울"],
+  ]) {
+    const { chart: seasonalChart } = calculateSaju({ ...input, month });
+    const { traditional } = buildPreviewText(
+      { ...chart, month: seasonalChart.month },
+      "dosa",
+    );
+    assert.match(traditional.birthSeason, new RegExp(`^${season}에 태어난`));
+    scenes.add(traditional.headline);
+  }
+  assert.equal(scenes.size, 4);
+
+  for (const [elements, shared, scene] of [
+    [
+      { wood: 3, fire: 3, earth: 0, metal: 1, water: 1 },
+      /목\(木\), 화\(火\)/,
+      /실마리가 보이면 한 번 직접 해 보는/,
+    ],
+    [
+      { wood: 3, fire: 1, earth: 1, metal: 0, water: 3 },
+      /목\(木\), 수\(水\)/,
+      /경험담에서 다음 길을 찾는/,
+    ],
+    [
+      { wood: 0, fire: 1, earth: 3, metal: 3, water: 1 },
+      /토\(土\), 금\(金\)/,
+      /여러 갈래를 한 일정 안에 넣어 정리하는/,
+    ],
+  ]) {
+    const text = buildPreviewText({ ...chart, elements }, "dosa");
+    assert.match(text.distribution, shared);
+    assert.match(text.traditional.headline, scene);
+  }
+});
+
+test("정통 종합사주 가상 두 명의 무료 총평과 분야별 맛보기가 다르다", async () => {
+  const timed = await preview({ year: "1994", month: "5", day: "16" });
+  const leap = await preview({
+    calendar: "lunar",
+    year: "1995",
+    month: "8",
+    day: "1",
+    leapMonth: "on",
+    hour: "9",
+    gender: "male",
+  });
+  assert.equal(timed.birthLabel, "양력 1994년 5월 16일 · 10시 30분 · 여성");
+  assert.equal(leap.birthLabel, "음력 1995년 윤8월 1일 · 9시 30분 · 남성");
+  assert.notEqual(
+    timed.text.traditional.headline,
+    leap.text.traditional.headline,
+  );
+  assert.notDeepEqual(
+    timed.text.traditional.fields,
+    leap.text.traditional.fields,
+  );
+  for (const productSlug of ["newyear", "love-marriage"]) {
+    const { text } = await preview({ productSlug });
+    assert.equal(text.traditional, undefined);
+  }
 });
 
 test("2027년 정미 세운의 정·미 십신을 일간 열 가지에 맞게 풀어 쓴다", async (t) => {
@@ -570,6 +700,7 @@ test("미리보기 파일은 DB와 로그를 부르지 않는다", () => {
     "../lib/ai-saju/preview-actions.ts",
     "../lib/ai-saju/preview-text.ts",
     "../lib/ai-saju/newyear-preview-copy.ts",
+    "../lib/ai-saju/traditional-preview-copy.ts",
   ]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8").replace(
       /\r\n/g,
