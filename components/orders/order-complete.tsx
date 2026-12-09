@@ -36,6 +36,9 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
             ? "입금 확인 전까지 주문 상태는 입금 대기예요."
             : `현재 주문 상태는 ${statusLabels[order.status]}예요.`}
         </p>
+        {!order.requiresShipping && (
+          <p className="text-body text-muted">상담 정보가 접수되었어요.</p>
+        )}
       </header>
 
       <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">

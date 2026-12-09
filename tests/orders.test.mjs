@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 
-const ts = createRequire(import.meta.url)("typescript");
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
 const root = new URL("../", import.meta.url);
 const productId = "20000000-0000-4000-8000-000000000001";
 const requestKey = "30000000-0000-4000-8000-000000000001";
@@ -38,9 +39,22 @@ const orderConfig = {
   },
 };
 const types = {};
+const lunarLibrary = { "lunar-javascript": require("lunar-javascript") };
+const sajuCharacters = load("lib/saju/characters.ts");
+const saju = load("lib/saju/calculate.ts", {
+  ...lunarLibrary,
+  "./characters": sajuCharacters,
+  "./pillars": load("lib/saju/pillars.ts", { "./characters": sajuCharacters }),
+  "./seoul-time": load("lib/saju/seoul-time.ts"),
+  "./solar-terms": load("lib/saju/solar-terms.ts", lunarLibrary),
+});
 const rules = load("lib/orders/rules.ts", {
+  "@/lib/booking-time": load("lib/booking-time.ts", {
+    "@/lib/booking-config": load("lib/booking-config.ts"),
+  }),
   "@/lib/order-config": orderConfig,
   "@/lib/reservations/rules": reservationRules,
+  "@/lib/saju/calculate": saju,
   "./types": types,
 });
 
@@ -60,6 +74,26 @@ function validForm(patch = {}) {
   const form = new FormData();
   for (const [key, value] of Object.entries(values))
     form.set(key, String(value));
+  return form;
+}
+
+function consultForm(patch = {}) {
+  const form = validForm({
+    shippingMode: "no-shipping",
+    birthYear: "2000",
+    birthMonth: "2",
+    birthDay: "29",
+    calendar: "solar",
+    birthHour: "0",
+    birthMinute: "05",
+    gender: "female",
+    question: "  진로가 궁금해요.\r\n무엇부터 준비할까요?  ",
+    consultConsent: "on",
+    withdrawalAcknowledgment: "true",
+    ...patch,
+  });
+  for (const name of ["postalCode", "addressLine1", "addressLine2"])
+    form.delete(name);
   return form;
 }
 
@@ -306,11 +340,21 @@ test("배송 없는 주문은 주소를 보내지 않고 상품 설정 변경 �
   const tool = harness({
     products,
     existing: () => (saved ? { requires_shipping: false } : null),
-    rpcImpl(_name, payload) {
+    rpcImpl(name, payload) {
+      assert.equal(name, "create_shop_consult_order");
       assert.equal(payload.p_postal_code, null);
       assert.equal(payload.p_address_line1, null);
       assert.equal(payload.p_address_line2, null);
       assert.equal(payload.p_shipping_fee, 0);
+      assert.equal(payload.p_birth_date, "2000-02-29");
+      assert.equal(payload.p_calendar, "solar");
+      assert.equal(payload.p_birth_time, "00:05:00");
+      assert.equal(payload.p_gender, "female");
+      assert.equal(
+        payload.p_question,
+        "진로가 궁금해요.\n무엇부터 준비할까요?",
+      );
+      assert.equal(Object.keys(payload).length, 15);
       const replayed = saved;
       saved = true;
       return {
@@ -328,12 +372,7 @@ test("배송 없는 주문은 주소를 보내지 않고 상품 설정 변경 �
       };
     },
   });
-  const form = validForm({
-    shippingMode: "no-shipping",
-    withdrawalAcknowledgment: "true",
-  });
-  for (const name of ["postalCode", "addressLine1", "addressLine2"])
-    form.delete(name);
+  const form = consultForm();
   const first = await tool.createOrder({}, form);
   assert.equal(first.success.requiresShipping, false);
   assert.equal(first.success.total, 24000);
@@ -341,6 +380,7 @@ test("배송 없는 주문은 주소를 보내지 않고 상품 설정 변경 �
   const retry = await tool.createOrder({}, form);
   assert.equal(retry.success.requiresShipping, false);
   assert.equal(retry.success.replayed, true);
+  assert.doesNotMatch(JSON.stringify(retry), /2000-02-29|진로가 궁금해요/);
   assert.equal(
     Object.hasOwn(tool.calls[0][1], "withdrawalAcknowledgment"),
     false,
@@ -356,10 +396,14 @@ test("배송 없는 주문서에서 확인이 누락되거나 잘못되면 DB를
     ["true", "true"],
     [" true"],
   ]) {
-    const form = validForm({ shippingMode: "no-shipping" });
+    const form = consultForm();
+    form.delete("withdrawalAcknowledgment");
     for (const value of values) form.append("withdrawalAcknowledgment", value);
     assert.deepEqual(await tool.createOrder({}, form), {
-      message: "청약철회 제한 안내를 확인해 주세요.",
+      errors: {
+        withdrawalAcknowledgment: rules.withdrawalAcknowledgmentMessage,
+      },
+      message: rules.orderInputMessage,
     });
   }
   assert.deepEqual(tool.reads, []);
@@ -367,17 +411,25 @@ test("배송 없는 주문서에서 확인이 누락되거나 잘못되면 DB를
 });
 
 test("배송 표시를 누락하거나 바꿔도 서버가 배송 없는 주문의 확인을 요구한다", async () => {
-  const expected = { message: "청약철회 제한 안내를 확인해 주세요." };
   const tool = harness({ products: [{ requires_shipping: false }] });
-  assert.deepEqual(await tool.createOrder({}, validForm()), expected);
+  const form = consultForm();
+  form.delete("shippingMode");
+  form.delete("consultConsent");
+  form.delete("withdrawalAcknowledgment");
+  const result = await tool.createOrder({}, form);
+  assert.ok(result.errors.consultConsent);
+  assert.equal(
+    result.errors.withdrawalAcknowledgment,
+    rules.withdrawalAcknowledgmentMessage,
+  );
   assert.deepEqual(
     await tool.createOrder({}, validForm({ shippingMode: "shipping" })),
-    expected,
+    { message: rules.staleOrderMessage },
   );
   assert.deepEqual(tool.calls, []);
 
   const retry = harness({ existing: () => ({ requires_shipping: false }) });
-  assert.deepEqual(await retry.createOrder({}, validForm()), expected);
+  assert.ok((await retry.createOrder({}, form)).errors.consultConsent);
   assert.deepEqual(retry.calls, []);
 });
 
@@ -385,10 +437,12 @@ test("배송 상품 주문은 청약철회 제한 확인이 없어도 배송지�
   const tool = harness();
   const state = await tool.createOrder(
     {},
-    validForm({ shippingMode: "shipping" }),
+    validForm({ shippingMode: "shipping", question: "전달하면 안 되는 입력" }),
   );
   assert.equal(state.success.requiresShipping, true);
+  assert.equal(tool.calls[0][0], "create_shop_order");
   assert.equal(tool.calls[0][1].p_postal_code, "41911");
+  assert.equal(Object.keys(tool.calls[0][1]).length, 10);
 });
 
 test("섞인 상품은 RPC 호출 전에 막고 DB의 동시 변경 오류도 같은 안내를 보여 준다", async () => {
@@ -413,17 +467,241 @@ test("섞인 상품은 RPC 호출 전에 막고 DB의 동시 변경 오류도 �
 
 test("상품 배송 설정이 주문서와 달라지면 갱신을 안내한다", async () => {
   const tool = harness();
-  assert.deepEqual(
-    await tool.createOrder(
-      {},
-      validForm({
-        shippingMode: "no-shipping",
-        withdrawalAcknowledgment: "true",
-      }),
-    ),
-    { message: rules.staleOrderMessage },
-  );
+  assert.deepEqual(await tool.createOrder({}, consultForm()), {
+    message: rules.staleOrderMessage,
+  });
   assert.equal(tool.calls.length, 0);
+});
+
+test("배송 없는 주문은 상담 정보 누락·형식 오류·동의 누락을 DB 조회 전에 막는다", async () => {
+  const tool = harness({ products: [{ requires_shipping: false }] });
+  const missing = await tool.createOrder(
+    {},
+    validForm({ shippingMode: "no-shipping" }),
+  );
+  assert.deepEqual(Object.keys(missing.errors), [
+    "birthYear",
+    "birthMonth",
+    "birthDay",
+    "calendar",
+    "birthHour",
+    "birthMinute",
+    "gender",
+    "question",
+    "consultConsent",
+    "withdrawalAcknowledgment",
+  ]);
+  for (const [field, value] of [
+    ["birthYear", "1899"],
+    ["birthMonth", "13"],
+    ["birthDay", "30"],
+    ["birthDay", "00"],
+    ["calendar", "leap"],
+    ["birthHour", "24"],
+    ["birthMinute", "60"],
+    ["birthTimeUnknown", "false"],
+    ["birthTimeUnknown", "on"],
+    ["gender", "unknown"],
+    ["question", " \n "],
+    ["question", "가".repeat(501)],
+    ["question", "질문\u0000"],
+    ["question", "질문\t내용"],
+    ["question", "질문\r내용"],
+    ["consultConsent", ""],
+  ]) {
+    const result = await tool.createOrder({}, consultForm({ [field]: value }));
+    assert.ok(result.errors[field], field);
+  }
+  const duplicate = consultForm();
+  duplicate.append("consultConsent", "on");
+  assert.ok((await tool.createOrder({}, duplicate)).errors.consultConsent);
+  assert.deepEqual(tool.reads, []);
+  assert.deepEqual(tool.calls, []);
+});
+
+test("양력은 1900년부터 한국 날짜 기준 어제까지의 실제 날짜만 받는다", async () => {
+  const now = new Date("2026-12-08T15:00:00Z");
+  for (const [birthYear, birthMonth, birthDay] of [
+    ["1900", "2", "29"],
+    ["2001", "2", "29"],
+    ["2001", "4", "31"],
+    ["2026", "12", "9"],
+    ["2026", "12", "10"],
+  ]) {
+    const form = consultForm({ birthYear, birthMonth, birthDay });
+    assert.ok((await rules.parseOrderConsult(form, now)).errors.birthDay);
+  }
+  for (const [birthYear, birthMonth, birthDay] of [
+    ["1900", "1", "1"],
+    ["2000", "2", "29"],
+    ["2026", "12", "8"],
+  ]) {
+    const form = consultForm({ birthYear, birthMonth, birthDay });
+    const parsed = await rules.parseOrderConsult(form, now);
+    assert.equal(
+      parsed.values?.birthDate,
+      [birthYear, birthMonth, birthDay]
+        .map((part) => part.padStart(2, "0"))
+        .join("-"),
+    );
+  }
+});
+
+test("음력 2월 30일이 있는 해에는 입력한 날짜를 문자열로 상담 함수에 보낸다", async () => {
+  const tool = harness({ products: [{ requires_shipping: false }] });
+  const form = consultForm({
+    calendar: "lunar",
+    birthYear: "2023",
+    birthMonth: "2",
+    birthDay: "30",
+  });
+  assert.ok((await tool.createOrder({}, form)).success);
+  const [[name, args]] = tool.calls;
+  assert.equal(name, "create_shop_consult_order");
+  assert.equal(args.p_calendar, "lunar");
+  assert.equal(args.p_birth_date, "2023-02-30");
+});
+
+test("없는 음력 날짜와 윤달은 주문 함수 호출 전에 막는다", async () => {
+  const tool = harness({ products: [{ requires_shipping: false }] });
+  for (const [year, month, day, calendar, field, message] of [
+    [
+      "2022",
+      "2",
+      "30",
+      "lunar",
+      "birthDay",
+      "그해에 실제로 있는 음력 날짜를 입력해 주세요.",
+    ],
+    [
+      "2023",
+      "2",
+      "30",
+      "lunar_leap",
+      "birthDay",
+      "그해에 실제로 있는 음력 날짜를 입력해 주세요.",
+    ],
+    [
+      "2023",
+      "2",
+      "31",
+      "lunar",
+      "birthDay",
+      "태어난 일을 1~30 사이로 입력해 주세요.",
+    ],
+    [
+      "2022",
+      "2",
+      "1",
+      "lunar_leap",
+      "calendar",
+      "그해에는 그 달의 윤달이 없어요.",
+    ],
+    [
+      "2023",
+      "3",
+      "1",
+      "lunar_leap",
+      "calendar",
+      "그해에는 그 달의 윤달이 없어요.",
+    ],
+  ]) {
+    const form = consultForm({
+      birthYear: year,
+      birthMonth: month,
+      birthDay: day,
+      calendar,
+    });
+    const state = await tool.createOrder({}, form);
+    assert.deepEqual(state.errors, { [field]: message });
+  }
+  assert.deepEqual(tool.reads, []);
+  assert.deepEqual(tool.calls, []);
+});
+
+test("음력은 양력으로 확인한 날짜도 한국 기준 어제까지여야 한다", async () => {
+  const form = consultForm({
+    calendar: "lunar",
+    birthYear: "2024",
+    birthMonth: "1",
+    birthDay: "1",
+  });
+  const today = await rules.parseOrderConsult(
+    form,
+    new Date("2024-02-09T15:00:00Z"),
+  );
+  assert.equal(
+    today.errors.birthDay,
+    "생년월일은 어제까지의 날짜로 입력해 주세요.",
+  );
+  const yesterday = await rules.parseOrderConsult(
+    form,
+    new Date("2024-02-10T15:00:00Z"),
+  );
+  assert.equal(yesterday.values?.birthDate, "2024-01-01");
+});
+
+test("음력 검증 범위를 넘기면 사주 모듈이 지원하는 1900~2099년을 안내한다", async () => {
+  const now = new Date("2101-01-01T00:00:00Z");
+  for (const [birthYear, birthMonth] of [
+    ["1899", "12"],
+    ["2099", "12"],
+    ["2100", "1"],
+  ]) {
+    const form = consultForm({
+      calendar: "lunar",
+      birthYear,
+      birthMonth,
+      birthDay: "1",
+    });
+    const parsed = await rules.parseOrderConsult(form, now);
+    assert.equal(parsed.values, null);
+    assert.match(parsed.errors.birthYear, /1900~2099년/);
+  }
+});
+
+test("음력 윤달, 모르는 시각, 여러 줄과 500자 질문을 상담 함수로 보낸다", async () => {
+  const tool = harness({ products: [{ requires_shipping: false }] });
+  const question = "🔮".repeat(498) + "\n끝";
+  const form = consultForm({
+    calendar: "lunar_leap",
+    birthYear: "2023",
+    birthDay: "1",
+    birthTimeUnknown: "on",
+    gender: "male",
+    question: `  ${question}  `,
+  });
+  form.delete("birthHour");
+  form.delete("birthMinute");
+  assert.ok((await tool.createOrder({}, form)).success);
+  const [[name, args]] = tool.calls;
+  assert.equal(name, "create_shop_consult_order");
+  assert.equal(args.p_calendar, "lunar_leap");
+  assert.equal(args.p_birth_date, "2023-02-01");
+  assert.equal(args.p_birth_time, null);
+  assert.equal(args.p_gender, "male");
+  assert.equal(args.p_question, question);
+  assert.ok(
+    (await rules.parseOrderConsult(consultForm({ calendar: "lunar" }))).values,
+  );
+});
+
+test("상담 주문 함수 오류는 고객 안내로 바꾸고 원문을 반환하지 않는다", async () => {
+  for (const [code, message] of [
+    ["SHOP_CONSULT_REQUIRES_NO_SHIPPING", rules.staleOrderMessage],
+    ["ORDER_CONSULT_INVALID", "입력한 상담 정보를 다시 확인해 주세요."],
+    [
+      "ORDER_IDEMPOTENCY_CONFLICT",
+      "이미 처리한 주문과 내용이 달라요. 주문서를 새로고침해 주세요.",
+    ],
+  ]) {
+    const tool = harness({
+      products: [{ requires_shipping: false }],
+      error: { code: "P0001", message: code, details: "개인정보" },
+    });
+    assert.deepEqual(await tool.createOrder({}, consultForm()), { message });
+    assert.equal(tool.calls[0][0], "create_shop_consult_order");
+  }
 });
 
 test("배송 상품은 배송지 생략을 허용하지 않는다", async () => {

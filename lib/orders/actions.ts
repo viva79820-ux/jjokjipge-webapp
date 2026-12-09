@@ -10,13 +10,12 @@ import {
   productShippingMode,
 } from "@/lib/products/rules";
 import {
-  hasWithdrawalAcknowledgment,
   isOrderNumber,
   orderInputMessage,
   parseOrderAddress,
+  parseOrderConsult,
   parseOrderForm,
   staleOrderMessage,
-  withdrawalAcknowledgmentMessage,
 } from "./rules";
 import type { OrderField, OrderState, OrderStatus } from "./types";
 
@@ -92,6 +91,10 @@ function resultRow(value: unknown) {
 
 function safeOrderError(error: { code?: string; message?: string } | null) {
   if (error?.code !== "P0001") return null;
+  if (error.message?.includes("SHOP_CONSULT_REQUIRES_NO_SHIPPING"))
+    return staleOrderMessage;
+  if (error.message?.includes("ORDER_CONSULT_INVALID"))
+    return "입력한 상담 정보를 다시 확인해 주세요.";
   if (error.message?.includes("SHOP_ORDER_MIXED_SHIPPING"))
     return mixedShippingMessage;
   if (error.message?.includes("ORDER_INPUT_INVALID")) return staleOrderMessage;
@@ -115,9 +118,10 @@ export async function createOrder(
       : { errors: parsed.errors };
 
   const displayedMode = formData.get("shippingMode");
-  const acknowledged = hasWithdrawalAcknowledgment(formData);
-  if (displayedMode === "no-shipping" && !acknowledged)
-    return { message: withdrawalAcknowledgmentMessage };
+  const displayedConsult =
+    displayedMode === "no-shipping" ? await parseOrderConsult(formData) : null;
+  if (displayedConsult && !displayedConsult.values)
+    return { errors: displayedConsult.errors, message: orderInputMessage };
 
   try {
     const db = createAdminClient();
@@ -148,14 +152,18 @@ export async function createOrder(
       if (mode === "mixed") return { message: mixedShippingMessage };
       requiresShipping = mode === "shipping";
     }
-    if (!requiresShipping && !acknowledged)
-      return { message: withdrawalAcknowledgmentMessage };
     if (
       !existing.data &&
       displayedMode !== null &&
       displayedMode !== (requiresShipping ? "shipping" : "no-shipping")
     )
       return { message: staleOrderMessage };
+
+    const consult = requiresShipping
+      ? null
+      : (displayedConsult ?? (await parseOrderConsult(formData)));
+    if (consult && !consult.values)
+      return { errors: consult.errors, message: orderInputMessage };
 
     const errors: NonNullable<OrderState["errors"]> = {};
     const address = requiresShipping
@@ -173,7 +181,7 @@ export async function createOrder(
       typeof subject === "string" && uuidPattern.test(subject.toLowerCase())
         ? subject.toLowerCase()
         : null;
-    const { data, error } = await db.rpc("create_shop_order", {
+    const orderArgs = {
       p_request_key: values.requestKey,
       p_user_id: userId,
       p_customer_name: values.name,
@@ -187,7 +195,17 @@ export async function createOrder(
         product_id: line.productId,
         quantity: line.quantity,
       })),
-    });
+    };
+    const { data, error } = consult?.values
+      ? await db.rpc("create_shop_consult_order", {
+          ...orderArgs,
+          p_birth_date: consult.values.birthDate,
+          p_calendar: consult.values.calendar,
+          p_birth_time: consult.values.birthTime,
+          p_gender: consult.values.gender,
+          p_question: consult.values.question,
+        })
+      : await db.rpc("create_shop_order", orderArgs);
     if (error)
       return {
         message: safeOrderError(error) ?? failureMessage,
