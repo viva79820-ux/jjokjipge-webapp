@@ -15,6 +15,7 @@ const proxyIp = "198.51.100.8";
 const clientKeySecret = "saju-client-key-test-secret-32ch";
 const otherClientKeySecret = "other-client-key-test-secret-32c";
 process.env.SAJU_ACCESS_SECRET = clientKeySecret;
+process.env.AI_MONTHLY_LIMIT_USD = "1";
 const dayMs = 24 * 60 * 60 * 1000;
 const birth = {
   calendar: "solar",
@@ -94,6 +95,8 @@ const state = {
   passUses: new Map(),
   generates: 0,
   attemptSelectError: null,
+  monthlyReadError: null,
+  monthlyReads: 0,
 };
 const session = {
   data: { user: null },
@@ -140,6 +143,8 @@ function reset() {
   state.passUses.clear();
   state.generates = 0;
   state.attemptSelectError = null;
+  state.monthlyReadError = null;
+  state.monthlyReads = 0;
   session.data = { user: null };
   session.error = { name: "AuthSessionMissingError" };
   jar.value = null;
@@ -186,6 +191,7 @@ function match(row, filters) {
     }
     if (filter.op === "gt") return value > filter.value;
     if (filter.op === "gte") return value >= filter.value;
+    if (filter.op === "lt") return value < filter.value;
     return false;
   });
 }
@@ -201,6 +207,12 @@ function tableOf(name) {
 }
 
 function execute(call) {
+  if (call.table === "ai_usage_log" && call.op === "select") {
+    state.monthlyReads += 1;
+    if (state.monthlyReadError) {
+      return { data: null, error: state.monthlyReadError };
+    }
+  }
   if (
     call.table === "saju_chat_free_attempts" &&
     call.op === "select" &&
@@ -246,7 +258,8 @@ function execute(call) {
       return ascending ? compared : -compared;
     });
   }
-  if (typeof call.limit === "number") rows = rows.slice(0, call.limit);
+  if (call.range) rows = rows.slice(call.range.from, call.range.to + 1);
+  else if (typeof call.limit === "number") rows = rows.slice(0, call.limit);
   if (call.counted) {
     return {
       data: call.head ? null : rows,
@@ -290,12 +303,20 @@ function builder(call) {
       call.filters.push({ op: "gte", column, value });
       return api;
     },
+    lt(column, value) {
+      call.filters.push({ op: "lt", column, value });
+      return api;
+    },
     order(column, options) {
       call.order = { column, ascending: Boolean(options?.ascending) };
       return api;
     },
     limit(count) {
       call.limit = count;
+      return api;
+    },
+    range(from, to) {
+      call.range = { from, to };
       return api;
     },
     maybeSingle() {
@@ -513,6 +534,15 @@ function seedAttempt(hash, createdAt) {
     id: randomUUID(),
     client_key_hash: hash,
     created_at: createdAt,
+  });
+}
+
+function seedMonthlyCost(cost) {
+  state.usage.push({
+    id: randomUUID(),
+    kind: "report",
+    cost_usd: cost,
+    created_at: new Date().toISOString(),
   });
 }
 
@@ -763,6 +793,117 @@ test("AI가 실패하면 무료 질문 기록을 남기지 않는다", async () 
     assert.equal(sent.ok, true);
     assert.equal(state.attempts.length, 2);
     assert.equal(state.attempts[1].client_key_hash, chatHash());
+  } finally {
+    restore();
+  }
+});
+
+test("월 비용 한도 미만이면 무료 답변과 접속 기록을 남긴다", async () => {
+  reset();
+  try {
+    seedMonthlyCost("0.999999");
+    const threadId = await openRoom();
+    assert.equal(
+      (await sendChatQuestionAction("mago", threadId, questionText)).ok,
+      true,
+    );
+    assert.equal(state.monthlyReads, 1);
+    assert.equal(state.generates, 1);
+    assert.equal(state.threads[0].free_question_used, true);
+    assert.equal(state.messages[1].locked, true);
+    assert.ok(state.attempts.some((row) => row.client_key_hash === chatHash()));
+  } finally {
+    restore();
+  }
+});
+
+test("월 한도에 닿으면 비회원과 상담권 없는 회원의 무료 질문을 되돌린다", async () => {
+  reset();
+  try {
+    seedMonthlyCost("1.000000");
+    const guestThreadId = await openRoom();
+    const stopped = { ok: false, error: "monthly_limit" };
+    assert.deepEqual(
+      await sendChatQuestionAction("mago", guestThreadId, questionText),
+      stopped,
+    );
+
+    signIn();
+    const memberThreadId = await openRoom("todak");
+    const requestId = randomUUID();
+    const send = () =>
+      sendQuestion("todak", memberThreadId, questionText, requestId, false);
+    assert.deepEqual(await send(), stopped);
+    assert.deepEqual(await send(), stopped);
+    assert.deepEqual(
+      state.threads.map((thread) => thread.free_question_used),
+      [false, false],
+    );
+    assert.equal(state.monthlyReads, 3);
+    assert.equal(state.generates, 0);
+    assert.equal(state.messages.length, 0);
+    assert.equal(state.attempts.length, 0);
+    assert.equal(state.usage.length, 1);
+    assert.equal(state.passUses.size, 0);
+
+    state.usage = [];
+    assert.equal((await send()).ok, true);
+    assert.equal(state.threads[1].free_question_used, true);
+  } finally {
+    restore();
+  }
+});
+
+test("월 비용 집계가 실패하면 무료 질문을 막고 오류 코드만 기록한다", async () => {
+  reset();
+  try {
+    const threadId = await openRoom();
+    state.monthlyReadError = { code: "42P01", message: questionText };
+    assert.deepEqual(
+      await sendChatQuestionAction("mago", threadId, questionText),
+      { ok: false, error: "monthly_limit" },
+    );
+    assert.equal(state.monthlyReads, 1);
+    assert.equal(state.threads[0].free_question_used, false);
+    assert.equal(state.generates, 0);
+    assert.equal(state.attempts.length, 0);
+    assert.deepEqual(logs, [["error", "saju-chat", "42P01"]]);
+  } finally {
+    restore();
+  }
+});
+
+test("월 한도에 닿아도 상담권으로 답하고 같은 요청은 한 번만 차감한다", async () => {
+  reset();
+  try {
+    signIn();
+    seedMonthlyCost("2.000000");
+    const pass = seedPass();
+    const usedThreadId = await openRoom();
+    state.threads[0].free_question_used = true;
+    const paid = await sendChatQuestionAction(
+      "mago",
+      usedThreadId,
+      questionText,
+    );
+    assert.equal(paid.ok, true);
+    assert.equal(state.monthlyReads, 0);
+
+    const freshThreadId = await openRoom("todak");
+    const requestId = randomUUID();
+    const send = () =>
+      sendQuestion("todak", freshThreadId, questionText, requestId, false);
+    const first = await send();
+    assert.equal(first.ok, true);
+    assert.equal(first.room.messages[1].locked, false);
+    assert.equal(state.threads[1].free_question_used, false);
+    assert.equal(state.monthlyReads, 1);
+    assert.equal(state.attempts.length, 0);
+
+    assert.deepEqual(await send(), first);
+    assert.equal(state.monthlyReads, 1);
+    assert.equal(pass.questions_used, 2);
+    assert.equal(state.generates, 2);
   } finally {
     restore();
   }

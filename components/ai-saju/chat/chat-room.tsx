@@ -23,6 +23,7 @@ export type ChatAlert =
   | "need_login"
   | "free_used"
   | ChatFreeLimitAlert
+  | "monthly_limit"
   | "pass_empty"
   | "in_progress"
   | "released"
@@ -192,18 +193,21 @@ function ChatAlertCard({
       </section>
     );
   }
-  if (typeof alert === "object") {
-    const [hour, minute] = koreaTime.format(new Date(alert.retryAt)).split(":");
-    const retryTime = `${hour}시 ${minute}분`;
+  if (typeof alert === "object" || alert === "monthly_limit") {
+    let message =
+      "지금은 무료 질문을 잠시 쉬고 있어요. 상담권으로는 바로 물어볼 수 있어요.";
+    if (typeof alert === "object") {
+      const [hour, minute] = koreaTime
+        .format(new Date(alert.retryAt))
+        .split(":");
+      message = `이 네트워크에서 최근 24시간 무료 질문이 많아요. ${hour}시 ${minute}분부터 다시 쓸 수 있어요.`;
+    }
     return (
       <section
         role="alert"
         className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-3.5"
       >
-        <p className="text-label leading-[21px]">
-          이 네트워크에서 최근 24시간 무료 질문이 많아요. {retryTime}부터 다시
-          쓸 수 있어요.
-        </p>
+        <p className="text-label leading-[21px]">{message}</p>
         {isMember ? (
           <PassButton purchase={purchase} />
         ) : (

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
+process.env.AI_MONTHLY_LIMIT_USD = "50";
 
 const memberId = "10000000-0000-4000-8000-000000000002";
 const questionText = "고유질문본문";
@@ -194,6 +195,8 @@ function match(row, filters) {
       ? embeddedValue(row, filter.column)
       : row[filter.column];
     if (filter.op === "is") return value == null;
+    if (filter.op === "gte") return value >= filter.value;
+    if (filter.op === "lt") return value < filter.value;
     return value === filter.value;
   });
 }
@@ -309,6 +312,14 @@ function builder(call) {
     },
     is(column, value) {
       call.filters.push({ op: "is", column, value });
+      return api;
+    },
+    gte(column, value) {
+      call.filters.push({ op: "gte", column, value });
+      return api;
+    },
+    lt(column, value) {
+      call.filters.push({ op: "lt", column, value });
       return api;
     },
     order(column, options) {

@@ -105,6 +105,30 @@ function renderRoom(props) {
   );
 }
 
+test("월 한도 안내에 비회원 로그인과 회원 상담권 버튼을 보여 준다", () => {
+  const props = {
+    character: "mago",
+    state: "ready",
+    messages: [],
+    suggestedQuestions: [],
+    alert: "monthly_limit",
+    purchase: { start() {}, pending: false, message: null },
+  };
+  const guest = renderRoom({ ...props, isMember: false });
+  const member = renderRoom({ ...props, isMember: true });
+  const copy =
+    /지금은 무료 질문을 잠시 쉬고 있어요\. 상담권으로는 바로 물어볼 수 있어요\./;
+  assert.match(guest, copy);
+  assert.match(member, copy);
+  assert.match(
+    guest,
+    /href="\/login\?next=\/ai-saju\/chat\/mago"[^>]*>로그인<\/a>/,
+  );
+  assert.doesNotMatch(guest, /상담권 9,900원/);
+  assert.match(member, /<button[^>]*>상담권 9,900원<\/button>/);
+  assert.doesNotMatch(member, />로그인<\/a>/);
+});
+
 const reason = "가을에 물길을 따라 움직이면 좋아요.";
 const validity =
   "입금 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.";

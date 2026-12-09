@@ -167,11 +167,13 @@ export async function getMonthlyCostUsd(now = new Date()): Promise<number> {
 
 export async function isMonthlyLimitReached(
   now = new Date(),
+  onReadError?: (code: string) => void,
 ): Promise<boolean> {
   try {
     const spent = await readMonthlyCostMicro(now);
     return spent >= costToMicro(readMonthlyLimitUsd().toFixed(6));
-  } catch {
+  } catch (error) {
+    onReadError?.(safeCode(error));
     return true;
   }
 }
