@@ -260,6 +260,7 @@ export function ChatRoomClient({
         state={room.state}
         suggestedQuestions={suggestedQuestions(room.characterKey)}
         passRemaining={room.passRemaining ?? undefined}
+        passRefundStatus={room.passRefundStatus}
         isMember={room.isMember}
         alert={alert}
         onReopen={reopen}

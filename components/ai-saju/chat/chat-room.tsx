@@ -12,6 +12,7 @@ import type {
   ChatRoomState,
 } from "@/components/ai-saju/chat/types";
 import type { SajuInput } from "@/lib/saju/types";
+import type { ChatRoomData } from "@/lib/ai-saju/chat/service";
 import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 
 export type ChatAlert =
@@ -297,6 +298,7 @@ export function ChatRoom({
   state,
   suggestedQuestions,
   passRemaining,
+  passRefundStatus,
   isMember = true,
   alert = null,
   pendingQuestion = null,
@@ -320,6 +322,7 @@ export function ChatRoom({
   state: ChatRoomState;
   suggestedQuestions: readonly string[];
   passRemaining?: number;
+  passRefundStatus?: ChatRoomData["passRefundStatus"];
   isMember?: boolean;
   alert?: ChatAlert | null;
   pendingQuestion?: string | null;
@@ -434,6 +437,17 @@ export function ChatRoom({
           <p className="text-caption font-bold text-brand-deep">
             남은 질문 {passRemaining}개
           </p>
+        ) : passRefundStatus ? (
+          <div className="space-y-1">
+            <p className="text-caption font-bold text-brand-deep">
+              남은 질문 0개
+            </p>
+            <p className="text-caption text-muted">
+              {passRefundStatus === "refund_pending"
+                ? "환불을 처리하고 있어요"
+                : "남은 질문은 환불되었어요"}
+            </p>
+          </div>
         ) : null}
         {lowPass ? (
           <p

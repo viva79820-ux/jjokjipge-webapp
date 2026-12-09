@@ -239,6 +239,30 @@ test("잠긴 답에는 이유 문장을 그리지 않는다", () => {
   assert.equal(archive.includes("올해 이직해도 될까요?"), false);
 });
 
+test("환불 안내는 남은 질문 0개와 함께 표시하고 구매 안내를 유지한다", () => {
+  const props = {
+    character: "todak",
+    state: "free_used",
+    suggestedQuestions: [],
+    messages: [],
+  };
+  const cases = [
+    ["refund_pending", "환불을 처리하고 있어요"],
+    ["partially_refunded", "남은 질문은 환불되었어요"],
+  ];
+  for (const [passRefundStatus, notice] of cases) {
+    const html = renderRoom({ ...props, passRefundStatus });
+    assert.match(html, /남은 질문 0개/);
+    assert.ok(html.includes(notice));
+    assert.match(html, /상담권 9,900원/);
+    assert.doesNotMatch(html, /aria-label="질문 입력"/);
+  }
+
+  const noPass = renderRoom(props);
+  assert.doesNotMatch(noPass, /남은 질문/);
+  assert.match(noPass, /상담권 9,900원/);
+});
+
 test("상담권이 두 개 이하면 알리고 없으면 선생님 상담으로 보낸다", () => {
   const low = renderRoom({
     character: "todak",

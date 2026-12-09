@@ -790,6 +790,46 @@ test("대화방 상태는 다섯 가지다", async () => {
   }
 });
 
+test("쓸 수 있는 상담권이 없을 때만 대화방에 환불 상태를 보낸다", async () => {
+  reset();
+  try {
+    signIn();
+    seedThread({ user_id: memberId, free_question_used: true });
+
+    const noPass = await loadChatRoom("mago");
+    assert.equal(noPass.state, "free_used");
+    assert.equal(noPass.passRemaining, null);
+    assert.equal(noPass.passRefundStatus, null);
+
+    seedPass({ payment_status: "partially_refunded", questions_used: 2 });
+    const partial = await loadChatRoom("mago");
+    assert.equal(partial.state, "free_used");
+    assert.equal(partial.passRemaining, null);
+    assert.equal(partial.passRefundStatus, "partially_refunded");
+
+    state.passes = [];
+    seedPass({ payment_status: "refund_pending" });
+    const pending = await loadChatRoom("mago");
+    assert.equal(pending.state, "free_used");
+    assert.equal(pending.passRemaining, null);
+    assert.equal(pending.passRefundStatus, "refund_pending");
+
+    seedPass({ payment_status: "partially_refunded" });
+    assert.equal(
+      (await loadChatRoom("mago")).passRefundStatus,
+      "refund_pending",
+    );
+
+    seedPass({ questions_total: 10, questions_used: 4 });
+    const active = await loadChatRoom("mago");
+    assert.equal(active.state, "pass_active");
+    assert.equal(active.passRemaining, 6);
+    assert.equal(active.passRefundStatus, null);
+  } finally {
+    restore();
+  }
+});
+
 test("일반 대화방은 잠긴 답의 결론만 보낸다", async () => {
   reset();
   try {
