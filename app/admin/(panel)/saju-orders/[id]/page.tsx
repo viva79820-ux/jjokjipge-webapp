@@ -9,7 +9,11 @@ import { SajuOrderControls } from "@/components/admin/saju-order-controls";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
-import { getSajuOrderDetail, getSajuReport } from "@/lib/admin/saju-orders";
+import {
+  getSajuOrderDetail,
+  getSajuReport,
+  sajuBankTransferFields,
+} from "@/lib/admin/saju-orders";
 import {
   readBirthInput,
   readChart,
@@ -18,7 +22,6 @@ import {
   sajuGenderLabels,
   sajuLabel,
   sajuPaymentMethodLabels,
-  sajuPaymentStatusLabels,
   sajuReportStatusLabels,
   type SajuOrderSearch,
 } from "@/lib/admin/saju-order-rules";
@@ -53,6 +56,13 @@ async function Detail({ params, searchParams }: Props) {
     row.personal_purged_at != null ||
     (row.birth_input == null && row.chart == null);
   const purgedNotice = `개인정보 파기됨 · ${formatTime(row.personal_purged_at)}`;
+  const paymentFields =
+    row.payment_method === "bank_transfer"
+      ? sajuBankTransferFields(row)
+      : [
+          ["결제 번호", row.payment_id ?? "없음"],
+          ["결제 시각", formatTime(row.paid_at)],
+        ];
   const groups = [
     {
       title: "주문",
@@ -117,9 +127,8 @@ async function Detail({ params, searchParams }: Props) {
       title: "결제",
       fields: [
         ["결제 방식", sajuLabel(sajuPaymentMethodLabels, row.payment_method)],
-        ["결제 상태", sajuLabel(sajuPaymentStatusLabels, row.payment_status)],
-        ["결제 번호", row.payment_id ?? "없음"],
-        ["결제 시각", formatTime(row.paid_at)],
+        ["결제 상태", row.paymentStatusLabel],
+        ...paymentFields,
         ["열람 기한", formatTime(row.expires_at)],
       ],
     },
@@ -169,7 +178,7 @@ async function Detail({ params, searchParams }: Props) {
       <h1 className="text-title font-bold">AI 사주 주문 상세</h1>
       <div className="flex flex-wrap items-center gap-3">
         <p className="break-all text-subtitle font-bold">{row.order_no}</p>
-        <Badge>{sajuLabel(sajuPaymentStatusLabels, row.payment_status)}</Badge>
+        <Badge>{row.paymentStatusLabel}</Badge>
         <Badge>{sajuLabel(sajuReportStatusLabels, row.report_status)}</Badge>
       </div>
       <p className="text-sm text-muted">
@@ -203,6 +212,8 @@ async function Detail({ params, searchParams }: Props) {
         paymentMethod={row.payment_method}
         reportStatus={row.report_status}
         orderNo={row.order_no}
+        amount={row.amount}
+        depositorName={row.depositor_name}
       />
     </div>
   );
