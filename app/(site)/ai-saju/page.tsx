@@ -69,12 +69,11 @@ export default async function AiSajuPage() {
           지금 준비 중인 풀이예요
         </p>
       ) : (
-        products.map((product, index) => (
+        products.map((product) => (
           <ProductCard
             key={product.id}
             product={product}
             characterName={characterNames[product.characterKey]}
-            priority={index === 0}
           />
         ))
       )}

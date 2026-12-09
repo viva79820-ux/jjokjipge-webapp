@@ -101,6 +101,7 @@ function ProductLine({
         characterKey={product.characterKey}
         characterName={characterName}
         size={40}
+        sizes="(min-resolution: 3dppx) 21px, (min-resolution: 2dppx) 40px, 80px"
       />
       <p className="min-w-0 text-label font-extrabold wrap-anywhere">
         {product.displayName}{" "}
