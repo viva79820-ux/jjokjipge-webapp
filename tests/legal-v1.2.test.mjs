@@ -45,7 +45,16 @@ test("대화 상담의 개인정보 처리, 이용 조건과 환불 조건을 �
   assert.match(privacy, /대화방 쿠키\(이름 "saju_chat_guest"\)/);
   assert.match(privacy, /대화방.*마지막 이용 후 1년/);
   assert.match(privacy, /같은 접속 기준 24시간에 무료 질문 5개까지/);
-  assert.match(privacy, /같은 대화방의 최근 메시지 최대 10개/);
+  assert.ok(
+    privacy.includes(
+      "성별, 나이대, 계산한 사주 명식과 올해 흐름, 캐릭터, 질문 내용과 같은 대화방의 최근 대화(질문·답변) 10개. 이름, 휴대폰 번호, 생년월일 원문은 따로 보내지 않지만, 질문에 직접 적은 내용은 그대로 전송됩니다.",
+    ),
+  );
+  assert.ok(
+    privacy.includes(
+      "결과지 문장과 대화 답변을 만들 때 AI 업체에는 이름, 휴대폰 번호, 생년월일 원문을 따로 보내지 않습니다(대화 질문에 직접 적은 내용은 제외).",
+    ),
+  );
   assert.match(refund, /^## AI 사주 상담권$/m);
   assert.match(refund, /회원은 9,900원에 질문 10개를 구매/);
   assert.match(refund, /14일 안에 사용한 질문이 없으면 전액을 환불/);
