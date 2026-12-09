@@ -19,6 +19,38 @@ type PassRow = {
     | "partially_refunded";
 };
 
+type BankOrderRow = {
+  id: string;
+  amount: number;
+  created_at: string;
+  depositor_name: string;
+  deposit_due_at: string;
+  payment_status: "pending" | "cancelled";
+};
+
+type UnissuedOrderRow = BankOrderRow | { id: string; payment_status: "paid" };
+
+function toBankOrderItem(row: BankOrderRow, now: number) {
+  const isPending = row.payment_status === "pending";
+  const isOverdue = isPending && Date.parse(row.deposit_due_at) <= now;
+  const status = isPending
+    ? isOverdue
+      ? "입금 기한 지남"
+      : "입금 대기"
+    : "미입금 취소";
+
+  return {
+    id: row.id,
+    amount: row.amount,
+    createdAt: row.created_at,
+    depositorName: row.depositor_name,
+    depositDueAt: row.deposit_due_at,
+    status,
+    isOverdue,
+    canViewDepositGuide: isPending,
+  };
+}
+
 function toHistoryItem(row: PassRow, now: number) {
   const remaining = Math.max(0, row.questions_total - row.questions_used);
   let status;
@@ -64,6 +96,7 @@ type PassHistoryResult =
       kind: "list";
       items: ReturnType<typeof toHistoryItem>[];
       unissuedOrderIds: string[];
+      bankOrders: ReturnType<typeof toBankOrderItem>[];
     };
 
 export async function loadChatPassHistory(): Promise<PassHistoryResult> {
@@ -81,13 +114,18 @@ export async function loadChatPassHistory(): Promise<PassHistoryResult> {
     const db = createAdminClient();
     const { data: unissuedOrders, error: orderError } = await db
       .from("saju_chat_orders")
-      .select("id,saju_chat_passes()")
+      .select(
+        "id,amount,created_at,depositor_name,deposit_due_at,payment_status,saju_chat_passes()",
+      )
       .eq("user_id", user.id)
-      .eq("payment_status", "paid")
+      .or(
+        "payment_status.eq.paid,and(payment_method.eq.bank_transfer,payment_status.in.(pending,cancelled))",
+      )
       .is("saju_chat_passes", null)
-      .order("paid_at", { ascending: false })
+      .order("paid_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false })
       .order("id", { ascending: false })
-      .returns<{ id: string }[]>();
+      .returns<UnissuedOrderRow[]>();
     if (orderError || !unissuedOrders) return { kind: "error" };
 
     const { data, error } = await db
@@ -105,12 +143,21 @@ export async function loadChatPassHistory(): Promise<PassHistoryResult> {
     const now = Date.now();
     // 두 조회 사이에 발급된 주문은 상담권 내역에만 표시한다.
     const issuedOrderIds = new Set(data.map((row) => row.order_id));
+    const unissuedOrderIds: string[] = [];
+    const bankOrders: ReturnType<typeof toBankOrderItem>[] = [];
+    for (const order of unissuedOrders) {
+      if (issuedOrderIds.has(order.id)) continue;
+      if (order.payment_status === "paid") {
+        unissuedOrderIds.push(order.id);
+      } else {
+        bankOrders.push(toBankOrderItem(order, now));
+      }
+    }
     return {
       kind: "list",
       items: data.map((row) => toHistoryItem(row, now)),
-      unissuedOrderIds: unissuedOrders
-        .map(({ id }) => id)
-        .filter((id) => !issuedOrderIds.has(id)),
+      unissuedOrderIds,
+      bankOrders,
     };
   } catch {
     return { kind: "error" };

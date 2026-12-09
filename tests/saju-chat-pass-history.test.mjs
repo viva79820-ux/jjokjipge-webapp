@@ -14,6 +14,12 @@ const unissuedOrderId = "20000000-0000-4000-8000-000000000002";
 const otherOrderId = "20000000-0000-4000-8000-000000000003";
 const unpaidOrderId = "20000000-0000-4000-8000-000000000004";
 const refundedOrderId = "20000000-0000-4000-8000-000000000005";
+const pendingBankId = "30000000-0000-4000-8000-000000000001";
+const overdueBankId = "30000000-0000-4000-8000-000000000002";
+const cancelledBankId = "30000000-0000-4000-8000-000000000003";
+const issuedBankId = "30000000-0000-4000-8000-000000000004";
+const otherBankId = "30000000-0000-4000-8000-000000000005";
+const depositDueAt = "2026-12-10T01:00:00Z";
 const dbUrl = "https://chat-pass-history.example.test";
 
 function loadModule(filename, adapters) {
@@ -40,6 +46,7 @@ function model({
   authError = null,
   readError = false,
   enabled = true,
+  issueBankDuringLoad = false,
 } = {}) {
   const ownPass = {
     id: "own-pass",
@@ -62,14 +69,43 @@ function model({
     },
     { ...ownPass, id: "refunded", order_id: null, payment_status: "refunded" },
     { ...ownPass, id: "used", questions_used: 10, order_id: null },
+    { ...ownPass, id: "bank-pass", order_id: issuedBankId, payment_id: null },
     { ...ownPass, id: "others-pass", order_id: null, user_id: otherMember.id },
   ];
-  const orders = [
+  const portoneOrders = [
     { id: orderId, user_id: member.id, payment_status: "paid" },
     { id: unissuedOrderId, user_id: member.id, payment_status: "paid" },
     { id: otherOrderId, user_id: otherMember.id, payment_status: "paid" },
     { id: unpaidOrderId, user_id: member.id, payment_status: "pending" },
     { id: refundedOrderId, user_id: member.id, payment_status: "refunded" },
+  ].map((row) => ({ ...row, payment_method: "portone_test" }));
+  const bankOrder = {
+    id: pendingBankId,
+    user_id: member.id,
+    amount: 9900,
+    created_at: "2026-12-09T01:00:00Z",
+    depositor_name: "가상입금자",
+    deposit_due_at: depositDueAt,
+    payment_method: "bank_transfer",
+    payment_status: "pending",
+  };
+  const orders = [
+    ...portoneOrders,
+    bankOrder,
+    {
+      ...bankOrder,
+      id: overdueBankId,
+      created_at: "2026-12-08T01:00:00Z",
+      deposit_due_at: "2026-12-09T01:00:00Z",
+    },
+    { ...bankOrder, id: cancelledBankId, payment_status: "cancelled" },
+    { ...bankOrder, id: issuedBankId, payment_status: "paid" },
+    {
+      ...bankOrder,
+      id: otherBankId,
+      user_id: otherMember.id,
+      depositor_name: "다른 가상입금자",
+    },
   ];
   const calls = [];
   const refreshedPaths = [];
@@ -84,25 +120,60 @@ function model({
         if (url.pathname === "/rest/v1/saju_chat_orders") {
           assert.equal(init.method, "GET");
           assert.equal(params.get("user_id"), `eq.${user.id}`);
-          assert.equal(params.get("payment_status"), "eq.paid");
           const idFilter = params.get("id");
           calls.push(idFilter ? "read-order" : "list-orders");
           if (readError) return Response.json({}, { status: 403 });
+          const owned = orders.filter(
+            (row) => `eq.${row.user_id}` === params.get("user_id"),
+          );
           if (idFilter) {
             assert.equal(params.get("select"), "id");
-          } else {
-            assert.equal(params.get("select"), "id,saju_chat_passes()");
-            assert.equal(params.get("saju_chat_passes"), "is.null");
+            assert.equal(params.get("payment_status"), "eq.paid");
+            return Response.json(
+              owned
+                .filter(
+                  (row) =>
+                    `eq.${row.id}` === idFilter &&
+                    row.payment_status === "paid",
+                )
+                .map(({ id }) => ({ id })),
+            );
           }
-          const matching = orders.filter(
-            (row) =>
-              `eq.${row.user_id}` === params.get("user_id") &&
-              `eq.${row.payment_status}` === params.get("payment_status") &&
-              (idFilter
-                ? `eq.${row.id}` === idFilter
-                : !passes.some((pass) => pass.order_id === row.id)),
+          assert.equal(
+            params.get("or"),
+            "(payment_status.eq.paid,and(payment_method.eq.bank_transfer,payment_status.in.(pending,cancelled)))",
           );
-          return Response.json(matching.map(({ id }) => ({ id })));
+          assert.equal(params.get("saju_chat_passes"), "is.null");
+          const columns = params.get("select").split(",");
+          assert.deepEqual(columns, [
+            "id",
+            "amount",
+            "created_at",
+            "depositor_name",
+            "deposit_due_at",
+            "payment_status",
+            "saju_chat_passes()",
+          ]);
+          const matching = owned.filter(
+            (row) =>
+              (row.payment_status === "paid" ||
+                (row.payment_method === "bank_transfer" &&
+                  ["pending", "cancelled"].includes(row.payment_status))) &&
+              !passes.some((pass) => pass.order_id === row.id),
+          );
+          if (issueBankDuringLoad) {
+            passes.push({
+              ...ownPass,
+              id: "new-bank-pass",
+              order_id: pendingBankId,
+              payment_id: null,
+            });
+          }
+          return Response.json(
+            matching.map((row) =>
+              Object.fromEntries(columns.map((key) => [key, row[key]])),
+            ),
+          );
         }
 
         if (url.pathname === "/rest/v1/rpc/issue_saju_chat_pass") {
@@ -203,6 +274,7 @@ test("회원별 상담권, 주문 UUID, 상태별 남은 질문만 반환한다"
       ["expired", "만료", 0],
       ["refunded", "환불", 0],
       ["used", "사용 완료", 0],
+      ["bank-pass", "사용 가능", 7],
     ],
   );
   assert.equal(result.items[0].orderId, orderId);
@@ -217,6 +289,69 @@ test("회원별 상담권, 주문 UUID, 상태별 남은 질문만 반환한다"
   assert.deepEqual(
     otherResult.items.map(({ id }) => id),
     ["others-pass"],
+  );
+});
+
+test("본인 무통장 주문의 입금 상태와 안내 링크 조건을 반환한다", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse("2026-12-09T02:00:00Z"));
+  const result = await model().load();
+  assert.equal(result.kind, "list");
+  assert.deepEqual(result.bankOrders[0], {
+    id: pendingBankId,
+    amount: 9900,
+    createdAt: "2026-12-09T01:00:00Z",
+    depositorName: "가상입금자",
+    depositDueAt,
+    status: "입금 대기",
+    isOverdue: false,
+    canViewDepositGuide: true,
+  });
+  assert.deepEqual(
+    result.bankOrders.map(({ id, status, canViewDepositGuide }) => [
+      id,
+      status,
+      canViewDepositGuide,
+    ]),
+    [
+      [pendingBankId, "입금 대기", true],
+      [overdueBankId, "입금 기한 지남", true],
+      [cancelledBankId, "미입금 취소", false],
+    ],
+  );
+  assert.ok(!JSON.stringify(result).includes("다른 가상입금자"));
+  const otherHistory = await model({ user: otherMember }).load();
+  assert.deepEqual(
+    otherHistory.bankOrders.map(({ id }) => id),
+    [otherBankId],
+  );
+});
+
+test("입금 기한과 현재 시각이 같으면 기한 지남으로 표시한다", async (t) => {
+  t.mock.method(Date, "now", () => Date.parse(depositDueAt));
+  const { bankOrders } = await model().load();
+  const order = bankOrders.find(({ id }) => id === pendingBankId);
+  assert.equal(order.status, "입금 기한 지남");
+  assert.equal(order.isOverdue, true);
+  assert.equal(order.canViewDepositGuide, true);
+});
+
+test("무통장 주문 조회 중에 발급된 상담권은 한 번만 표시한다", async () => {
+  const result = await model({ issueBankDuringLoad: true }).load();
+  assert.equal(result.kind, "list");
+  assert.ok(!result.bankOrders.some(({ id }) => id === pendingBankId));
+  assert.deepEqual(result.unissuedOrderIds, [unissuedOrderId]);
+  assert.deepEqual(
+    result.items.filter(({ orderId }) => orderId === pendingBankId),
+    [
+      {
+        id: "new-bank-pass",
+        orderId: pendingBankId,
+        paidAt: "2026-12-01T00:00:00Z",
+        expiresAt: "2099-01-01T00:00:00Z",
+        status: "사용 가능",
+        remaining: 7,
+      },
+    ],
   );
 });
 
