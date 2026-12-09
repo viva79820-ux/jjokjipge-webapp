@@ -7,6 +7,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { grantSajuAccess, hasSajuAccess } from "./access";
 import { confirmSajuPayment } from "./order-actions";
 import { generateSajuReport } from "./report";
+import {
+  canAccessSajuOrder,
+  getSajuSessionUserId,
+  readSajuReportPayment,
+} from "./report-view";
 
 const invalidOrderMessage = "주문을 확인해 주세요.";
 const noAccessMessage =
@@ -19,6 +24,8 @@ const statusMessage =
 const missingOrderMessage = "주문을 찾지 못했어요.";
 const slowPaymentMessage =
   "결제 확인이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.";
+const accessColumns =
+  "user_id, payment_method, payment_status, paid_at, expires_at, personal_purged_at";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -132,6 +139,52 @@ async function allowOrder(orderId: string) {
   }
 }
 
+function readOrder(orderId: string, columns: string) {
+  return adminDb()
+    .from("saju_orders")
+    .select(columns)
+    .eq("id", orderId)
+    .maybeSingle();
+}
+
+function orderRow(data: unknown): Record<string, unknown> | null {
+  return data && typeof data === "object" && !Array.isArray(data)
+    ? (data as Record<string, unknown>)
+    : null;
+}
+
+async function loadAccessibleOrder(orderId: string, columns: string) {
+  const [cookieAccess, userId] = await Promise.all([
+    allowOrder(orderId),
+    getSajuSessionUserId().catch(() => null),
+  ]);
+  if (!cookieAccess && !userId)
+    return { ok: false, message: noAccessMessage } as const;
+
+  const { data, error } = await readOrder(orderId, columns);
+  if (error) {
+    logIssue(orderId, errorCode(error));
+    return { ok: false, message: statusMessage } as const;
+  }
+  const row = orderRow(data);
+  if (!row && cookieAccess) {
+    logIssue(orderId, "not_found");
+    return { ok: false, message: missingOrderMessage } as const;
+  }
+  if (!row || !canAccessSajuOrder(row, userId, cookieAccess)) {
+    return { ok: false, message: noAccessMessage } as const;
+  }
+  const payment = readSajuReportPayment(row, Date.now());
+  if (!payment.ok) {
+    if (row.personal_purged_at != null) {
+      logIssue(orderId, "purged");
+      return { ok: false, message: purgedMessage } as const;
+    }
+    return { ok: false, message: noAccessMessage } as const;
+  }
+  return { ok: true, row } as const;
+}
+
 export async function finalizeSajuPayment(
   orderId: string,
 ): Promise<SajuReportFlowState> {
@@ -146,6 +199,24 @@ export async function finalizeSajuPayment(
     return { ok: false, message: slowPaymentMessage };
   }
   if (!payment.ok) return { ok: false, message: payment.message };
+
+  try {
+    const { data, error } = await readOrder(id, accessColumns);
+    if (error) {
+      logIssue(id, errorCode(error));
+      return { ok: false, message: slowPaymentMessage };
+    }
+    const row = orderRow(data);
+    if (
+      row?.payment_method !== "portone_test" ||
+      !readSajuReportPayment(row, Date.now()).ok
+    ) {
+      return { ok: false, message: noAccessMessage };
+    }
+  } catch {
+    logIssue(id, "unknown");
+    return { ok: false, message: slowPaymentMessage };
+  }
 
   try {
     await grantSajuAccess([id]);
@@ -166,25 +237,13 @@ export async function getSajuReportStatus(
 ): Promise<SajuReportStatusState> {
   const id = readUuid(orderId);
   if (!id) return { ok: false, message: invalidOrderMessage };
-  if (!(await allowOrder(id))) {
-    return { ok: false, message: noAccessMessage };
-  }
-
   try {
-    const loaded = await adminDb()
-      .from("saju_orders")
-      .select("report_status")
-      .eq("id", id)
-      .maybeSingle();
-    if (loaded.error) {
-      logIssue(id, errorCode(loaded.error));
-      return { ok: false, message: statusMessage };
-    }
-    if (loaded.data == null) {
-      logIssue(id, "not_found");
-      return { ok: false, message: missingOrderMessage };
-    }
-    const reportStatus = readStoredStatus(loaded.data);
+    const loaded = await loadAccessibleOrder(
+      id,
+      `${accessColumns}, report_status`,
+    );
+    if (!loaded.ok) return loaded;
+    const reportStatus = readStoredStatus(loaded.row);
     if (!reportStatus) {
       logIssue(id, "invalid_status");
       return { ok: false, message: statusMessage };
@@ -201,11 +260,9 @@ export async function retrySajuReport(
 ): Promise<SajuReportFlowState> {
   const id = readUuid(orderId);
   if (!id) return { ok: false, message: invalidOrderMessage };
-  if (!(await allowOrder(id))) {
-    return { ok: false, message: noAccessMessage };
-  }
-
   try {
+    const loaded = await loadAccessibleOrder(id, accessColumns);
+    if (!loaded.ok) return loaded;
     const generated = await generateSajuReport(id);
     if (!generated.ok && generated.error === "limit_reached") {
       logIssue(id, "limit_reached");

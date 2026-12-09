@@ -10,6 +10,7 @@ import {
   getSajuReportStatus,
   retrySajuReport,
 } from "@/lib/ai-saju/report-actions";
+import type { SajuPaymentMethod } from "@/lib/ai-saju/report-view";
 import { siteConfig } from "@/lib/site-config";
 import type { ReportCharacterKey } from "@/components/ai-saju/report/report-text";
 import {
@@ -18,6 +19,8 @@ import {
   claimReportRetry,
   refundInquiryLabel,
   refundInquiryTel,
+  reportPaymentNote,
+  reportStatusBody,
   reportStatusCheckLabel,
   reportStatusCopy,
   reportStatusHeading,
@@ -25,7 +28,6 @@ import {
   reportStatusLaterLabel,
   reportStatusMakingLabel,
   reportStatusOrderLine,
-  reportStatusPaymentNote,
   reportStatusPhase,
   reportStatusRetryLabel,
   reportStatusStillMaking,
@@ -42,6 +44,7 @@ const secondaryButton = `inline-flex h-12 w-full items-center justify-center gap
 
 export type ReportStatusViewProps = {
   phase: ReportStatusPhase;
+  paymentMethod: SajuPaymentMethod;
   productLabel: string;
   orderNo: string;
   characterKey: ReportCharacterKey;
@@ -54,6 +57,7 @@ export type ReportStatusViewProps = {
 
 export type ReportStatusProps = {
   orderId: string;
+  paymentMethod: SajuPaymentMethod;
   reportStatus: ReportStatusValue;
   productSlug: string;
   characterKey: ReportCharacterKey;
@@ -74,6 +78,7 @@ function StatusText({ text }: { text: string }) {
 
 export function ReportStatusView({
   phase,
+  paymentMethod,
   productLabel,
   orderNo,
   characterKey,
@@ -128,14 +133,16 @@ export function ReportStatusView({
             <StatusText text={copy.title} />
           </h2>
           <p className="w-full text-body">
-            <StatusText text={copy.body} />
+            <StatusText text={reportStatusBody(appearance, paymentMethod)} />
           </p>
         </section>
         <section className="mt-6 flex flex-col gap-1.5 rounded-card border border-border bg-surface p-4">
           <p className="text-subtitle font-extrabold wrap-anywhere">
             {productLabel}
           </p>
-          <p className="text-label text-muted">{reportStatusPaymentNote}</p>
+          <p className="text-label text-muted">
+            {reportPaymentNote(paymentMethod)}
+          </p>
           <p className="text-label text-muted wrap-anywhere">
             {reportStatusOrderLine(orderNo)}
           </p>
@@ -187,6 +194,7 @@ export function ReportStatusView({
 
 export function ReportStatus({
   orderId,
+  paymentMethod,
   reportStatus,
   productSlug,
   characterKey,
@@ -349,6 +357,7 @@ export function ReportStatus({
     >
       <ReportStatusView
         phase={phase}
+        paymentMethod={paymentMethod}
         productLabel={productLabel}
         orderNo={orderNo}
         characterKey={characterKey}

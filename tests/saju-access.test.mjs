@@ -14,9 +14,17 @@ const orderId = "40000000-0000-4000-8000-000000000001";
 const lockedMessage =
   "입력이 여러 번 틀려서 10분 동안 조회할 수 없어요. 잠시 뒤 다시 시도해 주세요.";
 const retryMessage = "잠시 뒤 다시 시도해 주세요.";
+const memberId = "11111111-1111-4111-8111-111111111111";
+const otherId = "22222222-2222-4222-8222-222222222222";
+const bank = {
+  status: "confirmed",
+  bankName: "가상 은행",
+  accountNumber: "000-000-0000",
+  holder: "가상 예금주",
+};
 
 function attemptMessage(remaining) {
-  return `결제할 때 입력한 이름과 번호를 확인해 주세요. (남은 시도 ${remaining}번)`;
+  return `주문할 때 입력한 이름과 번호를 확인해 주세요. (남은 시도 ${remaining}번)`;
 }
 
 function load(specifier, adapters = {}) {
@@ -77,6 +85,9 @@ const memory = {
   calls: [],
   orderError: null,
   orderThrow: null,
+  userId: null,
+  authError: null,
+  accountReads: 0,
 };
 
 const jar = {
@@ -91,6 +102,9 @@ function resetMemory() {
   memory.calls = [];
   memory.orderError = null;
   memory.orderThrow = null;
+  memory.userId = null;
+  memory.authError = null;
+  memory.accountReads = 0;
   jar.value = null;
   jar.options = null;
   jar.sets = 0;
@@ -99,11 +113,10 @@ function resetMemory() {
 function matches(row, filters) {
   return filters.every((filter) => {
     const value = row[filter.column];
-    if (filter.op === "eq") return value === filter.value;
+    if (filter.op === "eq" || filter.op === "is") return value === filter.value;
     if (typeof value !== "string" || typeof filter.value !== "string") {
       return false;
     }
-    if (filter.op === "gt") return value > filter.value;
     if (filter.op === "gte") return value >= filter.value;
     if (filter.op === "lt") return value < filter.value;
     return false;
@@ -118,7 +131,8 @@ function snapshot(query) {
     filters: query.filters.map((filter) => ({ ...filter })),
     payload: query.payload == null ? null : structuredClone(query.payload),
     limit: query.limit,
-    order: query.order ? { ...query.order } : null,
+    order: query.order.map((item) => ({ ...item })),
+    or: query.or,
   });
 }
 
@@ -152,14 +166,33 @@ function runAttempts(query) {
 function runOrders(query) {
   if (memory.orderThrow) throw memory.orderThrow;
   if (memory.orderError) return { data: null, error: memory.orderError };
-  let rows = memory.orders.filter((row) => matches(row, query.filters));
-  if (query.order) {
-    const { column, ascending } = query.order;
+  const expiry = /expires_at\.gt\.([^,)]+)/.exec(query.or)?.[1];
+  assert(expiry);
+  assert(
+    query.or.includes(
+      "and(payment_method.eq.bank_transfer,payment_status.eq.cancelled)",
+    ),
+  );
+  assert(
+    query.or.includes(
+      "and(payment_method.eq.bank_transfer,payment_status.eq.pending,deposit_due_at.not.is.null)",
+    ),
+  );
+  let rows = memory.orders.filter((row) => {
+    if (!matches(row, query.filters)) return false;
+    if (row.payment_status === "paid") return row.expires_at > expiry;
+    if (row.payment_method !== "bank_transfer") return false;
+    return (
+      row.payment_status === "cancelled" ||
+      (row.payment_status === "pending" && row.deposit_due_at !== null)
+    );
+  });
+  for (const { column, ascending, nullsFirst } of [...query.order].reverse()) {
     rows.sort((left, right) => {
       if (left[column] === right[column]) return 0;
-      const less = left[column] < right[column];
-      if (ascending) return less ? -1 : 1;
-      return less ? 1 : -1;
+      if (left[column] == null) return nullsFirst ? -1 : 1;
+      if (right[column] == null) return nullsFirst ? 1 : -1;
+      return (left[column] < right[column] ? -1 : 1) * (ascending ? 1 : -1);
     });
   }
   if (query.limit != null) rows = rows.slice(0, query.limit);
@@ -176,7 +209,8 @@ function createAdminClient() {
         payload: null,
         columns: "",
         limit: null,
-        order: null,
+        order: [],
+        or: "",
       };
       const api = {
         select(columns, options) {
@@ -198,8 +232,12 @@ function createAdminClient() {
           query.filters.push({ op: "eq", column, value });
           return api;
         },
-        gt(column, value) {
-          query.filters.push({ op: "gt", column, value });
+        is(column, value) {
+          query.filters.push({ op: "is", column, value });
+          return api;
+        },
+        or(filters) {
+          query.or = filters;
           return api;
         },
         gte(column, value) {
@@ -211,10 +249,11 @@ function createAdminClient() {
           return api;
         },
         order(column, options) {
-          query.order = {
+          query.order.push({
             column,
             ascending: options?.ascending === true,
-          };
+            nullsFirst: options?.nullsFirst,
+          });
           return api;
         },
         limit(count) {
@@ -263,6 +302,26 @@ const lookup = load("../lib/ai-saju/lookup-actions.ts", {
   "server-only": {},
   "next/headers": headersApi,
   "@/lib/supabase/admin": { createAdminClient },
+  "@/lib/supabase/server": {
+    async createClient() {
+      return {
+        auth: {
+          async getUser() {
+            return {
+              data: { user: memory.userId ? { id: memory.userId } : null },
+              error: memory.authError,
+            };
+          },
+        },
+      };
+    },
+  },
+  "@/lib/payments/bank-account": {
+    readBankTransferAccount() {
+      memory.accountReads += 1;
+      return bank;
+    },
+  },
 });
 
 function orderRow(overrides = {}) {
@@ -272,12 +331,15 @@ function orderRow(overrides = {}) {
     product_name: "연애·결혼 사주",
     paid_at: "2026-12-03T01:00:00.000Z",
     report_status: "ready",
+    payment_method: "portone_test",
     payment_status: "paid",
     expires_at: "2027-12-03T01:00:00.000Z",
     customer_name: "홍길동",
     customer_phone: "010-1234-5678",
     birth_input: { year: 1990 },
     chart: { year: "갑자" },
+    user_id: null,
+    created_at: "2026-12-03T00:00:00.000Z",
     ...overrides,
   };
 }
@@ -489,6 +551,8 @@ test("조회에 성공하면 실패 기록을 지우고 열람 쿠키를 남긴�
       id: orderId,
       orderNo: "A-20261203-0001",
       productName: "연애·결혼 사주",
+      paymentMethod: "portone_test",
+      paymentStatus: "paid",
       paidAt: "2026-12-03T01:00:00.000Z",
       reportStatus: "ready",
       expiresAt: "2027-12-03T01:00:00.000Z",
@@ -501,13 +565,16 @@ test("조회에 성공하면 실패 기록을 지우고 열람 쿠키를 남긴�
     const orderCall = orderCalls()[0];
     assert.equal(
       orderCall.columns,
-      "id, order_no, product_name, paid_at, report_status, expires_at",
+      "id, order_no, product_name, payment_method, payment_status, paid_at, report_status, expires_at, deposit_due_at, depositor_name, amount",
     );
     assert.equal(orderCall.columns.includes("customer_"), false);
     assert.equal(orderCall.columns.includes("birth"), false);
     assert.equal(orderCall.columns.includes("chart"), false);
     assert.equal(orderCall.limit, 20);
-    assert.deepEqual(orderCall.order, { column: "paid_at", ascending: false });
+    assert.deepEqual(orderCall.order, [
+      { column: "paid_at", ascending: false, nullsFirst: false },
+      { column: "created_at", ascending: false, nullsFirst: undefined },
+    ]);
     assert.equal(
       orderCall.filters.some(
         (filter) =>
@@ -558,4 +625,147 @@ test("DB 오류는 다시 시도 문구만 돌려주고 코드만 남긴다", as
       JSON.stringify(thrown.logged).includes(jar.value) === false,
     true,
   );
+});
+
+function bankOrder(index, overrides = {}) {
+  return orderRow({
+    id: uuid(index),
+    order_no: `A-20261209-${String(index).padStart(4, "0")}`,
+    customer_name: "가상 손님",
+    customer_phone: "010-0000-0001",
+    payment_method: "bank_transfer",
+    payment_status: "pending",
+    report_status: "none",
+    paid_at: null,
+    expires_at: null,
+    deposit_due_at: new Date(Date.now() + 60_000).toISOString(),
+    depositor_name: "가상 입금자",
+    amount: 1200,
+    ...overrides,
+  });
+}
+
+const paidBank = {
+  payment_status: "paid",
+  report_status: "ready",
+  paid_at: "2026-12-09T10:00:00.000Z",
+  expires_at: "2099-12-09T10:00:00.000Z",
+};
+
+test("회원 조회와 새로고침은 본인 주문만 표시하고 열람은 본인 세션을 쓴다", async () => {
+  resetMemory();
+  memory.userId = memberId;
+  const waiting = bankOrder(1, { user_id: memberId });
+  const late = bankOrder(2, {
+    user_id: memberId,
+    deposit_due_at: "2000-01-01T00:00:00.000Z",
+  });
+  const cancelled = bankOrder(3, {
+    user_id: memberId,
+    payment_status: "cancelled",
+  });
+  const confirmed = bankOrder(4, { user_id: memberId, ...paidBank });
+  const portone = bankOrder(5, {
+    user_id: memberId,
+    ...paidBank,
+    payment_method: "portone_test",
+  });
+  memory.orders = [
+    waiting,
+    late,
+    cancelled,
+    confirmed,
+    portone,
+    bankOrder(6, { user_id: otherId }),
+    bankOrder(7),
+    bankOrder(8, {
+      user_id: memberId,
+      ...paidBank,
+      expires_at: "2000-01-01T00:00:00.000Z",
+    }),
+    bankOrder(9, { user_id: memberId, payment_status: "refunded" }),
+    bankOrder(10, { user_id: memberId, deposit_due_at: null }),
+  ];
+  const result = await lookup.getSajuMemberOrders();
+  assert(result.ok);
+  assert.deepEqual(
+    result.orders.map(({ id, paymentStatus }) => [id, paymentStatus]),
+    [
+      [confirmed.id, "paid"],
+      [portone.id, "paid"],
+      [waiting.id, "pending"],
+      [late.id, "pending"],
+      [cancelled.id, "cancelled"],
+    ],
+  );
+  assert(Date.parse(result.orders[2].deposit.dueAt) > result.checkedAt);
+  assert(Date.parse(result.orders[3].deposit.dueAt) < result.checkedAt);
+  assert.deepEqual(orderCalls()[0].filters, [
+    { op: "eq", column: "user_id", value: memberId },
+  ]);
+  const refreshed = await lookup.lookupSajuOrders(null, form("다른 가상 이름"));
+  assert(refreshed.ok);
+  assert.deepEqual(refreshed.orders, result.orders);
+  assert.equal(jar.sets, 0);
+});
+
+test("비회원은 이름·번호가 맞는 비회원 주문만 조회하고 결제가 유효한 건만 쿠키를 받는다", async () => {
+  resetMemory();
+  const waiting = bankOrder(1);
+  const cancelled = bankOrder(2, { payment_status: "cancelled" });
+  const confirmed = bankOrder(3, paidBank);
+  const portone = bankOrder(4, { ...paidBank, payment_method: "portone_test" });
+  memory.orders = [
+    waiting,
+    cancelled,
+    confirmed,
+    portone,
+    bankOrder(5, { user_id: otherId, ...paidBank }),
+    bankOrder(6, { ...paidBank, expires_at: "2000-01-01T00:00:00.000Z" }),
+    bankOrder(7, { customer_name: "다른 가상 이름" }),
+  ];
+  const input = form(waiting.customer_name, waiting.customer_phone);
+  const result = await lookup.lookupSajuOrders(null, input);
+  assert(result.ok);
+  assert.deepEqual(
+    result.orders.map(({ id }) => id),
+    [confirmed.id, portone.id, waiting.id, cancelled.id],
+  );
+  assert.deepEqual(result.bank, bank);
+  assert.deepEqual(result.orders[2].deposit, {
+    dueAt: waiting.deposit_due_at,
+    depositorName: waiting.depositor_name,
+    amount: waiting.amount,
+  });
+  assert(
+    result.orders
+      .filter((order) => order.paymentStatus !== "pending")
+      .every((order) => !("deposit" in order)),
+  );
+  assert.deepEqual(access.verifyAccess(jar.value, secret)?.ids, [
+    confirmed.id,
+    portone.id,
+  ]);
+
+  resetMemory();
+  memory.orders = [waiting, cancelled];
+  assert((await lookup.lookupSajuOrders(null, input)).ok);
+  assert.equal(jar.sets, 0);
+
+  resetMemory();
+  memory.orders = [cancelled];
+  const cancelledOnly = await lookup.lookupSajuOrders(null, input);
+  assert(cancelledOnly.ok && cancelledOnly.bank === null);
+  assert.equal(memory.accountReads, 0);
+  assert.equal(jar.sets, 0);
+});
+
+test("로그인 확인에 실패하면 비회원 주문을 조회하지 않는다", async () => {
+  resetMemory();
+  memory.authError = { name: "AuthRetryableFetchError" };
+  const { result } = await captureErrors(() =>
+    lookup.lookupSajuOrders(null, form()),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(orderCalls().length, 0);
 });
