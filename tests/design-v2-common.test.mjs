@@ -109,7 +109,11 @@ test("키보드 포커스는 보이고 고정 막대 밖에 멈춘다", () => {
   );
   assert.match(
     css,
-    /scroll-padding-bottom:\s*calc\(\s*4\.5rem \+ 1\.25rem \+ 1\.25rem \+ env\(safe-area-inset-bottom\)\s*\)/,
+    /scroll-padding-bottom:\s*var\(--site-bottom-inset\)/,
+  );
+  assert.match(
+    css,
+    /\[data-app-shell\]:has\(> \[data-app-bar\]\) > main\s*\{\s*padding-bottom:\s*var\(--site-bottom-inset\)/,
   );
   assert.match(styles, /keyboard:focus-visible:outline-solid/);
   assert.match(css, /@custom-variant keyboard/);
@@ -130,6 +134,12 @@ test("하단 탭 동작과 PC 560px 틀은 유지된다", () => {
   assert.equal(bottom.includes("href: `tel:${siteConfig.phone}`"), false);
   assert.match(bottom, /from "@\/components\/ui\/modal"/);
   assert.match(bottom, /appFixedBarClass/);
+  assert.match(
+    bottom,
+    /min-h-\[calc\(4\.5rem\+env\(safe-area-inset-bottom\)\)\]/,
+  );
+  assert.match(bottom, /observer\.observe\(bar, \{ box: "border-box" \}\)/);
+  assert.match(bottom, /removeProperty\("--site-bottom-tabs-height"\)/);
   const frame = read("lib/app-frame.ts");
   assert.match(frame, /max-w-app pc:max-w-pc/);
   const css = read("app/globals.css");
