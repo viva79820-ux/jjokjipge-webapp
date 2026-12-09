@@ -121,7 +121,7 @@ const love = {
 const yearProduct = {
   id: "22222222-2222-4222-8222-222222222222",
   slug: "newyear",
-  name: "신년 종합운",
+  name: "신년운세",
   character_key: "mago",
   summary: "",
   list_price: 89000,
@@ -134,11 +134,11 @@ const yearProduct = {
 test("신년 표시 이름은 10월부터 다음 해다", () => {
   assert.equal(
     products.aiSajuDisplayName("newyear", "신년 종합운", september),
-    "2026 신년 종합운",
+    "2026년 신년 종합운",
   );
   assert.equal(
-    products.aiSajuDisplayName("newyear", "신년 종합운", october),
-    "2027 신년 종합운",
+    products.aiSajuDisplayName("newyear", "신년운세", october),
+    "2027년 신년운세",
   );
   assert.equal(
     products.aiSajuDisplayName("love-marriage", "연애·결혼 사주", october),
@@ -199,8 +199,8 @@ test("보이는 상품만 정렬해 읽고 없으면 빈 목록이다", async ()
     {
       id: yearProduct.id,
       slug: "newyear",
-      name: "신년 종합운",
-      displayName: "2027 신년 종합운",
+      name: "신년운세",
+      displayName: "2027년 신년운세",
       characterKey: "mago",
       summary: "",
       listPrice: 89000,
@@ -257,15 +257,25 @@ test("상담사 목록은 다섯 명의 소개 링크와 초상, 분야를 보�
   const html = renderToStaticMarkup(jsx(CounselorDirectory, {}));
   const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)];
   const expected = [
-    ["mago", "마고할머니", "mago-square.webp", "인생 흐름 · 재물 · 직업"],
+    ["mago", "마고할머니", "mago-square.webp", "인생총운 · 신년운세 · 가족운"],
     [
       "cheongnam",
       "청남보살",
       "cheongnam.png",
-      "종합사주 · 타로 · 궁합 · 사업운",
+      "종합사주 · 타로 · 궁합 · 사업운 · 인생상담",
     ],
-    ["dosa", "쪽집게도사", "dosa.webp", "정통사주 · 사업 · 재물 · 직업 · 문서"],
-    ["todak", "토닥이(마음천사)", "todak-square.webp", "고민 상담 · 마음 위로"],
+    [
+      "dosa",
+      "쪽집게도사",
+      "dosa.webp",
+      "정통사주 · 사업운 · 재물운 · 직업운 · 문서운",
+    ],
+    [
+      "todak",
+      "토닥이(마음천사)",
+      "todak-square.webp",
+      "마음 위로 · 인간관계 · 직장 고민 · 일상 타로",
+    ],
     [
       "dasibom",
       "다시봄(재회천사)",

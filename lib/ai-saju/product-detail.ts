@@ -39,7 +39,7 @@ export function aiSajuDisplayName(
   name: string,
   now = new Date(),
 ) {
-  if (slug === "newyear") return `${targetYearFor("newyear", now)} ${name}`;
+  if (slug === "newyear") return `${targetYearFor("newyear", now)}년 ${name}`;
   return name;
 }
 

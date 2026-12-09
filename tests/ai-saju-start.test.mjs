@@ -152,11 +152,11 @@ test("신년 표시 이름은 10월 1일부터 다음 해다", () => {
   const september = new Date("2026-09-30T23:59:00+09:00");
   assert.equal(
     aiSajuDisplayName("newyear", "신년 종합운", october),
-    "2027 신년 종합운",
+    "2027년 신년 종합운",
   );
   assert.equal(
-    aiSajuDisplayName("newyear", "신년 종합운", september),
-    "2026 신년 종합운",
+    aiSajuDisplayName("newyear", "신년운세", september),
+    "2026년 신년운세",
   );
   assert.equal(
     aiSajuDisplayName(
