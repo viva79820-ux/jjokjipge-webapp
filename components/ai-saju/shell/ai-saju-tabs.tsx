@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { BookOpen, MessageCircle, UserRound } from "lucide-react";
 import { appFixedBarClass } from "@/lib/app-frame";
 
@@ -20,14 +19,8 @@ function normalizedPath(pathname: string | null) {
   return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
-function isTabActive(pathname: string | null, href: string) {
+export function AiSajuTabs({ pathname }: { pathname: string | null }) {
   const path = normalizedPath(pathname);
-  if (href === "/ai-saju") return path === "/ai-saju";
-  return path === href || path.startsWith(`${href}/`);
-}
-
-export function AiSajuTabs() {
-  const pathname = usePathname();
   return (
     <nav
       aria-label="AI 사주 메뉴"
@@ -35,7 +28,9 @@ export function AiSajuTabs() {
     >
       {tabs.map((tab) => {
         const Icon = tab.icon;
-        const active = isTabActive(pathname, tab.href);
+        const active =
+          path === tab.href ||
+          (tab.href !== "/ai-saju" && path.startsWith(`${tab.href}/`));
         return (
           <Link
             key={tab.href}

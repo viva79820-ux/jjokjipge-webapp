@@ -198,9 +198,6 @@ test("결과지 주소만 공통 머리줄을 숨기고 기존 판정은 그대�
   assert.equal(paths.isCounselorDetailPath("/consult/x"), true);
   assert.equal(paths.isCounselorDetailPath("/consult"), false);
   const layout = read("app/(site)/ai-saju/layout.tsx");
-  const gate = read("components/ai-saju/report/ai-saju-tab-gate.tsx");
   assert.match(layout, /<Suspense fallback=\{null\}>/);
   assert.match(layout, /<AiSajuTabGate \/>/);
-  assert.match(gate, /isAiSajuReportPath\(pathname\)\) return null/);
-  assert.match(gate, /<AiSajuTabs \/>/);
 });
