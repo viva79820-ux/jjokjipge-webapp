@@ -16,7 +16,7 @@ export function AiSajuFinePrint() {
         {business.registrationNumber}
       </p>
       <p className="wrap-anywhere">
-        통신판매업 신고 {business.mailOrderNumber} · {business.address}
+        통신판매업 신고번호 {business.mailOrderNumber} · {business.address}
       </p>
       <nav aria-label="법적 고지" className="flex flex-wrap gap-x-3">
         <Link href="/terms" className={legalLink}>
