@@ -26,6 +26,14 @@ const menus = [
   ["AI 대화", "/admin/saju-chat"],
 ] as const;
 
+type MenuLink = readonly [label: string, href: string, prefetch?: false];
+
+// Editing names is occasional, so open this screen only when requested.
+const visibleMenus: readonly MenuLink[] = [
+  ...menus,
+  ["AI 상담사 이름", "/admin/saju-characters", false],
+];
+
 // Same distance Embla uses before it treats a touch as a drag and cancels the click.
 const dragSlop = 10;
 
@@ -36,7 +44,7 @@ function menuPrefix(href: string) {
 }
 
 export function selectedMenuIndex(pathname: string) {
-  return menus.findIndex(([, href]) => {
+  return visibleMenus.findIndex(([, href]) => {
     const prefix = menuPrefix(href);
     return (
       pathname === prefix ||
@@ -102,7 +110,7 @@ function MenuLinks({
   const pathIndex = pathname === undefined ? -1 : selectedMenuIndex(pathname);
   const press = useRef<{ href: string; x: number; y: number } | null>(null);
   const visualHref =
-    pendingHref ?? (pathIndex >= 0 ? menus[pathIndex][1] : null);
+    pendingHref ?? (pathIndex >= 0 ? visibleMenus[pathIndex][1] : null);
 
   function select(href: string) {
     press.current = null;
@@ -138,12 +146,13 @@ function MenuLinks({
       }}
     >
       <DragRow selectedIndex={pathIndex}>
-        {menus.map(([label, href]) => {
+        {visibleMenus.map(([label, href, prefetch]) => {
           const selected = href === visualHref;
           return (
             <Link
               key={href}
               href={href}
+              prefetch={prefetch}
               aria-current={selected ? "page" : undefined}
               onPointerDown={(event) => pressTab(href, event)}
               onClick={() => select(href)}
