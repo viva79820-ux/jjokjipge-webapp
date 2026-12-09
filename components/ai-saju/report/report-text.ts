@@ -75,7 +75,7 @@ export function reportProductLabel(
   productName: string,
   targetYear: number,
 ) {
-  if (productSlug === "newyear") return `${targetYear} 신년 종합운`;
+  if (productSlug === "newyear") return `${targetYear}년 신년운세`;
   return productName;
 }
 
