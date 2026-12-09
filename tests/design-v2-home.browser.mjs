@@ -670,8 +670,8 @@ try {
   assert.equal(home.footer.includes("대구광역시 중구 공평로4길 23-10"), true);
   assert.equal(home.footer.includes("민원·환불 처리방침"), true);
   assert.equal(home.footer.includes("[대표자명]"), false);
-  assert.equal(home.footer.includes("통신판매업 신고번호 [확인 중]"), true);
-  assert.equal(home.footer.replaceAll("[확인 중]", "").includes("["), false);
+  assert.equal(home.footer.includes("통신판매업 신고번호 신고 준비 중"), true);
+  assert.equal(home.footer.includes("["), false);
   assert.equal(home.footerLinks.includes("/terms"), true);
   assert.equal(home.footerLinks.includes("/privacy"), true);
   assert.equal(home.footerLinks.includes("/refund-policy"), true);
