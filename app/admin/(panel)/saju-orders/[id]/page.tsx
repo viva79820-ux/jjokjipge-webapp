@@ -56,6 +56,23 @@ async function Detail({ params, searchParams }: Props) {
     row.personal_purged_at != null ||
     (row.birth_input == null && row.chart == null);
   const purgedNotice = `개인정보 파기됨 · ${formatTime(row.personal_purged_at)}`;
+  const pendingDeposit =
+    row.payment_status === "pending" && row.payment_method === "bank_transfer";
+  const controls = (
+    <SajuOrderControls
+      key="payment-controls"
+      id={row.id}
+      version={row.updated_at}
+      paymentStatus={row.payment_status}
+      paymentMethod={row.payment_method}
+      reportStatus={row.report_status}
+      orderNo={row.order_no}
+      amount={row.amount}
+      depositorName={row.depositor_name}
+      depositDueAt={row.deposit_due_at}
+      paymentLabel={row.paymentStatusLabel}
+    />
+  );
   const paymentFields =
     row.payment_method === "bank_transfer"
       ? sajuBankTransferFields(row)
@@ -170,12 +187,17 @@ async function Detail({ params, searchParams }: Props) {
       ],
     },
   ];
+  const backLink = (
+    <Button href={back} variant="secondary">
+      AI 사주 주문 목록으로
+    </Button>
+  );
   return (
     <div className="space-y-4">
-      <Button href={back} variant="secondary">
-        AI 사주 주문 목록으로
-      </Button>
+      {!pendingDeposit && backLink}
       <h1 className="text-title font-bold">AI 사주 주문 상세</h1>
+      {pendingDeposit && controls}
+      {pendingDeposit && backLink}
       <div className="flex flex-wrap items-center gap-3">
         <p className="break-all text-subtitle font-bold">{row.order_no}</p>
         <Badge>{row.paymentStatusLabel}</Badge>
@@ -205,16 +227,7 @@ async function Detail({ params, searchParams }: Props) {
           </section>
         ))}
       </div>
-      <SajuOrderControls
-        id={row.id}
-        version={row.updated_at}
-        paymentStatus={row.payment_status}
-        paymentMethod={row.payment_method}
-        reportStatus={row.report_status}
-        orderNo={row.order_no}
-        amount={row.amount}
-        depositorName={row.depositor_name}
-      />
+      {!pendingDeposit && controls}
     </div>
   );
 }
