@@ -20,7 +20,14 @@ import {
   CounselorDetailPending,
 } from "@/components/counselor/detail-header";
 import { Chip } from "@/components/ui/chip";
-import { counselorDetailPhotoSizes } from "@/lib/images";
+
+// Match the tablet photo's height limit and aim for a 2x file on 3x phones.
+const counselorDetailPhotoSizes = [
+  "(hover: hover) and (pointer: fine) min(100vw, 560px)",
+  "(min-width: 768px) min(100vw, 1024px, calc((100dvh - 128px) * 20 / 19))",
+  "(min-resolution: 3dppx) calc(100vw * 2 / 3)",
+  "min(100vw, 1024px)",
+].join(", ");
 
 type Props = { params: Promise<{ id: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -72,6 +79,7 @@ async function CounselorContent({ params }: Props) {
         src={counselor.imageUrl}
         alt={`${heading} 사진`}
         sizes={counselorDetailPhotoSizes}
+        eager
         imageClassName="object-cover object-[center_12%]"
         className="mx-auto aspect-[20/19] w-full @3xl/app:w-[min(100%,calc((100dvh-128px)*20/19))]"
       />

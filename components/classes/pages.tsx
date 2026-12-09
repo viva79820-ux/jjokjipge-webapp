@@ -70,8 +70,8 @@ async function CourseList({ field, page }: { field: string; page: number }) {
         </div>
       )}
       <div className="space-y-3">
-        {result.data.map((row) => (
-          <PublicClassCard key={row.id} row={row} />
+        {result.data.map((row, index) => (
+          <PublicClassCard key={row.id} row={row} eager={index === 0} />
         ))}
       </div>
       <ClassPager page={page} pages={pages} field={field} type="" />
@@ -96,8 +96,8 @@ async function VideoLectureList({
       <p className="text-caption text-muted">영상 강의 {rows.length}개</p>
       {!rows.length && <p role="status">공개된 영상 강의가 없습니다.</p>}
       <div className="space-y-3">
-        {window.rows.map((row) => (
-          <LectureCard key={row.id} row={row} />
+        {window.rows.map((row, index) => (
+          <LectureCard key={row.id} row={row} eager={index === 0} />
         ))}
       </div>
       <ClassPager page={page} pages={window.pages} field={field} type="video" />
@@ -265,7 +265,13 @@ export async function ClassListPage({
   );
 }
 
-function LectureCard({ row }: { row: PublicLectureSummary }) {
+function LectureCard({
+  row,
+  eager,
+}: {
+  row: PublicLectureSummary;
+  eager: boolean;
+}) {
   return (
     <article className="overflow-hidden rounded-card border border-border bg-surface">
       <Link
@@ -276,6 +282,7 @@ function LectureCard({ row }: { row: PublicLectureSummary }) {
           src={row.thumbnailUrl}
           alt={`${row.title} 썸네일`}
           fit="cover"
+          eager={eager}
         />
         <div className="space-y-2 p-3 @3xl/app:p-4">
           <div className="flex flex-wrap items-center gap-2">

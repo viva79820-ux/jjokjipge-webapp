@@ -15,7 +15,13 @@ import {
   type PublicClassSummary,
 } from "@/lib/classes/rules";
 
-export function PublicClassCard({ row }: { row: PublicClassSummary }) {
+export function PublicClassCard({
+  row,
+  eager,
+}: {
+  row: PublicClassSummary;
+  eager: boolean;
+}) {
   const content = parseClassContent(row.description);
   const poster = publicPosterUrl(row.poster_path);
   const instructors = content.kind === "structured" ? content.instructors : "";
@@ -49,6 +55,7 @@ export function PublicClassCard({ row }: { row: PublicClassSummary }) {
           src={poster}
           alt={row.poster_alt || `${row.title} 포스터`}
           fit="cover"
+          eager={eager}
         />
         <div className="space-y-2 p-3 @3xl/app:p-4">
           <div className="flex flex-wrap items-center gap-2">
