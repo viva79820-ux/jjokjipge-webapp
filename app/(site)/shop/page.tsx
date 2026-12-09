@@ -10,7 +10,12 @@ import { ShopProductSkeleton } from "@/components/products/shop-skeleton";
 import type { ProductQuery } from "@/lib/products/rules";
 import { siteConfig } from "@/lib/site-config";
 
-export const metadata: Metadata = { title: `천사샵 | ${siteConfig.name}` };
+export const metadata: Metadata = {
+  title: `천사샵 | ${siteConfig.name}`,
+  description:
+    "쪽집게천사 운세통의 천사샵에서 판매 상품을 살펴보세요. 관심 있는 상품의 상세 설명과 가격을 확인하고, 주문할 상품을 골라 장바구니에 담을 수 있습니다.",
+  alternates: { canonical: "/shop" },
+};
 
 export default function Page(props: { searchParams: Promise<ProductQuery> }) {
   return (

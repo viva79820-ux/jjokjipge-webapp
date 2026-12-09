@@ -25,7 +25,7 @@ function load(file) {
   return exports;
 }
 
-test("robots.txt는 전체를 허용하고 관리자, 마이페이지, API, 인증만 막는다", () => {
+test("robots.txt는 관리자, 마이페이지, API, 인증, 장바구니, 주문 조회를 막는다", () => {
   const source = read("app/robots.ts").toString("utf8");
   assert.equal(source.includes("export const dynamic"), false);
   assert.equal(source.includes("export const revalidate"), false);
@@ -35,7 +35,14 @@ test("robots.txt는 전체를 허용하고 관리자, 마이페이지, API, 인�
     rules: {
       userAgent: "*",
       allow: "/",
-      disallow: ["/admin", "/mypage", "/api", "/auth"],
+      disallow: [
+        "/admin",
+        "/mypage",
+        "/api",
+        "/auth",
+        "/shop/cart",
+        "/shop/order/lookup",
+      ],
     },
     sitemap: "https://angelsaju.com/sitemap.xml",
   });

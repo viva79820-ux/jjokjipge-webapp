@@ -4,6 +4,7 @@ import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
   title: `장바구니 | ${siteConfig.name}`,
+  robots: { index: false },
 };
 
 export default function Page() {
