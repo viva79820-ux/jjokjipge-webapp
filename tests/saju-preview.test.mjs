@@ -40,6 +40,7 @@ function loadTree(specifier) {
     const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
     new Function("require", "exports", "module", compiled)(
       (name) => {
+        if (name === "server-only") return {};
         if (name === "lunar-javascript") return require(name);
         if (name.startsWith("node:")) return require(name);
         if (name.startsWith(".") || name.startsWith("@/")) {
@@ -201,7 +202,11 @@ test("시각 미상은 시·분이 함께 와도 시주 없이 6글자만 세고
   assert.doesNotMatch(result.text.example, /시험|걸린 시간/);
 });
 
-test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상담사 말투를 유지한다", async () => {
+test("세 상품의 기존 풀이에서 명식과 최다 동률을 모두 보여 주고 말투를 유지한다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-09-30T14:59:59Z"),
+  });
   const date = { month: "6", day: "16" };
   const traditional = await preview(date);
   const newyear = await preview({ ...date, productSlug: "newyear" });
@@ -234,6 +239,7 @@ test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상�
   assert.equal(traditional.characterKey, "dosa");
   assert.match(traditional.text.dayMaster, /비유합니다\.$/);
   assert.equal(newyear.characterKey, "mago");
+  assert.equal(newyear.text.newYear, undefined);
   assert.match(newyear.text.dayMaster, /^니가/);
   assert.match(newyear.text.example, /보래이\.$/);
   assert.match(newyear.text.dailyAction, /보래이\.$/);
@@ -241,6 +247,209 @@ test("세 상품은 같은 명식과 최다 동률을 모두 보여 주고 상�
   assert.match(love.text.dayMaster, /비유해요\.$/);
   assert.match(love.text.example, /비유해요\./);
   assert.match(love.text.dailyAction, /한 문장으로 적어 보세요\.$/);
+});
+
+test("2027년 정미 세운의 정·미 십신을 일간 열 가지에 맞게 풀어 쓴다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-09-30T15:00:00Z"),
+  });
+  // 2024-02-04부터 열흘은 무토부터 시작한다. 미(未)의 본기는 기토(己)다.
+  const expected = [
+    ["戊", "경험자가", "맡을 몫"],
+    ["己", "낯선 자료", "같은 편"],
+    ["庚", "정식 담당", "막힌 곳"],
+    ["辛", "빠진 자리", "실마리"],
+    ["壬", "다음번에도", "정식으로 맡아"],
+    ["癸", "다른 곳에서 온 제안", "빈자리를 메워"],
+    ["甲", "다른 방법", "정해진 때마다"],
+    ["乙", "연습 삼아", "다음 일로 이어질 소식"],
+    ["丙", "같이 하자는", "굳어 있던 방식"],
+    ["丁", "비슷한 일을", "다시 해 달라"],
+  ];
+  const headlines = new Set();
+  for (const [index, [stem, stemTheme, branchTheme]] of expected.entries()) {
+    const { pillars, text } = await preview({
+      day: String(4 + index),
+      productSlug: "newyear",
+    });
+    assert.equal(pillars[1].glyphs.stem.hanja, stem);
+    const reading = text.newYear;
+    assert.ok(reading.headline);
+    headlines.add(reading.headline);
+    assert.ok(reading.fields[0].text.includes(stemTheme));
+    assert.match(reading.overview, new RegExp(`정미.*${branchTheme}`));
+  }
+  assert.equal(headlines.size, 10);
+  assert.equal((await preview()).text.newYear, undefined);
+  assert.equal(
+    (await preview({ productSlug: "love-marriage" })).text.newYear,
+    undefined,
+  );
+});
+
+test("일간 10 × 최다 오행 5 × 0글자 유무 2 조합을 만들고 문장과 어미를 검증한다", () => {
+  const stems = [..."戊己庚辛壬癸甲乙丙丁"];
+  const keys = ["wood", "fire", "earth", "metal", "water"];
+  const labels = ["목(木)", "화(火)", "토(土)", "금(金)", "수(水)"];
+  const headlines = new Set();
+  const overviews = new Set();
+  const fields = [new Set(), new Set(), new Set(), new Set()];
+  for (const [index, stem] of stems.entries()) {
+    const { chart } = calculateSaju({
+      calendar: "solar",
+      year: 2024,
+      month: 2,
+      day: 4 + index,
+      hour: 10,
+      minute: 30,
+    });
+    assert.equal(chart.day.stem, stem);
+    for (const [main, label] of labels.entries()) {
+      for (const hasGap of [false, true]) {
+        const counts = hasGap ? [4, 2, 1, 1, 0] : [4, 1, 1, 1, 1];
+        const elements = Object.fromEntries(
+          keys.map((key, i) => [
+            key,
+            counts[(i - main + keys.length) % keys.length],
+          ]),
+        );
+        const { dailyAction, ...text } = buildPreviewText(
+          { ...chart, elements },
+          "mago",
+          true,
+        );
+        const {
+          headline,
+          overview,
+          fields: previews,
+          firstHalf,
+          secondHalf,
+          reportTeaser,
+        } = text.newYear;
+        headlines.add(headline);
+        overviews.add(overview);
+        assert.ok(overview.includes(stem));
+        assert.ok(overview.includes(`${label} 4글자`));
+        assert.match(overview, index === 0 ? /겨울에 태어난/ : /봄에 태어난/);
+        assert.equal(Boolean(text.zeroExplanation), hasGap);
+        assert.deepEqual(
+          previews.map(({ label }) => label),
+          ["일·공부", "돈", "사람·인연", "마음"],
+        );
+        previews.forEach(({ text }, i) => fields[i].add(text));
+        assert.match(firstHalf, /봄.*여름/);
+        assert.match(secondHalf, /여름.*겨울/);
+        assert.match(reportTeaser, /결과지에서 달마다/);
+        assert.match(dailyAction, /보래이\.$/);
+        assert.doesNotMatch(
+          JSON.stringify(text),
+          /보[라래]이|말그래이|해 봐라/,
+        );
+        assert.doesNotMatch(
+          JSON.stringify({ ...text, dailyAction }),
+          /반드시|절대|무조건|100%|질병|병에 걸|사고|죽음|사망|이혼|소송|주식|코인|투자|\d+\s*(?:원|만원)/,
+        );
+        const endings = [
+          headline,
+          overview,
+          ...previews.map(({ text }) => text),
+          firstHalf,
+          secondHalf,
+          reportTeaser,
+          text.zeroExplanation,
+          dailyAction,
+        ]
+          .filter(Boolean)
+          .flatMap((line) => line.match(/[^.!?]+[.!?]/g) ?? [])
+          .map(
+            (line) =>
+              line.match(/(보래이|[데대]이|겠다|아이가|끼다|다)[.!?]$/)?.[1],
+          )
+          .map((ending) => (ending === "대이" ? "데이" : ending));
+        assert.ok(endings.every(Boolean));
+        assert.ok(
+          endings.every(
+            (ending, index) =>
+              index < 2 ||
+              ending !== endings[index - 1] ||
+              ending !== endings[index - 2],
+          ),
+        );
+      }
+    }
+  }
+  assert.equal(headlines.size, 50);
+  assert.equal(overviews.size, 100);
+  for (const texts of fields) assert.equal(texts.size, 100);
+});
+
+test("2027년 신년 풀이에서 입춘 기준 계절과 양력·시각 미상·음력 윤달 오행을 보여 준다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2027-02-01T00:00:00Z"),
+  });
+  const timed = await preview({
+    productSlug: "newyear",
+    year: "1994",
+    month: "5",
+    day: "16",
+  });
+  assert.match(timed.text.newYear.overview, /여름에 태어난 임수/);
+  assert.match(timed.text.newYear.overview, /목\(木\) 3글자/);
+  assert.match(timed.text.zeroExplanation, /금\(金\)/);
+
+  const unknown = await preview({
+    productSlug: "newyear",
+    year: "1988",
+    month: "11",
+    day: "3",
+    timeUnknown: "on",
+    gender: "male",
+  });
+  assert.equal(unknown.elementTotal, 6);
+  assert.match(unknown.text.newYear.overview, /가을에 태어난/);
+
+  const leap = await preview({
+    productSlug: "newyear",
+    calendar: "lunar",
+    year: "2020",
+    month: "4",
+    day: "1",
+    leapMonth: "on",
+    timeUnknown: "on",
+    gender: "male",
+  });
+  assert.match(leap.birthLabel, /음력 2020년 윤4월 1일/);
+  assert.match(leap.text.newYear.overview, /여름에 태어난/);
+  assert.equal(leap.elementTotal, 6);
+  const readings = [timed, unknown, leap].map(({ text }) => text.newYear);
+  assert.equal(new Set(readings.map(({ headline }) => headline)).size, 3);
+  assert.equal(new Set(readings.map(({ overview }) => overview)).size, 3);
+  assert.equal(
+    new Set(readings.map(({ fields }) => JSON.stringify(fields))).size,
+    3,
+  );
+});
+
+test("신년운세 상품 목차는 유료 결과지 생성 규칙의 섹션 제목과 순서가 같다", () => {
+  const { PRODUCT_GUIDE } = loadTree("../lib/ai-saju/report/prompt-text.ts");
+  const migration = readFileSync(
+    new URL(
+      "../supabase/migrations/20261203130000_saju_products.sql",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const toc = JSON.parse(
+    migration.match(/'newyear',[\s\S]*?'(\[[^\r\n]*\])'::jsonb/)[1],
+  );
+  const headings = Array.from(
+    PRODUCT_GUIDE.newyear("2027년 신년운세").matchAll(/^\d+\. ([^:]+):/gm),
+    ([, heading]) => heading,
+  );
+  assert.equal(headings.length, 5);
+  assert.deepEqual(toc, headings);
 });
 
 test("다섯 오행의 값과 실제 글자 수가 맞을 때만 문안을 만든다", () => {
@@ -360,6 +569,7 @@ test("미리보기 파일은 DB와 로그를 부르지 않는다", () => {
   for (const path of [
     "../lib/ai-saju/preview-actions.ts",
     "../lib/ai-saju/preview-text.ts",
+    "../lib/ai-saju/newyear-preview-copy.ts",
   ]) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8").replace(
       /\r\n/g,

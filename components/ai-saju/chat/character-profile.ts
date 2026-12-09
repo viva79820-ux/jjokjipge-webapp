@@ -13,7 +13,8 @@ export function chatCharacterProfile(key: SajuChatCharacterKey) {
   if (key === "dosa") {
     return {
       name: aiSajuCharacterByKey.dosa.name,
-      voice: "이직, 사업, 돈 관리, 계약 중 어떤 고민을 먼저 살펴볼까요?",
+      voice:
+        "이직, 사업, 돈 관리, 계약에서 고민되는 점을 말씀해 주시면 하나씩 짚어 드리겠습니다.",
     };
   }
   return aiSajuCharacterByKey[key];

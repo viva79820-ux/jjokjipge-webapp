@@ -90,17 +90,17 @@ test("청남보살과 다시봄 소개에서는 미리보기 상품을 불러오
   assert.equal(introOnlyCharacters.dasibom.name, "다시봄(재회천사)");
   assert.deepEqual(introOnlyCharacters.cheongnam.fieldTags, [
     "종합사주",
-    "타로",
+    "일",
+    "가족",
+    "관계",
     "궁합",
     "사업운",
-    "인생상담",
   ]);
   assert.deepEqual(introOnlyCharacters.dasibom.fieldTags, [
     "연애",
     "이별",
     "재회",
     "짝사랑",
-    "속마음",
   ]);
   assert.equal(
     introOnlyCharacters.cheongnam.phoneConsultHref,
@@ -224,7 +224,7 @@ test("소개 글자는 담당 줄, 분야 태그, 대표 말을 쓴다", () => {
     "마음 위로",
     "인간관계",
     "직장 고민",
-    "일상 타로",
+    "일상 고민",
   ]);
   assert.equal(
     todakCharacter.signature,

@@ -15,6 +15,9 @@ import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 const actionBarClass =
   "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6";
 
+const readingSectionClass =
+  "flex flex-col gap-1 border-t border-saju-preview-border pt-3";
+
 const elementColors = {
   wood: {
     tile: "border-saju-wood/30 bg-saju-wood/15 text-saju-wood",
@@ -119,6 +122,7 @@ export function PreviewStep({
 }) {
   const listPrice = listPriceLabel(product.listPrice);
   const salePrice = salePriceLabel(product.price);
+  const newYear = preview.text.newYear;
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -208,22 +212,58 @@ export function PreviewStep({
           />
           <div className="min-w-0">
             <h3 className="flex flex-wrap items-center gap-x-1.5 text-subtitle font-bold">
-              <span className="wrap-anywhere">{characterName}의 무료 풀이</span>{" "}
+              <span className="wrap-anywhere">
+                {newYear
+                  ? "마고할머니가 본 너의 2027년"
+                  : `${characterName}의 무료 풀이`}
+              </span>
               <AiBadge />
             </h3>
           </div>
         </div>
-        <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
-          <h4 className="text-body font-bold">나를 뜻하는 글자</h4>
-          <p className="text-body">{preview.text.dayMaster}</p>
-        </div>
-        <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
-          <h4 className="text-body font-bold">오행을 생활에 빗대어 보면</h4>
-          <p className="text-body">{preview.text.distribution}</p>
-          <p className="text-body">{preview.text.example}</p>
-        </div>
+        {newYear ? (
+          <>
+            <div className={readingSectionClass}>
+              <p className="text-body font-bold">{newYear.headline}</p>
+              <p className="text-body">{newYear.overview}</p>
+            </div>
+            <div className={readingSectionClass}>
+              <h4 className="text-body font-bold">올해 분야별 맛보기</h4>
+              <dl className="flex flex-col gap-2 text-body">
+                {newYear.fields.map(({ label, text }) => (
+                  <div key={label}>
+                    <dt className="inline font-bold">{label}</dt>{" "}
+                    <dd className="inline">{text}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className={readingSectionClass}>
+              <h4 className="text-body font-bold">상반기·하반기 흐름</h4>
+              <p className="text-body">
+                <strong>상반기(2~7월)</strong> {newYear.firstHalf}
+              </p>
+              <p className="text-body">
+                <strong>하반기(8월~이듬해 1월)</strong> {newYear.secondHalf}
+              </p>
+              <p className="text-body font-semibold">{newYear.reportTeaser}</p>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={readingSectionClass}>
+              <h4 className="text-body font-bold">나를 뜻하는 글자</h4>
+              <p className="text-body">{preview.text.dayMaster}</p>
+            </div>
+            <div className={readingSectionClass}>
+              <h4 className="text-body font-bold">오행을 생활에 빗대어 보면</h4>
+              <p className="text-body">{preview.text.distribution}</p>
+              <p className="text-body">{preview.text.example}</p>
+            </div>
+          </>
+        )}
         {preview.text.zeroExplanation ? (
-          <div className="flex flex-col gap-1 border-t border-saju-preview-border pt-3">
+          <div className={readingSectionClass}>
             <h4 className="text-body font-bold">0글자는 어떤 뜻인가요?</h4>
             <p className="text-body">{preview.text.zeroExplanation}</p>
           </div>
@@ -234,7 +274,7 @@ export function PreviewStep({
           </h4>
           <p className="text-body">{preview.text.dailyAction}</p>
         </div>
-        {preview.characterKey !== "dosa" ? (
+        {!newYear && preview.characterKey !== "dosa" ? (
           <button
             type="button"
             disabled
@@ -248,18 +288,28 @@ export function PreviewStep({
         ) : null}
       </section>
       <section className="flex flex-col rounded-card border border-border bg-surface px-4 pt-4 pb-1">
-        <h3 className="text-subtitle">결과지에서 읽을 수 있어요</h3>
-        <p className="mt-1 mb-3 text-caption text-muted">
-          장마다 본문과 질문·답이 하나씩 담겨요.
-        </p>
+        <h3
+          className={newYear ? "mb-3 text-subtitle font-bold" : "text-subtitle"}
+        >
+          {newYear
+            ? "결과지에서 더 볼 수 있는 것"
+            : "결과지에서 읽을 수 있어요"}
+        </h3>
+        {!newYear ? (
+          <p className="mt-1 mb-3 text-caption text-muted">
+            장마다 본문과 질문·답이 하나씩 담겨요.
+          </p>
+        ) : null}
         {product.toc.map((item, index) => (
           <div
             key={`${index}-${item}`}
             className="flex items-center gap-2.5 border-t border-border py-3 text-body font-bold"
           >
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-caption font-bold text-brand-deep">
-              {index + 1}
-            </span>
+            {!newYear ? (
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-caption font-bold text-brand-deep">
+                {index + 1}
+              </span>
+            ) : null}
             <span className="min-w-0 flex-1">{item}</span>
             <Lock
               size={20}
