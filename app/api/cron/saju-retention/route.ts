@@ -16,8 +16,6 @@ const chatCountKeys = [
   "free_attempts_deleted",
 ] as const;
 
-type ReportCounts = Record<(typeof reportCountKeys)[number], number>;
-type ChatCounts = Record<(typeof chatCountKeys)[number], number>;
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 function quiet(status: number) {
@@ -37,17 +35,7 @@ function safeCode(error: unknown) {
     : "failed";
 }
 
-function logFailure(error: unknown) {
-  console.error("saju_retention_purge_failed", safeCode(error));
-}
-
-function logChatFailure(reportCounts: ReportCounts) {
-  console.info("saju_retention_purge", reportCounts);
-  console.error("saju_retention_purge_failed", "chat_purge_failed");
-}
-
-function chatFailed(reportCounts: ReportCounts) {
-  logChatFailure(reportCounts);
+function chatFailed() {
   return NextResponse.json(
     { code: "chat_purge_failed" },
     {
@@ -76,14 +64,18 @@ function readCounts<Key extends string>(
   return counts;
 }
 
-async function readChatCounts(admin: AdminClient): Promise<ChatCounts | null> {
+async function runPurge<Counts>(
+  stage: string,
+  purge: () => Promise<Counts | null>,
+): Promise<Counts | null> {
   try {
-    const { data, error } = await admin.rpc("purge_saju_chat_retention");
-    if (error) return null;
-    return readCounts(data, chatCountKeys);
-  } catch {
-    return null;
+    const counts = await purge();
+    if (counts !== null) return counts;
+    console.error("saju_retention_purge_failed", stage, "failed");
+  } catch (error) {
+    console.error("saju_retention_purge_failed", stage, safeCode(error));
   }
+  return null;
 }
 
 function orderConsultCutoff(now: Date) {
@@ -97,19 +89,14 @@ function orderConsultCutoff(now: Date) {
 }
 
 async function purgeOrderConsultRequests(admin: AdminClient, now: Date) {
-  try {
-    const { data, error } = await admin.rpc("purge_order_consult_requests", {
-      p_before: orderConsultCutoff(now),
-    });
-    if (error) throw error;
-    if (typeof data === "number" && Number.isSafeInteger(data) && data >= 0) {
-      return data;
-    }
-    throw new Error();
-  } catch (error) {
-    console.error("order_consult_retention_purge_failed", safeCode(error));
-    return null;
+  const { data, error } = await admin.rpc("purge_order_consult_requests", {
+    p_before: orderConsultCutoff(now),
+  });
+  if (error) throw error;
+  if (typeof data === "number" && Number.isSafeInteger(data) && data >= 0) {
+    return data;
   }
+  return null;
 }
 
 export async function GET(request: Request) {
@@ -121,34 +108,48 @@ export async function GET(request: Request) {
   ) {
     return quiet(401);
   }
+  const now = new Date();
+  let admin: AdminClient;
   try {
-    const now = new Date();
-    const admin = createAdminClient();
+    admin = createAdminClient();
+  } catch (error) {
+    console.error(
+      "saju_retention_purge_failed",
+      "create_admin_client",
+      safeCode(error),
+    );
+    return quiet(500);
+  }
+
+  const reportCounts = await runPurge("purge_saju_retention", async () => {
     const { data, error } = await admin.rpc("purge_saju_retention");
-    if (error) {
-      logFailure(error);
-      return quiet(500);
-    }
-    const reportCounts = readCounts(data, reportCountKeys);
-    if (!reportCounts) {
-      logFailure(null);
-      return quiet(500);
-    }
-    const chatCounts = await readChatCounts(admin);
-    if (!chatCounts) return chatFailed(reportCounts);
-    const counts = { ...reportCounts, ...chatCounts };
-    const deleted = await purgeOrderConsultRequests(admin, now);
+    if (error) throw error;
+    return readCounts(data, reportCountKeys);
+  });
+  const chatCounts = reportCounts
+    ? await runPurge("purge_saju_chat_retention", async () => {
+        const { data, error } = await admin.rpc("purge_saju_chat_retention");
+        if (error) throw error;
+        return readCounts(data, chatCountKeys);
+      })
+    : null;
+  const deleted = await runPurge("purge_order_consult_requests", () =>
+    purgeOrderConsultRequests(admin, now),
+  );
+
+  const counts = { ...reportCounts, ...chatCounts };
+  if (reportCounts || deleted !== null) {
     console.info(
       "saju_retention_purge",
       deleted === null
         ? counts
         : { ...counts, order_consult_requests_deleted: deleted },
     );
-    return NextResponse.json(counts, {
-      headers: { "Cache-Control": "no-store" },
-    });
-  } catch (error) {
-    logFailure(error);
-    return quiet(500);
   }
+  if (!reportCounts) return quiet(500);
+  if (!chatCounts) return chatFailed();
+  if (deleted === null) return quiet(500);
+  return NextResponse.json(counts, {
+    headers: { "Cache-Control": "no-store" },
+  });
 }
