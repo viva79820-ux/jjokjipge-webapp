@@ -1,12 +1,7 @@
-export type SajuReportStatus = "none" | "generating" | "ready" | "failed";
+import type { SajuLookupOrder } from "@/lib/ai-saju/lookup-actions";
 
-export type ListedOrder = {
-  id: string;
-  productName: string;
-  paidAt: string;
-  reportStatus: SajuReportStatus;
-  expiresAt: string;
-};
+type PaidOrder = Extract<SajuLookupOrder, { paymentStatus: "paid" }>;
+type SajuReportStatus = PaidOrder["reportStatus"];
 
 const LOOKUP_LOCK_PHRASE = "10분 동안 조회할 수 없어요";
 const orderIdPattern =
@@ -25,8 +20,21 @@ export function reportPath(id: string) {
   return `/ai-saju/report/${id}`;
 }
 
-export function listHeading(count: number) {
-  return `내 결과지 ${count}건`;
+export function orderReportPath(order: SajuLookupOrder, now: number) {
+  if (order.paymentStatus !== "paid" || isOrderExpired(order.expiresAt, now))
+    return null;
+  return reportPath(order.id);
+}
+
+export function automaticReportPath(orders: SajuLookupOrder[], now: number) {
+  const [order] = orders;
+  if (orders.length !== 1 || !order || order.paymentMethod === "bank_transfer")
+    return null;
+  return orderReportPath(order, now);
+}
+
+export function listHeading(count: number, hasBankOrders: boolean) {
+  return `${hasBankOrders ? "내 결과지 주문" : "내 결과지"} ${count}건`;
 }
 
 function seoulDateParts(iso: string) {
@@ -61,6 +69,28 @@ export function formatExpiresDate(iso: string) {
 
 export function paidLine(paidAt: string) {
   return `· 결제 ${formatPaidDate(paidAt)}`;
+}
+
+export function formatDepositDue(iso: string) {
+  return new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(iso));
+}
+
+export function bankPaymentLabel(order: SajuLookupOrder, now: number) {
+  if (order.paymentMethod !== "bank_transfer") return null;
+  if (order.paymentStatus === "cancelled")
+    return "미입금으로 취소된 주문이에요";
+  if (order.paymentStatus === "paid") return "입금 확인 완료";
+  return Date.parse(order.deposit.dueAt) <= now
+    ? "입금 기한이 지났어요. 이미 입금하셨다면 확인 후 결과지를 만들어 드려요"
+    : "입금 대기";
 }
 
 export function isOrderExpired(expiresAt: string, now: number) {

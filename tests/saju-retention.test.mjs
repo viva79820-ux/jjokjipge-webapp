@@ -631,6 +631,7 @@ function paidOrder(overrides) {
     },
     chart: { year: { stem: "甲", branch: "子" } },
     personal_purged_at: null,
+    payment_method: "portone_test",
     payment_status: "paid",
     paid_at: "2026-12-03T01:00:00.000Z",
     expires_at: "2027-12-03T01:00:00.000Z",
@@ -796,7 +797,18 @@ test("다시 만들기와 관리자 상세는 파기 문구를 보여 준다", a
   const { retrySajuReport } = loadTree("../lib/ai-saju/report-actions.ts", {
     "@/lib/supabase/admin": {
       createAdminClient() {
-        throw new Error("unused");
+        return viewAdmin();
+      },
+    },
+    "@/lib/supabase/server": {
+      async createClient() {
+        return {
+          auth: {
+            async getUser() {
+              return { data: { user: { id: userId } }, error: null };
+            },
+          },
+        };
       },
     },
     "./access": {
@@ -812,10 +824,11 @@ test("다시 만들기와 관리자 상세는 파기 문구를 보여 준다", a
     },
     "./report": {
       async generateSajuReport() {
-        return { ok: false, error: "purged" };
+        assert.fail("파기된 사용자 주문의 재생성은 호출하면 안 된다");
       },
     },
   });
+  viewOrder = paidOrder({ personal_purged_at: "2026-12-04T19:00:00.000Z" });
   const guest = await capture(() => retrySajuReport(orderId));
   assert.deepEqual(guest.result, { ok: false, message: retentionMessage });
   assert.deepEqual(guest.logged, [

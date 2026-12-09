@@ -119,6 +119,17 @@ test("상태 화면 문구와 결과지 페이지 연결", () => {
     "테스트 결제 완료 · 실제 청구 없음",
   );
   assert.equal(
+    text.reportPaymentNote("portone_test"),
+    text.reportStatusPaymentNote,
+  );
+  assert.equal(text.reportPaymentNote("bank_transfer"), "입금 확인 완료");
+  assert.equal(
+    text.reportStatusBody("delayed", "portone_test"),
+    text.reportStatusCopy.delayed.body,
+  );
+  assert.match(text.reportStatusBody("delayed", "bank_transfer"), /입금 확인/);
+  assert.match(text.reportStatusBody("failed", "bank_transfer"), /입금 확인/);
+  assert.equal(
     text.reportStatusOrderLine("A-20261231-0001"),
     "주문번호 A-20261231-0001",
   );
@@ -137,6 +148,7 @@ test("상태 화면 문구와 결과지 페이지 연결", () => {
   );
   assert.equal(page.includes("ReportStatusPlaceholder"), false);
   assert.match(page, /orderNo=\{view\.orderNo\}/);
+  assert.match(page, /paymentMethod=\{view\.paymentMethod\}/);
   assert.match(page, /reportProductLabel\(/);
   assert.match(view, /export function ReportStatusView\(/);
   assert.match(view, /export function ReportStatus\(/);

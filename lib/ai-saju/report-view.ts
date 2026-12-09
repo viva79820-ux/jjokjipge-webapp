@@ -8,7 +8,7 @@ import type { AiSajuProductCharacterKey } from "./product-detail";
 import type { SajuReportMonth, SajuReportSection } from "./report/schema";
 
 const orderColumns =
-  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, personal_purged_at, payment_status, paid_at, expires_at, report_status, product_id, user_id";
+  "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, personal_purged_at, payment_method, payment_status, paid_at, expires_at, report_status, product_id, user_id";
 const productColumns = "character_key, toc, slug";
 const reportColumns = "content";
 
@@ -33,6 +33,8 @@ const pillarFields = [
 ] as const;
 
 type SajuReportStatus = "none" | "generating" | "ready" | "failed";
+export type SajuPaymentMethod =
+  "bank_transfer" | "portone_test" | "portone_live";
 type PillarPosition = (typeof pillarFields)[number][0];
 type ViewError = "invalid" | "no_access" | "not_found" | "not_paid" | "expired";
 
@@ -69,6 +71,7 @@ export type SajuReportView = {
   characterKey: AiSajuProductCharacterKey;
   targetYear: number;
   customerName: string;
+  paymentMethod: SajuPaymentMethod;
   paidAt: string;
   expiresAt: string;
   reportStatus: SajuReportStatus;
@@ -406,32 +409,54 @@ function readReport(value: unknown): ReadReport | null {
   };
 }
 
-function readOwnerId(value: unknown) {
-  if (value == null) return null;
-  return readUuid(value);
+export function readSajuReportPayment(
+  row: Record<string, unknown>,
+  now: number,
+) {
+  const paymentMethod = row.payment_method;
+  const status = row.payment_status;
+  if (
+    (paymentMethod !== "bank_transfer" &&
+      paymentMethod !== "portone_test" &&
+      paymentMethod !== "portone_live") ||
+    typeof status !== "string" ||
+    !paymentStatuses.has(status)
+  ) {
+    return { ok: false, error: "invalid" } as const;
+  }
+  if (status !== "paid") return { ok: false, error: "not_paid" } as const;
+
+  const paidAt = readTime(row.paid_at);
+  const expiresAt = readTime(row.expires_at);
+  if (!paidAt || !expiresAt) return { ok: false, error: "invalid" } as const;
+  if (Date.parse(expiresAt) <= now || row.personal_purged_at != null) {
+    return { ok: false, error: "expired" } as const;
+  }
+  return { ok: true, paymentMethod, paidAt, expiresAt } as const;
 }
 
-async function sessionUserId(orderId: string) {
-  try {
-    const supabase = await createClient();
-    const { data, error } = await supabase.auth.getUser();
-    if (error?.name === "AuthSessionMissingError") return null;
-    if (error) {
-      console.error("saju-report-view", orderId, "auth");
-      return null;
-    }
-    const userId = data.user?.id;
-    if (!userId) return null;
-    const id = readUuid(userId);
-    if (!id) {
-      console.error("saju-report-view", orderId, "auth");
-      return null;
-    }
-    return id;
-  } catch {
-    console.error("saju-report-view", orderId, "auth");
-    return null;
-  }
+export async function getSajuSessionUserId() {
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.getUser();
+  if (error?.name === "AuthSessionMissingError") return null;
+  if (error) throw new Error("auth");
+  if (!data.user) return null;
+  const id = readUuid(data.user.id);
+  if (!id) throw new Error("auth");
+  return id;
+}
+
+export function canAccessSajuOrder(
+  row: Record<string, unknown>,
+  userId: string | null,
+  cookieAccess: boolean,
+) {
+  if (userId !== null && readUuid(row.user_id) === userId) return true;
+  // 포트원 결제 복귀는 기존 열람 쿠키를 사용한다. 회원 무통장 주문은 세션으로만 연다.
+  return (
+    cookieAccess &&
+    (row.payment_method !== "bank_transfer" || row.user_id === null)
+  );
 }
 
 async function selectOne(
@@ -462,31 +487,23 @@ export async function getSajuReportView(
   try {
     const [cookieAccess, userId, orderResult] = await Promise.all([
       hasSajuAccess(id),
-      sessionUserId(id),
+      getSajuSessionUserId().catch(() => null),
       selectOne("saju_orders", orderColumns, "id", id),
     ]);
     if (orderResult.error) {
       logQueryError(id, orderResult.error);
       return { ok: false, error: "invalid" };
     }
-    if (orderResult.data == null) return fail(id, "not_found");
+    if (orderResult.data == null)
+      return fail(id, cookieAccess ? "not_found" : "no_access");
     if (!isRecord(orderResult.data)) return fail(id, "invalid");
 
     const row = orderResult.data;
-    const ownerId = readOwnerId(row.user_id);
-    const owned = userId !== null && ownerId === userId;
-    if (!cookieAccess && !owned) return fail(id, "no_access");
+    if (!canAccessSajuOrder(row, userId, cookieAccess))
+      return fail(id, "no_access");
 
-    const payment = row.payment_status;
-    if (typeof payment !== "string" || !paymentStatuses.has(payment)) {
-      return fail(id, "invalid");
-    }
-    if (payment !== "paid") return fail(id, "not_paid");
-
-    const paidAt = readTime(row.paid_at);
-    const expiresAt = readTime(row.expires_at);
-    if (!paidAt || !expiresAt) return fail(id, "invalid");
-    if (new Date(expiresAt).getTime() <= Date.now()) return fail(id, "expired");
+    const payment = readSajuReportPayment(row, Date.now());
+    if (!payment.ok) return fail(id, payment.error);
     if (isPersonalPurged(row)) return fail(id, "expired");
 
     const productId = readUuid(row.product_id);
@@ -556,8 +573,9 @@ export async function getSajuReportView(
         characterKey,
         targetYear,
         customerName,
-        paidAt,
-        expiresAt,
+        paymentMethod: payment.paymentMethod,
+        paidAt: payment.paidAt,
+        expiresAt: payment.expiresAt,
         reportStatus,
         birthLabel: birthLabel(birth, gender),
         pillars,
