@@ -31,12 +31,14 @@ export function SajuProductEditor({ product }: { product: SajuProduct }) {
   const [toc, setToc] = useState(product.toc.join("\n"));
   const [visible, setVisible] = useState(product.is_visible);
   const [sortOrder, setSortOrder] = useState(String(product.sort_order));
+  const [updatedAt, setUpdatedAt] = useState(product.updated_at);
   const [errors, setErrors] = useState<SajuProductErrors>({});
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const [state, formAction, pending] = useActionState(
     async (previous: SajuProductActionState, formData: FormData) => {
       const result = await updateSajuProduct(previous, formData);
       setErrors(result.errors ?? {});
+      if (result.success && result.updatedAt) setUpdatedAt(result.updatedAt);
       if (result.saved) {
         setName(result.saved.name);
         setSummary(result.saved.summary);
@@ -104,6 +106,7 @@ export function SajuProductEditor({ product }: { product: SajuProduct }) {
         </p>
       ) : null}
       <input type="hidden" name="id" value={product.id} />
+      <input type="hidden" name="updated_at" value={updatedAt} />
       <input
         type="hidden"
         name="is_visible"
