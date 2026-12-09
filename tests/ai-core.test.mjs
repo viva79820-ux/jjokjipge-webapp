@@ -4,10 +4,12 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { adaptEvalCase } from "../evals/ai-saju/prompt-adapter.mjs";
+
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
-function loadTree(specifier) {
+function loadTree(specifier, adapters = {}) {
   const cache = new Map();
   function resolveFile(name, parent) {
     const raw = name.startsWith("@/")
@@ -33,6 +35,7 @@ function loadTree(specifier) {
     const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
     new Function("require", "exports", "module", compiled)(
       (name) => {
+        if (name in adapters) return adapters[name];
         if (name === "server-only") return {};
         if (name.startsWith("node:")) return require(name);
         if (name.startsWith(".") || name.startsWith("@/")) {
@@ -116,10 +119,10 @@ async function withEnv(values, fn) {
   }
 }
 
-function jsonResponse(body, status = 200) {
+function jsonResponse(body, status = 200, headers = {}) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
   });
 }
 
@@ -253,7 +256,7 @@ test("가짜 fetch로 OpenAI 응답과 사용량을 읽는다", async () => {
       assert.equal(body.model, "gpt-4o-mini");
       assert.equal(body.store, false);
       assert.equal(body.max_output_tokens, 128);
-      assert.equal(body.temperature, 0);
+      assert.equal(Object.hasOwn(body, "temperature"), false);
       assert.deepEqual(
         body.input.map((item) => item.role),
         ["system", "user", "assistant"],
@@ -265,6 +268,200 @@ test("가짜 fetch로 OpenAI 응답과 사용량을 읽는다", async () => {
         strict: true,
       });
       assert.equal(result.message, undefined);
+    },
+  );
+});
+
+test("대화와 결과지 요청에서 OpenAI만 temperature를 빼고 Gemini는 유지한다", async () => {
+  const fixtures = ["chat-adapt-001", "report-traditional-001"];
+  for (const fixture of fixtures) {
+    const source = new URL(
+      `../evals/ai-saju/cases/${fixture}.json`,
+      import.meta.url,
+    );
+    const { request } = adaptEvalCase(JSON.parse(readFileSync(source, "utf8")));
+    const remote = {
+      OPENAI_API_KEY: "mock-openai-key",
+      OPENAI_MODEL: "gpt-6.2-sol",
+      GEMINI_API_KEY: "mock-gemini-key",
+      GEMINI_MODEL: "gemini-2.5-flash",
+    };
+
+    await withEnv({ ...remote, AI_PROVIDER: "openai" }, async () => {
+      let body;
+      globalThis.fetch = async (_url, init) => {
+        body = JSON.parse(init.body);
+        return jsonResponse({ output: [] });
+      };
+      await ai.generateJson(request);
+      assert.equal(Object.hasOwn(body, "temperature"), false, fixture);
+      assert.equal(body.store, false, fixture);
+      assert.deepEqual(body.text.format, {
+        type: "json_schema",
+        name: request.schemaName,
+        strict: true,
+        schema: request.schema,
+      });
+    });
+
+    await withEnv({ ...remote, AI_PROVIDER: "gemini" }, async () => {
+      let body;
+      globalThis.fetch = async (_url, init) => {
+        body = JSON.parse(init.body);
+        return jsonResponse({ candidates: [] });
+      };
+      await ai.generateJson(request);
+      assert.deepEqual(body.generationConfig, {
+        responseMimeType: "application/json",
+        responseJsonSchema: request.schema,
+        maxOutputTokens: request.maxOutputTokens,
+        temperature: 0.8,
+      });
+    });
+  }
+});
+
+const openAiHttpFailures = [
+  {
+    status: 400,
+    type: "invalid_request_error",
+    code: "unsupported_parameter",
+    param: "temperature",
+    stored: "oa:400:unsupported_parameter:temperature",
+  },
+  {
+    status: 401,
+    type: "invalid_request_error",
+    code: "invalid_api_key",
+    param: null,
+    stored: "oa:401:invalid_api_key",
+  },
+  {
+    status: 404,
+    type: "invalid_request_error",
+    code: "model_not_found",
+    param: null,
+    stored: "oa:404:model_not_found",
+  },
+  {
+    status: 429,
+    type: "rate_limit_error",
+    code: "rate_limit_exceeded",
+    param: "input[0].content",
+    stored: "oa:429:rate_limit_exceeded",
+  },
+];
+
+for (const { status, type, code, param, stored } of openAiHttpFailures) {
+  test(`OpenAI HTTP ${status} 오류는 허용된 정보만 기록한다`, async (t) => {
+    const rows = [];
+    const { recordAiUsage } = loadTree("../lib/ai-saju/usage-log.ts", {
+      "@/lib/supabase/admin": {
+        createAdminClient: () => ({
+          from(table) {
+            assert.equal(table, "ai_usage_log");
+            return {
+              async insert(row) {
+                rows.push(row);
+                return { error: null };
+              },
+            };
+          },
+        }),
+      },
+    });
+    const logs = [];
+    t.mock.method(console, "error", (...args) => logs.push(args));
+    const key = "mockCredential_01234";
+    const requestId = `req_mock_${status}`;
+    const providerMessage = "PROVIDER_MESSAGE_DO_NOT_LOG";
+    await withEnv(
+      {
+        AI_PROVIDER: "openai",
+        OPENAI_API_KEY: key,
+        OPENAI_MODEL: "gpt-6.2-sol",
+      },
+      async () => {
+        globalThis.fetch = async () =>
+          jsonResponse(
+            {
+              error: {
+                type,
+                code,
+                param,
+                message: `${providerMessage} ${key} ${request.messages[0].content}`,
+              },
+              ignored: key,
+            },
+            status,
+            { "x-request-id": requestId },
+          );
+        const result = await ai.generateJson(request);
+        assert.equal(result.error, "provider_error");
+        assert.match(result.message, new RegExp(`HTTP ${status}`));
+        await recordAiUsage({ kind: "chat", result });
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].error_code, stored);
+        assert.ok(rows[0].error_code.length <= 40);
+        assert.deepEqual(logs, [
+          ["openai_http_error", { status, type, code, param, requestId }],
+        ]);
+        assert.equal(JSON.stringify([rows, result]).includes(requestId), false);
+
+        const recorded = JSON.stringify([rows, logs, result]);
+        for (const value of [
+          providerMessage,
+          key,
+          request.messages[0].content,
+        ]) {
+          assert.equal(recorded.includes(value), false);
+        }
+      },
+    );
+  });
+}
+
+test("OpenAI 오류 본문이 손상되거나 진단 칸이 잘못돼도 HTTP 상태를 보존한다", async (t) => {
+  const logs = [];
+  t.mock.method(console, "error", (...args) => logs.push(args));
+  const key = "mockCredential_01234";
+  await withEnv(
+    { AI_PROVIDER: "openai", OPENAI_API_KEY: key, OPENAI_MODEL: "gpt-6.2-sol" },
+    async () => {
+      globalThis.fetch = async () =>
+        new Response("body is not JSON", {
+          status: 502,
+          headers: { "x-request-id": "trace-from-upstream" },
+        });
+      const nonJson = await ai.generateJson(request);
+      assert.deepEqual(nonJson.openAiHttpError, {
+        status: 502,
+        type: null,
+        code: null,
+        param: null,
+      });
+      globalThis.fetch = async () =>
+        jsonResponse(
+          {
+            error: { type: "invalid error type", code: key, param: "text=abc" },
+          },
+          400,
+          { "x-request-id": key },
+        );
+      const invalid = await ai.generateJson(request);
+      assert.deepEqual(invalid.openAiHttpError, {
+        status: 400,
+        type: null,
+        code: null,
+        param: null,
+      });
+      assert.deepEqual(logs, [
+        [
+          "openai_http_error",
+          { ...nonJson.openAiHttpError, requestId: "trace-from-upstream" },
+        ],
+        ["openai_http_error", { ...invalid.openAiHttpError, requestId: null }],
+      ]);
     },
   );
 });
@@ -457,6 +654,7 @@ test("모델 본문이 JSON이 아니면 invalid_json이다", async () => {
       const result = await ai.generateJson(request);
       assert.equal(result.ok, false);
       assert.equal(result.error, "invalid_json");
+      assert.equal(result.openAiHttpError, undefined);
       assert.equal(
         result.message.includes("SENTINEL_PROMPT_DO_NOT_LEAK"),
         false,
@@ -489,6 +687,7 @@ test("필수 칸이 없거나 타입이 틀리면 schema_mismatch다", async () 
       const result = await ai.generateJson(request);
       assert.equal(result.ok, false);
       assert.equal(result.error, "schema_mismatch");
+      assert.equal(result.openAiHttpError, undefined);
       assert.match(result.message, /summary/);
       assert.equal(result.message.includes("맑음"), false);
     },
@@ -554,6 +753,7 @@ test("시간 초과는 timeout이다", async () => {
       const result = await ai.generateJson(request);
       assert.equal(result.ok, false);
       assert.equal(result.error, "timeout");
+      assert.equal(result.openAiHttpError, undefined);
       assert.equal(result.message.includes("test-key"), false);
       assert.equal(
         result.message.includes("SENTINEL_PROMPT_DO_NOT_LEAK"),
@@ -607,9 +807,19 @@ test("오류 본문과 키는 메시지에 넣지 않는다", async () => {
       GEMINI_MODEL: "gemini-2.5-flash",
     },
     async () => {
-      globalThis.fetch = async () =>
-        new Response("SENTINEL_PROMPT_DO_NOT_LEAK test-key", { status: 500 });
+      let bodyRead = false;
+      globalThis.fetch = async () => {
+        const response = new Response("SENTINEL_PROMPT_DO_NOT_LEAK test-key", {
+          status: 500,
+        });
+        response.json = async () => {
+          bodyRead = true;
+          return {};
+        };
+        return response;
+      };
       const result = await ai.generateJson(request);
+      assert.equal(bodyRead, false);
       assert.equal(result.ok, false);
       assert.equal(result.error, "provider_error");
       assert.match(result.message, /HTTP 500/);
