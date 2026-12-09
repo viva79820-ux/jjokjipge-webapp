@@ -9,6 +9,8 @@ import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
+const robots = { index: false, follow: false } satisfies Metadata["robots"];
+
 const loadCharacterNames = cache(getSajuCharacterNames);
 
 export async function generateMetadata({
@@ -17,15 +19,18 @@ export async function generateMetadata({
   params: Promise<{ character: string }>;
 }): Promise<Metadata> {
   await connection();
-  if (!isAiSajuEnabled()) return { title: `AI 사주 | ${siteConfig.name}` };
+  if (!isAiSajuEnabled()) {
+    return { title: `AI 사주 | ${siteConfig.name}`, robots };
+  }
   if (!isAiSajuChatEnabled()) {
-    return { title: `AI 사주 대화 | ${siteConfig.name}` };
+    return { title: `AI 사주 대화 | ${siteConfig.name}`, robots };
   }
   const key = (await params).character;
   if (!isSajuChatCharacterKey(key)) notFound();
   const names = await loadCharacterNames();
   return {
     title: `${names[key]} 대화 | ${siteConfig.name}`,
+    robots,
   };
 }
 

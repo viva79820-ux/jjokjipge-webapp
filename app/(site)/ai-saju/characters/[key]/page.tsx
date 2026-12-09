@@ -2,7 +2,11 @@ import { cache, Suspense } from "react";
 import { connection } from "next/server";
 import { notFound, redirect } from "next/navigation";
 import { CharacterIntro } from "@/components/ai-saju/characters/character-intro";
-import { isIntroOnlyCharacterKey } from "@/components/ai-saju/characters/intro-only-characters";
+import {
+  introOnlyCharacters,
+  isIntroOnlyCharacterKey,
+} from "@/components/ai-saju/characters/intro-only-characters";
+import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
 import {
   getSajuCharacterNames,
   isSajuCharacterKey,
@@ -14,7 +18,7 @@ import {
 } from "@/lib/ai-saju/product-detail";
 import { getTarotProduct } from "@/lib/ai-saju/tarot-products";
 import { siteConfig } from "@/lib/site-config";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 
 const previewSlug: Record<AiSajuProductCharacterKey, string | null> = {
   mago: "newyear",
@@ -25,17 +29,32 @@ const previewSlug: Record<AiSajuProductCharacterKey, string | null> = {
 
 const loadCharacterNames = cache(getSajuCharacterNames);
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ key: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata(
+  { params }: { params: Promise<{ key: string }> },
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
   await connection();
-  if (!isAiSajuEnabled()) return { title: `AI 사주 | ${siteConfig.name}` };
+  if (!isAiSajuEnabled()) {
+    return {
+      title: `AI 사주 | ${siteConfig.name}`,
+      robots: { index: false, follow: false },
+    };
+  }
   const key = (await params).key;
   if (!isSajuCharacterKey(key)) notFound();
   const names = await loadCharacterNames();
-  return { title: `${names[key]} | ${siteConfig.name}` };
+  const character = isIntroOnlyCharacterKey(key)
+    ? introOnlyCharacters[key]
+    : aiSajuCharacterByKey[key];
+  const title = `${names[key]} | ${siteConfig.name}`;
+  const description = `${names[key]} · AI 가상 상담사 · ${character.dutyLine}`;
+  const url = `/ai-saju/characters/${key}`;
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { ...(await parent).openGraph, title, description, url },
+  };
 }
 
 async function CharacterPage({ params }: { params: Promise<{ key: string }> }) {

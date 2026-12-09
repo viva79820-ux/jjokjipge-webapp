@@ -122,3 +122,124 @@ test("장바구니는 검색 색인을 막는다", () => {
   const { metadata } = loadMetadata("(site)/shop/cart/page.tsx");
   assert.equal(metadata.robots.index, false);
 });
+
+function aiMetadata(path, fixtures) {
+  return loadMetadata(`(site)/ai-saju/${path}`, {
+    "react": { cache: (fn) => fn },
+    "next/server": { connection: async () => {} },
+    "@/components/ai-saju/shell/characters": {
+      aiSajuCharacters: [],
+      aiSajuCharacterByKey: { dosa: { fieldTags: ["정통사주"] } },
+      characterImageSrc: () => "",
+    },
+    "@/components/ai-saju/characters/intro-only-characters": {
+      introOnlyCharacters: {
+        cheongnam: { dutyLine: "사주와 타로", fieldTags: ["사주"] },
+        dasibom: { fieldTags: ["재회"] },
+      },
+      isIntroOnlyCharacterKey: (key) => key === "cheongnam",
+    },
+    ...fixtures,
+  });
+}
+
+const aiEnabled = {
+  isAiSajuEnabled: () => true,
+  isAiSajuChatEnabled: () => true,
+};
+const aiNames = {
+  isSajuCharacterKey: () => true,
+  getSajuCharacterNames: async () => ({ cheongnam: "변경한 상담사 이름" }),
+};
+const noindex = { index: false, follow: false };
+
+test("AI 사주 공개 화면은 각자 제목, 설명, 운영 대표 주소와 공유 정보를 담는다", async () => {
+  const fixtures = {
+    "@/lib/ai-saju/feature": aiEnabled,
+    "@/lib/ai-saju/character-names": aiNames,
+    "@/lib/ai-saju/product-detail": {
+      getAiSajuProduct: async () => ({
+        slug: "newyear",
+        displayName: "2027년 신년운세",
+        characterKey: "cheongnam",
+        summary: "기존 상품 소개",
+      }),
+    },
+  };
+  const base = loadMetadata("layout.tsx").metadata;
+  for (const [file, params, path, name, description] of [
+    ["page.tsx", {}, "/ai-saju", "AI 사주", "사주 네 기둥과 오행 풀이"],
+    [
+      "characters/[key]/page.tsx",
+      { key: "cheongnam" },
+      "/ai-saju/characters/cheongnam",
+      "변경한 상담사 이름",
+      "사주와 타로",
+    ],
+    [
+      "start/[slug]/page.tsx",
+      { slug: "newyear" },
+      "/ai-saju/start/newyear",
+      "2027년 신년운세",
+      "변경한 상담사 이름 · 기존 상품 소개",
+    ],
+    [
+      "chat/page.tsx",
+      {},
+      "/ai-saju/chat",
+      "AI 사주 대화",
+      "AI가 만든 가상 상담사",
+    ],
+  ]) {
+    const { generateMetadata } = aiMetadata(file, fixtures);
+    const metadata = await generateMetadata(
+      { params: Promise.resolve(params) },
+      Promise.resolve(base),
+    );
+    assert.equal(metadata.title, `${name} | ${siteConfig.name}`);
+    assert.ok(metadata.description.includes(description));
+    assert.equal(metadata.alternates.canonical, path);
+    assert.equal(metadata.openGraph.url, path);
+    assert.equal(metadata.openGraph.title, metadata.title);
+    assert.equal(metadata.openGraph.description, metadata.description);
+    assert.deepEqual(metadata.openGraph.images, base.openGraph.images);
+    assert.equal(metadata.robots, undefined);
+  }
+});
+
+test("AI 사주 개인 화면과 공개 전 화면에는 noindex가 있다", async () => {
+  for (const file of [
+    "me/page.tsx",
+    "report/[orderId]/page.tsx",
+    "pay/return/page.tsx",
+    "chat/orders/layout.tsx",
+    "chat/history/page.tsx",
+    "chat/history/passes/page.tsx",
+    "chat/pay/return/page.tsx",
+  ]) {
+    assert.deepEqual(aiMetadata(file).metadata.robots, noindex, file);
+  }
+  const room = aiMetadata("chat/[character]/page.tsx", {
+    "@/lib/ai-saju/feature": aiEnabled,
+    "@/lib/ai-saju/character-names": aiNames,
+    "@/lib/ai-saju/chat/character-key": { isSajuChatCharacterKey: () => true },
+  });
+  const props = { params: Promise.resolve({ character: "cheongnam" }) };
+  assert.deepEqual((await room.generateMetadata(props)).robots, noindex);
+
+  for (const [file, enabled] of [
+    ["page.tsx", false],
+    ["characters/[key]/page.tsx", false],
+    ["start/[slug]/page.tsx", false],
+    ["chat/page.tsx", true],
+  ]) {
+    const { generateMetadata } = aiMetadata(file, {
+      "@/lib/ai-saju/feature": {
+        isAiSajuEnabled: () => enabled,
+        isAiSajuChatEnabled: () => false,
+      },
+    });
+    const metadata = await generateMetadata({}, Promise.resolve({}));
+    assert.deepEqual(metadata.robots, noindex, file);
+  }
+});

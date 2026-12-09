@@ -12,7 +12,7 @@ import {
 import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -42,9 +42,23 @@ const chatCharacters = [
   })),
 ];
 
-export const metadata: Metadata = {
-  title: `AI 사주 대화 | ${siteConfig.name}`,
-};
+export async function generateMetadata(
+  _props: unknown,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  const title = `AI 사주 대화 | ${siteConfig.name}`;
+  const description = "누구에게 물어볼까요? AI가 만든 가상 상담사입니다.";
+  const url = "/ai-saju/chat";
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { ...(await parent).openGraph, title, description, url },
+    ...(!isAiSajuChatEnabled() && {
+      robots: { index: false, follow: false },
+    }),
+  };
+}
 
 export default async function AiSajuChatPage() {
   if (!isAiSajuEnabled()) redirect("/ai-saju");

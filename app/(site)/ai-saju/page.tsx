@@ -11,16 +11,28 @@ import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getAiSajuProducts } from "@/lib/ai-saju/products";
 import { getTarotProducts } from "@/lib/ai-saju/tarot-products";
 import { siteConfig } from "@/lib/site-config";
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 
-export async function generateMetadata(): Promise<Metadata> {
+export async function generateMetadata(
+  _props: unknown,
+  parent: ResolvingMetadata,
+): Promise<Metadata> {
+  const title = `AI 사주 | ${siteConfig.name}`;
   if (!isAiSajuEnabled()) {
     return {
-      title: `AI 사주 | ${siteConfig.name}`,
+      title,
       robots: { index: false, follow: false },
     };
   }
-  return { title: `AI 사주 | ${siteConfig.name}` };
+  const description =
+    "생년월일만 넣으면 사주 네 기둥과 오행 풀이를 무료로 보여 드려요.";
+  const url = "/ai-saju";
+  return {
+    title,
+    description,
+    alternates: { canonical: url },
+    openGraph: { ...(await parent).openGraph, title, description, url },
+  };
 }
 
 const focus =
