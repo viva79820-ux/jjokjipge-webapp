@@ -106,7 +106,7 @@ export const CHAT_ANSWER_EXAMPLES = [
       "다시 가까워질 문은 있어요. 지금은 두드리면 바람이 새는 문이에요.",
     reason:
       "배우자 자리인 일지의 토는 사람을 붙잡아 두는 흙의 기운이라, 마음이 그리 쉽게 안 갈리고 멀어져도 정이 한꺼번에 식지는 않아요.",
-    timing: "내년 봄, 특히 3~4월에 마음이 기울어요.",
+    timing: "이번 달 말보다 내년 초에 마음이 더 기울어요.",
     advice:
       "이번 주에는 먼저 연락하지 말고, 그 사람에게 전하고 싶은 말 한 줄을 메모만 해 두세요.",
     suggested_questions: [
@@ -117,10 +117,10 @@ export const CHAT_ANSWER_EXAMPLES = [
   {
     topic: "직장",
     conclusion:
-      "내년 이직은 열려 있어요. 겨울에 짐 싸기보다 봄에 새 책상을 고르세요.",
+      "내년 이직은 열려 있어요. 서두르지 말고, 맡을 역할부터 정해 보세요.",
     reason:
       "식상은 안에서 익힌 것을 밖으로 꺼내는 기운이라, 올해 쌓은 일을 내년에는 말과 실력으로 새 자리에 차근차근 내보이기 좋아요.",
-    timing: "내년 봄, 특히 3~4월에 자리를 옮기기 좋아요.",
+    timing: "",
     advice:
       "이번 주에는 가고 싶은 일 하나를 적고, 지금 하는 일과 다른 점만 한 줄로 비교해 보세요.",
     suggested_questions: [
@@ -133,6 +133,7 @@ export const CHAT_ANSWER_EXAMPLES = [
 function answerExamplesText(): string {
   const lines = [
     "아래는 가상 인물의 형식 예시 두 개다. 말투는 위 캐릭터 말투로 바꾸고, 예시를 그대로 베끼지 않는다.",
+    "예시의 시기·이미지·문장을 그대로 쓰지 말고 이 손님의 사주 자료에서만 근거를 찾는다.",
   ];
   for (const example of CHAT_ANSWER_EXAMPLES) {
     lines.push(`[${example.topic} 예시]`);

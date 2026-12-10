@@ -408,7 +408,8 @@ test("지시문 예시 답변은 분량을 지키고 자기소개와 구매 권�
       true,
     );
     assert.equal(
-      example.timing.length >= 20 && example.timing.length <= 40,
+      example.timing.length === 0 ||
+        (example.timing.length >= 20 && example.timing.length <= 40),
       true,
     );
     assert.equal(
@@ -439,6 +440,15 @@ test("지시문 예시 답변은 분량을 지키고 자기소개와 구매 권�
     assert.equal(prompt.includes(example.conclusion), true);
     assert.equal(prompt.includes(`[${example.topic} 예시]`), true);
   }
+  const notice =
+    "예시의 시기·이미지·문장을 그대로 쓰지 말고 이 손님의 사주 자료에서만 근거를 찾는다.";
+  const noticeAt = prompt.indexOf(notice);
+  const firstExampleAt = prompt.indexOf("[연애 예시]");
+  assert.equal(noticeAt >= 0, true);
+  assert.equal(firstExampleAt > noticeAt, true);
+  const timings = CHAT_ANSWER_EXAMPLES.map((example) => example.timing);
+  assert.equal(new Set(timings).size, timings.length);
+  assert.equal(timings.includes(""), true);
 });
 
 test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () => {
