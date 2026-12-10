@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
 function load(file) {
@@ -171,7 +172,13 @@ test("이름과 번호를 저장소나 주소에 남기지 않는다", () => {
   assert.equal(bundled.includes("location.hash"), false);
   assert.equal(bundled.includes("location.search"), false);
   assert.equal(form.includes("마고할머니"), false);
-  assert.equal(form.includes("내 사주"), false);
+  assert.equal(form.includes("내 사주 한눈에"), false);
+  assert.match(form, /aria-label="내 사주 정보"/);
+  assert.match(form, /바꾸기/);
+  assert.match(form, /href="\/ai-saju\/chat"/);
+  assert.match(form, /다음 대화부터/);
+  assert.match(form, /passLabel/);
+  assert.match(form, /준비 중/);
   assert.equal(list.includes("내 사주"), false);
   assert.match(page, /title: `AI 사주 내 정보 \| \$\{siteConfig\.name\}`/);
 });

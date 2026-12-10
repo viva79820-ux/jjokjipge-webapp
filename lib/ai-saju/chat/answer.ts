@@ -2,7 +2,7 @@
 
 import type { ChatMessageView } from "@/components/ai-saju/chat/types";
 
-export const CHAT_PROMPT_VERSION = "chat-v4";
+export const CHAT_PROMPT_VERSION = "chat-v5";
 
 export const CHAT_SCHEMA_NAME = "saju_chat_answer";
 
@@ -12,7 +12,7 @@ const SUGGESTED_QUESTION_COUNT = 3;
 
 const suggestedQuestionSchema = {
   type: "string",
-  description: "이어서 물을 질문 한 개, 30자 이내.",
+  description: "손님 상황에 맞는 다음 질문 한 개, 30자 이내.",
 };
 
 export const CHAT_ANSWER_SCHEMA: Record<string, unknown> = {
@@ -22,25 +22,26 @@ export const CHAT_ANSWER_SCHEMA: Record<string, unknown> = {
   properties: {
     conclusion: {
       type: "string",
-      description: "질문에 대한 결론 한 문장, 60자 이내.",
+      description:
+        "손님 질문의 낱말로 방향을 먼저 말하는 한 문장, 60자 이내. 말투에 맞는 이미지 하나. 자기소개는 넣지 않는다.",
     },
     reason: {
       type: "string",
       description:
-        "70~110자. 주어진 명식에서 결론과 관련 있는 사주 근거 하나를 손님 상황과 연결해 설명한다. 관련 근거가 없으면 손님이 말한 상황을 바탕으로 설명한다.",
+        "70~110자. 사주 근거 하나를 생활 말로 푼다. 용어는 같은 문장에서 뜻을 푼다. 관련 근거가 없으면 손님이 말한 상황을 바탕으로 설명한다.",
     },
     timing: {
       type: "string",
       description:
-        "근거가 있을 때만 해나 계절 단위로 20~40자. 근거가 없으면 빈 문자열.",
+        "근거가 있을 때만 계절이나 몇 월 단위로 20~40자. 근거가 없으면 빈 문자열.",
     },
     advice: {
       type: "string",
-      description: "50~90자. 손님이 바로 해볼 수 있는 구체적인 행동 하나.",
+      description: "50~90자. 오늘이나 이번 주에 할 수 있는 행동 하나.",
     },
     suggested_questions: {
       type: "array",
-      description: "이어서 물을 질문 0개에서 3개.",
+      description: "다음에 궁금해할 질문 1~2개. 칸은 0개에서 3개.",
       items: suggestedQuestionSchema,
     },
   },

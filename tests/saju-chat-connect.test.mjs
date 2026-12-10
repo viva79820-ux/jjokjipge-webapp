@@ -44,6 +44,15 @@ function load(specifier, adapters) {
   }
   function instantiate(filename) {
     if (cache.has(filename)) return cache.get(filename).exports;
+    if (
+      filename
+        .replaceAll("\\", "/")
+        .endsWith("/lib/ai-saju/latest-member-birth.ts")
+    ) {
+      const stub = { exports: { loadLatestMemberBirth: async () => null } };
+      cache.set(filename, stub);
+      return stub.exports;
+    }
     const compiled = ts.transpileModule(
       readFileSync(filename, "utf8").replace(/\r\n/g, "\n"),
       {
@@ -300,7 +309,7 @@ test("무료 질문을 쓴 뒤 맨 아래 안내는 회원 여부에 따라 갈�
 });
 
 function composerOf(html) {
-  const marker = "sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))]";
+  const marker = 'data-chat-composer=""';
   const at = html.indexOf(marker);
   assert.ok(at >= 0);
   return html.slice(at);
@@ -312,7 +321,7 @@ test("사주 폼은 제출을 받으면 대화 버튼을 켜고 글자 수를 �
   assert.equal(birth.includes("1/31 열려요"), false);
 
   const ready = markup(room());
-  assert.match(ready, /0\/300/);
+  assert.equal(ready.includes("0/300"), false);
   assert.match(ready, /질문을 입력해 주세요/);
 });
 
@@ -775,7 +784,7 @@ test("빈 질문은 보내지 않는다", async () => {
   assert.equal(harness.calls.length, 0);
   assert.equal(view.labeled("보내기").disabled, true);
   await view.typeInto(view.labeled("질문 입력"), "안녕");
-  assert.match(view.text(), /2\/300/);
+  assert.equal(view.text().includes("2/300"), false);
   await view.unmount();
 });
 

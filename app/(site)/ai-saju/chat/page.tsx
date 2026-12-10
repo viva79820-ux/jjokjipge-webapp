@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Info } from "lucide-react";
 import { redirect } from "next/navigation";
+import { Button } from "@/components/ui/button";
 import { introOnlyCharacters } from "@/components/ai-saju/characters/intro-only-characters";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import {
@@ -75,12 +76,13 @@ export default async function AiSajuChatPage() {
         </p>
         <h1 className="text-display font-extrabold">누구에게 물어볼까요?</h1>
         {chatOpen ? (
-          <Link
+          <Button
             href="/ai-saju/chat/history"
-            className={`inline-flex min-h-11 cursor-pointer items-center self-start text-label font-bold text-brand ${focus}`}
+            variant="secondary"
+            className="self-start"
           >
             이전 대화
-          </Link>
+          </Button>
         ) : null}
       </div>
       <p className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep">
