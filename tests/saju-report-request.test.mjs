@@ -548,6 +548,18 @@ test("v6은 자기소개와 근거 반복을 막고 첫 문장에 장의 핵심�
   assert.match(COMMON_RULES, /첫 문장은 그 장의 핵심을 한 문장으로/);
   assert.match(COMMON_RULES, /같은 문장에서 생활 말로/);
   assert.match(COMMON_RULES, /각 장의 highlight 한 곳만/);
+  assert.doesNotMatch(COMMON_RULES, /숨기지 않는다/);
+  assert.match(
+    COMMON_RULES,
+    /달마다의 흐름" 첫 문장은 그해에 힘을 쓸 달과 조심할 달/,
+  );
+  assert.match(COMMON_RULES, /절기 기준 설명은 첫 문장으로 쓰지 않는다/);
+  assert.match(COMMON_RULES, /원국 대신 "타고난 사주"/);
+  assert.match(PRODUCT_GUIDE.newyear("2027년 신년운세"), /힘을 쓸 달과 조심할 달/);
+  assert.match(
+    PRODUCT_GUIDE["traditional-saju"],
+    /일간과 타고난 사주의 오행 분포/,
+  );
   assert.equal(
     PRODUCT_GUIDE["traditional-saju"].match(/올해 세운/g)?.length,
     1,

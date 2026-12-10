@@ -463,7 +463,7 @@ test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () =>
   assert.match(mago, /결과를 장담하지 않는다/);
   assert.match(mago, /명식의 간지를 바꾸거나 새로 만들지 않는다/);
   assert.match(mago, /전화상담을 비롯한 사람 상담 상품을 대신하지 않는다/);
-  assert.match(mago, /가상 상담사라는 점을 숨기지 않는다/);
+  assert.doesNotMatch(mago, /가상 상담사라는 점을 숨기지 않는다/);
   assert.match(
     mago,
     /conclusion은 손님 질문의 낱말로 방향을 먼저 말하는 한 문장이고 60자 이내/,

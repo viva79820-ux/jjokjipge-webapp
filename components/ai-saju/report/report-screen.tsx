@@ -3,7 +3,10 @@ import { Phone } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { ElementBars } from "@/components/ai-saju/start/element-bars";
-import { reportSummaryText } from "@/lib/ai-saju/report/prose";
+import {
+  omitCounselorIntro,
+  reportSummaryText,
+} from "@/lib/ai-saju/report/prose";
 import { ChapterIcon } from "./chapter-icons";
 import { HighlightText } from "./highlight-text";
 import { ReportHeader } from "./report-header";
@@ -192,7 +195,7 @@ export function ReportScreen({
           />
           <p className="text-caption font-bold text-muted">마무리 한마디</p>
           <p className="text-subtitle font-bold wrap-anywhere">
-            “{view.report.closing}”
+            “{omitCounselorIntro(view.report.closing)}”
           </p>
         </section>
         <p className="text-center text-label text-muted">

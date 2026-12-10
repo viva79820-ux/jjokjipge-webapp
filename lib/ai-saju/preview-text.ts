@@ -1,11 +1,12 @@
 import {
+  branchInfo,
   monthFlows,
   stemInfo,
   tenGodOfBranch,
   tenGodOfStem,
   yearFlow,
 } from "@/lib/saju";
-import type { MonthFlow, SajuChart, TenGod } from "@/lib/saju";
+import type { ElementName, MonthFlow, SajuChart, TenGod } from "@/lib/saju";
 import {
   elementScenes,
   elementTurns,
@@ -13,6 +14,10 @@ import {
   tenGodCopy,
 } from "./newyear-preview-copy";
 import { previewElements } from "./preview-elements";
+import {
+  traditionalDayMasters,
+  traditionalElements,
+} from "./traditional-preview-copy";
 
 export const NEW_YEAR_PREVIEW_YEAR = 2027;
 
@@ -27,6 +32,14 @@ type NewYearPreview = {
   reportTeaser: string;
 };
 
+export type TraditionalPreview = {
+  headline: string;
+  birthSeason: string;
+  strengths: [string, string];
+  fatigue: [string, string];
+  fields: { label: string; text: string }[];
+};
+
 export type PreviewText = {
   dayMaster: string;
   distribution: string;
@@ -34,6 +47,7 @@ export type PreviewText = {
   zeroExplanation: string | null;
   dailyAction: string;
   newYear?: NewYearPreview;
+  traditional?: TraditionalPreview;
 };
 
 const dayMasterImages: Record<string, string> = {
@@ -93,6 +107,45 @@ const birthSeasons: Readonly<Record<string, string>> = {
   子: "겨울",
   丑: "겨울",
 };
+
+const traditionalSeasonScenes: Readonly<Record<string, string>> = {
+  봄: "새 일을 시작할 때",
+  여름: "여러 사람이 바삐 움직일 때",
+  가을: "일의 가닥을 잡아야 할 때",
+  겨울: "잠시 걸음을 늦추고 다음을 준비할 때",
+};
+
+function traditionalReading(
+  chart: SajuChart,
+  dayName: string,
+  dayElement: ElementName,
+  most: readonly { key: ElementName }[],
+) {
+  const day = traditionalDayMasters[chart.day.stem];
+  const season = birthSeasons[chart.month.branch];
+  const monthElement = branchInfo(chart.month.branch)?.element;
+  if (!day || !season || !monthElement) return null;
+
+  // 최다 오행이 여럿이면 월지, 일간, 오행 표 순으로 장면의 기준을 고른다.
+  const { key } =
+    most.find((item) => item.key === monthElement) ??
+    most.find((item) => item.key === dayElement) ??
+    most[0];
+  const element = traditionalElements[key];
+  const traditional: TraditionalPreview = {
+    headline: `${traditionalSeasonScenes[season]}, ${day.headlines[key]} 사람입니다.`,
+    birthSeason: `${season}에 태어난 ${dayName}의 결을 살폈습니다.`,
+    strengths: [day.strength, element.strength],
+    fatigue: [day.fatigue, element.fatigue],
+    fields: [
+      { label: "일·직업", text: day.work },
+      { label: "재물", text: element.money },
+      { label: "사람·관계", text: day.people },
+      { label: "문서·계약", text: element.documents },
+    ],
+  };
+  return { traditional, dailyAction: element.dailyAction };
+}
 
 // 결과지와 같은 입춘 기준으로 여섯 달씩 묶는다. 동률이면 먼저 나온 기운을 쓴다.
 function halfYearTheme(dayStem: string, months: MonthFlow[]) {
@@ -237,7 +290,9 @@ export function buildPreviewText(
         dailyAction:
           "마음을 전하고 싶은 사람이 있다면, 건네고 싶은 말을 한 문장으로 적어 보세요.",
       };
-    case "dosa":
+    case "dosa": {
+      const reading = traditionalReading(chart, name, info.element, most);
+      if (!reading) return null;
       return {
         dayMaster: `태어난 날의 첫 글자인 일간은 ${name}입니다. 사주에서는 ${image}에 비유합니다.`,
         distribution: `${distribution}습니다.`,
@@ -245,8 +300,8 @@ export function buildPreviewText(
         zeroExplanation: absent.length
           ? `${zeroScope} 보이지 않는다는 뜻입니다. 풀이할 때는 글자의 자리와 태어난 계절도 함께 살핍니다.`
           : null,
-        dailyAction:
-          "할 일이 한꺼번에 몰렸다면, 지금 시작할 일 하나와 나중에 할 일 하나를 나눠 적어 보세요.",
+        ...reading,
       };
+    }
   }
 }

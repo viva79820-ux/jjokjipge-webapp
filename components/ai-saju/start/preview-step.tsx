@@ -10,8 +10,9 @@ import type {
   SajuPreview,
 } from "@/lib/ai-saju/preview-actions";
 import { previewElements } from "@/lib/ai-saju/preview-elements";
-import { ElementBars, elementColors } from "./element-bars";
+import type { TraditionalPreview } from "@/lib/ai-saju/preview-text";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
+import { ElementBars, elementColors } from "./element-bars";
 
 const actionBarClass =
   "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6";
@@ -87,6 +88,67 @@ function Pillars({ pillars }: { pillars: PreviewPillar[] }) {
   );
 }
 
+function traditionalReportTeaser(toc: AiSajuProduct["toc"]) {
+  if (
+    toc.includes("기질과 강점") &&
+    toc.includes("직업·사업") &&
+    toc.includes("올해 흐름과 실천 조언")
+  ) {
+    return "타고난 강점이 일에서 어떻게 쓰이는지, 올해 흐름에서 무엇을 살필지 결과지에서 짚어 드립니다.";
+  }
+  const first = toc.find((item) => item.trim());
+  return first ? `결과지의 ‘${first}’에서 이어서 살펴봅니다.` : null;
+}
+
+function TraditionalReading({
+  reading,
+  distribution,
+  toc,
+}: {
+  reading: TraditionalPreview;
+  distribution: string;
+  toc: AiSajuProduct["toc"];
+}) {
+  const teaser = traditionalReportTeaser(toc);
+  return (
+    <>
+      <div className={readingSectionClass}>
+        <p className="text-body font-bold">{reading.headline}</p>
+        <p className="text-caption text-muted">
+          {reading.birthSeason} {distribution}
+        </p>
+      </div>
+      {[
+        { title: "타고난 강점", lines: reading.strengths },
+        { title: "지치기 쉬운 지점", lines: reading.fatigue },
+      ].map(({ title, lines }) => (
+        <div key={title} className={readingSectionClass}>
+          <h4 className="text-body font-bold">{title}</h4>
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-body">
+            {lines.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      <div className={readingSectionClass}>
+        <h4 className="text-body font-bold">분야별 맛보기</h4>
+        <dl className="flex flex-col gap-2 text-body">
+          {reading.fields.map(({ label, text }) => (
+            <div key={label}>
+              <dt className="inline font-bold">{label}</dt>{" "}
+              <dd className="inline">{text}</dd>
+            </div>
+          ))}
+        </dl>
+        {teaser ? (
+          <p className="mt-1 text-body font-semibold">{teaser}</p>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
 export function PreviewStep({
   product,
   characterName,
@@ -100,7 +162,8 @@ export function PreviewStep({
 }) {
   const listPrice = listPriceLabel(product.listPrice);
   const salePrice = salePriceLabel(product.price);
-  const newYear = preview.text.newYear;
+  const { newYear, traditional, zeroExplanation } = preview.text;
+  const compactToc = Boolean(newYear || traditional);
   return (
     <>
       <div className="flex flex-col gap-1.5">
@@ -143,6 +206,11 @@ export function PreviewStep({
           total={preview.elementTotal}
           heading="h3"
         />
+        {traditional && zeroExplanation ? (
+          <p className="text-caption text-muted break-keep">
+            {zeroExplanation}
+          </p>
+        ) : null}
       </section>
       <section className="flex flex-col gap-3 rounded-card border border-saju-preview-border bg-saju-preview-surface p-4 break-keep">
         <div className="flex items-center gap-2.5">
@@ -156,7 +224,9 @@ export function PreviewStep({
               <span className="wrap-anywhere">
                 {newYear
                   ? "마고할머니가 본 너의 2027년"
-                  : `${characterName}의 무료 풀이`}
+                  : traditional
+                    ? `${characterName}가 본 나의 사주`
+                    : `${characterName}의 무료 풀이`}
               </span>
               <AiBadge />
             </h3>
@@ -190,6 +260,12 @@ export function PreviewStep({
               <p className="text-body font-semibold">{newYear.reportTeaser}</p>
             </div>
           </>
+        ) : traditional ? (
+          <TraditionalReading
+            reading={traditional}
+            distribution={preview.text.distribution}
+            toc={product.toc}
+          />
         ) : (
           <>
             <div className={readingSectionClass}>
@@ -203,10 +279,10 @@ export function PreviewStep({
             </div>
           </>
         )}
-        {preview.text.zeroExplanation ? (
+        {!traditional && zeroExplanation ? (
           <div className={readingSectionClass}>
             <h4 className="text-body font-bold">0글자는 어떤 뜻인가요?</h4>
-            <p className="text-body">{preview.text.zeroExplanation}</p>
+            <p className="text-body">{zeroExplanation}</p>
           </div>
         ) : null}
         <div className="flex flex-col gap-1 rounded-input bg-saju-preview-action p-3">
@@ -230,13 +306,15 @@ export function PreviewStep({
       </section>
       <section className="flex flex-col rounded-card border border-border bg-surface px-4 pt-4 pb-1">
         <h3
-          className={newYear ? "mb-3 text-subtitle font-bold" : "text-subtitle"}
+          className={
+            compactToc ? "mb-3 text-subtitle font-bold" : "text-subtitle"
+          }
         >
-          {newYear
+          {compactToc
             ? "결과지에서 더 볼 수 있는 것"
             : "결과지에서 읽을 수 있어요"}
         </h3>
-        {!newYear ? (
+        {!compactToc ? (
           <p className="mt-1 mb-3 text-caption text-muted">
             장마다 본문과 질문·답이 하나씩 담겨요.
           </p>
@@ -246,7 +324,7 @@ export function PreviewStep({
             key={`${index}-${item}`}
             className="flex items-center gap-2.5 border-t border-border py-3 text-body font-bold"
           >
-            {!newYear ? (
+            {!compactToc ? (
               <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-caption font-bold text-brand-deep">
                 {index + 1}
               </span>
@@ -278,7 +356,10 @@ export function PreviewStep({
               <p className="text-price font-extrabold text-pink">{salePrice}</p>
             </div>
           </section>
-          <div className={`${actionBarClass} flex flex-col gap-1.5`}>
+          <div
+            data-ai-saju-bottom-bar="order"
+            className={`${actionBarClass} flex flex-col gap-1.5`}
+          >
             <Button
               type="button"
               onClick={onPay}

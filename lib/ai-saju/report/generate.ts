@@ -17,6 +17,7 @@ import {
   type ReportProductSlug,
 } from "./build-request";
 import { REPORT_PROMPT_VERSION } from "./prompt-text";
+import { omitReportCounselorIntro } from "./prose";
 import { validateReportContent } from "./schema";
 
 export type SajuReportGenerateError =
@@ -385,7 +386,10 @@ async function generateFromRequest(
       reason = "invalid_output";
       continue;
     }
-    const saved = await insertReport(db, orderId, result);
+    const saved = await insertReport(db, orderId, {
+      ...result,
+      data: omitReportCounselorIntro(result.data),
+    });
     if (!saved.ok && saved.code !== "23505") {
       logIssue(orderId, "report_insert_failed");
       logIssue(orderId, saved.code);

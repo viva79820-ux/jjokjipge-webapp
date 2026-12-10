@@ -528,6 +528,28 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
   assert.equal(JSON.stringify(ai.calls[0]).includes("010-9999-0000"), false);
 });
 
+test("저장 직전에 자기소개 문장을 빼도 생성은 성공이다", async () => {
+  seed();
+  const content = contentFor(NEWYEAR_TOC);
+  const intro =
+    "나는 이 명식을 바탕으로 이야기하는 AI 가상 상담사 마고할매다.";
+  content.summary = `${content.summary}. ${intro}`;
+  content.sections[0].body = `${content.sections[0].body}. AI 상담사 마고할머니예요.`;
+  content.sections[0].answer = `가상 상담사입니다. ${content.sections[0].answer}`;
+  content.closing = `가상 상담사입니다. ${content.closing}`;
+  ai.results.push(okResult(content));
+
+  const result = await generateSajuReport(ORDER_ID);
+
+  assert.deepEqual(result, { ok: true, status: "ready" });
+  const saved = state.inserts[0].content;
+  assert.equal(JSON.stringify(saved).includes("가상 상담사"), false);
+  assert.equal(JSON.stringify(saved).includes("AI 상담사"), false);
+  assert.equal(saved.summary.includes(content.summary.slice(0, 8)), true);
+  assert.equal(saved.closing, "올해는 천천히 가면 돼요.");
+  assert.equal(saved.sections[0].answer.startsWith("답"), true);
+});
+
 test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => {
   state.characterNames = [{ key: "seonnyeo", name: "달빛 상담사" }];
   seed({

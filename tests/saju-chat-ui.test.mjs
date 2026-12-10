@@ -516,9 +516,11 @@ test("대화방은 목록만 스크롤하고 이전 대화는 보조 버튼이�
   const tabs = read("components/ai-saju/shell/ai-saju-tabs.tsx");
   assert.match(room, /100dvh/);
   assert.match(room, /data-chat-composer=""/);
-  assert.match(room, /chatInputFocus/);
-  assert.match(tabs, /chatinputfocus/);
-  assert.match(tabs, /display: "none"/);
+  assert.match(room, /visualViewport/);
+  assert.equal(room.includes("chatInputFocus"), false);
+  assert.match(tabs, /useAiSajuBottomChrome/);
+  assert.match(tabs, /data-ai-saju-tabs/);
+  assert.equal(tabs.includes('display: "none"'), false);
   assert.match(picker, /variant="secondary"/);
   assert.match(picker, /이전 대화/);
   assert.match(css, /font-size:\s*16px !important/);

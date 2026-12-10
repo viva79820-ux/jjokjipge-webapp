@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
-import { firstTermMentions, splitReportBody } from "@/lib/ai-saju/report/prose";
-import type { TenGod } from "@/lib/saju";
+import {
+  firstTermMentions,
+  omitCounselorIntro,
+  splitReportBody,
+} from "@/lib/ai-saju/report/prose";
 import { TermNote } from "./term-note";
 
 export function ChapterProse({
@@ -11,8 +14,8 @@ export function ChapterProse({
   body: string;
   highlight?: string;
 }) {
-  const { lead, preview, more } = splitReportBody(body);
-  const seen = new Set<TenGod>();
+  const { lead, preview, more } = splitReportBody(omitCounselorIntro(body));
+  const seen = new Set<string>();
   const emphasized = highlight
     ? [lead, ...preview, ...more].findIndex((text) => text.includes(highlight))
     : -1;
@@ -68,8 +71,8 @@ export function ChapterProse({
         </p>
       ))}
       {more.length > 0 ? (
-        <details className="group">
-          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-brand px-4 text-label font-bold text-brand-deep focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+        <details className="group flex flex-col gap-3">
+          <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 self-start rounded-full border border-brand px-4 text-label font-bold text-brand-deep group-open:order-last focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
             <span className="group-open:hidden">더 읽기</span>
             <span className="hidden group-open:inline">접기</span>
             <ChevronDown
@@ -78,7 +81,7 @@ export function ChapterProse({
               className="group-open:rotate-180"
             />
           </summary>
-          <div className="mt-3 space-y-3 text-body">
+          <div className="space-y-3 text-body">
             {moreParts.map((paragraph, index) => (
               <p key={index}>{paragraph}</p>
             ))}
