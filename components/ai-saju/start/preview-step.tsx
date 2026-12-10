@@ -278,7 +278,10 @@ export function PreviewStep({
               <p className="text-price font-extrabold text-pink">{salePrice}</p>
             </div>
           </section>
-          <div className={`${actionBarClass} flex flex-col gap-1.5`}>
+          <div
+            data-ai-saju-bottom-bar="order"
+            className={`${actionBarClass} flex flex-col gap-1.5`}
+          >
             <Button
               type="button"
               onClick={onPay}

@@ -422,9 +422,6 @@ export function ChatRoom({
 
   useEffect(() => {
     if (!composerFocused) return;
-    const root = document.documentElement;
-    if (root.dataset) root.dataset.chatInputFocus = "1";
-    window.dispatchEvent?.(new Event("chatinputfocus"));
     const shell = shellRef.current;
     const viewport = window.visualViewport;
     const place = () => {
@@ -441,8 +438,6 @@ export function ChatRoom({
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
     return () => {
-      if (root.dataset) delete root.dataset.chatInputFocus;
-      window.dispatchEvent?.(new Event("chatinputfocus"));
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
       if (shell) {

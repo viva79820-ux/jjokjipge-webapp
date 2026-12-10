@@ -324,7 +324,7 @@ export function InputStep({
           </p>
           <FieldError message={errors.consent} />
         </section>
-        <div className={actionBarClass}>
+        <div data-ai-saju-bottom-bar="input" className={actionBarClass}>
           <Button
             type="submit"
             disabled={pending}

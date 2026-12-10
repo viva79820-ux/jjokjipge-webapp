@@ -193,6 +193,7 @@ test("AI 사주 하단 탭의 선택 표시와 밑줄은 현재 화면 경로를
   const tabs = load("components/ai-saju/shell/ai-saju-tabs.tsx", {
     "next/link": { default: (props) => createElement("a", props) },
     "@/lib/app-frame": load("lib/app-frame.ts"),
+    "./use-ai-saju-bottom-chrome": { useAiSajuBottomChrome() {} },
   });
   let pathname = "/ai-saju";
   const { AiSajuTabGate } = load(
