@@ -4,11 +4,35 @@
 [data-app-shell]:not(:has(> [data-site-header])):has(
     > main [data-site-header-space]
   ):has(
-    > main [data-ai-saju-shell]:not([style*="display: none"]):not(
+    > main
+      [data-ai-saju-shell]:not([style*="display: none"]):not(
         [style*="display:none"]
       )
   )::before {
   display: none;
   height: 0;
   content: none;
+}
+
+/* 주문 막대만 스크롤 방향으로 내려간다. 아래 탭은 스크롤로 숨기지 않고,
+   막대가 빠져도 본문 아래 여백은 그대로 둔다. 초점이 들어가면 다시 보인다. */
+[data-ai-saju-bottom-bar="order"] {
+  transition: transform 200ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ai-saju-bottom-bar="order"] {
+    transition: none;
+  }
+}
+
+html[data-ai-saju-order-hidden="1"]
+  [data-ai-saju-bottom-bar="order"]:not(:focus-within) {
+  transform: translateY(100%);
+}
+
+html[data-ai-saju-field-focus="1"] [data-ai-saju-tabs]:not(:focus-within),
+html[data-ai-saju-field-focus="1"]
+  [data-ai-saju-bottom-bar]:not(:focus-within) {
+  transform: translateY(calc(100% + 4.5rem + env(safe-area-inset-bottom)));
 }
