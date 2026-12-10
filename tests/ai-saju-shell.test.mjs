@@ -170,6 +170,12 @@ test("아래쪽 3탭 주소와 꺼진 화면의 이동을 둔다", () => {
   assert.match(tabs, /aria-label="AI 사주 메뉴"/);
   assert.match(layout, /if \(!isAiSajuEnabled\(\)\) return children/);
   assert.match(layout, /<AiSajuTabGate \/>/);
+  assert.match(layout, /data-ai-saju-shell/);
+  const shellCss = read("components/ai-saju/shell/ai-saju-shell.css");
+  assert.match(shellCss, /data-ai-saju-shell/);
+  assert.match(shellCss, /data-site-header-space/);
+  assert.match(shellCss, /display: none/);
+  assert.match(shellCss, /content:\s*none/);
   assert.match(chat, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(me, /if \(!isAiSajuEnabled\(\)\) redirect\("\/ai-saju"\)/);
   assert.match(chat, /누구에게 물어볼까요\?/);
