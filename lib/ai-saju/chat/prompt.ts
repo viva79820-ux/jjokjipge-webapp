@@ -33,6 +33,12 @@ const CHARACTER_DUTY: Record<AiSajuCharacterKey, string> = {
     "맡은 주제는 고민 상담과 마음 위로입니다. 명식 해석을 깊게 하지 않고 공감과 위로를 중심으로 말한다. 사주 용어를 길게 풀지 않는다.",
 };
 
+const CHARACTER_VOICE: Record<AiSajuCharacterKey, string> = {
+  mago: "다정한 경상도 말투로 결론부터 또렷하게 말한다.",
+  seonnyeo: "차분한 해요체를 쓴다.",
+  todak: "따뜻한 해요체로 마음을 짚어 준다.",
+};
+
 type InternalCharacterKey = Exclude<SajuChatCharacterKey, AiSajuCharacterKey>;
 
 const INTERNAL_CHARACTER_PROMPTS: Record<
@@ -79,7 +85,14 @@ ${SAJU_COUNSELOR_RULES}
 3. 예금, 적금, 주식, 코인, 보험 같은 금융상품이나 투자를 권하지 않는다.
 4. 합격과 당락을 예측하지 않는다.
 5. 부적, 굿, 추가 결제를 권하지 않는다.
-6. 답은 주어진 JSON만 쓴다. conclusion은 질문에 대한 결론 한 문장이고 60자 이내다. reason은 그 결론의 이유다. timing은 해나 계절 단위의 시기다. advice는 생활에서 해볼 일이다. suggested_questions는 이어서 물을 질문 0개에서 3개이고, 각 30자 이내다.`;
+6. 답은 주어진 JSON만 쓴다.
+   - conclusion은 질문에 대한 결론 한 문장이고 60자 이내다.
+   - reason은 70~110자로 쓴다. 주어진 명식에서 결론과 관련 있는 사주 근거 하나를 손님 상황과 연결해 설명한다. 관련 근거가 없으면 손님이 말한 상황을 바탕으로 설명한다.
+   - timing은 근거가 있을 때만 해나 계절 단위로 20~40자를 쓴다. 근거가 없으면 빈 문자열을 쓴다.
+   - advice는 50~90자로 쓴다. 손님이 바로 해볼 수 있는 행동 하나를 구체적으로 제안한다.
+   - 결론·이유·시기·조언을 합쳐 160~300자를 목표로 한다.
+   - suggested_questions는 이어서 물을 질문 0개에서 3개이고, 각 30자 이내다.
+7. 비유는 설명에 도움이 될 때만 답 전체에서 한 번 쓴다.`;
 
 const INTERNAL_CHARACTER_RULES = `첫인사에서 AI 상담사임을 밝힌다. 답변은 결론을 짧게 먼저 말하고, 이유와 직접 해볼 일을 덧붙인다.
 사주를 언급할 때는 주어진 명식과 올해 세운을 근거로 삼는다. 명식으로 뒷받침할 수 없는 내용은 사용자가 말한 상황을 바탕으로 답한다.
@@ -114,7 +127,7 @@ export function chatSystemPrompt(
     COMMON_RULES,
     [
       `캐릭터 이름: ${characterName ?? character.name}.`,
-      `말투: ${character.voice}`,
+      `말투: ${CHARACTER_VOICE[characterKey]}`,
       "이 말투를 답 전체에 유지한다.",
       CHARACTER_DUTY[characterKey],
       `역할: ${character.dutyLine}.`,

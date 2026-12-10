@@ -2,7 +2,7 @@
 
 import type { ChatMessageView } from "@/components/ai-saju/chat/types";
 
-export const CHAT_PROMPT_VERSION = "chat-v3";
+export const CHAT_PROMPT_VERSION = "chat-v4";
 
 export const CHAT_SCHEMA_NAME = "saju_chat_answer";
 
@@ -12,18 +12,35 @@ const SUGGESTED_QUESTION_COUNT = 3;
 
 const suggestedQuestionSchema = {
   type: "string",
+  description: "이어서 물을 질문 한 개, 30자 이내.",
 };
 
 export const CHAT_ANSWER_SCHEMA: Record<string, unknown> = {
   type: "object",
+  description: "결론·이유·시기·조언을 합쳐 160~300자를 목표로 한다.",
   additionalProperties: false,
   properties: {
-    conclusion: { type: "string" },
-    reason: { type: "string" },
-    timing: { type: "string" },
-    advice: { type: "string" },
+    conclusion: {
+      type: "string",
+      description: "질문에 대한 결론 한 문장, 60자 이내.",
+    },
+    reason: {
+      type: "string",
+      description:
+        "70~110자. 주어진 명식에서 결론과 관련 있는 사주 근거 하나를 손님 상황과 연결해 설명한다. 관련 근거가 없으면 손님이 말한 상황을 바탕으로 설명한다.",
+    },
+    timing: {
+      type: "string",
+      description:
+        "근거가 있을 때만 해나 계절 단위로 20~40자. 근거가 없으면 빈 문자열.",
+    },
+    advice: {
+      type: "string",
+      description: "50~90자. 손님이 바로 해볼 수 있는 구체적인 행동 하나.",
+    },
     suggested_questions: {
       type: "array",
+      description: "이어서 물을 질문 0개에서 3개.",
       items: suggestedQuestionSchema,
     },
   },
