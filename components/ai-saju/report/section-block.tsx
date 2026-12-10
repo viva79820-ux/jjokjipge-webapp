@@ -1,6 +1,7 @@
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import type { ReportVisualData } from "@/lib/ai-saju/report/visual-data";
 import { splitParagraphs } from "@/lib/ai-saju/report-highlight";
+import { omitCounselorIntro } from "@/lib/ai-saju/report/prose";
 import { ChapterEvidence } from "./chapter-evidence";
 import { ChapterIcon } from "./chapter-icons";
 import { ChapterProse } from "./chapter-prose";
@@ -64,11 +65,13 @@ export function SectionBlock({
             <p className="text-caption font-bold text-brand-deep">
               {characterName}의 답
             </p>
-            {splitParagraphs(section.answer).map((paragraph, index) => (
-              <p key={index} className="text-body">
-                {paragraph}
-              </p>
-            ))}
+            {splitParagraphs(omitCounselorIntro(section.answer)).map(
+              (paragraph, index) => (
+                <p key={index} className="text-body">
+                  {paragraph}
+                </p>
+              ),
+            )}
           </div>
         </div>
       </div>

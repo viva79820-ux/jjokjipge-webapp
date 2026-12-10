@@ -1,21 +1,53 @@
-import { tenGodCopy } from "@/lib/ai-saju/newyear-preview-copy";
-import type { TenGod } from "@/lib/saju";
+import { reportTermMeanings } from "@/lib/ai-saju/report/terms";
 
 const sentences = new Intl.Segmenter("ko", { granularity: "sentence" });
-const terms = new RegExp(Object.keys(tenGodCopy).join("|"), "g");
+const terms = new RegExp(
+  Object.keys(reportTermMeanings)
+    .sort((left, right) => right.length - left.length)
+    .join("|"),
+  "g",
+);
+const counselorIntro =
+  /AI\s*가상\s*상담사|AI\s*상담사|AI가 만든 가상 상담사|가상\s*상담사(?:입니다|예요|에요|다(?![가-힣]))/;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function omitCounselorIntro(text: string) {
+  const parts = Array.from(sentences.segment(text), ({ segment }) => segment);
+  if (!parts.some((segment) => counselorIntro.test(segment))) return text;
+  return parts
+    .filter((segment) => !counselorIntro.test(segment))
+    .join("")
+    .trim();
+}
+
+export function omitReportCounselorIntro(content: unknown) {
+  if (!isRecord(content)) return content;
+  const next: Record<string, unknown> = { ...content };
+  for (const key of ["title", "headline", "summary", "closing"]) {
+    if (typeof next[key] === "string") {
+      next[key] = omitCounselorIntro(next[key]);
+    }
+  }
+  if (Array.isArray(next.sections)) {
+    next.sections = next.sections.map((section) => {
+      if (!isRecord(section)) return section;
+      const copy: Record<string, unknown> = { ...section };
+      for (const key of ["body", "question", "answer"]) {
+        if (typeof copy[key] === "string") {
+          copy[key] = omitCounselorIntro(copy[key]);
+        }
+      }
+      return copy;
+    });
+  }
+  return next;
+}
 
 export function reportSummaryText(summary: string) {
-  const first = sentences.segment(summary)[Symbol.iterator]().next()
-    .value?.segment;
-  if (
-    !first ||
-    !/^저는 AI가 만든 가상 상담사 [^.!?\n]{1,40}(?:입니다|예요)\.$/.test(
-      first.trim(),
-    )
-  ) {
-    return summary;
-  }
-  return summary.slice(first.length).trimStart();
+  return omitCounselorIntro(summary);
 }
 
 export function splitReportBody(body: string) {
@@ -30,14 +62,17 @@ export function splitReportBody(body: string) {
   return { lead, preview: paragraphs.slice(0, 2), more: paragraphs.slice(2) };
 }
 
-export function firstTermMentions(text: string, seen: Set<TenGod>) {
+export function firstTermMentions(text: string, seen: Set<string>) {
   return Array.from(text.matchAll(terms)).flatMap(({ 0: word, index }) => {
-    const term = word as TenGod;
+    const meaning = reportTermMeanings[word];
     // 앞이 한글이면 단어의 일부일 수 있다. 뒤에는 조사가 붙을 수 있다.
-    if (seen.has(term) || /[가-힣]/.test(text.charAt(index - 1))) return [];
-    if (term === "정인" && /^적/.test(text.slice(index + term.length)))
+    if (!meaning || seen.has(word) || /[가-힣]/.test(text.charAt(index - 1))) {
       return [];
-    seen.add(term);
-    return [{ term, index, meaning: tenGodCopy[term].meaning }];
+    }
+    if (word === "정인" && /^적/.test(text.slice(index + word.length))) {
+      return [];
+    }
+    seen.add(word);
+    return [{ term: word, index, meaning }];
   });
 }

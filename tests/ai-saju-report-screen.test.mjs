@@ -157,7 +157,13 @@ test("한 줄 풀이와 계산한 월운은 자료가 있을 때만 그린다", 
     /showsQuarterCells\(view\.productSlug, view\.quarterCells\)/,
   );
   const evidence = read("components/ai-saju/report/chapter-evidence.tsx");
-  assert.match(evidence, /입춘 기준으로 2월부터 이듬해 1월까지/);
+  assert.match(evidence, /달은 입춘부터 절기를 기준으로 봅니다/);
+  assert.ok(
+    evidence.indexOf("달은 입춘부터 절기를 기준으로 봅니다") >
+      evidence.indexOf("</ol>"),
+  );
+  assert.match(evidence, /가장 많음/);
+  assert.equal(evidence.includes("ElementBars"), false);
   assert.match(evidence, /<MonthTimeline months=\{data\.months\}/);
   assert.doesNotMatch(screen, /view\.monthCells/);
   assert.equal(screen.includes("입춘"), false);
