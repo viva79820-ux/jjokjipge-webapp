@@ -389,10 +389,7 @@ test("사주 정보가 없으면 입력 자리를 두고 질문은 열지 않는
     html,
     /1년 뒤에 삭제돼요\.<\/p><p>질문과 이 방의 최근 대화, 사주 명식·성별·나이대는 답변을 만들기 위해 AI 업체\(OpenAI, 미국\)로 보내요\. 생년월일 원문은 보내지 않지만, 질문에 직접 적은 내용은 그대로 전달돼요\.<\/p><a href="\/privacy"/,
   );
-  assert.match(
-    html,
-    /<button\b[^>]*\bdisabled\b[^>]*>대화 준비 중<\/button>/,
-  );
+  assert.match(html, /<button\b[^>]*\bdisabled\b[^>]*>대화 준비 중<\/button>/);
   assert.equal(html.includes('name="name"'), false);
   assert.equal(html.includes('name="phone"'), false);
   assert.equal(html.includes("이름"), false);
@@ -478,9 +475,46 @@ test("상담권의 발급일 기준과 환불 범위, 질문 입력창의 개인
       messages: [],
     });
     assert.match(html, /aria-label="질문 입력"/);
-    assert.ok(html.includes(notice), state);
+    const noticeAt = html.indexOf(notice);
+    const composerAt = html.indexOf('data-chat-composer=""');
+    assert.ok(noticeAt >= 0 && composerAt > noticeAt, state);
+    assert.equal(html.slice(composerAt).includes(notice), false, state);
+    assert.equal(html.includes("0/300"), false, state);
     assert.equal(html.includes("7일"), false, state);
   }
+
+  const counted = renderRoom({
+    character: "mago",
+    state: "ready",
+    suggestedQuestions: [],
+    messages: [],
+    draftValue: "가".repeat(250),
+  });
+  assert.ok(counted.includes("250/300"));
+  const under = renderRoom({
+    character: "mago",
+    state: "ready",
+    suggestedQuestions: [],
+    messages: [],
+    draftValue: "가".repeat(249),
+  });
+  assert.equal(under.includes("249/300"), false);
+});
+
+test("대화방은 목록만 스크롤하고 이전 대화는 보조 버튼이다", () => {
+  const css = read("app/globals.css");
+  const picker = read("app/(site)/ai-saju/chat/page.tsx");
+  const tabs = read("components/ai-saju/shell/ai-saju-tabs.tsx");
+  assert.match(room, /100dvh/);
+  assert.match(room, /data-chat-composer=""/);
+  assert.match(room, /chatInputFocus/);
+  assert.match(tabs, /chatinputfocus/);
+  assert.match(tabs, /display: "none"/);
+  assert.match(picker, /variant="secondary"/);
+  assert.match(picker, /이전 대화/);
+  assert.match(css, /font-size:\s*16px !important/);
+  assert.equal(css.includes("user-scalable"), false);
+  assert.equal(css.includes("maximum-scale"), false);
 });
 
 test("이전 대화 목록은 같은 상담사의 방을 따로 보여 준다", () => {

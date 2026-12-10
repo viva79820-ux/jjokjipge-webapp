@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSyncExternalStore } from "react";
 import { BookOpen, MessageCircle, UserRound } from "lucide-react";
 import { appFixedBarClass } from "@/lib/app-frame";
 
@@ -19,11 +20,31 @@ function normalizedPath(pathname: string | null) {
   return path.length > 1 && path.endsWith("/") ? path.slice(0, -1) : path;
 }
 
+function subscribeChatInputFocus(onStoreChange: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("chatinputfocus", onStoreChange);
+  return () => window.removeEventListener("chatinputfocus", onStoreChange);
+}
+
+function chatInputFocused() {
+  return (
+    typeof document !== "undefined" &&
+    document.documentElement.dataset.chatInputFocus === "1"
+  );
+}
+
 export function AiSajuTabs({ pathname }: { pathname: string | null }) {
   const path = normalizedPath(pathname);
+  const hideForKeyboard = useSyncExternalStore(
+    subscribeChatInputFocus,
+    chatInputFocused,
+    () => false,
+  );
   return (
     <nav
       aria-label="AI 사주 메뉴"
+      aria-hidden={hideForKeyboard || undefined}
+      style={hideForKeyboard ? { display: "none" } : undefined}
       className={`${appFixedBarClass} grid h-[calc(4.5rem+env(safe-area-inset-bottom))] grid-cols-3 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]`}
     >
       {tabs.map((tab) => {
