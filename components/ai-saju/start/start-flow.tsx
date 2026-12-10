@@ -3,6 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
+import {
+  draftFromSaved,
+  type SavedBirth,
+} from "@/components/ai-saju/birth-date-fields";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
@@ -52,6 +56,19 @@ export function emptyBirthForm(productSlug: string): AiSajuBirthForm {
     hour: "",
     minute: "",
     gender: "",
+    consent: false,
+  };
+}
+
+function savedBirthForm(
+  productSlug: string,
+  saved: SavedBirth | null,
+): AiSajuBirthForm | null {
+  const draft = draftFromSaved(saved);
+  if (!draft) return null;
+  return {
+    productSlug,
+    ...draft,
     consent: false,
   };
 }
@@ -152,13 +169,16 @@ function FlowHeader({
 export function StartFlow({
   product,
   characterName,
+  savedBirth = null,
 }: {
   product: AiSajuProduct;
   characterName: string;
+  savedBirth?: SavedBirth | null;
 }) {
+  const seeded = savedBirthForm(product.slug, savedBirth);
   const [step, setStep] = useState<StartStep>("input");
-  const [birthForm, setBirthForm] = useState<AiSajuBirthForm>(() =>
-    emptyBirthForm(product.slug),
+  const [birthForm, setBirthForm] = useState<AiSajuBirthForm>(
+    () => seeded ?? emptyBirthForm(product.slug),
   );
   const [preview, setPreview] = useState<SajuPreview | null>(null);
   const [checkoutBackBlocked, setCheckoutBackBlocked] = useState(false);
@@ -208,6 +228,7 @@ export function StartFlow({
           <InputStep
             birthForm={birthForm}
             canPay={canPay}
+            prefilled={seeded !== null}
             onBirthForm={setBirthForm}
             onPreview={(next) => {
               setPreview(next);

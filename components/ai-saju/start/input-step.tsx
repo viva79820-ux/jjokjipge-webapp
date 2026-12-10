@@ -7,6 +7,14 @@ import {
   useRef,
   type FocusEvent,
 } from "react";
+import {
+  birthDays,
+  birthHours,
+  birthMinutes,
+  birthYears,
+  clampBirthDraft,
+} from "@/components/ai-saju/birth-date-fields";
+import { BirthSelect } from "@/components/ai-saju/birth-select";
 import { Button } from "@/components/ui/button";
 import {
   previewSaju,
@@ -23,8 +31,6 @@ const focus =
 
 const radioLabelFocus =
   "scroll-mb-12 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
-
-const fieldClass = `h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground placeholder:text-muted disabled:bg-background ${focus}`;
 
 const checkboxClass = `size-5 accent-brand ${focus}`;
 
@@ -80,11 +86,13 @@ function FieldError({ message }: { message?: string }) {
 export function InputStep({
   birthForm,
   canPay,
+  prefilled = false,
   onBirthForm,
   onPreview,
 }: {
   birthForm: AiSajuBirthForm;
   canPay: boolean;
+  prefilled?: boolean;
   onBirthForm: (value: AiSajuBirthForm) => void;
   onPreview: (preview: SajuPreview) => void;
 }) {
@@ -112,10 +120,11 @@ export function InputStep({
   const leapMonthVisible = showsLeapMonth(birthForm.calendar);
 
   function update(patch: Partial<AiSajuBirthForm>) {
-    const next = { ...birthForm, ...patch };
-    if (next.calendar === "solar") next.leapMonth = false;
-    onBirthForm(next);
+    onBirthForm(clampBirthDraft({ ...birthForm, ...patch }));
   }
+
+  const years = birthYears(new Date());
+  const days = birthDays(birthForm.calendar, birthForm.year, birthForm.month);
 
   return (
     <>
@@ -125,6 +134,11 @@ export function InputStep({
           무료 풀이에 필요한 것만 받아요.
           {canPay ? " 이름과 연락처는 결제할 때 받아요." : null}
         </p>
+        {prefilled ? (
+          <p className="mt-2 text-caption font-bold text-brand-deep">
+            지난번 정보로 채웠어요
+          </p>
+        ) : null}
       </div>
       <form
         ref={formRef}
@@ -169,32 +183,26 @@ export function InputStep({
               })}
             </div>
             <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2">
-              <input
-                className={fieldClass}
+              <BirthSelect
                 name="year"
-                inputMode="numeric"
-                aria-label="년"
-                placeholder="년"
+                label="년"
                 value={birthForm.year}
-                onChange={(event) => update({ year: event.target.value })}
+                options={years}
+                onChange={(year) => update({ year })}
               />
-              <input
-                className={fieldClass}
+              <BirthSelect
                 name="month"
-                inputMode="numeric"
-                aria-label="월"
-                placeholder="월"
+                label="월"
                 value={birthForm.month}
-                onChange={(event) => update({ month: event.target.value })}
+                options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+                onChange={(month) => update({ month })}
               />
-              <input
-                className={fieldClass}
+              <BirthSelect
                 name="day"
-                inputMode="numeric"
-                aria-label="일"
-                placeholder="일"
+                label="일"
                 value={birthForm.day}
-                onChange={(event) => update({ day: event.target.value })}
+                options={days}
+                onChange={(day) => update({ day })}
               />
             </div>
             {leapMonthVisible ? (
@@ -221,25 +229,21 @@ export function InputStep({
             <div
               className={`grid grid-cols-2 gap-2 ${birthForm.timeUnknown ? "opacity-45" : ""}`}
             >
-              <input
-                className={fieldClass}
+              <BirthSelect
                 name="hour"
-                inputMode="numeric"
-                aria-label="시"
-                placeholder="시"
+                label="시"
                 value={birthForm.hour}
+                options={birthHours}
                 disabled={birthForm.timeUnknown}
-                onChange={(event) => update({ hour: event.target.value })}
+                onChange={(hour) => update({ hour })}
               />
-              <input
-                className={fieldClass}
+              <BirthSelect
                 name="minute"
-                inputMode="numeric"
-                aria-label="분"
-                placeholder="분"
+                label="분"
                 value={birthForm.minute}
+                options={birthMinutes}
                 disabled={birthForm.timeUnknown}
-                onChange={(event) => update({ minute: event.target.value })}
+                onChange={(minute) => update({ minute })}
               />
             </div>
             <label className="flex h-11 items-center gap-2 rounded-input bg-brand-soft px-3 text-body font-bold text-brand-deep">
@@ -326,7 +330,7 @@ export function InputStep({
             disabled={pending}
             className="h-13 w-full disabled:opacity-60"
           >
-            무료 풀이 보기
+            {prefilled ? "바로 시작" : "무료 풀이 보기"}
           </Button>
         </div>
       </form>

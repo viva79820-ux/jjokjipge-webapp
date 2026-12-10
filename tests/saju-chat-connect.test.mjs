@@ -44,6 +44,15 @@ function load(specifier, adapters) {
   }
   function instantiate(filename) {
     if (cache.has(filename)) return cache.get(filename).exports;
+    if (
+      filename
+        .replaceAll("\\", "/")
+        .endsWith("/lib/ai-saju/latest-member-birth.ts")
+    ) {
+      const stub = { exports: { loadLatestMemberBirth: async () => null } };
+      cache.set(filename, stub);
+      return stub.exports;
+    }
     const compiled = ts.transpileModule(
       readFileSync(filename, "utf8").replace(/\r\n/g, "\n"),
       {

@@ -67,6 +67,31 @@ export function formatExpiresDate(iso: string) {
   return `${parts.year}년 ${Number(parts.month)}월 ${Number(parts.day)}일`;
 }
 
+export function usablePassLabel(
+  items: { status: string; remaining: number; expiresAt: string | null }[],
+) {
+  const usable = items.flatMap((item) => {
+    if (item.status !== "사용 가능" || item.remaining <= 0 || !item.expiresAt) {
+      return [];
+    }
+    const time = Date.parse(item.expiresAt);
+    const parts = seoulDateParts(item.expiresAt);
+    if (!parts || Number.isNaN(time)) return [];
+    return [
+      {
+        time,
+        label: `${Number(parts.month)}월 ${Number(parts.day)}일`,
+      },
+    ];
+  });
+  const earliest = usable.reduce<(typeof usable)[number] | null>(
+    (picked, item) => (!picked || item.time < picked.time ? item : picked),
+    null,
+  );
+  if (!earliest) return null;
+  return `상담권 ${usable.length}개 남음 · ${earliest.label}까지`;
+}
+
 export function paidLine(paidAt: string) {
   return `· 결제 ${formatPaidDate(paidAt)}`;
 }
