@@ -54,27 +54,27 @@ const countWords = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱"
 const elementExamples = [
   {
     key: "water",
-    meaning: "수는 관찰과 탐색",
+    subject: "수는",
     action: "먼저 해본 사람의 경험을 참고",
   },
   {
     key: "wood",
-    meaning: "목은 배움과 확장",
+    subject: "목은",
     action: "떠오른 방법 두세 가지를 메모",
   },
   {
     key: "fire",
-    meaning: "화는 실행",
+    subject: "화는",
     action: "방법 하나를 짧게 시험",
   },
   {
     key: "earth",
-    meaning: "토는 정리",
+    subject: "토는",
     action: "다음에 이어서 할 일을 달력에 기록",
   },
   {
     key: "metal",
-    meaning: "금은 기준 세우기",
+    subject: "금은",
     action: "연습에 걸린 시간을 기준으로 다음 연습 방법을 결정",
   },
 ] as const;
@@ -192,7 +192,12 @@ export function buildPreviewText(
       count === max || (most.length === 1 && count > 0 && count === nextCount)
     );
   });
-  const meanings = examples.map(({ meaning }) => meaning).join(", ");
+  const meanings = examples
+    .map(
+      ({ key, subject }) =>
+        `${subject} ${previewElements.find((item) => item.key === key)?.meaning}`,
+    )
+    .join(", ");
   const actions = examples.map(({ action }) => action).join("하고, ");
   const example = `예를 들어 새로 배워 보고 싶은 일이 생기면, ${actions}해`;
   const zeroScope = `표에 보이는 ${countWords[total]} 글자에서 ${absent.map(({ name }) => name).join(", ")}에 해당하는 글자가`;

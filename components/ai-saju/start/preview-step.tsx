@@ -10,6 +10,7 @@ import type {
   SajuPreview,
 } from "@/lib/ai-saju/preview-actions";
 import { previewElements } from "@/lib/ai-saju/preview-elements";
+import { ElementBars, elementColors } from "./element-bars";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 
 const actionBarClass =
@@ -17,29 +18,6 @@ const actionBarClass =
 
 const readingSectionClass =
   "flex flex-col gap-1 border-t border-saju-preview-border pt-3";
-
-const elementColors = {
-  wood: {
-    tile: "border-saju-wood/30 bg-saju-wood/15 text-saju-wood",
-    fill: "bg-saju-wood",
-  },
-  fire: {
-    tile: "border-saju-fire/30 bg-saju-fire/15 text-saju-fire",
-    fill: "bg-saju-fire",
-  },
-  earth: {
-    tile: "border-saju-earth/40 bg-saju-earth/15 text-saju-earth-ink",
-    fill: "bg-saju-earth",
-  },
-  metal: {
-    tile: "border-saju-metal bg-saju-metal/20 text-saju-metal-ink",
-    fill: "bg-saju-metal",
-  },
-  water: {
-    tile: "border-saju-water/30 bg-saju-water/15 text-saju-water",
-    fill: "bg-saju-water",
-  },
-};
 
 export function showsTermDayNotice(termDayNotice: boolean) {
   return termDayNotice;
@@ -160,48 +138,11 @@ export function PreviewStep({
         </div>
       ) : null}
       <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-4">
-        <div className="flex items-baseline justify-between gap-2">
-          <h3 className="text-subtitle font-bold">내 오행 분포</h3>
-          <span className="text-caption text-muted">
-            명식 {preview.elementTotal}글자 기준
-          </span>
-        </div>
-        <ul className="flex flex-col gap-2 text-label font-bold">
-          {previewElements.map(({ key, label, hanja }) => {
-            const count = preview.elements[key];
-            const colors = elementColors[key];
-            return (
-              <li
-                key={key}
-                className="grid grid-cols-[48px_minmax(0,1fr)_44px] items-center gap-2"
-              >
-                <span className="flex items-center gap-1">
-                  <span
-                    className={`grid size-6 place-items-center rounded-input border ${colors.tile}`}
-                  >
-                    {hanja}
-                  </span>
-                  {label}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`grid gap-0.5 ${preview.elementTotal === 8 ? "grid-cols-8" : "grid-cols-6"}`}
-                >
-                  {Array.from({ length: preview.elementTotal }, (_, index) => (
-                    <span
-                      key={index}
-                      className={`h-2.5 rounded-sm ${index < count ? colors.fill : "bg-surface-muted"}`}
-                    />
-                  ))}
-                </span>
-                <span className="text-right">{count}글자</span>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="text-caption text-muted">
-          막대의 한 칸은 명식의 글자 한 개예요.
-        </p>
+        <ElementBars
+          elements={preview.elements}
+          total={preview.elementTotal}
+          heading="h3"
+        />
       </section>
       <section className="flex flex-col gap-3 rounded-card border border-saju-preview-border bg-saju-preview-surface p-4 break-keep">
         <div className="flex items-center gap-2.5">
