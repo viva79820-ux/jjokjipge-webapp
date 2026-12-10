@@ -199,9 +199,13 @@ const {
   tenGodOfStem,
   tenGodOfBranch,
 } = load("../lib/saju/index.ts");
-const { splitReportBody, firstTermMentions, reportSummaryText } = load(
-  "../lib/ai-saju/report/prose.ts",
-);
+const {
+  splitReportBody,
+  firstTermMentions,
+  reportSummaryText,
+  omitCounselorIntro,
+  omitReportCounselorIntro,
+} = load("../lib/ai-saju/report/prose.ts");
 
 function pillar(stem, branch) {
   return { stem, branch };
@@ -517,6 +521,54 @@ test("이전 총평의 독립된 자기소개 문장만 화면에서 숨긴다",
   assert.equal(
     reportSummaryText("저는 기록을 먼저 해 보시길 권합니다."),
     "저는 기록을 먼저 해 보시길 권합니다.",
+  );
+  assert.equal(
+    omitCounselorIntro(
+      "힘을 한곳에 모으면 일이 풀립니다. 나는 이 명식을 바탕으로 이야기하는 AI 가상 상담사 마고할매다.",
+    ),
+    "힘을 한곳에 모으면 일이 풀립니다.",
+  );
+  assert.equal(
+    omitCounselorIntro("AI 상담사 마고할머니예요. 오늘은 한 가지만 정하세요."),
+    "오늘은 한 가지만 정하세요.",
+  );
+  assert.equal(
+    omitCounselorIntro("가상 상담사입니다. 기록을 먼저 남겨 보세요."),
+    "기록을 먼저 남겨 보세요.",
+  );
+  const kept = "올해는 천천히 가면 돼요.";
+  assert.equal(omitCounselorIntro(kept), kept);
+  const report = {
+    summary: "요점입니다. 나는 AI 가상 상담사 마고할매다.",
+    closing: "가상 상담사입니다.",
+    sections: [
+      {
+        body: "핵심입니다. AI 상담사 쪽집게도사예요.",
+        answer: "답입니다.",
+      },
+    ],
+  };
+  assert.deepEqual(omitReportCounselorIntro(report), {
+    summary: "요점입니다.",
+    closing: "",
+    sections: [{ body: "핵심입니다.", answer: "답입니다." }],
+  });
+});
+
+test("원국과 십신 묶음은 화면 용어로 한 번씩 푼다", () => {
+  const seen = new Set();
+  assert.deepEqual(
+    firstTermMentions(
+      "원국의 비겁과 식상, 관성과 인성을 타고난 사주에서 봅니다. 원국은 다시 보지 않습니다.",
+      seen,
+    ).map(({ term, meaning }) => [term, meaning]),
+    [
+      ["원국", "타고난 사주"],
+      ["비겁", "나와 비슷한 사람과 겨루는 힘"],
+      ["식상", "표현하고 일을 펼치는 힘"],
+      ["관성", "규칙과 책임을 맡는 힘"],
+      ["인성", "배우고 도움을 받는 힘"],
+    ],
   );
 });
 

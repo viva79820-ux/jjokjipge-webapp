@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { ElementBars } from "@/components/ai-saju/start/element-bars";
 import { previewElements } from "@/lib/ai-saju/preview-elements";
 import type { ReportVisualData } from "@/lib/ai-saju/report/visual-data";
 import type { TenGod } from "@/lib/saju";
@@ -63,9 +62,7 @@ function MonthTimeline({ months }: { months: ReportVisualData["months"] }) {
   const title = "12개월 기운 흐름표";
   return (
     <Evidence title={title}>
-      <p className="text-caption text-muted">
-        입춘 기준으로 2월부터 이듬해 1월까지, 옆으로 밀어 보세요.
-      </p>
+      <p className="text-caption text-muted">옆으로 밀어 보세요.</p>
       <div
         role="region"
         aria-label={title}
@@ -87,6 +84,9 @@ function MonthTimeline({ months }: { months: ReportVisualData["months"] }) {
           ))}
         </ol>
       </div>
+      <p className="text-caption text-muted">
+        달은 입춘부터 절기를 기준으로 봅니다.
+      </p>
     </Evidence>
   );
 }
@@ -140,8 +140,14 @@ export function ChapterEvidence({
     );
   }
   if (index === 0) {
+    const most = Math.max(...Object.values(data.elements));
+    const labels = previewElements
+      .filter(({ key }) => data.elements[key] === most)
+      .map(({ label }) => label);
     return (
-      <ElementBars elements={data.elements} total={data.total} highlightMost />
+      <p className="w-fit rounded-full bg-brand-soft px-3 py-1 text-fine text-brand-deep">
+        {labels.join("·")} {most}글자 · 가장 많음
+      </p>
     );
   }
   if (index === (newyear ? 1 : 2)) {
