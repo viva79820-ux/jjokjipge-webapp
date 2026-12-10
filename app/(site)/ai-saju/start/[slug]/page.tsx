@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { StartFlow } from "@/components/ai-saju/start/start-flow";
 import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import { loadLatestMemberBirth } from "@/lib/ai-saju/latest-member-birth";
 import { getAiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata, ResolvingMetadata } from "next";
@@ -41,9 +42,16 @@ async function StartPage({ params }: { params: Promise<{ slug: string }> }) {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const product = await getAiSajuProduct((await params).slug);
   if (!product) notFound();
-  const names = await getSajuCharacterNames();
+  const [names, savedBirth] = await Promise.all([
+    getSajuCharacterNames(),
+    loadLatestMemberBirth(),
+  ]);
   return (
-    <StartFlow product={product} characterName={names[product.characterKey]} />
+    <StartFlow
+      product={product}
+      characterName={names[product.characterKey]}
+      savedBirth={savedBirth}
+    />
   );
 }
 

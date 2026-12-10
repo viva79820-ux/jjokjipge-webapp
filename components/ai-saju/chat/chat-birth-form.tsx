@@ -5,6 +5,7 @@
 // sajuErrorMessage를 쓴다. 이름과 휴대폰은 받지 않는다.
 
 import {
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -12,7 +13,21 @@ import {
   type FormEvent,
 } from "react";
 import Link from "next/link";
+import {
+  birthDays,
+  birthHours,
+  birthMinutes,
+  birthNumbers,
+  birthYears,
+  clampBirthDraft,
+  draftFromSaved,
+  isBlankBirthDraft,
+  wholeBirthNumber,
+  type SavedBirth,
+} from "@/components/ai-saju/birth-date-fields";
+import { BirthSelect } from "@/components/ai-saju/birth-select";
 import { Button } from "@/components/ui/button";
+import { loadLatestMemberBirth } from "@/lib/ai-saju/latest-member-birth";
 import { sajuErrorMessage } from "@/lib/ai-saju/order-rules";
 import { calculateSaju } from "@/lib/saju/calculate";
 import type { SajuError, SajuInput } from "@/lib/saju/types";
@@ -22,9 +37,6 @@ const focus =
 
 const radioFocus =
   "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand";
-
-const fieldClass =
-  "h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground placeholder:text-muted disabled:bg-background";
 
 const GENDER_REQUIRED = "성별을 골라 주세요.";
 
@@ -61,44 +73,13 @@ function emptyDraft(): BirthDraft {
   };
 }
 
-function wholeNumber(value: string) {
-  const text = value.trim();
-  if (!/^-?\d+$/.test(text)) return null;
-  const parsed = Number(text);
-  return Number.isSafeInteger(parsed) ? parsed : null;
-}
-
 function birthInputFrom(
   draft: BirthDraft,
 ): { ok: true; value: SajuInput } | { ok: false; error: SajuError } {
-  const year = wholeNumber(draft.year);
-  const month = wholeNumber(draft.month);
-  const day = wholeNumber(draft.day);
-  const hour = wholeNumber(draft.hour);
-  const minute = wholeNumber(draft.minute);
-  const isLeapMonth = draft.calendar === "lunar" && draft.leapMonth;
-  const result = calculateSaju({
-    calendar: draft.calendar,
-    year: year === null ? Number.NaN : year,
-    month: month === null ? Number.NaN : month,
-    day: day === null ? Number.NaN : day,
-    isLeapMonth,
-    hour: draft.timeUnknown ? null : hour === null ? Number.NaN : hour,
-    minute: draft.timeUnknown ? null : minute === null ? Number.NaN : minute,
-  });
+  const value = birthNumbers(draft);
+  const result = calculateSaju(value);
   if (!result.ok) return result;
-  return {
-    ok: true,
-    value: {
-      calendar: draft.calendar,
-      year: year as number,
-      month: month as number,
-      day: day as number,
-      isLeapMonth,
-      hour: draft.timeUnknown ? null : (hour as number),
-      minute: draft.timeUnknown ? null : (minute as number),
-    },
-  };
+  return { ok: true, value };
 }
 
 function FieldError({ id, message }: { id?: string; message?: string }) {
@@ -111,10 +92,12 @@ function FieldError({ id, message }: { id?: string; message?: string }) {
 }
 
 export function ChatBirthForm({
+  savedBirth = null,
   onSubmit,
   pending = false,
   error = null,
 }: {
+  savedBirth?: SavedBirth | null;
   onSubmit?: (
     gender: "female" | "male",
     birth: SajuInput,
@@ -122,28 +105,54 @@ export function ChatBirthForm({
   pending?: boolean;
   error?: string | null;
 }) {
-  const [draft, setDraft] = useState(emptyDraft);
+  const seeded = draftFromSaved(savedBirth);
+  const [draft, setDraft] = useState(seeded ?? emptyDraft);
+  const [fromSaved, setFromSaved] = useState(seeded !== null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const errorId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const touched = useRef(false);
+  const draftRef = useRef(draft);
   const closed = !onSubmit;
   const leapMonthVisible = draft.calendar === "lunar";
+  const years = birthYears(new Date());
+  const days = birthDays(draft.calendar, draft.year, draft.month);
+
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+
+  useEffect(() => {
+    if (fromSaved) return;
+    let active = true;
+    void loadLatestMemberBirth().then((saved) => {
+      if (!active || touched.current || !isBlankBirthDraft(draftRef.current)) {
+        return;
+      }
+      const next = draftFromSaved(saved);
+      if (!next) return;
+      setDraft((current) =>
+        touched.current || !isBlankBirthDraft(current) ? current : next,
+      );
+      setFromSaved((shown) => (touched.current ? shown : true));
+    });
+    return () => {
+      active = false;
+    };
+  }, [fromSaved]);
 
   useLayoutEffect(() => {
     if (!errors.input) return;
-    const input = formRef.current?.querySelector<HTMLInputElement>(
-      `input[name="${errors.input}"]`,
+    const input = formRef.current?.querySelector<HTMLElement>(
+      `[name="${errors.input}"]`,
     );
     input?.focus({ preventScroll: true });
     input?.closest("fieldset")?.scrollIntoView({ block: "center" });
   }, [errors]);
 
   function update(patch: Partial<BirthDraft>) {
-    setDraft((current) => {
-      const next = { ...current, ...patch };
-      if (next.calendar === "solar") next.leapMonth = false;
-      return next;
-    });
+    touched.current = true;
+    setDraft((current) => clampBirthDraft({ ...current, ...patch }));
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -160,7 +169,7 @@ export function ChatBirthForm({
           : "date";
       nextErrors[field] = sajuErrorMessage(birth.error);
       if (field === "time") {
-        const hour = wholeNumber(draft.hour);
+        const hour = wholeBirthNumber(draft.hour);
         invalidInput = draft.timeUnknown
           ? "timeUnknown"
           : birth.error === "nonexistent_time" ||
@@ -170,12 +179,12 @@ export function ChatBirthForm({
             ? "hour"
             : "minute";
       } else {
-        const month = wholeNumber(draft.month);
+        const month = wholeBirthNumber(draft.month);
         if (birth.error === "invalid_leap_month") {
           invalidInput = "leapMonth";
         } else if (
           birth.error === "out_of_range" ||
-          wholeNumber(draft.year) === null
+          wholeBirthNumber(draft.year) === null
         ) {
           invalidInput = "year";
         } else {
@@ -205,6 +214,11 @@ export function ChatBirthForm({
       <h1 className="text-body font-extrabold">
         사주 정보를 먼저 입력해 주세요
       </h1>
+      {fromSaved ? (
+        <p className="text-caption font-bold text-brand-deep">
+          지난번 정보로 채웠어요
+        </p>
+      ) : null}
       <div className="flex flex-col gap-5.5 rounded-card border border-border bg-surface px-4 py-5">
         <fieldset
           aria-describedby={errors.date ? `${errorId}-date` : undefined}
@@ -242,32 +256,26 @@ export function ChatBirthForm({
             })}
           </div>
           <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2">
-            <input
-              className={fieldClass}
+            <BirthSelect
               name="year"
-              inputMode="numeric"
-              aria-label="년"
-              placeholder="년"
+              label="년"
               value={draft.year}
-              onChange={(event) => update({ year: event.target.value })}
+              options={years}
+              onChange={(year) => update({ year })}
             />
-            <input
-              className={fieldClass}
+            <BirthSelect
               name="month"
-              inputMode="numeric"
-              aria-label="월"
-              placeholder="월"
+              label="월"
               value={draft.month}
-              onChange={(event) => update({ month: event.target.value })}
+              options={[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]}
+              onChange={(month) => update({ month })}
             />
-            <input
-              className={fieldClass}
+            <BirthSelect
               name="day"
-              inputMode="numeric"
-              aria-label="일"
-              placeholder="일"
+              label="일"
               value={draft.day}
-              onChange={(event) => update({ day: event.target.value })}
+              options={days}
+              onChange={(day) => update({ day })}
             />
           </div>
           {leapMonthVisible ? (
@@ -298,25 +306,21 @@ export function ChatBirthForm({
           <div
             className={`grid grid-cols-2 gap-2 ${draft.timeUnknown ? "opacity-45" : ""}`}
           >
-            <input
-              className={fieldClass}
+            <BirthSelect
               name="hour"
-              inputMode="numeric"
-              aria-label="시"
-              placeholder="시"
+              label="시"
               value={draft.hour}
+              options={birthHours}
               disabled={draft.timeUnknown}
-              onChange={(event) => update({ hour: event.target.value })}
+              onChange={(hour) => update({ hour })}
             />
-            <input
-              className={fieldClass}
+            <BirthSelect
               name="minute"
-              inputMode="numeric"
-              aria-label="분"
-              placeholder="분"
+              label="분"
               value={draft.minute}
+              options={birthMinutes}
               disabled={draft.timeUnknown}
-              onChange={(event) => update({ minute: event.target.value })}
+              onChange={(minute) => update({ minute })}
             />
           </div>
           <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-input bg-brand-soft px-3 py-2 text-body font-bold text-brand-deep">
@@ -392,7 +396,11 @@ export function ChatBirthForm({
         disabled={closed || pending}
         className="h-13 w-full disabled:cursor-not-allowed disabled:bg-border disabled:text-muted disabled:opacity-100"
       >
-        {closed ? "대화 준비 중" : "이 사주로 대화하기"}
+        {closed
+          ? "대화 준비 중"
+          : fromSaved
+            ? "바로 시작"
+            : "이 사주로 대화하기"}
       </Button>
     </form>
   );
