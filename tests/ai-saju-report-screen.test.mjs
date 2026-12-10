@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
 function load(file) {
@@ -129,7 +130,7 @@ test("제목과 상품 이름과 날짜는 화면 규칙으로 만든다", () =>
   assert.match(screen, /reportProductLabel\(/);
 });
 
-test("한 줄 풀이와 달 칸은 자료가 있을 때만 그린다", () => {
+test("한 줄 풀이와 계산한 월운은 자료가 있을 때만 그린다", () => {
   assert.equal(text.showsHeadline(undefined), false);
   assert.equal(text.showsHeadline(""), false);
   assert.equal(text.showsHeadline("올해는 받는 해다"), true);
@@ -153,17 +154,12 @@ test("한 줄 풀이와 달 칸은 자료가 있을 때만 그린다", () => {
   assert.match(screen, /showsHeadline\(headline\)/);
   assert.match(
     screen,
-    /showsMonthCells\(view\.productSlug, view\.monthCells\)/,
-  );
-  assert.match(
-    screen,
     /showsQuarterCells\(view\.productSlug, view\.quarterCells\)/,
   );
-  const monthGrid = read("components/ai-saju/report/month-grid.tsx");
-  assert.match(
-    monthGrid.replace(/\s+/g, " "),
-    /사주의 한 해는 입춘\(2월 4일 무렵\)부터 시작해요\. 그래서 2월부터 이듬해 1월까지 보여 드려요\./,
-  );
+  const evidence = read("components/ai-saju/report/chapter-evidence.tsx");
+  assert.match(evidence, /입춘 기준으로 2월부터 이듬해 1월까지/);
+  assert.match(evidence, /<MonthTimeline months=\{data\.months\}/);
+  assert.doesNotMatch(screen, /view\.monthCells/);
   assert.equal(screen.includes("입춘"), false);
 });
 

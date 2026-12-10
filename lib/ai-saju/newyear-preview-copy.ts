@@ -3,6 +3,7 @@ import type { ElementName, TenGod } from "@/lib/saju";
 type PreviewScenes = Record<"work" | "money" | "people" | "mind", string>;
 
 type TenGodCopy = PreviewScenes & {
+  meaning: string;
   headlines: Record<ElementName, string>;
   branch: string;
   spring: string;
@@ -13,6 +14,7 @@ type TenGodCopy = PreviewScenes & {
 // 丁은 올해 먼저 눈에 띄는 일, 未의 본기 己는 그 뒤 따라오는 일로 풀어 쓴다.
 export const tenGodCopy = {
   비견: {
+    meaning: "나와 비슷한 사람과 발맞추는 힘",
     headlines: {
       wood: "같은 걸 배우러 온 사람이 니 편이 되는 해대이.",
       fire: "니랑 발 빠른 짝이 생길 수 있는 해다.",
@@ -30,6 +32,7 @@ export const tenGodCopy = {
     action: "요즘 혼자 하던 일 중 같이 하고 싶은 것 하나를 적어 보래이.",
   },
   겁재: {
+    meaning: "다른 사람과 힘을 합치거나 겨루는 힘",
     headlines: {
       wood: "함께 뛰어들 사람이 생기고 니 몫도 달라지겠다.",
       fire: "부름 하나에 여럿이 모여 큰일을 벌일 수 있데이.",
@@ -47,6 +50,7 @@ export const tenGodCopy = {
     action: "같이 하는 일에서 니가 맡을 몫을 한 줄로 적어 보래이.",
   },
   식신: {
+    meaning: "익힌 솜씨를 꾸준히 드러내는 힘",
     headlines: {
       wood: "재미로 배우던 게 니 솜씨로 남을 수 있데이.",
       fire: "손에 익힌 게 사람들 앞에 나서는 해대이.",
@@ -64,6 +68,7 @@ export const tenGodCopy = {
     action: "오늘 손이 가는 일 하나에 십 분만 써 보래이.",
   },
   상관: {
+    meaning: "새 생각을 말하고 기존 방식을 바꾸는 힘",
     headlines: {
       wood: "니가 꺼낸 새 방법이 다음 일의 시작이 되겠다.",
       fire: "한마디로 오래 굳은 판이 바뀔 수 있는 해대이.",
@@ -81,6 +86,7 @@ export const tenGodCopy = {
     action: "되풀이하는 일에서 덜어도 될 단계 하나를 표시해 보래이.",
   },
   편재: {
+    meaning: "익숙한 곳 밖에서 새 기회를 살피는 힘",
     headlines: {
       wood: "배우러 간 자리에서 새 일거리가 따라올 수 있데이.",
       fire: "가볍게 나간 자리가 다음 기회로 이어지겠다.",
@@ -98,6 +104,7 @@ export const tenGodCopy = {
     action: "눈에 들어온 제안 하나에 들일 시간을 가늠해 보래이.",
   },
   정재: {
+    meaning: "정해진 몫을 꾸준히 챙기고 관리하는 힘",
     headlines: {
       wood: "작게 시작한 일이 꾸준한 몫으로 돌아올 수 있데이.",
       fire: "먼저 손 들었던 일이 니 고정 자리가 될 수 있데이.",
@@ -116,6 +123,7 @@ export const tenGodCopy = {
     action: "매달 반복되는 지출 중 요즘 덜 쓰는 것 하나에 표시해 보래이.",
   },
   편관: {
+    meaning: "갑작스럽거나 까다로운 책임을 감당하는 힘",
     headlines: {
       wood: "배우는 중에 실전으로 불려 나갈 수 있겠데이.",
       fire: "갑자기 맡은 일이 니 솜씨를 보여 줄 수 있데이.",
@@ -133,6 +141,7 @@ export const tenGodCopy = {
     action: "요즘 마음에 걸리는 일에서 오늘 끝낼 한 가지를 적어 보래이.",
   },
   정관: {
+    meaning: "맡은 역할과 정해진 기준을 지키는 힘",
     headlines: {
       wood: "배워 온 일에서 니 이름이 먼저 불릴 수 있데이.",
       fire: "사람들 앞에서 니가 맡을 자리가 생기겠다.",
@@ -153,6 +162,7 @@ export const tenGodCopy = {
     action: "지금 맡은 일 하나의 끝내는 기준을 적어 보래이.",
   },
   편인: {
+    meaning: "낯선 자료와 관심사에서 실마리를 찾는 힘",
     headlines: {
       wood: "곁다리로 배우던 데서 쓸 만한 답이 나오겠다.",
       fire: "남들이 지나친 단서가 니 일을 바꿀 수 있데이.",
@@ -173,6 +183,7 @@ export const tenGodCopy = {
       "최근 궁금해서 따로 찾아본 것 중 기억에 남는 한 줄을 표시해 보래이.",
   },
   정인: {
+    meaning: "경험자의 도움을 받아 차근차근 배우는 힘",
     headlines: {
       wood: "니가 더 배우고 싶은 걸 알아챈 사람이 오겠다.",
       fire: "혼자 서두르던 일에 길을 먼저 간 사람이 오겠데이.",

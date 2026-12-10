@@ -68,10 +68,21 @@ export function formatExpiresDate(iso: string) {
 }
 
 export function usablePassLabel(
-  items: { status: string; remaining: number; expiresAt: string | null }[],
+  items: {
+    status: string;
+    remaining: number;
+    expiresAt: string | null;
+    questionsTotal: number;
+  }[],
 ) {
   const usable = items.flatMap((item) => {
-    if (item.status !== "사용 가능" || item.remaining <= 0 || !item.expiresAt) {
+    if (
+      item.status !== "사용 가능" ||
+      item.remaining <= 0 ||
+      !item.expiresAt ||
+      !Number.isInteger(item.questionsTotal) ||
+      item.questionsTotal <= 0
+    ) {
       return [];
     }
     const time = Date.parse(item.expiresAt);
@@ -81,6 +92,8 @@ export function usablePassLabel(
       {
         time,
         label: `${Number(parts.month)}월 ${Number(parts.day)}일`,
+        remaining: item.remaining,
+        questionsTotal: item.questionsTotal,
       },
     ];
   });
@@ -89,7 +102,11 @@ export function usablePassLabel(
     null,
   );
   if (!earliest) return null;
-  return `상담권 ${usable.length}개 남음 · ${earliest.label}까지`;
+  const remaining = usable.reduce((sum, item) => sum + item.remaining, 0);
+  return {
+    headline: `상담권 ${usable.length}장 · 남은 질문 ${remaining}개 · ${earliest.label}까지`,
+    hint: `상담권 1장으로 질문 ${earliest.questionsTotal}개를 할 수 있어요`,
+  };
 }
 
 export function paidLine(paidAt: string) {

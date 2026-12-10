@@ -174,9 +174,11 @@ test("이름과 번호를 저장소나 주소에 남기지 않는다", () => {
   assert.equal(form.includes("마고할머니"), false);
   assert.equal(form.includes("내 사주 한눈에"), false);
   assert.match(form, /aria-label="내 사주 정보"/);
-  assert.match(form, /바꾸기/);
+  assert.match(form, /다른 정보로 새 상담/);
   assert.match(form, /href="\/ai-saju\/chat"/);
-  assert.match(form, /다음 대화부터/);
+  assert.match(form, /상담사를 고른 뒤 새 정보를 입력하면 다음부터 그 정보로 채워져요/);
+  assert.match(form, /기존 대화방은 그대로예요/);
+  assert.equal(form.includes("바꾸기"), false);
   assert.match(form, /passLabel/);
   assert.match(form, /준비 중/);
   assert.equal(list.includes("내 사주"), false);

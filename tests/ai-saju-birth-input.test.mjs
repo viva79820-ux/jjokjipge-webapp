@@ -343,36 +343,78 @@ test("두 입력 폼은 같은 칸 이름으로 고르기를 쓴다", () => {
   }
 });
 
-test("상담권 문구는 사용 가능한 개수와 가장 이른 만료일이다", () => {
+test("상담권 문구는 장수, 남은 질문, 가장 이른 만료일을 나눈다", () => {
   const early = "2026-12-19T15:00:00.000Z";
   const later = "2027-01-15T00:00:00.000Z";
-  assert.equal(
+  assert.deepEqual(
     text.usablePassLabel([
-      { status: "사용 가능", remaining: 10, expiresAt: later },
-      { status: "사용 가능", remaining: 4, expiresAt: early },
+      {
+        status: "사용 가능",
+        remaining: 10,
+        questionsTotal: 10,
+        expiresAt: later,
+      },
+      {
+        status: "사용 가능",
+        remaining: 4,
+        questionsTotal: 10,
+        expiresAt: early,
+      },
       {
         status: "만료",
         remaining: 3,
+        questionsTotal: 10,
         expiresAt: "2026-01-01T00:00:00.000Z",
       },
-      { status: "사용 완료", remaining: 0, expiresAt: early },
+      {
+        status: "사용 완료",
+        remaining: 0,
+        questionsTotal: 10,
+        expiresAt: early,
+      },
     ]),
-    "상담권 2개 남음 · 12월 20일까지",
+    {
+      headline: "상담권 2장 · 남은 질문 14개 · 12월 20일까지",
+      hint: "상담권 1장으로 질문 10개를 할 수 있어요",
+    },
   );
-  assert.equal(
+  assert.deepEqual(
+    text.usablePassLabel([
+      {
+        status: "사용 가능",
+        remaining: 9,
+        questionsTotal: 10,
+        expiresAt: "2026-12-22T15:00:00.000Z",
+      },
+    ]),
+    {
+      headline: "상담권 1장 · 남은 질문 9개 · 12월 23일까지",
+      hint: "상담권 1장으로 질문 10개를 할 수 있어요",
+    },
+  );
+  assert.deepEqual(
     text.usablePassLabel([
       {
         status: "사용 가능",
         remaining: 1,
+        questionsTotal: 8,
         expiresAt: "2026-01-04T15:00:00.000Z",
       },
     ]),
-    "상담권 1개 남음 · 1월 5일까지",
+    {
+      headline: "상담권 1장 · 남은 질문 1개 · 1월 5일까지",
+      hint: "상담권 1장으로 질문 8개를 할 수 있어요",
+    },
   );
   assert.equal(text.usablePassLabel([]), null);
   assert.equal(
     text.usablePassLabel([
-      { status: "사용 가능", remaining: 0, expiresAt: early },
+      {
+        status: "사용 가능",
+        remaining: 0,
+        questionsTotal: 10,
+        expiresAt: early,
+      },
     ]),
     null,
   );

@@ -3,9 +3,15 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { branchInfo, stemInfo } from "@/lib/saju/characters";
+import type { SajuChart } from "@/lib/saju";
 import { hasSajuAccess } from "./access";
 import type { AiSajuProductCharacterKey } from "./product-detail";
 import type { SajuReportMonth, SajuReportSection } from "./report/schema";
+import {
+  buildReportVisualData,
+  resolveReportChart,
+  type ReportVisualData,
+} from "./report/visual-data";
 
 const orderColumns =
   "id, order_no, product_name, target_year, customer_name, gender, birth_input, chart, personal_purged_at, payment_method, payment_status, paid_at, expires_at, report_status, product_id, user_id";
@@ -80,6 +86,7 @@ export type SajuReportView = {
   report: SajuReportViewContent | null;
   monthCells: SajuReportMonthCell[] | null;
   quarterCells: SajuReportQuarterCell[] | null;
+  visuals: ReportVisualData | null;
 };
 
 export type SajuReportViewResult =
@@ -519,7 +526,12 @@ export async function getSajuReportView(
         ? (row.report_status as SajuReportStatus)
         : null;
     const birth = readBirth(row.birth_input);
-    const pillars = birth ? readPillars(row.chart, birth) : null;
+    const chart = birth
+      ? reportStatus === "ready"
+        ? resolveReportChart(row.chart, birth)
+        : row.chart
+      : null;
+    const pillars = birth ? readPillars(chart, birth) : null;
     if (
       !productId ||
       !orderNoPattern.test(orderNo) ||
@@ -563,6 +575,22 @@ export async function getSajuReportView(
       reportResult.data == null ? null : readReport(reportResult.data);
     if (reportResult.data != null && !stored) return fail(id, "invalid");
 
+    const visuals =
+      stored &&
+      reportStatus === "ready" &&
+      (slug === "newyear" || slug === "traditional-saju")
+        ? buildReportVisualData({
+            chart: {
+              ...(chart as SajuChart),
+              hour: pillars[0].hanja ? (chart as SajuChart).hour : null,
+            },
+            birth,
+            gender,
+            productSlug: slug,
+            targetYear,
+          })
+        : null;
+
     return {
       ok: true,
       view: {
@@ -582,6 +610,7 @@ export async function getSajuReportView(
         report: stored ? stored.report : null,
         monthCells: stored ? readMonthCells(slug, stored.months) : null,
         quarterCells: stored ? readQuarterCells(slug, stored.quarters) : null,
+        visuals,
       },
     };
   } catch {

@@ -50,7 +50,8 @@ function load(specifier, adapters = {}) {
     new Function("require", "exports", "module", compiled)(
       (name) => {
         if (name in adapters) return adapters[name];
-        if (name.startsWith("node:")) return require(name);
+        if (name.startsWith("node:") || name === "lunar-javascript")
+          return require(name);
         if (name.startsWith(".") || name.startsWith("@/")) {
           return instantiate(resolveFile(name, parent));
         }
@@ -185,6 +186,22 @@ const viewApi = load("../lib/ai-saju/report-view.ts", {
   "@/lib/supabase/admin": { createAdminClient },
   "@/lib/supabase/server": { createClient },
 });
+const { buildReportVisualData, resolveReportChart } = load(
+  "../lib/ai-saju/report/visual-data.ts",
+  { "server-only": {} },
+);
+const {
+  calculateSaju,
+  calculateDaeun,
+  currentDaeun,
+  chartTenGods,
+  monthFlows,
+  tenGodOfStem,
+  tenGodOfBranch,
+} = load("../lib/saju/index.ts");
+const { splitReportBody, firstTermMentions, reportSummaryText } = load(
+  "../lib/ai-saju/report/prose.ts",
+);
 
 function pillar(stem, branch) {
   return { stem, branch };
@@ -292,6 +309,7 @@ function unknownTimeView(report = null) {
     report,
     monthCells: null,
     quarterCells: null,
+    visuals: null,
   };
 }
 
@@ -374,6 +392,132 @@ test("결과지 보기는 서버 전용이고 연락처 칸을 읽지 않는다"
   assert.match(source, /character_key/);
   assert.match(source, /\btoc\b/);
   assert.match(source, /\bslug\b/);
+});
+
+test("화면 자료는 저장 명식을 우선하고, 빈 명식은 다시 계산한다", async () => {
+  const birth = orderRow().birth_input;
+  const stored = orderRow().chart;
+  const calculated = calculateSaju(birth).chart;
+  assert.equal(resolveReportChart(stored, birth), stored);
+  assert.deepEqual(resolveReportChart(null, birth), calculated);
+  assert.equal(resolveReportChart(null, { ...birth, month: 13 }), null);
+
+  await withSecret(async () => {
+    resetMemory();
+    allowCookie();
+    memory.order = orderRow({ chart: null });
+    memory.product = {
+      ...productRow(),
+      slug: "newyear",
+      character_key: "mago",
+    };
+    memory.report = { order_id: orderId, content: v2Content() };
+    const result = await viewApi.getSajuReportView(orderId);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.view.visuals.elements, calculated.elements);
+    assert.equal(result.view.visuals.months.length, 12);
+    for (const key of ["birth_input", "calendar", "standardTime", "solar"]) {
+      assert.equal(JSON.stringify(result.view.visuals).includes(key), false);
+    }
+  });
+});
+
+test("오행·십신과 월운·대운은 서버 계산값을 화면 라벨로 변환한다", () => {
+  const birth = orderRow().birth_input;
+  const chart = calculateSaju(birth).chart;
+  const input = {
+    chart,
+    birth,
+    gender: "male",
+    targetYear: 2027,
+    currentYear: 2026,
+  };
+  const traditional = buildReportVisualData({
+    ...input,
+    productSlug: "traditional-saju",
+  });
+  const yearly = buildReportVisualData({ ...input, productSlug: "newyear" });
+  assert.deepEqual(traditional.elements, chart.elements);
+  assert.equal(traditional.total, 6);
+  const allGods = Object.values(chartTenGods(chart))
+    .filter(Boolean)
+    .flatMap(({ stem, branch }) => [stem, branch])
+    .filter((god) => god !== "일간");
+  for (const { god, count } of traditional.counts) {
+    assert.equal(count, allGods.filter((entry) => entry === god).length);
+  }
+  assert.equal(
+    traditional.wealthCount,
+    allGods.filter((god) => /정재|편재/.test(god)).length,
+  );
+  assert.equal(traditional.keywords.length, 3);
+  assert.equal(new Set(traditional.keywords.map(({ label }) => label)).size, 3);
+  assert.deepEqual(
+    traditional.years.map(({ label }) => label),
+    ["2027년", "2028년"],
+  );
+  assert.deepEqual(traditional.months, []);
+  assert.equal(traditional.decades.length, 10);
+  const active = currentDaeun(calculateDaeun(birth, "male"), 2026);
+  assert.deepEqual(
+    traditional.decades
+      .filter(({ current }) => current)
+      .map(({ startYear }) => startYear),
+    [active.startYear],
+  );
+  assert.deepEqual(yearly.decades, []);
+  assert.equal(yearly.months.length, 12);
+  assert.equal(yearly.months[0].label, "2월");
+  assert.equal(yearly.months.at(-1).label, "이듬해 1월");
+  assert.deepEqual(
+    yearly.months.map(({ gods }) => gods),
+    monthFlows(2027).map(({ pillar }) => [
+      tenGodOfStem(chart.day.stem, pillar.stem),
+      tenGodOfBranch(chart.day.stem, pillar.branch),
+    ]),
+  );
+});
+
+test("첫 문장, 두 문장씩 두 단락, 펼칠 단락과 첫 용어를 나눈다", () => {
+  const body =
+    "핵심은 기록입니다. 2.5일이면 됩니다. 다음은 정인입니다. 정인이 또 나옵니다. 정재도 함께 봅니다. 편관은 마지막입니다.";
+  assert.deepEqual(splitReportBody(body), {
+    lead: "핵심은 기록입니다.",
+    preview: [
+      "2.5일이면 됩니다. 다음은 정인입니다.",
+      "정인이 또 나옵니다. 정재도 함께 봅니다.",
+    ],
+    more: ["편관은 마지막입니다."],
+  });
+  assert.deepEqual(splitReportBody("짧은 문장"), {
+    lead: "짧은 문장",
+    preview: [],
+    more: [],
+  });
+  const seen = new Set();
+  assert.deepEqual(
+    firstTermMentions("긍정인 사람과 정인·편인, 정인을 봅니다.", seen).map(
+      ({ term }) => term,
+    ),
+    ["정인", "편인"],
+  );
+  assert.deepEqual(
+    firstTermMentions("편인과 비견을 봅니다.", seen).map(({ term }) => term),
+    ["비견"],
+  );
+});
+
+test("이전 총평의 독립된 자기소개 문장만 화면에서 숨긴다", () => {
+  assert.equal(
+    reportSummaryText(
+      "저는 AI가 만든 가상 상담사 쪽집게도사입니다. 차근차근 해 보세요.",
+    ),
+    "차근차근 해 보세요.",
+  );
+  assert.equal(
+    reportSummaryText("저는 기록을 먼저 해 보시길 권합니다."),
+    "저는 기록을 먼저 해 보시길 권합니다.",
+  );
 });
 
 test("쿠키 권한이 있으면 시간 모름 명식과 빈 결과지를 돌려준다", async () => {

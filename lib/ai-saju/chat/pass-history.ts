@@ -86,6 +86,7 @@ function toHistoryItem(row: PassRow, now: number) {
     expiresAt: row.expires_at,
     status,
     remaining: status === "사용 가능" ? remaining : 0,
+    questionsTotal: row.questions_total,
   };
 }
 
