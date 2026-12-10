@@ -143,34 +143,83 @@ function ageBand(targetYear, birthYear) {
   return `${Math.floor(age / 10) * 10}대`;
 }
 
-test("대화 답 스키마는 다섯 칸을 모두 필수로 둔다", () => {
+test("대화 답 스키마는 설명을 빼면 기존 OpenAI strict 구조와 같다", () => {
   assert.equal(CHAT_SCHEMA_NAME, "saju_chat_answer");
-  assert.equal(CHAT_PROMPT_VERSION, "chat-v3");
-  assert.equal(CHAT_ANSWER_SCHEMA.type, "object");
-  assert.equal(CHAT_ANSWER_SCHEMA.additionalProperties, false);
-  assert.deepEqual(Object.keys(CHAT_ANSWER_SCHEMA.properties), [
-    "conclusion",
-    "reason",
-    "timing",
-    "advice",
-    "suggested_questions",
-  ]);
-  assert.deepEqual(CHAT_ANSWER_SCHEMA.required, [
-    "conclusion",
-    "reason",
-    "timing",
-    "advice",
-    "suggested_questions",
-  ]);
-  assert.equal(CHAT_ANSWER_SCHEMA.properties.conclusion.type, "string");
-  assert.equal(CHAT_ANSWER_SCHEMA.properties.reason.type, "string");
-  assert.equal(CHAT_ANSWER_SCHEMA.properties.timing.type, "string");
-  assert.equal(CHAT_ANSWER_SCHEMA.properties.advice.type, "string");
-  assert.equal(CHAT_ANSWER_SCHEMA.properties.suggested_questions.type, "array");
-  assert.equal(
-    CHAT_ANSWER_SCHEMA.properties.suggested_questions.items.type,
-    "string",
+  assert.equal(CHAT_PROMPT_VERSION, "chat-v4");
+  const schemaWithoutDescriptions = JSON.parse(
+    JSON.stringify(CHAT_ANSWER_SCHEMA, (key, value) =>
+      key === "description" ? undefined : value,
+    ),
   );
+  assert.deepEqual(schemaWithoutDescriptions, {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      conclusion: { type: "string" },
+      reason: { type: "string" },
+      timing: { type: "string" },
+      advice: { type: "string" },
+      suggested_questions: { type: "array", items: { type: "string" } },
+    },
+    required: [
+      "conclusion",
+      "reason",
+      "timing",
+      "advice",
+      "suggested_questions",
+    ],
+  });
+});
+
+test("모든 상담사의 지시문과 스키마 설명에 같은 답변 분량을 안내한다", () => {
+  const { properties } = CHAT_ANSWER_SCHEMA;
+  const limits = [
+    [
+      properties.conclusion.description,
+      /conclusion은 .*한 문장이고 60자 이내/,
+      /한 문장.*60자 이내/,
+    ],
+    [properties.reason.description, /reason은 70~110자/, /70~110자/],
+    [
+      properties.timing.description,
+      /timing은 .*20~40자.*빈 문자열/,
+      /20~40자.*빈 문자열/,
+    ],
+    [properties.advice.description, /advice는 50~90자/, /50~90자/],
+    [
+      CHAT_ANSWER_SCHEMA.description,
+      /합쳐 160~300자를 목표/,
+      /합쳐 160~300자를 목표/,
+    ],
+    [
+      properties.suggested_questions.description,
+      /suggested_questions는 .*0개에서 3개/,
+      /0개에서 3개/,
+    ],
+    [
+      properties.suggested_questions.items.description,
+      /각 30자 이내/,
+      /30자 이내/,
+    ],
+  ];
+  for (const characterKey of CHAT_CHARACTER_KEYS) {
+    const { schema, messages } = requestOf(ask({ characterKey }));
+    assert.equal(schema, CHAT_ANSWER_SCHEMA);
+    for (const [description, promptPattern, descriptionPattern] of limits) {
+      assert.match(messages[0].content, promptPattern);
+      assert.match(description, descriptionPattern);
+    }
+    assert.match(messages[0].content, /비유는 .*답 전체에서 한 번/);
+  }
+});
+
+test("상세 답변이 짧거나 비어 있어도 기존 파서는 통과시킨다", () => {
+  const answer = filledAnswer({
+    reason: "",
+    timing: "",
+    advice: "쉬어 보세요.",
+  });
+  assert.deepEqual(parseChatAnswer(answer), { ok: true, answer, warnings: [] });
 });
 
 test("빈 결론은 실패하고 긴 결론과 추천 질문은 잘라 통과한다", () => {
@@ -303,7 +352,7 @@ test("명식 요약에는 성별과 나이대와 세운만 있고 생년월일 �
 test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () => {
   const mago = requestOf(ask({ characterKey: "mago" })).messages[0].content;
   assert.match(mago, /마고할머니/);
-  assert.match(mago, /주꾸마/);
+  assert.match(mago, /다정한 경상도 말투/);
   assert.match(mago, /신년운과 종합운/);
   assert.match(mago, /가족운/);
   assert.match(mago, /금융상품이나 투자/);
@@ -324,7 +373,7 @@ test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () =>
       commonRules,
       "",
       "캐릭터 이름: 선녀보살.",
-      "말투: 두 분은 물과 나무처럼 서로를 키우는 사이예요.",
+      "말투: 차분한 해요체를 쓴다.",
       "이 말투를 답 전체에 유지한다.",
       "맡은 주제는 연애와 결혼이다. 인연, 궁합, 재회를 차분한 존댓말로 말한다.",
       "역할: 연애·결혼 결과지 · 대화.",
@@ -338,7 +387,7 @@ test("시스템 문구는 캐릭터 말투와 금지 규칙을 담는다", () =>
       commonRules,
       "",
       "캐릭터 이름: 토닥이(마음천사).",
-      "말투: 많이 힘들었죠? 괜찮아요! 제가 다 들어 드릴게요.",
+      "말투: 따뜻한 해요체로 마음을 짚어 준다.",
       "이 말투를 답 전체에 유지한다.",
       "맡은 주제는 고민 상담과 마음 위로입니다. 명식 해석을 깊게 하지 않고 공감과 위로를 중심으로 말한다. 사주 용어를 길게 풀지 않는다.",
       "역할: 대화 전용.",
