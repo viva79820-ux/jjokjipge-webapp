@@ -112,4 +112,18 @@ test("하단 탭과 주문 막대는 공통 훅과 CSS로 키보드·스크롤�
   assert.match(flow, /pb-32/);
   assert.equal(room.includes("chatInputFocus"), false);
   assert.match(room, /visualViewport/);
+  assert.equal(room.includes("headerHeight"), false);
+  assert.match(room, /scrolling\.scrollTop = 0/);
+  assert.match(room, /viewport\?\.offsetTop \?\? 0/);
+  assert.match(css, /data-chat-composer]:focus-within/);
+  assert.match(css, /data-ai-saju-field-focus="1"/);
+  const keyboardHeader = css.slice(css.indexOf("data-chat-composer"));
+  assert.match(keyboardHeader, /> \[data-site-header\]/);
+  assert.match(keyboardHeader, /height:\s*0/);
+  assert.equal(
+    read("components/home/site-header-space.css").includes(
+      "data-ai-saju-field-focus",
+    ),
+    false,
+  );
 });
