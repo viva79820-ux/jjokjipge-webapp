@@ -1,0 +1,14 @@
+/* 홈·상품의 머리말 자리(::before 6.75rem)는 공통 헤더가 아직 없을 때 내용을 밀어 둔다.
+   그 표시는 화면에서 빠진 이전 페이지 안에도 남는다. AI 사주에서 공통 헤더를
+   빼면(결과지) 그 자리가 빈 띠로 남으므로, 지금 보이는 AI 사주 틀에서는 끈다. */
+[data-app-shell]:not(:has(> [data-site-header])):has(
+    > main [data-site-header-space]
+  ):has(
+    > main [data-ai-saju-shell]:not([style*="display: none"]):not(
+        [style*="display:none"]
+      )
+  )::before {
+  display: none;
+  height: 0;
+  content: none;
+}
