@@ -161,7 +161,7 @@ function FieldError({ message }: { message?: string }) {
   );
 }
 
-function BankOrderReceipt({ order }: { order: BankOrder }) {
+export function BankOrderReceipt({ order }: { order: BankOrder }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const awaitingDeposit = order.paymentStatus === "pending";
   const hasDepositDetails =
@@ -173,8 +173,8 @@ function BankOrderReceipt({ order }: { order: BankOrder }) {
   }, []);
 
   return (
-    <section className="flex flex-col gap-4 rounded-card border border-border bg-surface p-4">
-      <div>
+    <section className="flex w-full min-w-0 flex-col gap-4 rounded-card border border-border bg-surface p-4">
+      <div className="min-w-0">
         <p className="text-label font-bold text-brand">
           {bankOrderStatus[order.paymentStatus]}
         </p>
@@ -182,30 +182,30 @@ function BankOrderReceipt({ order }: { order: BankOrder }) {
           {awaitingDeposit ? "결과지 주문을 접수했어요" : "결과지 주문 내역"}
         </h2>
         {awaitingDeposit ? (
-          <p className="mt-1 text-body break-keep text-muted">
+          <p className="mt-1 text-body text-muted">
             {hasDepositDetails
               ? "주문한 뒤 24시간 안에 적어 주신 입금자명으로 입금해 주세요. 입금을 확인하면 결과지 만들기를 시작해요."
               : "이 주문의 입금 안내는 고객센터에 문의해 주세요."}
           </p>
         ) : null}
       </div>
-      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-input bg-background p-3 text-body">
+      <dl className="grid w-full min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-2 rounded-input bg-background p-3 text-body">
         <dt className="font-bold">주문번호</dt>
-        <dd className="wrap-anywhere">{order.orderNo}</dd>
+        <dd className="min-w-0 wrap-anywhere">{order.orderNo}</dd>
         <dt className="font-bold">입금 금액</dt>
-        <dd className="text-price font-extrabold text-pink">
+        <dd className="min-w-0 text-price font-extrabold wrap-anywhere text-pink">
           {salePriceLabel(order.amount)}
         </dd>
         {order.depositorName !== null ? (
           <>
             <dt className="font-bold">입금자명</dt>
-            <dd className="wrap-anywhere">{order.depositorName}</dd>
+            <dd className="min-w-0 wrap-anywhere">{order.depositorName}</dd>
           </>
         ) : null}
         {order.depositDueAt !== null ? (
           <>
             <dt className="font-bold">입금 기한</dt>
-            <dd>
+            <dd className="min-w-0">
               <time dateTime={order.depositDueAt}>
                 {seoulDeadline.format(new Date(order.depositDueAt))}
               </time>{" "}
@@ -216,7 +216,7 @@ function BankOrderReceipt({ order }: { order: BankOrder }) {
         {awaitingDeposit && hasDepositDetails ? (
           <>
             <dt className="pt-2 font-bold">입금 계좌</dt>
-            <dd>
+            <dd className="min-w-0 wrap-anywhere">
               <BankTransferAccount account={order.account} />
             </dd>
           </>
@@ -604,9 +604,7 @@ export function PayStep({
         <p className="text-label">
           결과지를 열람할 수 있게 되기 전까지 취소를 요청하면 전액 환불해
           드려요.{" "}
-          <b>
-            결과지를 열람할 수 있게 되면 청약철회가 제한될 수 있어요.
-          </b>
+          <b>결과지를 열람할 수 있게 되면 청약철회가 제한될 수 있어요.</b>
         </p>
         <p className="text-label">
           결과지를 만들지 못하면 다시 만들어 드리거나 환불해 드려요.

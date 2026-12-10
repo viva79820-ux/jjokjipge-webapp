@@ -59,6 +59,11 @@ const koreaTime = new Intl.DateTimeFormat("ko-KR", {
   hourCycle: "h23",
 });
 
+function isFinePointer() {
+  if (typeof window.matchMedia !== "function") return false;
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
 function filled(value: string | undefined) {
   return typeof value === "string" && value.trim().length > 0
     ? value.trim()
@@ -369,12 +374,16 @@ export function ChatRoom({
   );
   const [storedDraft, setStoredDraft] = useState("");
   const draft = draftValue ?? storedDraft;
+  const shellRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const [composerFocused, setComposerFocused] = useState(false);
   const loginHref = `/login?next=/ai-saju/chat/${character}`;
   const backHref = readOnly ? "/ai-saju/chat/history" : "/ai-saju/chat";
   const backLabel = readOnly ? "대화 목록" : "뒤로";
   const purchase = isMember && !readOnly ? passPurchase : undefined;
   const enteringBirth = state === "need_birth" && !readOnly;
+  const pinned = !readOnly && !enteringBirth;
   const asking =
     !readOnly &&
     (state === "ready" || state === "pass_active") &&
@@ -402,19 +411,68 @@ export function ChatRoom({
   }
 
   useEffect(() => {
-    if (!enteringBirth) {
-      bottomRef.current?.scrollIntoView({ block: "end" });
+    if (!pinned) return;
+    const root = document.documentElement;
+    const previous = root.style.overflow;
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = previous;
+    };
+  }, [pinned]);
+
+  useEffect(() => {
+    if (!composerFocused) return;
+    const root = document.documentElement;
+    if (root.dataset) root.dataset.chatInputFocus = "1";
+    window.dispatchEvent?.(new Event("chatinputfocus"));
+    const shell = shellRef.current;
+    const viewport = window.visualViewport;
+    const place = () => {
+      if (!shell || !viewport) return;
+      const header = document.querySelector("[data-site-header]");
+      const headerHeight =
+        header instanceof HTMLElement
+          ? header.getBoundingClientRect().height
+          : 108;
+      shell.style.top = `${viewport.offsetTop + headerHeight}px`;
+      shell.style.height = `${Math.max(0, viewport.height - headerHeight)}px`;
+    };
+    place();
+    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("scroll", place);
+    return () => {
+      if (root.dataset) delete root.dataset.chatInputFocus;
+      window.dispatchEvent?.(new Event("chatinputfocus"));
+      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("scroll", place);
+      if (shell) {
+        shell.style.top = "";
+        shell.style.height = "";
+      }
+    };
+  }, [composerFocused]);
+
+  useEffect(() => {
+    if (enteringBirth) return;
+    bottomRef.current?.scrollIntoView({ block: "end" });
+    if (pinned && listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
     }
-  }, [enteringBirth, messages, pendingQuestion]);
+  }, [enteringBirth, messages, pendingQuestion, pinned]);
 
   return (
     <div
+      ref={shellRef}
       data-ai-saju-chat="room"
       data-chat-state={state}
-      className="flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep"
+      className={
+        pinned
+          ? "fixed top-[var(--spacing-site-header)] left-1/2 z-10 flex h-[calc(100dvh-var(--spacing-site-header)-4.5rem-env(safe-area-inset-bottom))] w-full max-w-app -translate-x-1/2 flex-col overflow-hidden bg-background break-keep pc:max-w-pc"
+          : "flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep"
+      }
     >
       <header
-        className={`flex min-h-16 items-center gap-2 border-b border-border bg-surface px-2 py-2 ${enteringBirth ? "" : "sticky top-[var(--spacing-site-header)] z-20"}`}
+        className={`flex min-h-16 items-center gap-2 border-b border-border bg-surface px-2 py-2 ${pinned ? "shrink-0" : enteringBirth ? "" : "sticky top-[var(--spacing-site-header)] z-20"}`}
       >
         <Link
           href={backHref}
@@ -437,7 +495,17 @@ export function ChatRoom({
           <p className="text-caption text-muted">AI가 만든 가상 상담사</p>
         </div>
       </header>
-      <div className="flex flex-1 flex-col gap-3 px-4 py-4 @3xl/app:px-6">
+      <div
+        ref={listRef}
+        className={
+          pinned
+            ? "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-4 pb-6 @3xl/app:px-6"
+            : "flex flex-1 flex-col gap-3 px-4 py-4 @3xl/app:px-6"
+        }
+      >
+        {pinned ? (
+          <p className="text-caption text-muted">{privacyNotice}</p>
+        ) : null}
         {state === "ready" ? (
           <p className="self-center rounded-full border border-halo bg-halo px-3 py-1.5 text-center text-fine font-bold text-foreground">
             상담사마다 첫 질문 1회 무료 · 이어지는 답은 상담권이 필요해요
@@ -526,7 +594,6 @@ export function ChatRoom({
             checkingAnswer={checkingAnswer}
           />
         ) : null}
-        <div ref={bottomRef} />
         {state === "free_used" && !lockedAnswer ? (
           <FollowUpLock
             isMember={isMember}
@@ -554,6 +621,7 @@ export function ChatRoom({
         <p className="mt-auto pt-2 text-center text-label text-muted">
           AI가 만든 참고용 답변이며 전화상담을 대체하지 않습니다.
         </p>
+        <div ref={bottomRef} />
       </div>
       {!readOnly && !enteringBirth ? (
         <Composer
@@ -566,6 +634,7 @@ export function ChatRoom({
           purchase={purchase}
           onDraft={updateDraft}
           onSend={send}
+          onFocusChange={setComposerFocused}
         />
       ) : null}
     </div>
@@ -735,6 +804,7 @@ function Composer({
   purchase,
   onDraft,
   onSend,
+  onFocusChange,
 }: {
   state: ChatRoomState;
   draft: string;
@@ -745,11 +815,16 @@ function Composer({
   purchase?: PassPurchase;
   onDraft: (value: string) => void;
   onSend: (text: string) => void;
+  onFocusChange: (focused: boolean) => void;
 }) {
   const placeholder = inputDisabled ? "대화 준비 중" : "질문을 입력해 주세요";
+  const showCount = draft.length >= 250;
 
   return (
-    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 mt-auto border-t border-border bg-surface px-4 pt-3 pb-4">
+    <div
+      data-chat-composer=""
+      className="shrink-0 border-t border-border bg-surface px-4 pt-3 pb-3"
+    >
       {purchase?.message ? (
         <p role="status" className="mb-2 text-label text-muted">
           {purchase.message}
@@ -780,6 +855,10 @@ function Composer({
               value={draft}
               disabled={!asking}
               placeholder={placeholder}
+              onFocus={() => {
+                if (!isFinePointer()) onFocusChange(true);
+              }}
+              onBlur={() => onFocusChange(false)}
               onChange={(event) => onDraft(event.target.value)}
               className={`h-12 min-w-0 flex-1 rounded-full border bg-surface px-4 text-body text-foreground placeholder:text-muted disabled:bg-background disabled:text-muted disabled:opacity-100 ${asking && draft.trim().length > 0 ? "border-brand" : "border-border"}`}
             />
@@ -792,15 +871,12 @@ function Composer({
               <Send size={20} aria-hidden="true" />
             </button>
           </div>
-          {state === "ready" || state === "pass_active" ? (
-            <>
-              <p className="px-2 text-caption text-muted">{privacyNotice}</p>
-              <p
-                className={`px-2 text-right text-caption ${draft.length > 300 ? "text-error" : "text-muted"}`}
-              >
-                {draft.length}/300
-              </p>
-            </>
+          {showCount && (state === "ready" || state === "pass_active") ? (
+            <p
+              className={`px-2 text-right text-caption ${draft.length > 300 ? "text-error" : "text-muted"}`}
+            >
+              {draft.length}/300
+            </p>
           ) : null}
         </form>
       )}

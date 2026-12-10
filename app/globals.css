@@ -98,3 +98,16 @@ button:not(:disabled),
 button:disabled {
   cursor: not-allowed;
 }
+
+/* 터치 기기에서 16px 미만 입력은 아이폰이 초점에 맞춰 화면을 확대한다. */
+@media (hover: none), (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(
+      [type="button"]
+    ):not([type="submit"]):not([type="reset"]):not([type="image"]):not(
+      [type="hidden"]
+    ):not([type="file"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
