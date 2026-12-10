@@ -350,6 +350,7 @@ test("무통장 주문 조회 중에 발급된 상담권은 한 번만 표시한
         expiresAt: "2099-01-01T00:00:00Z",
         status: "사용 가능",
         remaining: 7,
+        questionsTotal: 10,
       },
     ],
   );

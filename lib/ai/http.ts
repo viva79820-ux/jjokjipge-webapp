@@ -1,7 +1,6 @@
-// 오류 응답 본문은 읽지 않는다. 키와 요청 본문이 메시지에 섞이지 않게 한다.
-
-export type HttpJsonResult =
-  { ok: true; payload: unknown } | { ok: false; message: string };
+export type HttpJsonResult<T> =
+  | { ok: true; payload: unknown }
+  | { ok: false; message: string; httpError?: T };
 
 export function tokenCount(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -10,12 +9,13 @@ export function tokenCount(value: unknown): number {
   return Math.round(value);
 }
 
-export async function postJson(
+export async function postJson<T>(
   url: string,
   headers: Record<string, string>,
   body: unknown,
   signal: AbortSignal,
-): Promise<HttpJsonResult> {
+  readHttpError?: (response: Response) => Promise<T>,
+): Promise<HttpJsonResult<T>> {
   const response = await fetch(url, {
     method: "POST",
     headers,
@@ -24,15 +24,16 @@ export async function postJson(
     cache: "no-store",
   });
   if (!response.ok) {
+    const message = `AI 제공자가 오류 상태(HTTP ${response.status})를 반환했습니다.`;
+    if (readHttpError) {
+      return { ok: false, message, httpError: await readHttpError(response) };
+    }
     try {
       await response.body?.cancel();
     } catch {
       // 오류 본문은 읽지 않는다.
     }
-    return {
-      ok: false,
-      message: `AI 제공자가 오류 상태(HTTP ${response.status})를 반환했습니다.`,
-    };
+    return { ok: false, message };
   }
   try {
     return { ok: true, payload: await response.json() };

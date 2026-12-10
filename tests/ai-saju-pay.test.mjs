@@ -179,6 +179,16 @@ test("결제 복귀 페이지는 스위치가 꺼지면 풀이로 보낸다", ()
   assert.equal(flow.includes("pay-step-placeholder"), false);
 });
 
+test("결과지 입금 대기 안내는 긴 줄을 칸 안에서 줄바꿈한다", () => {
+  const receipt = pay.slice(
+    pay.indexOf("function BankOrderReceipt"),
+    pay.indexOf("export function PayStep"),
+  );
+  assert.ok(receipt.includes("결과지 주문을 접수했어요"));
+  assert.match(receipt, /whitespace-nowrap">\(한국 시간\)/);
+  assert.match(receipt, /min-w-0 wrap-anywhere/);
+});
+
 test("PC 결제 대기는 공통 헤더만 숨기고 같은 주소의 결제 폼은 유지한다", () => {
   const savedStart = pay.indexOf("if (saved)");
   const formStart = pay.indexOf("<form", savedStart);

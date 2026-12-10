@@ -495,7 +495,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
   assert.equal(usage.entries.length, 1);
   assert.equal(usage.entries[0].kind, "report");
   assert.equal(usage.entries[0].orderId, ORDER_ID);
-  assert.equal(usage.entries[0].promptVersion, "report-v5");
+  assert.equal(usage.entries[0].promptVersion, "report-v6");
   assert.equal(usage.entries[0].result.ok, true);
   assert.deepEqual(state.inserts, [
     {
@@ -506,7 +506,7 @@ test("결제된 주문의 결과지를 저장하고 준비 상태로 바꾼다",
       input_tokens: 1200,
       output_tokens: 800,
       cost_usd: 0.011,
-      prompt_version: "report-v5",
+      prompt_version: "report-v6",
     },
   ]);
   assert.deepEqual(
@@ -545,7 +545,7 @@ test("연애 상품과 선녀 캐릭터도 결과지를 만든다", async () => 
   assert.deepEqual(result, { ok: true, status: "ready" });
   assert.equal(usage.entries.length, 1);
   assert.equal(state.inserts.length, 1);
-  assert.equal(state.inserts[0].prompt_version, "report-v5");
+  assert.equal(state.inserts[0].prompt_version, "report-v6");
   assert.match(ai.calls[0].messages[0].content, /캐릭터: 달빛 상담사\./);
   assert.doesNotMatch(ai.calls[0].messages[0].content, /선녀보살/);
 });
@@ -930,7 +930,7 @@ test("mock 고정 답은 신년 결과지 검사를 통과하고 저장 제약�
     assert.equal(state.inserts.length, 1);
     const row = state.inserts[0];
     assertStoredReport(row);
-    assert.equal(row.prompt_version, "report-v5");
+    assert.equal(row.prompt_version, "report-v6");
     assert.equal(validateJsonSchema(REPORT_SCHEMA, row.content), null);
     assert.deepEqual(
       validateReportContent(row.content, NEWYEAR_TOC, "newyear"),

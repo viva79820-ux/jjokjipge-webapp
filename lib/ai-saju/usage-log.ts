@@ -1,12 +1,13 @@
 import "server-only";
 
-import type { AiJsonResult } from "@/lib/ai/types";
+import type { AiJsonResult } from "@/lib/ai";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const defaultMonthlyLimitUsd = 50;
 const seoulOffsetMs = 9 * 60 * 60 * 1000;
 const pageSize = 1000;
 const microPerUsd = 1_000_000;
+const maxErrorCodeLength = 40;
 
 type UsageEntry = {
   kind: "report" | "chat" | "eval";
@@ -44,6 +45,26 @@ function storedModel(model: string): string {
   return model === "" ? "unknown" : model;
 }
 
+function storedErrorCode(
+  result: Extract<AiJsonResult<unknown>, { ok: false }>,
+): string {
+  const details = result.openAiHttpError;
+  if (!details) return result.error;
+
+  const prefix = `oa:${details.status}`;
+  const remaining = maxErrorCodeLength - prefix.length - 1;
+  const code = [details.code, details.type].find(
+    (value) => value && value.length <= remaining,
+  );
+  if (!code) return prefix;
+
+  const base = `${prefix}:${code}`;
+  const withParam = `${base}:${details.param}`;
+  return details.param && withParam.length <= maxErrorCodeLength
+    ? withParam
+    : base;
+}
+
 function toRow(entry: UsageEntry): UsageInsert {
   const shared = {
     kind: entry.kind,
@@ -66,7 +87,7 @@ function toRow(entry: UsageEntry): UsageInsert {
   return {
     ...shared,
     ok: false,
-    error_code: entry.result.error,
+    error_code: storedErrorCode(entry.result),
     input_tokens: 0,
     output_tokens: 0,
     cost_usd: null,

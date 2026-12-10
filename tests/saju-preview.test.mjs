@@ -251,7 +251,7 @@ test("정통 종합사주 일간 10 × 최다 오행 5 조합을 생활 장면�
   const keys = ["wood", "fire", "earth", "metal", "water"];
   const labels = ["일·직업", "재물", "사람·관계", "문서·계약"];
   const forbidden =
-    /질병|발병|사고|죽음|사망|이혼|소송|반드시|절대|금액|\d[\d,]*\s*원|수익률|투자|진단|치료|서명하[라세]|건강|법률/;
+    /반드시|절대|무조건|100%|질병|병에 걸|발병|사고|죽음|사망|이혼|소송|주식|코인|투자|금액|수익률|진단|치료|서명하[라세]|건강|법률|\d[\d,]*\s*원|\d+\s*(?:원|만원)/;
   const allFields = new Set();
   const headlines = new Set();
   for (const [index, stem] of stems.entries()) {

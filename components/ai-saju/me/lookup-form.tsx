@@ -9,6 +9,10 @@ import {
 } from "@/components/ai-saju/phone-input";
 import { lookupSajuOrders } from "@/lib/ai-saju/lookup-actions";
 import type { SajuLookupState } from "@/lib/ai-saju/lookup-actions";
+import {
+  savedBirthLabel,
+  type SavedBirth,
+} from "@/components/ai-saju/birth-date-fields";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { OrderList } from "./order-list";
@@ -24,13 +28,26 @@ const focus =
 
 const fieldClass = `h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground disabled:bg-background ${focus}`;
 
-function ChatTicket() {
+function ChatTicket({
+  passLabel,
+}: {
+  passLabel: { headline: string; hint: string } | null;
+}) {
   return (
-    <section className="flex items-center justify-between gap-3 rounded-card border border-dashed border-border bg-surface px-4 py-3.5">
-      <p className="min-w-0 text-body font-bold text-muted">대화 상담권</p>
-      <span className="shrink-0">
-        <Chip>준비 중</Chip>
-      </span>
+    <section className="flex flex-col gap-1 rounded-card border border-dashed border-border bg-surface px-4 py-3.5">
+      <p className="text-body font-bold text-muted">대화 상담권</p>
+      {passLabel ? (
+        <>
+          <p className="text-caption font-bold text-brand-deep">
+            {passLabel.headline}
+          </p>
+          <p className="text-caption text-muted">{passLabel.hint}</p>
+        </>
+      ) : (
+        <span>
+          <Chip>준비 중</Chip>
+        </span>
+      )}
     </section>
   );
 }
@@ -38,9 +55,13 @@ function ChatTicket() {
 export function LookupForm({
   phone,
   initialState = null,
+  savedBirth = null,
+  passLabel = null,
 }: {
   phone: string;
   initialState?: SajuLookupState | null;
+  savedBirth?: SavedBirth | null;
+  passLabel?: { headline: string; hint: string } | null;
 }) {
   const [state, formAction, pending] = useActionState(
     lookupSajuOrders,
@@ -84,6 +105,23 @@ export function LookupForm({
           </p>
         ) : null}
       </div>
+      {savedBirth ? (
+        <section
+          aria-label="내 사주 정보"
+          className="flex flex-col gap-2 rounded-card border border-border bg-surface px-4 py-4"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-subtitle">내 사주 정보</h2>
+            <Button href="/ai-saju/chat" variant="secondary">
+              다른 정보로 새 상담
+            </Button>
+          </div>
+          <p className="text-body">{savedBirthLabel(savedBirth)}</p>
+          <p className="text-caption text-muted">
+            상담사를 고른 뒤 새 정보를 입력하면 다음부터 그 정보로 채워져요. 기존 대화방은 그대로예요.
+          </p>
+        </section>
+      ) : null}
       {listing?.orders.length ? (
         <OrderList
           orders={listing.orders}
@@ -220,7 +258,7 @@ export function LookupForm({
           </div>
         </section>
       ) : null}
-      {!failure && !moving ? <ChatTicket /> : null}
+      {!failure && !moving ? <ChatTicket passLabel={passLabel} /> : null}
     </div>
   );
 }

@@ -1136,7 +1136,7 @@ test("스위치가 꺼지면 disabled다", async () => {
   }
 });
 
-test("질문마다 DB 상담사 이름을 첫인사와 캐릭터 소개에 쓰고 조회 실패 시 기본 이름을 쓴다", async () => {
+test("질문마다 DB 상담사 이름을 캐릭터 소개에 쓰고 답변 자기소개는 넣지 않는다", async () => {
   reset();
   try {
     signIn();
@@ -1159,10 +1159,11 @@ test("질문마다 DB 상담사 이름을 첫인사와 캐릭터 소개에 쓰�
       assert.equal(sent.ok, true);
       const prompt = state.lastRequest.messages[0].content;
       assert.ok(prompt.includes(`캐릭터 이름: ${name}.`));
-      assert.ok(
-        prompt.includes(
-          `첫인사 예시: 안녕하세요. AI 상담사 ${name}, 인사드려요.`,
-        ),
+      assert.match(prompt, /답변에 "AI 상담사" 같은 자기소개를 넣지 않는다/);
+      assert.doesNotMatch(prompt, /안녕하세요\. AI 상담사/);
+      assert.match(
+        prompt,
+        /첫인사 예시: 안녕하세요\. 사주로 돌아보고 싶은 이야기가 있나요\?/,
       );
       if (!state.characterReadFails) assert.doesNotMatch(prompt, /청남보살/);
     }
@@ -1211,11 +1212,11 @@ test("사용량 기록은 kind chat이고 질문 본문을 넣지 않는다", as
     const row = state.usage[0];
     assert.equal(row.kind, "chat");
     assert.equal(row.order_id, null);
-    assert.equal(row.prompt_version, "chat-v3");
+    assert.equal(row.prompt_version, "chat-v5");
     const savedAnswer = state.messages.find(
       (message) => message.role === "assistant",
     );
-    assert.equal(savedAnswer?.prompt_version, "chat-v3");
+    assert.equal(savedAnswer?.prompt_version, "chat-v5");
     assert.equal(row.ok, true);
     assert.equal(row.provider, "mock");
     const dumped = JSON.stringify(state.usage) + JSON.stringify(logs);

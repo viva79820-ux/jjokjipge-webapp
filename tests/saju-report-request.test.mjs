@@ -179,7 +179,7 @@ function report(headings, overrides = {}, productSlug = "newyear") {
 
 test("신년 요청은 마고 말투와 2000-01-01 명식의 흐름을 담는다", () => {
   const request = requestOf(ask({}));
-  assert.equal(REPORT_PROMPT_VERSION, "report-v5");
+  assert.equal(REPORT_PROMPT_VERSION, "report-v6");
   assert.equal(request.schemaName, REPORT_SCHEMA_NAME);
   assert.equal(request.schemaName, "saju_report");
   assert.equal(request.schema, REPORT_SCHEMA);
@@ -513,8 +513,8 @@ test("결과지 검사는 목차 5개와 글자 수를 지킨다", () => {
   );
 });
 
-test("결과지 v5 프롬프트는 분기 기준과 금융·건강 규칙을 담는다", () => {
-  assert.equal(REPORT_PROMPT_VERSION, "report-v5");
+test("결과지 v6 프롬프트는 분기 기준과 금융·건강 규칙을 담는다", () => {
+  assert.equal(REPORT_PROMPT_VERSION, "report-v6");
   assert.match(COMMON_RULES, /11\. headline은 그 해를 한 줄로 말하는/);
   assert.match(
     COMMON_RULES,
@@ -539,6 +539,19 @@ test("신년 결과지 프롬프트는 달력 분기 대신 1분기(2~4월)를 �
   assert.equal(prompt.includes("1~3월"), false);
   assert.equal(prompt.includes("10~12월"), false);
   assert.match(prompt, /1분기\(2~4월\)/);
+});
+
+test("v6은 자기소개와 근거 반복을 막고 첫 문장에 장의 핵심을 둔다", () => {
+  assert.match(COMMON_RULES, /어디에도 자기소개를 넣지 않는다/);
+  assert.match(COMMON_RULES, /사람인 척하거나 실제 인물이라고 주장하지 않는다/);
+  assert.match(COMMON_RULES, /같은 세운.*두 장 이상에서 되풀이하지 않는다/);
+  assert.match(COMMON_RULES, /첫 문장은 그 장의 핵심을 한 문장으로/);
+  assert.match(COMMON_RULES, /같은 문장에서 생활 말로/);
+  assert.match(COMMON_RULES, /각 장의 highlight 한 곳만/);
+  assert.equal(
+    PRODUCT_GUIDE["traditional-saju"].match(/올해 세운/g)?.length,
+    1,
+  );
 });
 
 test("꾸밈 칸이 틀려도 결과지 전체는 통과하고 경고만 남긴다", () => {

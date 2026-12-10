@@ -1,4 +1,5 @@
 import type { AiSajuProductCharacterKey } from "@/lib/ai-saju/product-detail";
+import type { ReportVisualData } from "@/lib/ai-saju/report/visual-data";
 
 export type ReportCharacterKey = AiSajuProductCharacterKey;
 
@@ -47,10 +48,10 @@ export type ReportScreenData = {
   report: ReportDocument;
   monthCells: ReportMonthCell[] | null;
   quarterCells: ReportQuarterCell[] | null;
+  visuals: ReportVisualData | null;
 };
 
-export const reportReadingClass =
-  "wrap-anywhere text-[16px] leading-[26px] pc:text-[17px] pc:leading-7";
+export const reportReadingClass = "text-body break-keep wrap-anywhere";
 
 const seoulDate = new Intl.DateTimeFormat("en-US", {
   timeZone: "Asia/Seoul",
