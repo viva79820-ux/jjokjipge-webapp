@@ -36,3 +36,30 @@ html[data-ai-saju-field-focus="1"]
   [data-ai-saju-bottom-bar]:not(:focus-within) {
   transform: translateY(calc(100% + 4.5rem + env(safe-area-inset-bottom)));
 }
+
+/* 대화 질문 입력만. 훅의 터치 초점 표시가 켜져 있을 때 사이트 머리말과
+   그 자리(::before)를 함께 없앤다. 홈·다른 메뉴에는 이 표시가 없다. */
+html[data-ai-saju-field-focus="1"]
+  [data-app-shell]:has(
+    > main
+      [data-ai-saju-shell]:not([style*="display: none"]):not(
+        [style*="display:none"]
+      )
+      [data-chat-composer]:focus-within
+  )
+  > [data-site-header] {
+  display: none;
+}
+
+html[data-ai-saju-field-focus="1"]
+  [data-app-shell]:has(
+    > main
+      [data-ai-saju-shell]:not([style*="display: none"]):not(
+        [style*="display:none"]
+      )
+      [data-chat-composer]:focus-within
+  )::before {
+  display: none;
+  height: 0;
+  content: none;
+}

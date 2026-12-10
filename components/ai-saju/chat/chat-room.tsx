@@ -423,27 +423,41 @@ export function ChatRoom({
   useEffect(() => {
     if (!composerFocused) return;
     const shell = shellRef.current;
+    const list = listRef.current;
     const viewport = window.visualViewport;
+    // 아이폰은 입력 초점으로 문서를 밀어 머리말이 화면 밖으로 나간다.
+    // 그 높이만큼 다시 띄우면 빈 띠가 남으므로, 보이는 화면만 채우고 스크롤은 되돌린다.
+    const pinList = () => {
+      if (list) list.scrollTop = list.scrollHeight;
+    };
     const place = () => {
-      if (!shell || !viewport) return;
-      const header = document.querySelector("[data-site-header]");
-      const headerHeight =
-        header instanceof HTMLElement
-          ? header.getBoundingClientRect().height
-          : 108;
-      shell.style.top = `${viewport.offsetTop + headerHeight}px`;
-      shell.style.height = `${Math.max(0, viewport.height - headerHeight)}px`;
+      if (!shell) return;
+      const scrolling = document.scrollingElement ?? document.documentElement;
+      if (scrolling.scrollTop !== 0) scrolling.scrollTop = 0;
+      const top = viewport?.offsetTop ?? 0;
+      const height = viewport?.height ?? window.innerHeight;
+      const nextTop = `${top}px`;
+      const nextHeight = `${Math.max(0, height)}px`;
+      const resized =
+        shell.style.top !== nextTop || shell.style.height !== nextHeight;
+      shell.style.top = nextTop;
+      shell.style.height = nextHeight;
+      if (resized) pinList();
     };
     place();
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
+    window.addEventListener("scroll", place);
     return () => {
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
+      window.removeEventListener("scroll", place);
       if (shell) {
         shell.style.top = "";
         shell.style.height = "";
       }
+      pinList();
+      requestAnimationFrame(pinList);
     };
   }, [composerFocused]);
 
