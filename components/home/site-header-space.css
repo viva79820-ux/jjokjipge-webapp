@@ -1,6 +1,8 @@
-/* Keep the combined 60px header and 48px tabs in the flow while they stream. */
+/* Keep the combined 60px header and 48px tabs in the flow while they stream.
+   A hidden Activity page leaves this marker mounted and sets an inline style.
+   Only a marker that still has no style attribute should hold the slot open. */
 [data-app-shell]:not(:has(> [data-site-header])):has(
-    > main [data-site-header-space]
+    > main [data-site-header-space]:not([style])
   )::before {
   display: block;
   height: 6.75rem;

@@ -102,17 +102,9 @@ test("숨은 이전 페이지의 머리말 자리는 빈 띠가 되지 않는다
   const css = read("app/globals.css");
   const space = read("components/home/site-header-space.css");
   assert.match(space, /height:\s*6\.75rem/);
-  assert.match(css, /data-site-header-space/);
-  assert.match(css, /\[style\*="display: none"\]/);
-  assert.match(css, /\[style\*="display:none"\]/);
-  assert.match(css, /content:\s*none/);
-  const rule = css.slice(
-    css.indexOf("Hidden Activity pages"),
-    css.indexOf("[data-app-shell]:has(> [data-app-bar])"),
-  );
-  assert.match(rule, /display:\s*none/);
-  assert.match(rule, /height:\s*0/);
-  assert.equal(rule.includes("data-ai-saju-field-focus"), false);
+  assert.match(space, /data-site-header-space\]:not\(\[style\]\)/);
+  assert.equal(css.includes("data-site-header-space"), false);
+  assert.equal(space.includes('style*="display: none"'), false);
   assert.equal(space.includes("data-ai-saju-field-focus"), false);
 });
 
