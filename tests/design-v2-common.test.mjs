@@ -98,6 +98,24 @@ test("상단 탭은 지정 순서로 두고 넓으면 너비를 채우며 AI 사
   assert.equal(soon.includes("<form"), false);
 });
 
+test("숨은 이전 페이지의 머리말 자리는 빈 띠가 되지 않는다", () => {
+  const css = read("app/globals.css");
+  const space = read("components/home/site-header-space.css");
+  assert.match(space, /height:\s*6\.75rem/);
+  assert.match(css, /data-site-header-space/);
+  assert.match(css, /\[style\*="display: none"\]/);
+  assert.match(css, /\[style\*="display:none"\]/);
+  assert.match(css, /content:\s*none/);
+  const rule = css.slice(
+    css.indexOf("Hidden Activity pages"),
+    css.indexOf("[data-app-shell]:has(> [data-app-bar])"),
+  );
+  assert.match(rule, /display:\s*none/);
+  assert.match(rule, /height:\s*0/);
+  assert.equal(rule.includes("data-ai-saju-field-focus"), false);
+  assert.equal(space.includes("data-ai-saju-field-focus"), false);
+});
+
 test("키보드 포커스는 보이고 고정 막대 밖에 멈춘다", () => {
   const css = read("app/globals.css");
   const frame = read("lib/app-frame.ts");

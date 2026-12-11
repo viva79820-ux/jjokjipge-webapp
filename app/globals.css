@@ -73,6 +73,26 @@ html {
   scroll-padding-bottom: var(--site-bottom-inset);
 }
 
+/* The 6.75rem header slot (::before) only reserves space while the visible
+   page is still streaming its header. Hidden Activity pages keep the marker
+   and set inline display:none, which must not leave a band above screens
+   that omit the shared header. */
+html
+  [data-app-shell]:not(:has(> [data-site-header])):has(
+    > main [data-site-header-space]
+  ):not(
+    :has(
+      > main
+        [data-site-header-space]:not([style*="display: none"]):not(
+          [style*="display:none"]
+        )
+    )
+  )::before {
+  display: none;
+  height: 0;
+  content: none;
+}
+
 [data-app-shell]:has(> [data-app-bar]) > main {
   padding-bottom: var(--site-bottom-inset);
 }
