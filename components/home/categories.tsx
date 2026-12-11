@@ -1,5 +1,14 @@
 import Link from "next/link";
-import { Layers, Moon, PenLine, Sparkles, Store } from "lucide-react";
+import {
+  Hand,
+  Layers,
+  Moon,
+  PenLine,
+  RefreshCw,
+  ScanFace,
+  Sparkles,
+  Store,
+} from "lucide-react";
 
 const categories = [
   { key: "all", label: "전체", href: "/consult", icon: Sparkles },
@@ -11,6 +20,24 @@ const categories = [
     href: "/stores#store-prices",
     icon: PenLine,
   },
+  {
+    key: "rename",
+    label: "개명",
+    href: "/stores#store-prices",
+    icon: RefreshCw,
+  },
+  {
+    key: "physiognomy",
+    label: "관상",
+    href: "/stores#store-prices",
+    icon: ScanFace,
+  },
+  {
+    key: "palmistry",
+    label: "손금",
+    href: "/stores#store-prices",
+    icon: Hand,
+  },
   { key: "store", label: "매장", href: "/stores", icon: Store },
 ] as const;
 
@@ -19,7 +46,7 @@ const focus =
 
 export function HomeCategories() {
   return (
-    <section aria-label="상담 카테고리" className="grid grid-cols-5 gap-2">
+    <section aria-label="상담 카테고리" className="grid grid-cols-4 gap-2">
       {categories.map(({ key, label, href, icon: Icon }) => {
         const selected = key === "all";
         return (

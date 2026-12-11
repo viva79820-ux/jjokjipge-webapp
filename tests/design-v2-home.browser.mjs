@@ -646,6 +646,9 @@ try {
     ["tarot", "/consult?type=tarot"],
     ["saju", "/consult?type=saju"],
     ["naming", "/stores#store-prices"],
+    ["rename", "/stores#store-prices"],
+    ["physiognomy", "/stores#store-prices"],
+    ["palmistry", "/stores#store-prices"],
     ["store", "/stores"],
   ]);
   assert.equal(home.band, "/stores");
