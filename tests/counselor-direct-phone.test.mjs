@@ -27,7 +27,7 @@ function load(file, adapters = {}) {
 }
 
 const gayeonId = "25d711a6-c911-463a-ae71-fb9e389fd471";
-const cheongnamId = "db5580e4-cffb-4b0e-8bec-5d012c06f9f7";
+const unconfirmedId = "00000000-0000-4000-8000-000000000000";
 
 function phoneModule() {
   const config = load("../lib/site-config.ts");
@@ -55,11 +55,11 @@ test("가연 승인 번호만 직통으로 열고 대표번호와 구분한다",
     false,
   );
 
-  const cheongnam = phones.counselorDirectPhone(cheongnamId);
-  const missing = phones.counselorDirectCallCopy("청남", cheongnam);
-  assert.equal(cheongnam.status, "unconfirmed");
-  assert.equal(cheongnam.phone, undefined);
-  assert.equal(cheongnam.telHref, undefined);
+  const unconfirmed = phones.counselorDirectPhone(unconfirmedId);
+  const missing = phones.counselorDirectCallCopy("청남", unconfirmed);
+  assert.equal(unconfirmed.status, "unconfirmed");
+  assert.equal(unconfirmed.phone, undefined);
+  assert.equal(unconfirmed.telHref, undefined);
   assert.equal(missing.phone, null);
   assert.equal(missing.telHref, null);
   assert.match(missing.guidance, /대표 문의/);
