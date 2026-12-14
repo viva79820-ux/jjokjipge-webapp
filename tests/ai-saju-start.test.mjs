@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 
 function load(specifier, adapters = {}) {
   const cache = new Map();
@@ -284,7 +285,7 @@ test("입력값과 결과를 주소나 저장소에 넣지 않는다", () => {
 });
 
 test("미리보기 폼 이름은 서버 액션과 같다", () => {
-  const preview = read("lib/ai-saju/preview-actions.ts");
+  const preview = read("lib/ai-saju/preview-calculation.ts");
   const block = preview.match(/const formFields = \[([\s\S]*?)\] as const/);
   assert.ok(block);
   const fields = [...block[1].matchAll(/"([^"]+)"/g)].map((item) => item[1]);

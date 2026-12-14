@@ -3,6 +3,7 @@
 import { Info, Lock } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
+import { PreviewEmailRequest } from "@/components/ai-saju/email-request-form";
 import { Button } from "@/components/ui/button";
 import type {
   PreviewGlyph,
@@ -154,11 +155,15 @@ export function PreviewStep({
   characterName,
   preview,
   onPay,
+  memberEmail = "",
+  emailFields,
 }: {
   product: AiSajuProduct;
   characterName: string;
   preview: SajuPreview;
   onPay?: () => void;
+  memberEmail?: string;
+  emailFields: Record<string, string>;
 }) {
   const listPrice = listPriceLabel(product.listPrice);
   const salePrice = salePriceLabel(product.price);
@@ -304,6 +309,10 @@ export function PreviewStep({
           </button>
         ) : null}
       </section>
+      <PreviewEmailRequest
+        defaultEmail={memberEmail}
+        hiddenFields={emailFields}
+      />
       <section className="flex flex-col rounded-card border border-border bg-surface px-4 pt-4 pb-1">
         <h3
           className={

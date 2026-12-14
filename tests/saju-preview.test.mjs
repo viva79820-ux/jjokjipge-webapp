@@ -698,6 +698,7 @@ test("없는 날짜는 생년월일 오류 메시지를 돌려준다", async () 
 test("미리보기 파일은 DB와 로그를 부르지 않는다", () => {
   for (const path of [
     "../lib/ai-saju/preview-actions.ts",
+    "../lib/ai-saju/preview-calculation.ts",
     "../lib/ai-saju/preview-text.ts",
     "../lib/ai-saju/newyear-preview-copy.ts",
     "../lib/ai-saju/traditional-preview-copy.ts",

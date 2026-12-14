@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Phone } from "lucide-react";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
+import { ReportEmailRequest } from "@/components/ai-saju/email-request-form";
 import { ElementBars } from "@/components/ai-saju/start/element-bars";
 import {
   omitCounselorIntro,
@@ -128,9 +129,13 @@ function Overview({
 export function ReportScreen({
   view,
   characterName,
+  orderId,
+  memberEmail = "",
 }: {
   view: ReportScreenData;
   characterName: string;
+  orderId: string;
+  memberEmail?: string;
 }) {
   const expiry = formatReportExpiryDate(view.expiresAt);
   const paid = formatReportPaidDate(view.paidAt);
@@ -216,6 +221,7 @@ export function ReportScreen({
             전화상담 예약하기
           </Link>
         </section>
+        <ReportEmailRequest orderId={orderId} defaultEmail={memberEmail} />
       </main>
     </div>
   );
