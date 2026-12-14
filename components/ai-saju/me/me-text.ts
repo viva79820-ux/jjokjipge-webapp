@@ -67,6 +67,43 @@ export function formatExpiresDate(iso: string) {
   return `${parts.year}년 ${Number(parts.month)}월 ${Number(parts.day)}일`;
 }
 
+// 대화방 ChatRoomClient가 결제 방식을 넘기지 않을 때의 기본값과 같다.
+export const chatRoomPaymentMethod = "bank_transfer";
+
+export function showsMemberChatPassPurchase(input: {
+  isMember: boolean;
+  paymentMethod: string;
+  chatEnabled: boolean;
+}) {
+  return (
+    input.isMember &&
+    input.paymentMethod === chatRoomPaymentMethod &&
+    input.chatEnabled
+  );
+}
+
+export function showsGuestChatPassPrompt(input: {
+  isMember: boolean;
+  paymentMethod: string;
+  chatEnabled: boolean;
+}) {
+  return (
+    !input.isMember &&
+    input.paymentMethod === chatRoomPaymentMethod &&
+    input.chatEnabled
+  );
+}
+
+export function defaultChatPassCharacter(
+  recentKey: string | null | undefined,
+  keys: readonly string[],
+) {
+  if (typeof recentKey === "string" && keys.includes(recentKey)) {
+    return recentKey;
+  }
+  return keys[0] ?? null;
+}
+
 export function usablePassLabel(
   items: {
     status: string;

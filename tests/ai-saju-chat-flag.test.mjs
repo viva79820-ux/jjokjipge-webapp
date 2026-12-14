@@ -127,7 +127,19 @@ const characterPage = load("../app/(site)/ai-saju/chat/[character]/page.tsx", {
 });
 const chatPage = load("../app/(site)/ai-saju/chat/page.tsx", {
   navigation,
-  modules: { "@/lib/ai-saju/character-names": namesModule },
+  server: { connection: async () => {} },
+  modules: {
+    "@/lib/ai-saju/character-names": namesModule,
+    "@/lib/ai-saju/chat/pass-history": {
+      loadChatPassHistory: async () => ({ kind: "login" }),
+    },
+    "@/lib/ai-saju/chat/service": {
+      loadChatHistory: async () => ({ ok: true, reader: "none", items: [] }),
+    },
+    "@/components/ai-saju/chat/chat-pass-purchase-entry": {
+      ChatPassPurchaseEntry: () => null,
+    },
+  },
 });
 
 let historyLoads = 0;
@@ -395,11 +407,14 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
     roomLoads: 1,
   });
   assert.deepEqual(historyArgs, ["thread-id", 1]);
-  assert.deepEqual(await withFlags("1", "1", () => openHistory(undefined, "2")), {
-    opened: true,
-    loads: 1,
-    roomLoads: 0,
-  });
+  assert.deepEqual(
+    await withFlags("1", "1", () => openHistory(undefined, "2")),
+    {
+      opened: true,
+      loads: 1,
+      roomLoads: 0,
+    },
+  );
   assert.deepEqual(historyArgs, [2]);
   assert.deepEqual(
     await withFlags("1", "1", () => openHistory("thread-id", "3")),
@@ -410,10 +425,13 @@ test("대화 안내와 대화방 입장은 두 스위치로 갈린다", async ()
     },
   );
   assert.deepEqual(historyArgs, ["thread-id", 3]);
-  assert.deepEqual(await withFlags("1", "1", () => openHistory(undefined, "0")), {
-    opened: true,
-    loads: 0,
-    roomLoads: 0,
-  });
+  assert.deepEqual(
+    await withFlags("1", "1", () => openHistory(undefined, "0")),
+    {
+      opened: true,
+      loads: 0,
+      roomLoads: 0,
+    },
+  );
   assert.deepEqual(historyArgs, []);
 });

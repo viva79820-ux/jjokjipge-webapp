@@ -1,7 +1,15 @@
 import Image from "next/image";
 import Link from "next/link";
+import { Suspense } from "react";
 import { Info } from "lucide-react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { ChatPassPurchaseEntry } from "@/components/ai-saju/chat/chat-pass-purchase-entry";
+import {
+  chatRoomPaymentMethod,
+  defaultChatPassCharacter,
+  usablePassLabel,
+} from "@/components/ai-saju/me/me-text";
 import { Button } from "@/components/ui/button";
 import { introOnlyCharacters } from "@/components/ai-saju/characters/intro-only-characters";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
@@ -11,6 +19,13 @@ import {
   characterImageSrc,
 } from "@/components/ai-saju/shell/characters";
 import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
+import {
+  CHAT_CHARACTER_KEYS,
+  isSajuChatCharacterKey,
+  type SajuChatCharacterKey,
+} from "@/lib/ai-saju/chat/character-key";
+import { loadChatPassHistory } from "@/lib/ai-saju/chat/pass-history";
+import { loadChatHistory } from "@/lib/ai-saju/chat/service";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata, ResolvingMetadata } from "next";
@@ -61,6 +76,57 @@ export async function generateMetadata(
   };
 }
 
+async function recentMemberCharacter() {
+  const history = await loadChatHistory(1);
+  if (!history.ok || history.reader !== "member") return null;
+  return history.items[0]?.characterKey ?? null;
+}
+
+function pickedCharacter(recent: string | null): SajuChatCharacterKey {
+  const picked = defaultChatPassCharacter(recent, CHAT_CHARACTER_KEYS);
+  if (isSajuChatCharacterKey(picked)) return picked;
+  return CHAT_CHARACTER_KEYS[0];
+}
+
+async function ChatPassBanner({
+  characterNames,
+}: {
+  characterNames: Awaited<ReturnType<typeof getSajuCharacterNames>>;
+}) {
+  await connection();
+  const passes = await loadChatPassHistory();
+  const recent = passes.kind === "list" ? await recentMemberCharacter() : null;
+  const passEntry =
+    passes.kind === "login"
+      ? {
+          isMember: false as const,
+          passLabel: null,
+          characterKey: CHAT_CHARACTER_KEYS[0],
+        }
+      : passes.kind === "list"
+        ? {
+            isMember: true as const,
+            passLabel: usablePassLabel(passes.items),
+            characterKey: pickedCharacter(recent),
+          }
+        : null;
+  if (!passEntry) return null;
+  return (
+    <ChatPassPurchaseEntry
+      placement="banner"
+      isMember={passEntry.isMember}
+      paymentMethod={chatRoomPaymentMethod}
+      chatEnabled
+      passLabel={passEntry.passLabel}
+      characterKey={passEntry.characterKey}
+      characterOptions={CHAT_CHARACTER_KEYS.map((key) => ({
+        key,
+        name: characterNames[key],
+      }))}
+    />
+  );
+}
+
 export default async function AiSajuChatPage() {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   const chatOpen = isAiSajuChatEnabled();
@@ -70,6 +136,11 @@ export default async function AiSajuChatPage() {
       data-ai-saju-panel="chat"
       className="flex flex-col gap-3.5 px-4 py-5 @3xl/app:px-6"
     >
+      {chatOpen ? (
+        <Suspense fallback={null}>
+          <ChatPassBanner characterNames={characterNames} />
+        </Suspense>
+      ) : null}
       <div className="flex flex-col gap-1.5">
         <p className="text-caption font-extrabold text-brand">
           {chatOpen ? "대화" : "대화 · 준비 중"}

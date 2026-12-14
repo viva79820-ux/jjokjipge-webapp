@@ -13,15 +13,26 @@ import {
   savedBirthLabel,
   type SavedBirth,
 } from "@/components/ai-saju/birth-date-fields";
+import { ChatPassPurchaseEntry } from "@/components/ai-saju/chat/chat-pass-purchase-entry";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
+import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
 import { OrderList } from "./order-list";
 import {
   automaticReportPath,
   isLookupLockedMessage,
   listHeading,
   lookupLockMessage,
+  showsMemberChatPassPurchase,
 } from "./me-text";
+
+type ChatPassPurchase = {
+  isMember: boolean;
+  paymentMethod: string;
+  chatEnabled: boolean;
+  characterKey: SajuChatCharacterKey;
+  characterOptions: { key: SajuChatCharacterKey; name: string }[];
+};
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -30,11 +41,17 @@ const fieldClass = `h-13 w-full min-w-0 rounded-input border border-border bg-su
 
 function ChatTicket({
   passLabel,
+  purchase,
 }: {
   passLabel: { headline: string; hint: string } | null;
+  purchase: ChatPassPurchase | null;
 }) {
+  const canBuy = purchase ? showsMemberChatPassPurchase(purchase) : false;
   return (
-    <section className="flex flex-col gap-1 rounded-card border border-dashed border-border bg-surface px-4 py-3.5">
+    <section
+      data-chat-pass-ticket=""
+      className="flex flex-col gap-1 rounded-card border border-dashed border-border bg-surface px-4 py-3.5"
+    >
       <p className="text-body font-bold text-muted">대화 상담권</p>
       {passLabel ? (
         <>
@@ -43,11 +60,14 @@ function ChatTicket({
           </p>
           <p className="text-caption text-muted">{passLabel.hint}</p>
         </>
-      ) : (
+      ) : canBuy ? null : (
         <span>
           <Chip>준비 중</Chip>
         </span>
       )}
+      {purchase ? (
+        <ChatPassPurchaseEntry placement="button" {...purchase} />
+      ) : null}
     </section>
   );
 }
@@ -57,11 +77,13 @@ export function LookupForm({
   initialState = null,
   savedBirth = null,
   passLabel = null,
+  passPurchase = null,
 }: {
   phone: string;
   initialState?: SajuLookupState | null;
   savedBirth?: SavedBirth | null;
   passLabel?: { headline: string; hint: string } | null;
+  passPurchase?: ChatPassPurchase | null;
 }) {
   const [state, formAction, pending] = useActionState(
     lookupSajuOrders,
@@ -118,7 +140,8 @@ export function LookupForm({
           </div>
           <p className="text-body">{savedBirthLabel(savedBirth)}</p>
           <p className="text-caption text-muted">
-            상담사를 고른 뒤 새 정보를 입력하면 다음부터 그 정보로 채워져요. 기존 대화방은 그대로예요.
+            상담사를 고른 뒤 새 정보를 입력하면 다음부터 그 정보로 채워져요.
+            기존 대화방은 그대로예요.
           </p>
         </section>
       ) : null}
@@ -258,7 +281,9 @@ export function LookupForm({
           </div>
         </section>
       ) : null}
-      {!failure && !moving ? <ChatTicket passLabel={passLabel} /> : null}
+      {!failure && !moving ? (
+        <ChatTicket passLabel={passLabel} purchase={passPurchase} />
+      ) : null}
     </div>
   );
 }

@@ -2,9 +2,20 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { LookupForm } from "@/components/ai-saju/me/lookup-form";
-import { usablePassLabel } from "@/components/ai-saju/me/me-text";
+import {
+  chatRoomPaymentMethod,
+  defaultChatPassCharacter,
+  usablePassLabel,
+} from "@/components/ai-saju/me/me-text";
+import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
+import {
+  CHAT_CHARACTER_KEYS,
+  isSajuChatCharacterKey,
+  type SajuChatCharacterKey,
+} from "@/lib/ai-saju/chat/character-key";
 import { loadChatPassHistory } from "@/lib/ai-saju/chat/pass-history";
-import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import { loadChatHistory } from "@/lib/ai-saju/chat/service";
+import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { loadLatestMemberBirth } from "@/lib/ai-saju/latest-member-birth";
 import { getSajuMemberOrders } from "@/lib/ai-saju/lookup-actions";
 import { siteConfig } from "@/lib/site-config";
@@ -35,10 +46,23 @@ export default function AiSajuMePage() {
   );
 }
 
+async function recentMemberCharacter() {
+  const history = await loadChatHistory(1);
+  if (!history.ok || history.reader !== "member") return null;
+  return history.items[0]?.characterKey ?? null;
+}
+
+function pickedCharacter(recent: string | null): SajuChatCharacterKey {
+  const picked = defaultChatPassCharacter(recent, CHAT_CHARACTER_KEYS);
+  if (isSajuChatCharacterKey(picked)) return picked;
+  return CHAT_CHARACTER_KEYS[0];
+}
+
 async function OrderLookup() {
   await connection();
   const initialState = await getSajuMemberOrders();
   const member = initialState !== null;
+  const chatEnabled = isAiSajuChatEnabled();
   const [savedBirth, passLabel] = member
     ? await Promise.all([
         loadLatestMemberBirth(),
@@ -47,12 +71,30 @@ async function OrderLookup() {
         ),
       ])
     : [null, null];
+  const purchase =
+    member && chatEnabled
+      ? await Promise.all([getSajuCharacterNames(), recentMemberCharacter()])
+      : null;
   return (
     <LookupForm
       phone={siteConfig.phone}
       initialState={initialState}
       savedBirth={savedBirth}
       passLabel={passLabel}
+      passPurchase={
+        purchase
+          ? {
+              isMember: true,
+              paymentMethod: chatRoomPaymentMethod,
+              chatEnabled: true,
+              characterKey: pickedCharacter(purchase[1]),
+              characterOptions: CHAT_CHARACTER_KEYS.map((key) => ({
+                key,
+                name: purchase[0][key],
+              })),
+            }
+          : null
+      }
     />
   );
 }
