@@ -872,7 +872,7 @@ function MessageBubble({
           </p>
           <Link
             href="/consult"
-            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border border-brand bg-surface px-3.5 text-caption text-muted ${focus}`}
+            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border border-brand bg-surface px-3.5 text-label font-bold text-brand-deep ${focus}`}
           >
             전화상담 보기
           </Link>
