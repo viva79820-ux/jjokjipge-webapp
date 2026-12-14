@@ -1,4 +1,4 @@
-// 청남·가연 전화상담 상품의 가격 안내. 저장된 예약 금액과 같을 때만 보여 준다.
+// 전화상담 상품의 가격 안내. 상담사와 상관없이, 상품 이름이 맞고 저장된 판매가가 같을 때만 보여 준다.
 
 export const phoneConsultCounselorIds = {
   cheongnam: "db5580e4-cffb-4b0e-8bec-5d012c06f9f7",
@@ -6,8 +6,6 @@ export const phoneConsultCounselorIds = {
 } as const;
 
 export const phoneConsultTimeNote = "※개인상담샘에 따라 시간은 달라집니다";
-
-const counselorIds = new Set<string>(Object.values(phoneConsultCounselorIds));
 
 const percentOffers = [
   {
@@ -43,10 +41,9 @@ export function won(price: number) {
 }
 
 export function phoneConsultOffer(
-  counselorId: string,
+  _counselorId: string,
   product: { name: string; price: number },
 ): PhoneConsultOffer | null {
-  if (!counselorIds.has(counselorId)) return null;
   const offer = percentOffers.find((item) => item.name === product.name);
   if (!offer || product.price !== offer.salePrice) return null;
   return { kind: "percent", ...offer };
