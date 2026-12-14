@@ -85,6 +85,22 @@ test("가연 승인 번호만 직통으로 열고 대표번호와 구분한다",
   assert.equal(phones.directPhoneFromApproved(undefined).status, "unconfirmed");
 });
 
+test("문쌤과 신광 승인 번호를 직통으로 연다", () => {
+  const { phones } = phoneModule();
+  const moon = phones.counselorDirectPhone(
+    "75f08ddd-e1dc-4c6b-a162-81b8c6774557",
+  );
+  const singwang = phones.counselorDirectPhone(
+    "e3a86418-a1eb-4e17-a0ec-8624e8770916",
+  );
+  assert.equal(moon.status, "approved");
+  assert.equal(moon.phone, "010-5520-3969");
+  assert.equal(moon.telHref, "tel:01055203969");
+  assert.equal(singwang.status, "approved");
+  assert.equal(singwang.phone, "010-9667-7689");
+  assert.equal(singwang.telHref, "tel:01096677689");
+});
+
 test("상담사 상세 전화하기는 승인 번호만 쓰고 예약과 대표번호는 유지한다", () => {
   const page = read("app/(site)/consult/[id]/page.tsx");
   const call = read("components/counselor/direct-call.tsx");
