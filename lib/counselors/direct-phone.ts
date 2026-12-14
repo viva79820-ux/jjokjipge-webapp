@@ -4,6 +4,8 @@ import { siteConfig } from "@/lib/site-config";
 // 공개 상세 주소(/consult/아이디)에 승인된 직통 번호만 둔다.
 const approvedCounselorPhones: Record<string, string> = {
   "25d711a6-c911-463a-ae71-fb9e389fd471": "010-2285-5475",
+  "75f08ddd-e1dc-4c6b-a162-81b8c6774557": "010-5520-3969",
+  "e3a86418-a1eb-4e17-a0ec-8624e8770916": "010-9667-7689",
 };
 
 const temporaryRepresentativeDigits = "01000000000";
