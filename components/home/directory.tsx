@@ -5,7 +5,11 @@ import Link from "next/link";
 import { Phone } from "lucide-react";
 import type { Counselor } from "@/lib/data/counselors";
 import { consultPriceLabel } from "@/lib/counselors/display";
-import { counselorHeading, displayChips } from "@/lib/counselors/rules";
+import {
+  compactChips,
+  counselorHeading,
+  displayChips,
+} from "@/lib/counselors/rules";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { CounselorName } from "@/components/counselor/name";
@@ -96,6 +100,7 @@ function HomeDirectoryList({
 
 function DirectoryCard({ counselor }: { counselor: Counselor }) {
   const href = `/consult/${counselor.id}`;
+  const { visible, hiddenCount } = compactChips(displayChips(counselor), 4);
   const heading = counselorHeading(counselor.name);
   const price = consultPriceLabel(counselor.products);
   const storeName = counselor.storeName.trim();
@@ -131,11 +136,19 @@ function DirectoryCard({ counselor }: { counselor: Counselor }) {
           <p className="text-fine wrap-anywhere text-muted">{storeName}</p>
         ) : null}
         <div className="mt-1 flex min-w-0 max-w-full flex-wrap gap-1">
-          {displayChips(counselor).map((tag, index) => (
+          {visible.map((tag, index) => (
             <Chip key={tag} primary={index === 0}>
               {tag}
             </Chip>
           ))}
+          {hiddenCount > 0 ? (
+            <span
+              aria-label={`외 ${hiddenCount}개`}
+              className="inline-flex min-h-6 max-w-full items-center rounded-full bg-brand-soft px-2.25 py-1 text-fine font-semibold wrap-anywhere text-muted"
+            >
+              +{hiddenCount}
+            </span>
+          ) : null}
         </div>
         {price ? (
           <p className="text-label font-extrabold wrap-anywhere text-pink">

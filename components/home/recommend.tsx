@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { DragRow } from "@/components/ui/drag-row";
 import type { Counselor } from "@/lib/data/counselors";
-import { displayChips } from "@/lib/counselors/rules";
+import { compactChips, displayChips } from "@/lib/counselors/rules";
 import { Chip } from "@/components/ui/chip";
 import { CounselorName } from "@/components/counselor/name";
 import { CounselorPhoto } from "@/components/counselor/photo";
@@ -65,6 +65,7 @@ export function HomeRecommend({
 }
 
 function RecommendCard({ counselor }: { counselor: Counselor }) {
+  const { visible, hiddenCount } = compactChips(displayChips(counselor), 3);
   return (
     <Link
       href={`/consult/${counselor.id}`}
@@ -88,11 +89,19 @@ function RecommendCard({ counselor }: { counselor: Counselor }) {
           <RepresentativeBadge counselorId={counselor.id} tone="brand" />
         </p>
         <div className="flex min-w-0 max-w-full flex-wrap gap-1">
-          {displayChips(counselor).map((tag, index) => (
+          {visible.map((tag, index) => (
             <Chip key={tag} primary={index === 0}>
               {tag}
             </Chip>
           ))}
+          {hiddenCount > 0 ? (
+            <span
+              aria-label={`외 ${hiddenCount}개`}
+              className="inline-flex min-h-6 max-w-full items-center rounded-full bg-brand-soft px-2.25 py-1 text-fine font-semibold wrap-anywhere text-muted"
+            >
+              +{hiddenCount}
+            </span>
+          ) : null}
         </div>
       </div>
     </Link>

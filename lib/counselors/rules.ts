@@ -300,6 +300,11 @@ export function displayChips(input: {
   for (const tag of input.tags) add(tag);
   return chips;
 }
+export function compactChips(chips: readonly string[], max: number) {
+  const count = Number.isFinite(max) ? Math.max(0, Math.floor(max)) : 0;
+  const visible = chips.slice(0, count);
+  return { visible, hiddenCount: chips.length - visible.length };
+}
 export function consultFieldParam(type: string | string[] | undefined) {
   return type === "tarot" || type === "saju" ? type : "all";
 }
