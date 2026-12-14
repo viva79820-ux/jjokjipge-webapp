@@ -14,6 +14,7 @@ import { RepresentativeBadge } from "@/components/counselor/representative-badge
 import { CounselorPhoto } from "@/components/counselor/photo";
 import { CounselorDetailFrame } from "@/components/counselor/counselor-detail-frame";
 import { CounselorDirectCall } from "@/components/counselor/direct-call";
+import { CounselorIntroText } from "@/components/counselor/counselor-intro-text";
 import { CounselorMenu } from "@/components/counselor/counselor-menu";
 import {
   CounselorDetailHeader,
@@ -111,6 +112,12 @@ async function CounselorContent({ params }: Props) {
           <p className="text-body wrap-anywhere whitespace-pre-wrap">{intro}</p>
         ) : null}
       </section>
+      {description ? (
+        <section className="min-w-0 px-4 pt-7 @3xl/app:px-6">
+          <h2 className="mb-3 text-title font-bold">소개</h2>
+          <CounselorIntroText description={description} />
+        </section>
+      ) : null}
       {careers.length > 0 && (
         <section className="min-w-0 px-4 pt-7 @3xl/app:px-6">
           <h2 className="mb-3 text-title font-bold">경력</h2>
@@ -133,14 +140,6 @@ async function CounselorContent({ params }: Props) {
           </ul>
         </section>
       )}
-      {description ? (
-        <section className="min-w-0 px-4 pt-7 @3xl/app:px-6">
-          <h2 className="mb-3 text-title font-bold">소개</h2>
-          <p className="text-body wrap-anywhere whitespace-pre-wrap">
-            {description}
-          </p>
-        </section>
-      ) : null}
       <CounselorMenu counselorId={counselor.id} products={counselor.products} />
       <section className="px-4 pt-7 @3xl/app:px-6">
         <div className="flex flex-col gap-2 rounded-card bg-brand-soft p-4 text-brand-deep">
