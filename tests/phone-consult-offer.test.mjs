@@ -150,10 +150,25 @@ test("할인 안내는 저장된 판매가와 같을 때만 20%로 붙는다", (
       null,
     );
   }
+  const otherPersonal = phoneConsultOffer(otherCounselor, {
+    name: "1인사주",
+    price: 24000,
+  });
+  assert.equal(otherPersonal?.kind, "percent");
+  assert.equal(otherPersonal.listPrice, 30000);
+  assert.equal(otherPersonal.salePrice, 24000);
+  assert.equal(otherPersonal.percent, 20);
   assert.equal(
-    phoneConsultOffer(otherCounselor, { name: "1인사주", price: 24000 }),
+    phoneConsultOffer(otherCounselor, { name: "1인사주", price: 30000 }),
     null,
   );
+  const otherPayable = phoneConsultPriceView(otherCounselor, {
+    name: "1인사주",
+    price: 24000,
+  });
+  assert.equal(otherPayable.payable, 24000);
+  assert.equal(otherPayable.payableLabel, "24,000원");
+  assert.equal(otherPayable.offer.salePrice, otherPayable.payable);
   assert.equal(
     phoneConsultOffer(cheongnam, { name: "1인 사주", price: 24000 }),
     null,
