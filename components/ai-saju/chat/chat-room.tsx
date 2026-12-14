@@ -399,6 +399,12 @@ export function ChatRoom({
     suggestedQuestions.length > 0;
   const lockedAnswer = messages.some((message) => message.locked);
   const lowPass = showsLowPass(state, passRemaining);
+  let lastOpenAnswerId: string | null = null;
+  for (const message of messages) {
+    if (message.role === "assistant" && !message.locked) {
+      lastOpenAnswerId = message.id;
+    }
+  }
 
   function updateDraft(value: string) {
     onDraftChange?.(value);
@@ -408,6 +414,14 @@ export function ChatRoom({
   function send(text: string) {
     if (!asking || !onSubmit || !text.trim()) return;
     onSubmit(text);
+  }
+
+  function askSuggestion(question: string) {
+    if (onSuggestedQuestion) {
+      onSuggestedQuestion(question);
+      return;
+    }
+    send(question);
   }
 
   useEffect(() => {
@@ -595,6 +609,11 @@ export function ChatRoom({
           isMember={isMember}
           loginHref={loginHref}
           purchase={purchase}
+          asking={asking}
+          readOnly={readOnly}
+          onAskSuggestion={askSuggestion}
+          lastOpenAnswerId={lastOpenAnswerId}
+          pendingQuestion={pendingQuestion}
         />
         {pendingQuestion ? (
           <PendingExchange
@@ -656,12 +675,22 @@ function Messages({
   isMember,
   loginHref,
   purchase,
+  asking,
+  readOnly,
+  onAskSuggestion,
+  lastOpenAnswerId,
+  pendingQuestion,
 }: {
   avatar: ReactNode;
   messages: ChatMessageView[];
   isMember: boolean;
   loginHref: string;
   purchase?: PassPurchase;
+  asking: boolean;
+  readOnly: boolean;
+  onAskSuggestion: (question: string) => void;
+  lastOpenAnswerId: string | null;
+  pendingQuestion: string | null;
 }) {
   return (
     <>
@@ -673,6 +702,11 @@ function Messages({
           isMember={isMember}
           loginHref={loginHref}
           purchase={purchase}
+          asking={asking}
+          readOnly={readOnly}
+          onAskSuggestion={onAskSuggestion}
+          isLastAnswer={message.id === lastOpenAnswerId}
+          pendingQuestion={pendingQuestion}
         />
       ))}
     </>
@@ -712,12 +746,22 @@ function MessageBubble({
   isMember,
   loginHref,
   purchase,
+  asking,
+  readOnly,
+  onAskSuggestion,
+  isLastAnswer,
+  pendingQuestion,
 }: {
   avatar: ReactNode;
   message: ChatMessageView;
   isMember: boolean;
   loginHref: string;
   purchase?: PassPurchase;
+  asking: boolean;
+  readOnly: boolean;
+  onAskSuggestion: (question: string) => void;
+  isLastAnswer: boolean;
+  pendingQuestion: string | null;
 }) {
   if (message.role === "user") {
     const text = filled(message.text);
@@ -759,45 +803,80 @@ function MessageBubble({
   const suggestions = (message.suggestedQuestions ?? []).filter(
     (item) => item.trim().length > 0,
   );
+  const showConsult = isLastAnswer && !pendingQuestion;
   if (
     !conclusion &&
     details.length === 0 &&
     !plain &&
-    suggestions.length === 0
+    suggestions.length === 0 &&
+    !showConsult
   ) {
     return null;
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-start gap-2">
-        {avatar}
-        <div className="min-w-0 max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body">
-          {conclusion ? <p className="font-extrabold">{conclusion}</p> : null}
-          {details.map((part, index) => (
-            <p key={`${index}-${part}`} className="mt-2">
-              {part}
-            </p>
-          ))}
-          {plain ? (
-            <p
-              className={conclusion || details.length > 0 ? "mt-2" : undefined}
-            >
-              {plain}
-            </p>
-          ) : null}
+      {conclusion || details.length > 0 || plain ? (
+        <div className="flex items-start gap-2">
+          {avatar}
+          <div className="min-w-0 max-w-[84%] rounded-[4px_18px_18px_18px] border border-border bg-surface px-3.5 py-2.5 text-body">
+            {conclusion ? <p className="font-extrabold">{conclusion}</p> : null}
+            {details.map((part, index) => (
+              <p key={`${index}-${part}`} className="mt-2">
+                {part}
+              </p>
+            ))}
+            {plain ? (
+              <p
+                className={
+                  conclusion || details.length > 0 ? "mt-2" : undefined
+                }
+              >
+                {plain}
+              </p>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
       {suggestions.length > 0 ? (
-        <ul className="ml-10 flex flex-wrap gap-2">
-          {suggestions.map((question) => (
-            <li
-              key={question}
-              className="inline-flex min-h-6 items-center rounded-full bg-brand-soft px-2.5 text-fine font-semibold text-brand-deep"
-            >
-              {question}
-            </li>
-          ))}
-        </ul>
+        readOnly ? (
+          <ul className="ml-10 flex flex-wrap gap-2">
+            {suggestions.map((question) => (
+              <li
+                key={question}
+                className="inline-flex min-h-6 items-center rounded-full bg-brand-soft px-2.5 text-fine font-semibold text-brand-deep"
+              >
+                {question}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="ml-10 flex flex-wrap gap-2">
+            {suggestions.map((question) => (
+              <button
+                key={question}
+                type="button"
+                disabled={!asking}
+                onClick={() => onAskSuggestion(question)}
+                className={`inline-flex min-h-11 items-center px-3.5 text-label font-bold rounded-full border border-brand bg-surface text-brand-deep cursor-pointer disabled:cursor-not-allowed disabled:border-border disabled:text-muted disabled:opacity-100 ${focus}`}
+              >
+                {question}
+              </button>
+            ))}
+          </div>
+        )
+      ) : null}
+      {showConsult ? (
+        <div className="ml-10 flex flex-wrap items-center gap-2">
+          <p className="w-max max-w-full text-caption text-muted">
+            더 자세한 상담을 원하시면 전문 선생님과 직접 이야기해 보세요.
+          </p>
+          <Link
+            href="/consult"
+            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border border-brand bg-surface px-3.5 text-caption text-muted ${focus}`}
+          >
+            전화상담 보기
+          </Link>
+        </div>
       ) : null}
     </div>
   );
