@@ -986,7 +986,7 @@ test("login returns a document destination only for enhanced registered chat roo
 
     for (const [next, expected] of [
       ["/mypage/reviews/new", "/mypage/reviews/new"],
-      ["/ai-saju/chat", "/mypage"],
+      ["/ai-saju/chat", "/ai-saju/chat"],
       ["/ai-saju/chat/unknown", "/mypage"],
       ["/ai-saju/chat/mago?foo=1", "/mypage"],
       ["https://example.invalid/ai-saju/chat/mago", "/mypage"],
@@ -1801,8 +1801,16 @@ test("member redirects allow only exact paths for registered chat rooms", () => 
     assert.equal(safeNext(room, fallback), room);
   }
 
+  assert.equal(safeNext("/ai-saju/chat", fallback), "/ai-saju/chat");
   for (const path of [
-    "/ai-saju/chat",
+    "https://evil.example/ai-saju/chat",
+    "//ai-saju/chat",
+    "/ai-saju/chatX",
+    "/ai-saju/chat/",
+    "/ai-saju/chat?next=/mypage",
+    "/ai-saju/chat#room",
+    "/ai-saju/chat?",
+    "/ai-saju/chat#",
     "/ai-saju/chat/unknown",
     "/ai-saju/chat/history",
     "/ai-saju/chat/pay/return",
