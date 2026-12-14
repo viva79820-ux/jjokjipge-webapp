@@ -122,6 +122,10 @@ test("상담사 상세 전화하기는 승인 번호만 쓰고 예약과 대표�
   assert.equal(call.includes("010-2285-5475"), false);
   assert.equal(call.includes("0507-1498-0232"), false);
   assert.match(call, /href=\{copy\.telHref\}/);
+  assert.match(call, /data-counselor-call-link/);
+  assert.match(call, /pc:hidden/);
+  assert.match(call, /hidden text-label text-muted pc:block/);
+  assert.match(call, /PC에서는 휴대폰으로 위 번호에 전화해 주세요\./);
   assert.match(call, /data-counselor-call="unconfirmed"/);
   assert.match(call, /data-counselor-call="approved"/);
   assert.match(menu, /전화상담 예약하기/);

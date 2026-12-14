@@ -48,6 +48,9 @@ test("하단 전화하기는 모달을 열고 전화 연결에서만 대표번�
   assert.match(bottom, /\{siteConfig\.phone\}/);
   assert.match(bottom, />\s*닫기\s*</);
   assert.match(bottom, />\s*전화 연결\s*</);
+  assert.match(bottom, /pc:hidden/);
+  assert.match(bottom, /hidden text-label text-muted pc:block/);
+  assert.match(bottom, /PC에서는 휴대폰으로 위 번호에 전화해 주세요\./);
   assert.match(bottom, /href=\{representativeCallHref\}/);
   assert.match(
     bottom,

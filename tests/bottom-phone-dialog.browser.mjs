@@ -1,7 +1,7 @@
 // Isolated fixture only. No real Supabase credentials or resources.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { rmSync } from "node:fs";
 import {
   browser,
@@ -74,16 +74,23 @@ let app;
 let chrome;
 try {
   rmSync(".next", { recursive: true, force: true });
-  const build = spawnSync(
+  const build = spawn(
     process.execPath,
     ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
+    { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
   );
-  assert.equal(
-    build.status,
-    0,
-    `next build failed\n${build.stdout || ""}\n${build.stderr || ""}`,
-  );
+  let buildLog = "";
+  build.stdout.on("data", (chunk) => {
+    buildLog += chunk;
+  });
+  build.stderr.on("data", (chunk) => {
+    buildLog += chunk;
+  });
+  const buildStatus = await new Promise((done, reject) => {
+    build.once("error", reject);
+    build.once("close", done);
+  });
+  assert.equal(buildStatus, 0, `next build failed\n${buildLog}`);
   app = server(port, env);
   await until(async () => {
     try {
@@ -97,28 +104,31 @@ try {
   const go = async (path) => {
     await chrome.go(`${base}${path}`);
   };
-  const emulate = async ({ width, height, fine }) => {
+  const emulate = async ({ width, height, fine, hasTouch, isMobile }) => {
     await chrome.call("Emulation.setDeviceMetricsOverride", {
       width,
       height,
       deviceScaleFactor: 1,
-      mobile: !fine,
+      mobile: isMobile,
     });
     await chrome.call("Emulation.setTouchEmulationEnabled", {
-      enabled: !fine,
-      maxTouchPoints: fine ? 1 : 5,
+      enabled: hasTouch,
+      maxTouchPoints: hasTouch ? 5 : 1,
     });
     await chrome.call("Emulation.setEmulatedMedia", {
-      media: "screen",
-      features: fine
-        ? [
-            { name: "hover", value: "hover" },
-            { name: "pointer", value: "fine" },
-          ]
-        : [
-            { name: "hover", value: "none" },
-            { name: "pointer", value: "coarse" },
-          ],
+      media: fine === undefined ? "" : "screen",
+      features:
+        fine === undefined
+          ? []
+          : fine
+            ? [
+                { name: "hover", value: "hover" },
+                { name: "pointer", value: "fine" },
+              ]
+            : [
+                { name: "hover", value: "none" },
+                { name: "pointer", value: "coarse" },
+              ],
     });
     await delay(200);
   };
@@ -209,8 +219,13 @@ try {
           height: control.height,
           left: control.left,
           right: control.right,
+          visible: node.checkVisibility(),
         };
       });
+      const paragraphs = [...dialog.querySelectorAll("p")].map((node) => ({
+        text: node.textContent.trim(),
+        visible: node.checkVisibility(),
+      }));
       const navTels = document.querySelectorAll(
         'nav[aria-label="하단 메뉴"] a[href^="tel:"]',
       ).length;
@@ -219,6 +234,8 @@ try {
         title: dialog.querySelector("h2")?.textContent.trim() ?? "",
         body: dialog.querySelector("p")?.textContent.trim() ?? "",
         href: link?.getAttribute("href") ?? "",
+        linkVisible: link ? link.checkVisibility() : false,
+        paragraphs,
         controls,
         navTels,
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -253,24 +270,55 @@ try {
         hrefs: [...bar.querySelectorAll("a")].map((link) => link.getAttribute("href")),
       };
     })()`);
+  const callGuide = "PC에서는 휴대폰으로 위 번호에 전화해 주세요.";
   const assertDialog = (state) => {
     assert.equal(state.open, true);
     assert.equal(state.title, "쪽집게천사에 전화하기");
     assert.equal(state.body, "0507-1498-0232");
     assert.equal(state.href, "tel:050714980232");
+    assert.equal(state.linkVisible, true);
     assert.equal(state.navTels, 0);
     assert.equal(state.overflow, false);
     assert.equal(state.inside, true);
+    assert.equal(
+      state.paragraphs.find((item) => item.text === callGuide)?.visible,
+      false,
+    );
     assert.deepEqual(
       state.controls.map((control) => control.text),
       ["닫기", "전화 연결"],
     );
     assert.equal(state.controls[1].href, "tel:050714980232");
+    assert.equal(state.controls[1].visible, true);
     for (const control of state.controls) {
       assert.ok(control.height >= 44, JSON.stringify(control));
       assert.ok(control.left >= -1, JSON.stringify(control));
       assert.ok(control.right <= 2000, JSON.stringify(control));
     }
+  };
+  const assertMouseDialog = (state) => {
+    assert.equal(state.open, true);
+    assert.equal(state.title, "쪽집게천사에 전화하기");
+    assert.equal(state.body, "0507-1498-0232");
+    assert.equal(state.href, "tel:050714980232");
+    assert.equal(state.linkVisible, false);
+    assert.equal(state.navTels, 0);
+    assert.equal(state.overflow, false);
+    assert.equal(state.inside, true);
+    assert.equal(
+      state.paragraphs.find((item) => item.text === "0507-1498-0232")?.visible,
+      true,
+    );
+    assert.equal(
+      state.paragraphs.find((item) => item.text === callGuide)?.visible,
+      true,
+    );
+    const close = state.controls.find((control) => control.text === "닫기");
+    const call = state.controls.find((control) => control.text === "전화 연결");
+    assert.equal(close?.visible, true);
+    assert.ok(close.height >= 44, JSON.stringify(close));
+    assert.equal(call?.visible, false);
+    assert.equal(call?.href, "tel:050714980232");
   };
   const closeWithEscape = async () => {
     await press("Escape", "Escape", 27);
@@ -320,9 +368,33 @@ try {
   };
 
   const viewports = [
-    { name: "360", width: 360, height: 800, fine: false, app: 360 },
-    { name: "390", width: 390, height: 844, fine: false, app: 390 },
-    { name: "pc", width: 1280, height: 900, fine: true, app: 560 },
+    {
+      name: "360",
+      width: 360,
+      height: 800,
+      fine: false,
+      hasTouch: true,
+      isMobile: true,
+      app: 360,
+    },
+    {
+      name: "390",
+      width: 390,
+      height: 844,
+      fine: false,
+      hasTouch: true,
+      isMobile: true,
+      app: 390,
+    },
+    {
+      name: "pc",
+      width: 1280,
+      height: 900,
+      fine: true,
+      hasTouch: false,
+      isMobile: false,
+      app: 560,
+    },
   ];
   for (const viewport of viewports) {
     await emulate(viewport);
@@ -363,14 +435,18 @@ try {
 
     await openDialog(viewport.fine);
     const opened = await dialogState();
-    assertDialog(opened);
+    if (viewport.hasTouch && viewport.isMobile) assertDialog(opened);
+    else assertMouseDialog(opened);
     assert.equal(opened.app, viewport.app, viewport.name);
     assert.equal(opened.fine, viewport.fine, viewport.name);
     for (const control of opened.controls) {
+      if (!control.visible) continue;
       assert.ok(control.right <= viewport.width + 1, JSON.stringify(control));
     }
-    await activateCall();
-    assert.equal(await evaluate("location.pathname"), "/");
+    if (viewport.hasTouch && viewport.isMobile) {
+      await activateCall();
+      assert.equal(await evaluate("location.pathname"), "/");
+    }
     await closeWithEscape();
     const afterEscape = await phoneShape();
     assert.equal(afterEscape.expanded, "false");
@@ -438,6 +514,27 @@ try {
       viewport.name,
     );
   }
+
+  await emulate({
+    width: 1280,
+    height: 900,
+    hasTouch: false,
+    isMobile: false,
+  });
+  await go("/");
+  await waitPhone();
+  assert.equal(
+    await evaluate(
+      'matchMedia("(hover: hover) and (pointer: fine)").matches',
+    ),
+    true,
+    "default mouse",
+  );
+  await openDialog(true);
+  const mouseDefault = await dialogState();
+  assertMouseDialog(mouseDefault);
+  assert.equal(mouseDefault.fine, true, "default mouse");
+  await closeWithEscape();
 
   await emulate(viewports[1]);
   await go("/stores");

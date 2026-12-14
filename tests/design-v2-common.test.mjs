@@ -139,6 +139,9 @@ test("하단 탭 동작과 PC 560px 틀은 유지된다", () => {
   }
   assert.match(bottom, /쪽집게천사에 전화하기/);
   assert.match(bottom, /전화 연결/);
+  assert.match(bottom, /pc:hidden/);
+  assert.match(bottom, /hidden text-label text-muted pc:block/);
+  assert.match(bottom, /PC에서는 휴대폰으로 위 번호에 전화해 주세요\./);
   assert.match(bottom, /닫기/);
   assert.match(bottom, /tel:\$\{siteConfig\.phone\.replace\(\/\\D\/g, ""\)\}/);
   assert.equal(bottom.includes("href: `tel:${siteConfig.phone}`"), false);
