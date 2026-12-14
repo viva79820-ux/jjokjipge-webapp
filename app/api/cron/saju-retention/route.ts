@@ -16,6 +16,8 @@ const chatCountKeys = [
   "free_attempts_deleted",
 ] as const;
 
+const emailSendRetentionMs = 24 * 60 * 60 * 1000;
+
 type AdminClient = ReturnType<typeof createAdminClient>;
 
 function quiet(status: number) {
@@ -88,6 +90,18 @@ function orderConsultCutoff(now: Date) {
   return new Date(seoul.getTime() - seoulOffsetMs).toISOString();
 }
 
+async function purgeEmailSends(admin: AdminClient, now: Date) {
+  const { error } = await admin
+    .from("saju_email_sends")
+    .delete()
+    .lt(
+      "created_at",
+      new Date(now.getTime() - emailSendRetentionMs).toISOString(),
+    );
+  if (error) throw error;
+  return true;
+}
+
 async function purgeOrderConsultRequests(admin: AdminClient, now: Date) {
   const { data, error } = await admin.rpc("purge_order_consult_requests", {
     p_before: orderConsultCutoff(now),
@@ -136,6 +150,9 @@ export async function GET(request: Request) {
   const deleted = await runPurge("purge_order_consult_requests", () =>
     purgeOrderConsultRequests(admin, now),
   );
+  const emailPurged = await runPurge("purge_saju_email_sends", () =>
+    purgeEmailSends(admin, now),
+  );
 
   const counts = { ...reportCounts, ...chatCounts };
   if (reportCounts || deleted !== null) {
@@ -149,6 +166,7 @@ export async function GET(request: Request) {
   if (!reportCounts) return quiet(500);
   if (!chatCounts) return chatFailed();
   if (deleted === null) return quiet(500);
+  if (emailPurged === null) return quiet(500);
   return NextResponse.json(counts, {
     headers: { "Cache-Control": "no-store" },
   });

@@ -92,6 +92,9 @@ NextResponse.json = (data, init = {}) => {
 const rpcState = {
   clients: 0,
   calls: [],
+  deletes: [],
+  deleteResult: { error: null },
+  deleteExplode: null,
   result: { data: null, error: null },
   byName: null,
   explode: null,
@@ -111,6 +114,21 @@ function createRpcClient() {
       }
       return Promise.resolve(rpcState.byName?.[name] ?? rpcState.result);
     },
+    from(table) {
+      const api = {
+        delete() {
+          return api;
+        },
+        lt(column, value) {
+          rpcState.deletes.push({ table, column, value });
+          if (rpcState.deleteExplode) {
+            return Promise.reject(rpcState.deleteExplode);
+          }
+          return Promise.resolve(rpcState.deleteResult);
+        },
+      };
+      return api;
+    },
   };
 }
 
@@ -122,6 +140,9 @@ const { GET } = loadTree("../app/api/cron/saju-retention/route.ts", {
 function resetRpc(result = { data: null, error: null }) {
   rpcState.clients = 0;
   rpcState.calls = [];
+  rpcState.deletes = [];
+  rpcState.deleteResult = { error: null };
+  rpcState.deleteExplode = null;
   rpcState.result = result;
   rpcState.byName = null;
   rpcState.explode = null;
@@ -531,6 +552,107 @@ test("대화와 타로 파기가 모두 실패하면 두 오류 코드와 결과
       ["info", "saju_retention_purge", reportCounts],
     ]);
     assertNoPersonal(logged);
+  } finally {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  }
+});
+
+test("24시간이 지난 이메일 발송 기록을 지우고 실패하면 코드만 남긴다", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date"],
+    now: new Date("2026-12-14T15:00:00.000Z"),
+  });
+  const previous = process.env.CRON_SECRET;
+  process.env.CRON_SECRET = cronValue;
+  const url = "http://localhost/api/cron/saju-retention";
+  const header = { authorization: `Bearer ${cronValue}` };
+  const ready = {
+    purge_saju_retention: reportPayload(),
+    purge_saju_chat_retention: { data: chatCounts, error: null },
+    purge_order_consult_requests: { data: 0, error: null },
+  };
+  try {
+    resetRpc();
+    const denied = await GET(new Request(url));
+    assert.equal(denied.status, 401);
+    assert.equal(rpcState.clients, 0);
+    assert.equal(rpcState.deletes.length, 0);
+
+    resetRpc();
+    rpcState.byName = ready;
+    const ok = await capture(() => GET(new Request(url, { headers: header })));
+    assert.equal(ok.result.status, 200);
+    assert.deepEqual(Object.keys(ok.result.data), responseKeys);
+    assert.equal("email_sends_deleted" in ok.result.data, false);
+    assert.deepEqual(rpcState.deletes, [
+      {
+        table: "saju_email_sends",
+        column: "created_at",
+        value: "2026-12-13T15:00:00.000Z",
+      },
+    ]);
+    assert.deepEqual(ok.logged, [
+      [
+        "info",
+        "saju_retention_purge",
+        { ...reportCounts, ...chatCounts, order_consult_requests_deleted: 0 },
+      ],
+    ]);
+    assert.match(
+      read("lib/ai-saju/email-send.ts"),
+      /\.from\(sendTable\)\s*\.delete\(\)\s*\.lt\("created_at", isoBefore\(now, dayMs\)\)/,
+    );
+
+    for (const [payload, code] of [
+      [
+        { error: { code: "42501", message: "guest@example.com 홍길동" } },
+        "42501",
+      ],
+      [null, "failed"],
+    ]) {
+      resetRpc();
+      rpcState.byName = ready;
+      if (payload) rpcState.deleteResult = payload;
+      else rpcState.deleteExplode = new Error("010-9999-0000 birth 1990");
+      const failed = await capture(() =>
+        GET(new Request(url, { headers: header })),
+      );
+      assert.equal(failed.result.status, 500);
+      assert.equal(failed.result.body, null);
+      assert.equal(failed.result.headers["Cache-Control"], "no-store");
+      assert.deepEqual(
+        rpcState.calls.map((call) => call.name),
+        [
+          "purge_saju_retention",
+          "purge_saju_chat_retention",
+          "purge_order_consult_requests",
+        ],
+      );
+      assert.equal(rpcState.deletes.length, 1);
+      assert.deepEqual(failed.logged, [
+        [
+          "error",
+          "saju_retention_purge_failed",
+          "purge_saju_email_sends",
+          code,
+        ],
+        [
+          "info",
+          "saju_retention_purge",
+          {
+            ...reportCounts,
+            ...chatCounts,
+            order_consult_requests_deleted: 0,
+          },
+        ],
+      ]);
+      assertNoPersonal(failed.logged);
+      assert.equal(
+        JSON.stringify(failed.logged).includes("guest@example.com"),
+        false,
+      );
+    }
   } finally {
     if (previous === undefined) delete process.env.CRON_SECRET;
     else process.env.CRON_SECRET = previous;

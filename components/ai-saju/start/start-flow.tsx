@@ -166,14 +166,33 @@ function FlowHeader({
   );
 }
 
+function previewEmailFields(birthForm: AiSajuBirthForm) {
+  const fields: Record<string, string> = {
+    productSlug: birthForm.productSlug,
+    calendar: birthForm.calendar,
+    year: birthForm.year,
+    month: birthForm.month,
+    day: birthForm.day,
+    hour: birthForm.hour,
+    minute: birthForm.minute,
+    gender: birthForm.gender,
+  };
+  if (birthForm.leapMonth) fields.leapMonth = "on";
+  if (birthForm.timeUnknown) fields.timeUnknown = "on";
+  if (birthForm.consent) fields.consent = "on";
+  return fields;
+}
+
 export function StartFlow({
   product,
   characterName,
   savedBirth = null,
+  memberEmail = "",
 }: {
   product: AiSajuProduct;
   characterName: string;
   savedBirth?: SavedBirth | null;
+  memberEmail?: string;
 }) {
   const seeded = savedBirthForm(product.slug, savedBirth);
   const [step, setStep] = useState<StartStep>("input");
@@ -242,6 +261,8 @@ export function StartFlow({
             characterName={characterName}
             preview={preview}
             onPay={canPay ? () => setStep("pay") : undefined}
+            memberEmail={memberEmail}
+            emailFields={previewEmailFields(birthForm)}
           />
         ) : null}
         {canPay && step === "pay" && preview ? (

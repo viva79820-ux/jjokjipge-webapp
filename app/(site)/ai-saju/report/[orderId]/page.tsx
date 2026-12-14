@@ -9,6 +9,7 @@ import { reportProductLabel } from "@/components/ai-saju/report/report-text";
 import { getSajuCharacterNames } from "@/lib/ai-saju/character-names";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { getSajuReportView } from "@/lib/ai-saju/report-view";
+import { getConfirmedUser } from "@/lib/member-auth/session";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -77,7 +78,14 @@ async function ReportRoute({
       />
     );
   }
+  const member = await getConfirmedUser();
+  const memberEmail = member.status === "ok" ? member.email : "";
   return (
-    <ReportScreen view={{ ...view, report }} characterName={characterName} />
+    <ReportScreen
+      view={{ ...view, report }}
+      characterName={characterName}
+      orderId={view.orderId}
+      memberEmail={memberEmail}
+    />
   );
 }
