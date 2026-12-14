@@ -59,7 +59,7 @@ export function CounselorDirectCall({
               <a
                 href={copy.telHref}
                 data-counselor-call-link
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-brand px-4.5 text-label font-bold text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-brand px-4.5 text-label font-bold text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand pc:hidden"
               >
                 전화 연결
               </a>
@@ -68,6 +68,9 @@ export function CounselorDirectCall({
         >
           <p className="text-body">{copy.guidance}</p>
           <p className="text-title font-bold">{copy.phone}</p>
+          <p className="hidden text-label text-muted pc:block">
+            PC에서는 휴대폰으로 위 번호에 전화해 주세요.
+          </p>
         </Modal>
       ) : null}
     </div>
