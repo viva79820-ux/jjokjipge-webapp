@@ -13,15 +13,19 @@ const focus =
 
 const fieldClass = `h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground disabled:bg-background ${focus}`;
 
-const reportConsent =
-  "결과지 안내를 받기 위해 이메일 주소를 이용하는 데 동의해요. 주소 원문은 발송 뒤 저장하지 않아요.";
-const previewConsent =
-  "무료 풀이를 받기 위해 이메일 주소를 이용하는 데 동의해요. 주소 원문은 발송 뒤 저장하지 않아요.";
+const consentLabel = "[필수] 이메일 발송을 위한 개인정보 수집·이용에 동의해요";
+const reportPurpose = "요청하신 결과지 안내 메일 발송";
+const previewPurpose = "요청하신 무료 풀이 메일 발송";
+const consentItems = "항목: 이메일 주소";
+const consentRetention =
+  "보유 기간: 발송 뒤 바로 파기. 남용 방지를 위해 복원할 수 없게 바꾼 값만 24시간 보관";
+const consentChoice =
+  "동의하지 않으면 메일은 받을 수 없지만, 화면에서는 그대로 볼 수 있어요.";
 
 function EmailRequestForm({
   action,
   triggerLabel,
-  consentLabel,
+  purpose,
   defaultEmail,
   hiddenFields,
   fieldId,
@@ -31,7 +35,7 @@ function EmailRequestForm({
     form: FormData,
   ) => Promise<SajuEmailFormState>;
   triggerLabel: string;
-  consentLabel: string;
+  purpose: string;
   defaultEmail: string;
   hiddenFields: Record<string, string>;
   fieldId: string;
@@ -94,6 +98,15 @@ function EmailRequestForm({
             />
             <span>{consentLabel}</span>
           </label>
+          <p className="text-caption text-muted break-keep">
+            목적: {purpose}
+            <br />
+            {consentItems}
+            <br />
+            {consentRetention}
+            <br />
+            {consentChoice}
+          </p>
           <Button
             type="submit"
             disabled={pending}
@@ -127,7 +140,7 @@ export function ReportEmailRequest({
     <EmailRequestForm
       action={sendSajuReportEmail}
       triggerLabel="이메일로 결과지 받기"
-      consentLabel={reportConsent}
+      purpose={reportPurpose}
       defaultEmail={defaultEmail}
       hiddenFields={{ orderId }}
       fieldId="saju-report-email"
@@ -146,7 +159,7 @@ export function PreviewEmailRequest({
     <EmailRequestForm
       action={sendSajuPreviewEmail}
       triggerLabel="무료 풀이 이메일로 받기"
-      consentLabel={previewConsent}
+      purpose={previewPurpose}
       defaultEmail={defaultEmail}
       hiddenFields={hiddenFields}
       fieldId="saju-preview-email"

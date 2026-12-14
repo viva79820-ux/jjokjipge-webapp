@@ -142,16 +142,32 @@ async function noHorizontalScroll(page) {
   assert.ok(extra <= 0, `가로로 ${extra}px 넘칩니다.`);
 }
 
-async function expands(page, triggerName, consentText) {
+const consentLabel = "[필수] 이메일 발송을 위한 개인정보 수집·이용에 동의해요";
+
+async function expands(page, triggerName, purpose) {
   const trigger = page.getByRole("button", { name: triggerName, exact: true });
   await trigger.scrollIntoViewIfNeeded();
   assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   assert.equal(await page.getByRole("textbox", { name: "이메일" }).count(), 0);
   await trigger.click();
   const email = page.getByRole("textbox", { name: "이메일" });
-  const consent = page.getByRole("checkbox", { name: consentText });
+  const consent = page.getByRole("checkbox", { name: consentLabel });
   await email.waitFor();
   await consent.waitFor();
+  const notice = page.locator("p.text-muted").filter({
+    hasText: `목적: ${purpose}`,
+  });
+  await notice.waitFor();
+  const text = await notice.innerText();
+  assert.match(text, /항목: 이메일 주소/);
+  assert.match(
+    text,
+    /보유 기간: 발송 뒤 바로 파기\. 남용 방지를 위해 복원할 수 없게 바꾼 값만 24시간 보관/,
+  );
+  assert.match(
+    text,
+    /동의하지 않으면 메일은 받을 수 없지만, 화면에서는 그대로 볼 수 있어요\./,
+  );
   assert.equal(await trigger.getAttribute("aria-expanded"), "true");
   assert.equal(await page.getByRole("button", { name: "보내기" }).count(), 1);
   await noHorizontalScroll(page);
@@ -239,11 +255,7 @@ try {
 
   await page.goto(`${origin}/ai-saju/report/${orderId}`);
   await page.getByRole("region", { name: "한눈에 보기" }).waitFor();
-  await expands(
-    page,
-    "이메일로 결과지 받기",
-    "결과지 안내를 받기 위해 이메일 주소를 이용하는 데 동의해요. 주소 원문은 발송 뒤 저장하지 않아요.",
-  );
+  await expands(page, "이메일로 결과지 받기", "요청하신 결과지 안내 메일 발송");
 
   await page.goto(`${origin}/ai-saju/start/traditional-saju`);
   await page.getByRole("combobox", { name: "년" }).selectOption("1990");
@@ -263,7 +275,7 @@ try {
   await expands(
     page,
     "무료 풀이 이메일로 받기",
-    "무료 풀이를 받기 위해 이메일 주소를 이용하는 데 동의해요. 주소 원문은 발송 뒤 저장하지 않아요.",
+    "요청하신 무료 풀이 메일 발송",
   );
   console.log("SAJU_EMAIL_SEND_BROWSER_OK");
 } catch (error) {

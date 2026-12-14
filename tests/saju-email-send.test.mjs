@@ -607,12 +607,10 @@ test("화면 버튼과 동의 문장이 결과지와 무료 풀이에 있다", (
   assert.match(form, /무료 풀이 이메일로 받기/);
   assert.match(
     form,
-    /결과지 안내를 받기 위해 이메일 주소를 이용하는 데 동의해요\. 주소 원문은 발송 뒤 저장하지 않아요\./,
+    /\[필수\] 이메일 발송을 위한 개인정보 수집·이용에 동의해요/,
   );
-  assert.match(
-    form,
-    /무료 풀이를 받기 위해 이메일 주소를 이용하는 데 동의해요\. 주소 원문은 발송 뒤 저장하지 않아요\./,
-  );
+  assert.match(form, /요청하신 결과지 안내 메일 발송/);
+  assert.match(form, /요청하신 무료 풀이 메일 발송/);
   assert.match(form, /보내기/);
   assert.match(form, /disabled=\{pending\}/);
   assert.match(form, /aria-expanded=\{open\}/);
@@ -624,4 +622,31 @@ test("화면 버튼과 동의 문장이 결과지와 무료 풀이에 있다", (
   assert.equal(server.includes("customerName"), false);
   assert.equal(server.includes("customer_phone"), false);
   assert.equal(actions.includes("export const dynamic"), false);
+});
+
+test("이메일 동의 안내는 목적만 다르고 네 줄을 보여 준다", () => {
+  const form = read("components/ai-saju/email-request-form.tsx").replaceAll(
+    "\r\n",
+    "\n",
+  );
+  assert.match(form, /text-caption text-muted/);
+  assert.match(
+    form,
+    /목적: \{purpose\}\s*\n\s*<br \/>\s*\n\s*\{consentItems\}\s*\n\s*<br \/>\s*\n\s*\{consentRetention\}\s*\n\s*<br \/>\s*\n\s*\{consentChoice\}/,
+  );
+  assert.equal(
+    form.includes("요청하신 결과지 안내 메일 발송") &&
+      form.includes("요청하신 무료 풀이 메일 발송"),
+    true,
+  );
+  assert.match(form, /const consentItems = "항목: 이메일 주소"/);
+  assert.match(
+    form,
+    /보유 기간: 발송 뒤 바로 파기\. 남용 방지를 위해 복원할 수 없게 바꾼 값만 24시간 보관/,
+  );
+  assert.match(
+    form,
+    /동의하지 않으면 메일은 받을 수 없지만, 화면에서는 그대로 볼 수 있어요\./,
+  );
+  assert.equal(form.includes("주소 원문은 발송 뒤 저장하지 않아요"), false);
 });
