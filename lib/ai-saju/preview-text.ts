@@ -108,13 +108,6 @@ const birthSeasons: Readonly<Record<string, string>> = {
   丑: "겨울",
 };
 
-const traditionalSeasonScenes: Readonly<Record<string, string>> = {
-  봄: "새 일을 시작할 때",
-  여름: "여러 사람이 바삐 움직일 때",
-  가을: "일의 가닥을 잡아야 할 때",
-  겨울: "잠시 걸음을 늦추고 다음을 준비할 때",
-};
-
 function traditionalReading(
   chart: SajuChart,
   dayName: string,
@@ -133,7 +126,7 @@ function traditionalReading(
     most[0];
   const element = traditionalElements[key];
   const traditional: TraditionalPreview = {
-    headline: `${traditionalSeasonScenes[season]}, ${day.headlines[key]} 사람입니다.`,
+    headline: `${day.headlines[key]} 사람입니다.`,
     birthSeason: `${season}에 태어난 ${dayName}의 결을 살폈습니다.`,
     strengths: [day.strength, element.strength],
     fatigue: [day.fatigue, element.fatigue],

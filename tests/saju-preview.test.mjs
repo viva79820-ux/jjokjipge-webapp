@@ -327,7 +327,7 @@ test("정통 종합사주는 계절에 맞춰 총평을 바꾸고 최다 동률�
     assert.match(traditional.birthSeason, new RegExp(`^${season}에 태어난`));
     scenes.add(traditional.headline);
   }
-  assert.equal(scenes.size, 4);
+  assert.equal(scenes.size, 1);
 
   for (const [elements, shared, scene] of [
     [
