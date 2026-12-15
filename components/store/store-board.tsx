@@ -7,6 +7,7 @@ import { storePriceConfigById } from "@/lib/store-price-config";
 import { InteriorGallery } from "./interior-gallery";
 import { StorePriceTable } from "./price-table";
 import {
+  defaultDeskStore,
   resolveStoreLocation,
   storeQueryKey,
   storeSelectionHref,
@@ -28,7 +29,7 @@ export function StorePriceHash() {
     let frames = 0;
     const reveal = () => {
       if (window.location.hash !== "#store-prices") return;
-      const target = document.getElementById("store-prices");
+      const target = visibleStorePrice();
       const header = document.querySelector("[data-site-header]");
       if (!target) return;
       const limit = header?.getBoundingClientRect().bottom ?? 0;
@@ -47,6 +48,19 @@ export function StorePriceHash() {
   return null;
 }
 
+function visibleStorePrice() {
+  const nodes = document.querySelectorAll(
+    "#store-prices, [data-store-price-anchor]",
+  );
+  for (const node of nodes) {
+    if (node.getClientRects().length > 0) return node;
+  }
+  return nodes[0] ?? null;
+}
+
+const detailClass =
+  "flex scroll-mt-site-header flex-col gap-4 desk:gap-4 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6";
+
 export function StoreBoard({ entries }: { entries: StoreEntry[] }) {
   const searchParams = useSearchParams();
   const [hash, setHash] = useState("");
@@ -55,6 +69,10 @@ export function StoreBoard({ entries }: { entries: StoreEntry[] }) {
   const selection = resolveStoreLocation(stores, values, hash);
   const selected =
     entries.find((entry) => entry.store.id === selection.store?.id) ?? null;
+  const deskDefault = defaultDeskStore(stores, values, hash);
+  const deskEntry = deskDefault
+    ? (entries.find((entry) => entry.store.id === deskDefault.id) ?? null)
+    : null;
 
   useEffect(() => {
     const sync = () => setHash(window.location.hash);
@@ -107,6 +125,7 @@ export function StoreBoard({ entries }: { entries: StoreEntry[] }) {
                 store={entry.store}
                 staff={entry.staff}
                 selected={selected?.store.id === entry.store.id}
+                deskPreview={deskEntry?.store.id === entry.store.id}
                 onSelect={selectStore}
               />
             </li>
@@ -117,18 +136,25 @@ export function StoreBoard({ entries }: { entries: StoreEntry[] }) {
           className="flex min-w-0 flex-col gap-4 desk:sticky desk:top-24 desk:col-span-7 desk:self-start"
         >
           {selected ? (
-            <div
-              id={`store-${selected.store.id}`}
-              className="flex scroll-mt-site-header flex-col gap-4 desk:gap-4 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6"
-            >
+            <div id={`store-${selected.store.id}`} className={detailClass}>
               <SelectedStore entry={selected} />
             </div>
           ) : (
-            <StoreChoicePrompt
-              entries={entries}
-              invalid={selection.invalid}
-              onSelect={selectStore}
-            />
+            <>
+              <StoreChoicePrompt
+                entries={entries}
+                invalid={selection.invalid}
+                preview={deskEntry !== null}
+                onSelect={selectStore}
+              />
+              {deskEntry ? (
+                <div className="hidden desk:block">
+                  <div className={detailClass}>
+                    <SelectedStore entry={deskEntry} variant="desk-preview" />
+                  </div>
+                </div>
+              ) : null}
+            </>
           )}
         </section>
       </div>
@@ -136,7 +162,13 @@ export function StoreBoard({ entries }: { entries: StoreEntry[] }) {
   );
 }
 
-function SelectedStore({ entry }: { entry: StoreEntry }) {
+function SelectedStore({
+  entry,
+  variant = "page",
+}: {
+  entry: StoreEntry;
+  variant?: "page" | "desk-preview";
+}) {
   const visit = storeVisitFor(entry.store.name);
   return (
     <>
@@ -166,7 +198,10 @@ function SelectedStore({ entry }: { entry: StoreEntry }) {
         <p className="text-caption text-muted">{visit.note}</p>
         <InteriorGallery photos={visit.photos} />
       </section>
-      <StorePriceTable config={storePriceConfigById(visit.priceId)} />
+      <StorePriceTable
+        config={storePriceConfigById(visit.priceId)}
+        variant={variant}
+      />
     </>
   );
 }
@@ -174,16 +209,18 @@ function SelectedStore({ entry }: { entry: StoreEntry }) {
 function StoreChoicePrompt({
   entries,
   invalid,
+  preview,
   onSelect,
 }: {
   entries: StoreEntry[];
   invalid: boolean;
+  preview: boolean;
   onSelect: (id: string) => void;
 }) {
   return (
     <div
       id="store-prices"
-      className="flex scroll-mt-site-header flex-col gap-3 rounded-card border border-border bg-surface p-4"
+      className={`flex scroll-mt-site-header flex-col gap-3 rounded-card border border-border bg-surface p-4${preview ? " desk:hidden" : ""}`}
     >
       <h2 id="store-prices-title" className="text-title font-bold">
         사진과 참고 가격
