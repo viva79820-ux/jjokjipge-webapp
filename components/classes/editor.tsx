@@ -573,330 +573,347 @@ export function ClassEditor({
           disabled={busy || uncertain || (!initial && !draftId)}
           className="min-w-0 space-y-4"
         >
-          <div>
-            <label
-              htmlFor={`${prefix}-title`}
-              className="text-label font-semibold"
+          <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+            <div
+              data-editor-body
+              className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
             >
-              제목
-            </label>
-            <input
-              id={`${prefix}-title`}
-              name="title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.title)}
-              aria-describedby={`${prefix}-title-error`}
-            />
-            <p
-              id={`${prefix}-title-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.title}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-description`}
-              className="text-label font-semibold"
-            >
-              설명
-            </label>
-            <textarea
-              id={`${prefix}-description`}
-              name="description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className={`${control} min-h-32 resize-y whitespace-pre-wrap`}
-              aria-invalid={Boolean(errors.description)}
-              aria-describedby={`${prefix}-description-hint ${prefix}-description-error`}
-            />
-            <p
-              id={`${prefix}-description-hint`}
-              className="text-caption text-muted"
-            >
-              첫 줄이 [클래스정보]이면 강사·기간·수업·수강료·커리큘럼으로
-              나뉩니다. 그렇지 않으면 설명 그대로 보입니다.
-            </p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  if (description.trim()) {
-                    setMessage(
-                      "설명이 있으면 예시를 넣지 않습니다. 설명을 비운 뒤 다시 눌러 주세요.",
-                    );
-                    return;
-                  }
-                  setDescription(sajuClassDescription);
-                }}
-              >
-                사주 과정 예시
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  if (description.trim()) {
-                    setMessage(
-                      "설명이 있으면 예시를 넣지 않습니다. 설명을 비운 뒤 다시 눌러 주세요.",
-                    );
-                    return;
-                  }
-                  setDescription(tarotClassDescription);
-                }}
-              >
-                타로 과정 예시
-              </Button>
-            </div>
-            <p
-              id={`${prefix}-description-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.description}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-is_online`}
-              className="text-label font-semibold"
-            >
-              수업 형태
-            </label>
-            <select
-              id={`${prefix}-is_online`}
-              name="is_online"
-              value={online ? "true" : "false"}
-              onChange={(event) => setOnline(event.target.value === "true")}
-              className={`${control} cursor-pointer`}
-              aria-invalid={Boolean(errors.is_online)}
-              aria-describedby={`${prefix}-is_online-error`}
-            >
-              <option value="true">온라인</option>
-              <option value="false">오프라인</option>
-            </select>
-            <p
-              id={`${prefix}-is_online-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.is_online}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-field`}
-              className="text-label font-semibold"
-            >
-              분야
-            </label>
-            <select
-              id={`${prefix}-field`}
-              name="field"
-              value={field}
-              onChange={(event) => setField(event.target.value)}
-              className={`${control} cursor-pointer`}
-              aria-invalid={Boolean(errors.field)}
-              aria-describedby={`${prefix}-field-error`}
-            >
-              <option value="">분야 선택</option>
-              <option value="saju">사주</option>
-              <option value="tarot">타로</option>
-            </select>
-            <p
-              id={`${prefix}-field-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.field}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-video_url`}
-              className="text-label font-semibold"
-            >
-              영상 주소
-            </label>
-            <input
-              id={`${prefix}-video_url`}
-              name="video_url"
-              inputMode="url"
-              value={videoUrl}
-              onChange={(event) => setVideoUrl(event.target.value)}
-              className={`${control} break-all`}
-              aria-invalid={Boolean(errors.video_url)}
-              aria-describedby={`${prefix}-video_url-hint ${prefix}-video_url-error`}
-            />
-            <p
-              id={`${prefix}-video_url-hint`}
-              className="text-caption text-muted"
-            >
-              비공개는 주소 없이 저장할 수 있습니다. 온라인 공개에는 HTTPS
-              주소가 필요하고, 오프라인 공개는 주소 없이도 됩니다.
-            </p>
-            <p
-              id={`${prefix}-video_url-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.video_url}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-poster_path`}
-              className="text-label font-semibold"
-            >
-              포스터
-            </label>
-            <input
-              ref={fileRef}
-              id={`${prefix}-poster_path`}
-              name="poster_file"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className={`${control} cursor-pointer`}
-              aria-invalid={Boolean(errors.poster_path)}
-              aria-describedby={`${prefix}-poster-hint ${prefix}-poster_path-error`}
-              onChange={(event) => setFile(event.target.files?.[0] || null)}
-            />
-            <p id={`${prefix}-poster-hint`} className="text-caption text-muted">
-              JPEG·PNG·WebP, 5MiB 이하입니다. 경로는 classes/ 안으로 서버가
-              정합니다.
-              {poster
-                ? " 저장된 포스터가 있습니다."
-                : " 저장된 포스터가 없습니다."}
-              {file ? ` 선택한 파일: ${file.name}` : ""}
-            </p>
-            <p
-              id={`${prefix}-poster_path-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.poster_path}
-            </p>
-            {(poster || file) && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  const retire = uploadToken.current;
-                  setFile(null);
-                  setPoster("");
-                  setPosterAlt("");
-                  uploaded.current = null;
-                  uploadedFile.current = null;
-                  uploadToken.current = null;
-                  if (fileRef.current) fileRef.current.value = "";
-                  if (retire) void retire();
-                }}
-              >
-                포스터 지우기
-              </Button>
-            )}
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-poster_alt`}
-              className="text-label font-semibold"
-            >
-              포스터 대체 설명
-            </label>
-            <input
-              id={`${prefix}-poster_alt`}
-              name="poster_alt"
-              value={posterAlt}
-              onChange={(event) => setPosterAlt(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.poster_alt)}
-              aria-describedby={`${prefix}-poster_alt-hint ${prefix}-poster_alt-error`}
-            />
-            <p
-              id={`${prefix}-poster_alt-hint`}
-              className="text-caption text-muted"
-            >
-              포스터를 읽지 못하는 경우를 위한 설명입니다. 200자 이하입니다.
-            </p>
-            <p
-              id={`${prefix}-poster_alt-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.poster_alt}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-sort_order`}
-              className="text-label font-semibold"
-            >
-              표시 순서
-            </label>
-            <input
-              id={`${prefix}-sort_order`}
-              name="sort_order"
-              inputMode="numeric"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.sort_order)}
-              aria-describedby={`${prefix}-sort_order-hint ${prefix}-sort_order-error`}
-            />
-            <p
-              id={`${prefix}-sort_order-hint`}
-              className="text-caption text-muted"
-            >
-              0 이상의 정수입니다. 작은 수가 앞에 표시됩니다.
-            </p>
-            <p
-              id={`${prefix}-sort_order-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.sort_order}
-            </p>
-          </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
-            <input
-              id={`${prefix}-is_published`}
-              name="is_published"
-              type="checkbox"
-              checked={published}
-              onChange={(event) => setPublished(event.target.checked)}
-              aria-invalid={Boolean(errors.is_published)}
-            />
-            공개
-          </label>
-          <p role="alert" className="text-caption text-error">
-            {errors.is_published}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">저장 전 확인</Button>
-            {original && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setModal("delete")}
-              >
-                삭제 전 확인
-              </Button>
-            )}
-            {(original || conflict) && (
-              <div ref={reloadRef}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setModal("reload")}
+              <div>
+                <label
+                  htmlFor={`${prefix}-title`}
+                  className="text-label font-semibold"
                 >
-                  최신 내용 다시 불러오기
-                </Button>
+                  제목
+                </label>
+                <input
+                  id={`${prefix}-title`}
+                  name="title"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.title)}
+                  aria-describedby={`${prefix}-title-error`}
+                />
+                <p
+                  id={`${prefix}-title-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.title}
+                </p>
               </div>
-            )}
+              <div>
+                <label
+                  htmlFor={`${prefix}-description`}
+                  className="text-label font-semibold"
+                >
+                  설명
+                </label>
+                <textarea
+                  id={`${prefix}-description`}
+                  name="description"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  className={`${control} min-h-32 resize-y whitespace-pre-wrap`}
+                  aria-invalid={Boolean(errors.description)}
+                  aria-describedby={`${prefix}-description-hint ${prefix}-description-error`}
+                />
+                <p
+                  id={`${prefix}-description-hint`}
+                  className="text-caption text-muted"
+                >
+                  첫 줄이 [클래스정보]이면 강사·기간·수업·수강료·커리큘럼으로
+                  나뉩니다. 그렇지 않으면 설명 그대로 보입니다.
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      if (description.trim()) {
+                        setMessage(
+                          "설명이 있으면 예시를 넣지 않습니다. 설명을 비운 뒤 다시 눌러 주세요.",
+                        );
+                        return;
+                      }
+                      setDescription(sajuClassDescription);
+                    }}
+                  >
+                    사주 과정 예시
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      if (description.trim()) {
+                        setMessage(
+                          "설명이 있으면 예시를 넣지 않습니다. 설명을 비운 뒤 다시 눌러 주세요.",
+                        );
+                        return;
+                      }
+                      setDescription(tarotClassDescription);
+                    }}
+                  >
+                    타로 과정 예시
+                  </Button>
+                </div>
+                <p
+                  id={`${prefix}-description-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.description}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-is_online`}
+                  className="text-label font-semibold"
+                >
+                  수업 형태
+                </label>
+                <select
+                  id={`${prefix}-is_online`}
+                  name="is_online"
+                  value={online ? "true" : "false"}
+                  onChange={(event) => setOnline(event.target.value === "true")}
+                  className={`${control} cursor-pointer`}
+                  aria-invalid={Boolean(errors.is_online)}
+                  aria-describedby={`${prefix}-is_online-error`}
+                >
+                  <option value="true">온라인</option>
+                  <option value="false">오프라인</option>
+                </select>
+                <p
+                  id={`${prefix}-is_online-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.is_online}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-field`}
+                  className="text-label font-semibold"
+                >
+                  분야
+                </label>
+                <select
+                  id={`${prefix}-field`}
+                  name="field"
+                  value={field}
+                  onChange={(event) => setField(event.target.value)}
+                  className={`${control} cursor-pointer`}
+                  aria-invalid={Boolean(errors.field)}
+                  aria-describedby={`${prefix}-field-error`}
+                >
+                  <option value="">분야 선택</option>
+                  <option value="saju">사주</option>
+                  <option value="tarot">타로</option>
+                </select>
+                <p
+                  id={`${prefix}-field-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.field}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-video_url`}
+                  className="text-label font-semibold"
+                >
+                  영상 주소
+                </label>
+                <input
+                  id={`${prefix}-video_url`}
+                  name="video_url"
+                  inputMode="url"
+                  value={videoUrl}
+                  onChange={(event) => setVideoUrl(event.target.value)}
+                  className={`${control} break-all`}
+                  aria-invalid={Boolean(errors.video_url)}
+                  aria-describedby={`${prefix}-video_url-hint ${prefix}-video_url-error`}
+                />
+                <p
+                  id={`${prefix}-video_url-hint`}
+                  className="text-caption text-muted"
+                >
+                  비공개는 주소 없이 저장할 수 있습니다. 온라인 공개에는 HTTPS
+                  주소가 필요하고, 오프라인 공개는 주소 없이도 됩니다.
+                </p>
+                <p
+                  id={`${prefix}-video_url-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.video_url}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-poster_path`}
+                  className="text-label font-semibold"
+                >
+                  포스터
+                </label>
+                <input
+                  ref={fileRef}
+                  id={`${prefix}-poster_path`}
+                  name="poster_file"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className={`${control} cursor-pointer`}
+                  aria-invalid={Boolean(errors.poster_path)}
+                  aria-describedby={`${prefix}-poster-hint ${prefix}-poster_path-error`}
+                  onChange={(event) => setFile(event.target.files?.[0] || null)}
+                />
+                <p
+                  id={`${prefix}-poster-hint`}
+                  className="text-caption text-muted"
+                >
+                  JPEG·PNG·WebP, 5MiB 이하입니다. 경로는 classes/ 안으로 서버가
+                  정합니다.
+                  {poster
+                    ? " 저장된 포스터가 있습니다."
+                    : " 저장된 포스터가 없습니다."}
+                  {file ? ` 선택한 파일: ${file.name}` : ""}
+                </p>
+                <p
+                  id={`${prefix}-poster_path-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.poster_path}
+                </p>
+                {(poster || file) && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      const retire = uploadToken.current;
+                      setFile(null);
+                      setPoster("");
+                      setPosterAlt("");
+                      uploaded.current = null;
+                      uploadedFile.current = null;
+                      uploadToken.current = null;
+                      if (fileRef.current) fileRef.current.value = "";
+                      if (retire) void retire();
+                    }}
+                  >
+                    포스터 지우기
+                  </Button>
+                )}
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-poster_alt`}
+                  className="text-label font-semibold"
+                >
+                  포스터 대체 설명
+                </label>
+                <input
+                  id={`${prefix}-poster_alt`}
+                  name="poster_alt"
+                  value={posterAlt}
+                  onChange={(event) => setPosterAlt(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.poster_alt)}
+                  aria-describedby={`${prefix}-poster_alt-hint ${prefix}-poster_alt-error`}
+                />
+                <p
+                  id={`${prefix}-poster_alt-hint`}
+                  className="text-caption text-muted"
+                >
+                  포스터를 읽지 못하는 경우를 위한 설명입니다. 200자 이하입니다.
+                </p>
+                <p
+                  id={`${prefix}-poster_alt-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.poster_alt}
+                </p>
+              </div>
+            </div>
+            <aside
+              data-editor-settings
+              className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
+            >
+              <div>
+                <label
+                  htmlFor={`${prefix}-sort_order`}
+                  className="text-label font-semibold"
+                >
+                  표시 순서
+                </label>
+                <input
+                  id={`${prefix}-sort_order`}
+                  name="sort_order"
+                  inputMode="numeric"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.sort_order)}
+                  aria-describedby={`${prefix}-sort_order-hint ${prefix}-sort_order-error`}
+                />
+                <p
+                  id={`${prefix}-sort_order-hint`}
+                  className="text-caption text-muted"
+                >
+                  0 이상의 정수입니다. 작은 수가 앞에 표시됩니다.
+                </p>
+                <p
+                  id={`${prefix}-sort_order-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.sort_order}
+                </p>
+              </div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+                <input
+                  id={`${prefix}-is_published`}
+                  name="is_published"
+                  type="checkbox"
+                  checked={published}
+                  onChange={(event) => setPublished(event.target.checked)}
+                  aria-invalid={Boolean(errors.is_published)}
+                />
+                공개
+              </label>
+              <p role="alert" className="text-caption text-error">
+                {errors.is_published}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" className="desk:w-full">
+                  저장 전 확인
+                </Button>
+                {original && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setModal("delete")}
+                  >
+                    삭제 전 확인
+                  </Button>
+                )}
+                {(original || conflict) && (
+                  <div ref={reloadRef}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setModal("reload")}
+                    >
+                      최신 내용 다시 불러오기
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         </fieldset>
       </form>
