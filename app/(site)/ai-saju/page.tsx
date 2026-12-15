@@ -48,31 +48,37 @@ export default async function AiSajuPage() {
   return (
     <div
       data-ai-saju-panel="home"
-      className="flex flex-col gap-4 px-4 py-5 pc:gap-4.5 pc:px-6 pc:py-7 @3xl/app:px-6"
+      data-pc-wide
+      className="flex flex-col gap-4 px-4 py-5 pc:gap-4.5 pc:px-6 pc:py-7 @3xl/app:px-6 desk:mx-auto desk:box-content desk:max-w-[1200px] desk:gap-10 desk:px-10 desk:pt-10 desk:pb-16"
     >
-      <div className="flex flex-col gap-1.5">
-        <p className="text-caption font-extrabold text-brand">AI 사주</p>
-        <h1 className="text-display font-extrabold">
-          내 사주, 무료로 먼저 보기
-        </h1>
-        <h2 id="ai-saju-products" className="text-body text-muted">
-          생년월일만 넣으면 사주 네 기둥과 오행 풀이를 무료로 보여 드려요.
-        </h2>
+      <div data-ai-home-heading="" className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5">
+          <p className="text-caption font-extrabold text-brand">AI 사주</p>
+          <h1 className="text-display font-extrabold">
+            내 사주, 무료로 먼저 보기
+          </h1>
+          <h2 id="ai-saju-products" className="text-body text-muted">
+            생년월일만 넣으면 사주 네 기둥과 오행 풀이를 무료로 보여 드려요.
+          </h2>
+        </div>
+        <p
+          data-ai-home-note=""
+          className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep pc:px-4"
+        >
+          <Info size={18} aria-hidden="true" className="mt-px shrink-0" />
+          <span>
+            <strong className="font-bold">AI가 만든 가상 상담사입니다.</strong>{" "}
+            사람 선생님 상담은{" "}
+            <Link
+              href="/consult"
+              className={`cursor-pointer font-extrabold text-brand underline hover:text-brand-deep ${focus}`}
+            >
+              전화상담
+            </Link>
+            에서 받아요.
+          </span>
+        </p>
       </div>
-      <p className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep pc:px-4">
-        <Info size={18} aria-hidden="true" className="mt-px shrink-0" />
-        <span>
-          <strong className="font-bold">AI가 만든 가상 상담사입니다.</strong>{" "}
-          사람 선생님 상담은{" "}
-          <Link
-            href="/consult"
-            className={`cursor-pointer font-extrabold text-brand underline hover:text-brand-deep ${focus}`}
-          >
-            전화상담
-          </Link>
-          에서 받아요.
-        </span>
-      </p>
       {products.length === 0 ? (
         <p
           data-ai-saju-empty
@@ -83,7 +89,8 @@ export default async function AiSajuPage() {
       ) : (
         <section
           aria-labelledby="ai-saju-products"
-          className="flex flex-col gap-4 pc:gap-4.5"
+          data-ai-saju-products=""
+          className="flex flex-col gap-4 pc:gap-4.5 desk:grid desk:grid-cols-2 desk:gap-6"
         >
           {products.map((product) => (
             <ProductCard

@@ -65,6 +65,7 @@ export function ChatPassPurchaseEntry({
   return (
     <section
       data-chat-pass-entry=""
+      data-ai-chat-slot="login"
       className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface px-4 py-3.5"
     >
       {canBuy ? (

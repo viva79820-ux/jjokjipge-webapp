@@ -63,3 +63,291 @@ html[data-ai-saju-field-focus="1"]
   height: 0;
   content: none;
 }
+
+/* desk: 하단 고정 탭을 헤더 아래 52px로 올리고, 대화방 고정 높이는 헤더 72 + 탭 52. */
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  [data-site-shell]:has([data-ai-saju-tabs]) > main {
+    padding-bottom: 0;
+  }
+
+  [data-ai-saju-tabs] {
+    position: sticky;
+    top: 72px;
+    right: auto;
+    bottom: auto;
+    left: 0;
+    z-index: 20;
+    display: block;
+    width: 100%;
+    max-width: none;
+    height: 52px;
+    --tw-translate-x: 0;
+    --tw-translate-y: 0;
+    translate: 0 0;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border-top: 0;
+    border-bottom: 1px solid var(--color-border);
+    transform: none;
+  }
+
+  [data-ai-saju-tab-row] {
+    display: flex;
+    box-sizing: content-box;
+    max-width: 1200px;
+    height: 100%;
+    margin-inline: auto;
+    align-items: stretch;
+    gap: 8px;
+    padding-inline: 40px;
+  }
+
+  [data-ai-saju-tabs] a {
+    flex-direction: row;
+    gap: 6px;
+    width: auto;
+    height: 100%;
+    min-height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+    border-bottom: 3px solid transparent;
+  }
+
+  [data-ai-saju-tabs] a[aria-current="page"] {
+    font-weight: 700;
+    border-bottom-color: var(--color-brand);
+  }
+
+  [data-ai-saju-tabs] a svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  [data-ai-saju-tab-mark] {
+    display: none;
+  }
+
+  [data-ai-saju-panel][data-pc-wide] {
+    box-sizing: content-box;
+    width: auto;
+    max-width: 1200px;
+    margin-inline: auto;
+    padding: 40px 40px 64px;
+  }
+
+  [data-ai-saju-panel="home"] {
+    gap: 40px;
+  }
+
+  [data-ai-saju-panel="home"] h1,
+  [data-ai-saju-panel="chat"] h1 {
+    font-size: 32px;
+    line-height: 40px;
+  }
+
+  [data-ai-home-heading] {
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+  }
+
+  [data-ai-home-heading] > :first-child {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  [data-ai-home-note] {
+    flex: none;
+    align-items: center;
+    max-width: 28rem;
+    margin: 0;
+    border-radius: 9999px;
+  }
+
+  [data-ai-saju-products] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  [data-ai-saju-toc] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+    row-gap: 10px;
+  }
+
+  #ai-counselor-directory-title {
+    margin-bottom: 16px;
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  [data-ai-counselor-grid] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  [data-ai-counselor-card] {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    overflow: hidden;
+    padding: 0;
+  }
+
+  [data-ai-counselor-card] [data-counselor-row],
+  [data-ai-counselor-card] [data-counselor-chevron] {
+    display: none;
+  }
+
+  [data-ai-counselor-card] [data-counselor-portrait] {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    object-position: top;
+  }
+
+  [data-ai-counselor-card] [data-counselor-copy] {
+    padding: 14px 16px 16px;
+  }
+
+  [data-ai-saju-panel="chat"] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  [data-ai-chat-slot="title"] {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-end;
+    justify-content: space-between;
+    order: 1;
+    gap: 24px;
+  }
+
+  [data-ai-chat-slot="title"] > :last-child {
+    align-self: flex-end;
+  }
+
+  [data-ai-chat-slot="notice"] {
+    order: 2;
+  }
+
+  [data-ai-chat-slot="login"] {
+    order: 3;
+  }
+
+  [data-ai-chat-slot="pass"] {
+    order: 4;
+    background: var(--color-surface);
+    border-color: var(--color-border);
+  }
+
+  [data-ai-chat-slot="note"] {
+    order: 5;
+  }
+
+  [data-ai-chat-slot="list"] {
+    order: 6;
+  }
+
+  [data-ai-chat-grid] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  [data-chat-card-photo] {
+    height: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  [data-ai-saju-chat="room"][data-chat-pinned] {
+    top: calc(72px + 52px);
+    max-width: 720px;
+    height: calc(100dvh - 72px - 52px);
+  }
+
+  [data-ai-saju-chat="room"]:not([data-chat-pinned]) {
+    width: 100%;
+    max-width: 720px;
+    margin-inline: auto;
+  }
+
+  [data-ai-saju-chat="room"]:not([data-chat-pinned]) > header {
+    top: calc(72px + 52px);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1280px) {
+  [data-ai-counselor-grid] {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  [data-ai-saju-panel="chat"] {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+
+  [data-ai-chat-slot="title"],
+  [data-ai-chat-slot="notice"],
+  [data-ai-chat-slot="list"],
+  [data-ai-chat-slot="login"],
+  [data-ai-chat-slot="pass"],
+  [data-ai-chat-slot="note"] {
+    order: 0;
+    align-self: start;
+  }
+
+  [data-ai-chat-slot="title"] {
+    grid-column: 1 / span 8;
+    grid-row: 1;
+  }
+
+  [data-ai-chat-slot="notice"] {
+    grid-column: 1 / span 8;
+    grid-row: 2;
+  }
+
+  [data-ai-chat-slot="list"] {
+    grid-column: 1 / span 8;
+    grid-row: 3;
+  }
+
+  [data-ai-chat-slot="login"] {
+    grid-column: 9 / span 4;
+    grid-row: 1;
+  }
+
+  [data-ai-chat-slot="pass"] {
+    grid-column: 9 / span 4;
+    grid-row: 2;
+  }
+
+  [data-ai-chat-slot="note"] {
+    grid-column: 9 / span 4;
+    grid-row: 3;
+  }
+
+  [data-ai-saju-panel="chat"]:not(:has([data-ai-chat-slot="login"]))
+    [data-ai-chat-slot="pass"] {
+    grid-row: 1;
+  }
+
+  [data-ai-saju-panel="chat"]:not(:has([data-ai-chat-slot="login"]))
+    [data-ai-chat-slot="note"] {
+    grid-row: 2;
+  }
+
+  [data-ai-chat-grid] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
