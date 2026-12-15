@@ -23,7 +23,7 @@ test("desk 변형은 마우스이면서 1024px 이상이고 pc 변형은 그대�
   );
 });
 
-test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 틀은 그대로다", () => {
+test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 패널만 넓힌다", () => {
   const frame = read("lib/app-frame.ts");
   const layout = read("app/(site)/layout.tsx");
   const admin = read("app/admin/layout.tsx");
@@ -52,7 +52,8 @@ test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 틀
   assert.equal(css.includes(":not(:has([data-ai-saju-tabs]))"), false);
   assert.match(admin, /appShellClass/);
   assert.equal(admin.includes("siteShellClass"), false);
-  assert.equal(admin.includes("desk:"), false);
+  assert.match(admin, /desk:has-\[\[data-admin-desk\]\]:max-w-none/);
+  assert.equal(admin.includes("desk:max-w-none"), false);
 });
 
 test("PC 헤더 메뉴 6개 주소는 상단 탭과 같고 고객센터는 지원 주소다", () => {
