@@ -117,6 +117,131 @@ test("표 열은 지금 카드 정보이고 입금 확인 셋은 주문 상세�
   assert.match(orderControls, /확인 후 처리/);
 });
 
+const reservationDetail = read("app/admin/(panel)/reservations/[id]/page.tsx");
+const orderDetail = read("app/admin/(panel)/orders/[id]/page.tsx");
+const supportList = read("components/admin/support-list.tsx");
+const supportEditor = read("components/admin/support-editor.tsx");
+const sajuChat = read("app/admin/(panel)/saju-chat/page.tsx");
+const aiUsage = read("components/admin/ai-usage-view.tsx");
+
+test("desk 상세는 정보 8열과 처리 4열이고 터치 카드 간격은 남긴다", () => {
+  for (const source of [reservationDetail, orderDetail, sajuDetail]) {
+    assert.match(source, /space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12/);
+    assert.match(source, /desk:items-start desk:gap-6 desk:space-y-0!/);
+    assert.match(source, /data-admin-desk-main/);
+    assert.match(source, /data-admin-desk-aside/);
+    assert.match(source, /desk:col-span-8 desk:col-start-1 desk:row-start-1/);
+    assert.match(
+      source,
+      /desk:sticky desk:top-6 desk:col-span-4 desk:col-start-9 desk:row-start-1/,
+    );
+    assert.match(source, /grid gap-3 @3xl\/app:grid-cols-2/);
+    assert.equal(
+      /export const (dynamic|revalidate|runtime)/.test(source),
+      false,
+    );
+  }
+  assert.match(
+    reservationDetail,
+    /data-admin-desk-aside[\s\S]*<ReservationControls/,
+  );
+  assert.match(orderDetail, /data-admin-desk-aside[\s\S]*<OrderControls/);
+  assert.match(sajuDetail, /data-admin-desk-aside[\s\S]*\{controls\}/);
+  assert.match(sajuDetail, /sajuBankTransferFields\(row\)/);
+  const transfer = read("lib/admin/saju-orders.ts");
+  for (const label of ["입금자명", "확인 담당 ID", "입금 확인 시각"])
+    assert.ok(transfer.includes(`"${label}"`), label);
+  assert.match(sajuDetail, /desk:hidden">\{controls\}/);
+  assert.match(sajuDetail, /className=\{`hidden \$\{aside\}`\}/);
+  assert.match(sajuDetail, /desk:order-1/);
+});
+
+test("고객센터 목록은 한 줄 필터와 표이고 상세는 본문 8열 처리 4열이다", () => {
+  assert.match(
+    supportList,
+    /desk:grid-cols-\[minmax\(0,1fr\)_minmax\(0,1fr\)_max-content\]!/,
+  );
+  assert.match(supportList, /space-y-3 desk:hidden/);
+  assert.ok(supportList.includes(scrollBox));
+  assert.ok(supportList.includes("desk:contain-layout"));
+  assert.ok(supportList.includes(narrowTable));
+  for (const label of ["문의번호", "이름", "접수 시각", "질문", "표시 순서"])
+    assert.ok(supportList.includes(`"${label}"`), label);
+  assert.match(supportEditor, /data-admin-desk-main/);
+  assert.match(supportEditor, /data-admin-desk-aside/);
+  assert.match(
+    supportEditor,
+    /desk:sticky desk:top-6 desk:col-span-4 desk:col-start-9/,
+  );
+  const aside = supportEditor.slice(
+    supportEditor.indexOf("data-admin-desk-aside"),
+  );
+  assert.match(aside, /상태/);
+  assert.match(aside, /저장 전 확인/);
+  assert.match(aside, /FAQ 삭제/);
+  const fields = supportEditor.slice(
+    supportEditor.indexOf("<fieldset"),
+    supportEditor.indexOf("</fieldset>"),
+  );
+  assert.ok(fields.includes('name="answer"'));
+  assert.ok(fields.indexOf("공개") < fields.indexOf('name="answer"'));
+  assert.equal(
+    /export const (dynamic|revalidate|runtime)/.test(supportEditor),
+    false,
+  );
+});
+
+test("AI 대화 상담권은 표이고 입금·환불 폼은 오른쪽이나 행 안에 둔다", () => {
+  assert.match(
+    sajuChat,
+    /desk:grid-cols-\[minmax\(0,16rem\)_max-content_max-content\]!/,
+  );
+  assert.match(sajuChat, /grid gap-2 @3xl\/app:gap-3 desk:hidden/);
+  assert.ok(sajuChat.includes(scrollBox));
+  assert.ok(sajuChat.includes(narrowTable));
+  for (const label of [
+    "상담권 번호",
+    "사용/전체 질문",
+    "남은 상태",
+    "주문 번호",
+    "입금자명",
+  ])
+    assert.ok(sajuChat.includes(`"${label}"`), label);
+  assert.match(sajuChat, /data-admin-desk-aside[\s\S]*<DepositForm/);
+  assert.match(sajuChat, /data-admin-desk-aside[\s\S]*<BankRefundForm/);
+  assert.match(
+    sajuChat,
+    /data-admin-desk-aside[\s\S]*<SajuChatPartialRefundForm/,
+  );
+  assert.match(sajuChat, /data-admin-desk-aside[\s\S]*<SajuChatRefundForm/);
+  assert.match(sajuChat, /colSpan=\{6\}[\s\S]*<DepositForm/);
+  assert.match(
+    sajuChat,
+    /canReflectSajuChatFullRefund\(order\) && \(\s*<SajuChatRefundForm/,
+  );
+  assert.equal(sajuChat.includes("환불 처리"), false);
+  assert.equal(
+    /export const (dynamic|revalidate|runtime)/.test(sajuChat),
+    false,
+  );
+});
+
+test("AI 사용량 숫자 카드는 한 줄이고 최근 호출 표는 가로 스크롤 상자에 둔다", () => {
+  assert.match(aiUsage, /grid gap-3 desk:grid-cols-3/);
+  assert.match(aiUsage, /grid gap-3 desk:hidden/);
+  assert.ok(aiUsage.includes(scrollBox));
+  assert.ok(aiUsage.includes(narrowTable));
+  assert.match(aiUsage, /desk:overflow-x-auto/);
+  for (const label of ["시각", "입력 토큰", "주문번호"])
+    assert.ok(aiUsage.includes(`"${label}"`), label);
+  assert.ok(aiUsage.includes("날짜"));
+  assert.ok(aiUsage.includes("호출 수"));
+  assert.equal(
+    /export const (dynamic|revalidate|runtime)/.test(aiUsage),
+    false,
+  );
+});
+
 test("대시보드 예약 카드는 표로 바꾸지 않는다", () => {
   assert.equal(dashboard.includes("deskTable"), false);
   assert.match(
