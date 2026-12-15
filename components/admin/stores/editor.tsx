@@ -696,7 +696,7 @@ export function StoreEditor({
       >
         목록으로 돌아가기
       </Link>
-      <h1 className="text-xl font-bold">
+      <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {initial ? "매장 편집" : "매장 등록"}
       </h1>
       <div className="space-y-1 text-sm text-muted">
@@ -748,7 +748,12 @@ export function StoreEditor({
               className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
             >
               <div>
-                <label htmlFor={`${prefix}-name`}>매장명</label>
+                <label
+                  htmlFor={`${prefix}-name`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  매장명
+                </label>
                 <input
                   id={`${prefix}-name`}
                   name="name"
@@ -767,7 +772,12 @@ export function StoreEditor({
                 </p>
               </div>
               <div>
-                <label htmlFor={`${prefix}-description`}>소개</label>
+                <label
+                  htmlFor={`${prefix}-description`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  소개
+                </label>
                 <textarea
                   id={`${prefix}-description`}
                   name="description"
@@ -790,7 +800,12 @@ export function StoreEditor({
                 </p>
               </div>
               <div>
-                <label htmlFor={`${prefix}-address`}>주소</label>
+                <label
+                  htmlFor={`${prefix}-address`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  주소
+                </label>
                 <input
                   id={`${prefix}-address`}
                   name="address"
@@ -809,7 +824,12 @@ export function StoreEditor({
                 </p>
               </div>
               <div>
-                <label htmlFor={`${prefix}-hours`}>영업시간 안내</label>
+                <label
+                  htmlFor={`${prefix}-hours`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  영업시간 안내
+                </label>
                 <textarea
                   id={`${prefix}-hours`}
                   name="hours"
@@ -832,7 +852,12 @@ export function StoreEditor({
                 </p>
               </div>
               <div>
-                <label htmlFor={`${prefix}-phone`}>전화번호</label>
+                <label
+                  htmlFor={`${prefix}-phone`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  전화번호
+                </label>
                 <input
                   id={`${prefix}-phone`}
                   name="phone"
@@ -863,7 +888,10 @@ export function StoreEditor({
                 <p className="text-sm text-muted">
                   JPEG, PNG, WebP 1장. 빈 파일은 올릴 수 없고 5MiB까지입니다.
                 </p>
-                <label className="block" htmlFor={`${prefix}-image_path`}>
+                <label
+                  className="block desk:text-label desk:font-bold"
+                  htmlFor={`${prefix}-image_path`}
+                >
                   사진 선택
                   <input
                     ref={fileRef}
@@ -955,7 +983,12 @@ export function StoreEditor({
               className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
             >
               <div>
-                <label htmlFor={`${prefix}-sort_order`}>정렬 순서</label>
+                <label
+                  htmlFor={`${prefix}-sort_order`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  정렬 순서
+                </label>
                 <input
                   id={`${prefix}-sort_order`}
                   name="sort_order"
@@ -977,7 +1010,7 @@ export function StoreEditor({
                   {errors.sort_order}
                 </p>
               </div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold">
                 <input
                   type="checkbox"
                   checked={active}
@@ -986,7 +1019,10 @@ export function StoreEditor({
                 공개
               </label>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" className="desk:w-full">
+                <Button
+                  type="submit"
+                  className="desk:h-[52px] desk:min-h-[52px] desk:w-full desk:text-[16px] desk:leading-6"
+                >
                   저장 전 확인
                 </Button>
                 {conflict && (
@@ -994,6 +1030,7 @@ export function StoreEditor({
                     <Button
                       type="button"
                       variant="secondary"
+                      className="desk:h-12 desk:min-h-12"
                       onClick={() => setModal("reload")}
                     >
                       최신 내용 다시 불러오기

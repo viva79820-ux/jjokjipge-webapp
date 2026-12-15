@@ -85,7 +85,9 @@ async function Detail({ params, searchParams }: Props) {
         <Button href={back} variant="secondary" className="desk:self-start">
           주문 목록으로
         </Button>
-        <h1 className="text-title font-bold">주문 상세</h1>
+        <h1 className="text-title font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
+          주문 상세
+        </h1>
         <div className="flex flex-wrap items-center gap-3">
           <p className="break-all text-subtitle font-bold">{row.order_no}</p>
           <OrderStatusBadge status={row.status} />

@@ -193,7 +193,12 @@ export function SupportEditor(props: Props) {
   const inquiry = kind === "inquiries" ? (original as InquiryDetail) : null;
   const field = (key: keyof FaqInput, label: string, max?: number) => (
     <div>
-      <label htmlFor={`${fieldPrefix}-${key}`}>{label}</label>
+      <label
+        htmlFor={`${fieldPrefix}-${key}`}
+        className="desk:text-label desk:font-bold"
+      >
+        {label}
+      </label>
       <input
         id={`${fieldPrefix}-${key}`}
         name={key}
@@ -244,7 +249,7 @@ export function SupportEditor(props: Props) {
           >
             목록으로 돌아가기
           </Button>
-          <h1 className="text-xl font-bold">
+          <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
             {kind === "faqs"
               ? original
                 ? "FAQ 편집"
@@ -302,7 +307,12 @@ export function SupportEditor(props: Props) {
             {kind === "faqs" && (
               <>
                 <div>
-                  <label htmlFor={`${fieldPrefix}-category`}>분류</label>
+                  <label
+                    htmlFor={`${fieldPrefix}-category`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    분류
+                  </label>
                   <select
                     id={`${fieldPrefix}-category`}
                     name="category"
@@ -334,7 +344,7 @@ export function SupportEditor(props: Props) {
                 <p className="text-sm text-muted">
                   0~2147483647 사이 정수입니다. 작은 값이 먼저 나옵니다.
                 </p>
-                <label className="flex min-h-11 items-center gap-2">
+                <label className="flex min-h-11 items-center gap-2 desk:text-label desk:font-bold">
                   <input
                     type="checkbox"
                     checked={faq.is_active}
@@ -347,7 +357,12 @@ export function SupportEditor(props: Props) {
               </>
             )}
             <div>
-              <label htmlFor={`${fieldPrefix}-answer`}>답변</label>
+              <label
+                htmlFor={`${fieldPrefix}-answer`}
+                className="desk:text-label desk:font-bold"
+              >
+                답변
+              </label>
               <textarea
                 id={`${fieldPrefix}-answer`}
                 name="answer"
@@ -391,7 +406,11 @@ export function SupportEditor(props: Props) {
             </span>
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={pending}>
+            <Button
+              type="submit"
+              disabled={pending}
+              className="desk:h-[52px] desk:min-h-[52px] desk:text-[16px] desk:leading-6"
+            >
               저장 전 확인
             </Button>
             {conflicted && !modal && (
@@ -399,6 +418,7 @@ export function SupportEditor(props: Props) {
                 <Button
                   type="button"
                   variant="secondary"
+                  className="desk:h-12 desk:min-h-12"
                   disabled={pending}
                   onClick={() => {
                     setError("");
@@ -413,6 +433,7 @@ export function SupportEditor(props: Props) {
               <Button
                 type="button"
                 variant="secondary"
+                className="desk:h-12 desk:min-h-12"
                 disabled={pending}
                 onClick={() => {
                   setError("");

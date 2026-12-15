@@ -331,7 +331,7 @@ export function NoticeEditor({
       <Button href={back} variant="secondary">
         목록으로 돌아가기
       </Button>
-      <h1 className="text-xl font-bold">
+      <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {initial ? "공지 편집" : "공지 등록"}
       </h1>
       <p className="text-sm text-muted">
@@ -370,7 +370,12 @@ export function NoticeEditor({
                 ] as const
               ).map(([k, label, max]) => (
                 <div key={k}>
-                  <label htmlFor={`${prefix}-${k}`}>{label}</label>
+                  <label
+                    htmlFor={`${prefix}-${k}`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    {label}
+                  </label>
                   {k === "body" ? (
                     <textarea
                       id={`${prefix}-${k}`}
@@ -419,7 +424,7 @@ export function NoticeEditor({
                 >
                   첨부 이미지
                 </h2>
-                <label className="block">
+                <label className="block desk:text-label desk:font-bold">
                   파일 선택
                   <input
                     className={control}
@@ -471,7 +476,12 @@ export function NoticeEditor({
                   </div>
                 )}
                 <div>
-                  <label htmlFor={`${prefix}-image_alt`}>이미지 설명</label>
+                  <label
+                    htmlFor={`${prefix}-image_alt`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    이미지 설명
+                  </label>
                   <input
                     id={`${prefix}-image_alt`}
                     name="image_alt"
@@ -510,7 +520,7 @@ export function NoticeEditor({
               className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
             >
               <div className="space-y-2 border-t border-border pt-4 desk:border-t-0 desk:pt-0">
-                <label className="flex min-h-11 items-center gap-2">
+                <label className="flex min-h-11 items-center gap-2 desk:text-label desk:font-bold">
                   <input
                     type="checkbox"
                     checked={pin}
@@ -518,7 +528,7 @@ export function NoticeEditor({
                   />
                   상단 고정
                 </label>
-                <label className="flex min-h-11 items-center gap-2">
+                <label className="flex min-h-11 items-center gap-2 desk:text-label desk:font-bold">
                   <input
                     type="checkbox"
                     checked={pub}
@@ -526,7 +536,7 @@ export function NoticeEditor({
                   />
                   공개
                 </label>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold">
                   <input
                     type="checkbox"
                     checked={popup}
@@ -541,13 +551,17 @@ export function NoticeEditor({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" className="desk:w-full">
+                <Button
+                  type="submit"
+                  className="desk:h-[52px] desk:min-h-[52px] desk:w-full desk:text-[16px] desk:leading-6"
+                >
                   저장 전 확인
                 </Button>
                 {initial && (
                   <Button
                     type="button"
                     variant="secondary"
+                    className="desk:h-12 desk:min-h-12"
                     onClick={() => setModal("delete")}
                   >
                     공지 삭제
@@ -558,6 +572,7 @@ export function NoticeEditor({
                     <Button
                       type="button"
                       variant="secondary"
+                      className="desk:h-12 desk:min-h-12"
                       onClick={() => setModal("reload")}
                     >
                       최신 내용 다시 불러오기

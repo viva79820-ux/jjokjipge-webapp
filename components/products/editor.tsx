@@ -804,7 +804,7 @@ export function ProductEditor({
       >
         상품 목록으로
       </Link>
-      <h1 className="text-display font-extrabold">
+      <h1 className="text-display font-extrabold desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {original ? "상품 편집" : "상품 등록"}
       </h1>
       <p className="text-caption text-muted">
@@ -858,7 +858,7 @@ export function ProductEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-name`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   상품명
                 </label>
@@ -882,7 +882,7 @@ export function ProductEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-description`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   상품 설명
                 </label>
@@ -906,7 +906,7 @@ export function ProductEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-price`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   가격
                 </label>
@@ -937,7 +937,7 @@ export function ProductEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-compare_at_price`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   할인 전 가격
                 </label>
@@ -966,7 +966,7 @@ export function ProductEditor({
                   {errors.compare_at_price}
                 </p>
               </div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold desk:font-bold">
                 <input
                   type="checkbox"
                   checked={!requiresShipping}
@@ -993,7 +993,7 @@ export function ProductEditor({
               <div hidden={!requiresShipping}>
                 <label
                   htmlFor={`${prefix}-shipping_fee`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   배송비
                 </label>
@@ -1025,7 +1025,7 @@ export function ProductEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-image_path`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   대표 사진
                 </label>
@@ -1088,7 +1088,7 @@ export function ProductEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-image_alt`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   사진 대체 설명
                 </label>
@@ -1123,7 +1123,7 @@ export function ProductEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-sort_order`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   정렬 순서
                 </label>
@@ -1151,7 +1151,7 @@ export function ProductEditor({
                   {errors.sort_order}
                 </p>
               </div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold desk:font-bold">
                 <input
                   id={`${prefix}-is_published`}
                   name="is_published"
@@ -1165,7 +1165,7 @@ export function ProductEditor({
               <p role="alert" className="text-caption text-error">
                 {errors.is_published}
               </p>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold desk:font-bold">
                 <input
                   id={`${prefix}-is_sold_out`}
                   name="is_sold_out"
@@ -1179,7 +1179,7 @@ export function ProductEditor({
               <p role="alert" className="text-caption text-error">
                 {errors.is_sold_out}
               </p>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold desk:font-bold">
                 <input
                   id={`${prefix}-is_limited`}
                   name="is_limited"
@@ -1194,13 +1194,17 @@ export function ProductEditor({
                 {errors.is_limited}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" className="desk:w-full">
+                <Button
+                  type="submit"
+                  className="desk:h-[52px] desk:min-h-[52px] desk:w-full desk:text-[16px] desk:leading-6"
+                >
                   저장 전 확인
                 </Button>
                 {original && (
                   <Button
                     type="button"
                     variant="secondary"
+                    className="desk:h-12 desk:min-h-12"
                     onClick={() => setModal("delete")}
                   >
                     삭제 전 확인
@@ -1211,6 +1215,7 @@ export function ProductEditor({
                     <Button
                       type="button"
                       variant="secondary"
+                      className="desk:h-12 desk:min-h-12"
                       onClick={() => setModal("reload")}
                     >
                       최신 내용 다시 불러오기
