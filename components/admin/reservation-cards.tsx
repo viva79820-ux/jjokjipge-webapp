@@ -3,7 +3,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime, statusLabels } from "@/lib/admin/reservation-rules";
 import type { ReservationSummary } from "@/lib/admin/reservations";
-import { cancellationStatusLabel } from "@/lib/reservations/deposit-expiry";
+import {
+  cancellationStatusLabel,
+  depositExpiredStatusLabel,
+} from "@/lib/reservations/deposit-expiry";
 
 const deskListClass =
   "hidden w-full min-w-0 desk:block desk:overflow-x-auto desk:rounded-card desk:border desk:border-border desk:bg-surface desk:contain-layout";
@@ -33,6 +36,15 @@ function statusText(row: ReservationSummary) {
     row.cancel_reason,
     statusLabels[row.status],
   );
+}
+
+export function reservationStatusTone(label: string) {
+  if (label === "입금 대기") return "wait" as const;
+  if (label === "확정") return "confirmed" as const;
+  if (label === "완료") return "done" as const;
+  if (label === "취소" || label === depositExpiredStatusLabel)
+    return "quiet" as const;
+  return "soft" as const;
 }
 
 export function ReservationCards({
@@ -129,7 +141,9 @@ function ReservationDeskTable({
                 {row.reservation_no}
               </td>
               <td className="border-t border-border px-5 py-3.5 align-middle">
-                <Badge>{statusText(row)}</Badge>
+                <Badge tone={reservationStatusTone(statusText(row))}>
+                  {statusText(row)}
+                </Badge>
               </td>
               <td className="border-t border-border px-5 py-3.5 align-middle break-words">
                 {formatTime(row.starts_at)}

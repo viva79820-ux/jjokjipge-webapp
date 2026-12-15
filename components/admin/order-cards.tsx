@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
+import {
+  OrderStatusBadge,
+  orderStatusLabels,
+} from "@/components/order-lookup/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
@@ -109,7 +112,11 @@ export function OrderCards({
                     {row.requires_shipping === false ? (
                       <Badge>타로 상담</Badge>
                     ) : null}
-                    <OrderStatusBadge status={row.status} />
+                    {row.status === "cancelled" ? (
+                      <Badge tone="quiet">{orderStatusLabels.cancelled}</Badge>
+                    ) : (
+                      <OrderStatusBadge status={row.status} />
+                    )}
                   </div>
                 </td>
                 <td className={`${cellClass} break-words`}>

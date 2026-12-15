@@ -233,7 +233,9 @@ export async function ProductListPage({
       {admin && (
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-3">
-            <h1 className="text-display font-extrabold">천사샵</h1>
+            <h1 className="text-display font-extrabold desk:text-[28px] desk:leading-9">
+              천사샵
+            </h1>
           </div>
           <p className="text-body text-muted">
             타로카드 상품의 공개와 품절을 관리합니다. 상담 상품과는 따로

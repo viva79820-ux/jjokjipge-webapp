@@ -12,6 +12,7 @@ import {
   sajuPaymentMethodLabels,
   sajuPaymentStatusLabel,
   sajuReportStatusLabels,
+  sajuStatusBadgeTone,
 } from "@/lib/admin/saju-order-rules";
 import { formatWon } from "@/lib/products/rules";
 
@@ -134,7 +135,7 @@ export function SajuOrderCards({
             <col className="w-[7.8%]" />
           </colgroup>
           <thead>
-            <tr className="bg-background font-bold text-muted">
+            <tr className="bg-background text-fine font-bold text-muted">
               {deskHeaders.map((label) => (
                 <th key={label || "detail"} scope="col" className="px-4 py-3">
                   {label || <span className="sr-only">상세</span>}
@@ -159,11 +160,19 @@ export function SajuOrderCards({
                   {sajuLabel(sajuPaymentMethodLabels, row.payment_method)}
                 </td>
                 <td className={cellClass}>
-                  <Badge>{sajuPaymentStatusLabel(row, now)}</Badge>
+                  <Badge
+                    tone={sajuStatusBadgeTone(sajuPaymentStatusLabel(row, now))}
+                  >
+                    {sajuPaymentStatusLabel(row, now)}
+                  </Badge>
                 </td>
                 <td className={cellClass}>{depositDue(row)}</td>
                 <td className={cellClass}>
-                  <Badge>
+                  <Badge
+                    tone={sajuStatusBadgeTone(
+                      sajuLabel(sajuReportStatusLabels, row.report_status),
+                    )}
+                  >
                     {sajuLabel(sajuReportStatusLabels, row.report_status)}
                   </Badge>
                 </td>

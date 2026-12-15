@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { reservationStatusTone } from "@/components/admin/reservation-cards";
 import { formatTime, statusLabels } from "@/lib/admin/reservation-rules";
 import type { ReservationSummary } from "@/lib/admin/reservations";
 import { cancellationStatusLabel } from "@/lib/reservations/deposit-expiry";
+
+const statActionClass =
+  "mt-auto h-9! min-h-9! w-fit max-w-full border-border! px-3.5! text-center text-caption! font-semibold! whitespace-normal text-foreground!";
 
 export type DashboardDeskData = {
   today: string;
@@ -18,14 +22,16 @@ export function DashboardDesk({ data }: { data: DashboardDeskData }) {
   return (
     <div className="hidden min-w-0 flex-col gap-6 desk:flex">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h1 className="text-display font-extrabold">대시보드</h1>
+        <h1 className="text-[28px] leading-9 font-extrabold">대시보드</h1>
         <p className="text-caption text-muted">
           모든 날짜와 시각은 한국 시간(Asia/Seoul) 기준입니다.
         </p>
       </div>
       <section className="rounded-card border border-border bg-surface px-6 py-5">
         <div className="flex flex-col gap-3 min-[1280px]:flex-row min-[1280px]:items-center min-[1280px]:gap-4">
-          <h2 className="shrink-0 text-subtitle font-bold">입금·상담권 관리</h2>
+          <h2 className="shrink-0 text-[16px] leading-6 font-bold">
+            입금·상담권 관리
+          </h2>
           <div className="grid min-w-0 flex-1 grid-cols-3 gap-3">
             <Button
               variant="secondary"
@@ -71,12 +77,14 @@ export function DashboardDesk({ data }: { data: DashboardDeskData }) {
               미답변 문의 수를 불러오지 못했습니다. 다시 불러와 주세요.
             </p>
           ) : (
-            <p className="text-display font-extrabold">{data.unanswered}건</p>
+            <p className="text-[32px] leading-10 font-extrabold">
+              {data.unanswered}건
+            </p>
           )}
           <Button
             variant="secondary"
             href="/admin/support/inquiries?status=pending"
-            className="mt-auto h-auto min-h-11 w-fit max-w-full whitespace-normal px-3 text-center"
+            className={statActionClass}
           >
             미답변 문의 보기
           </Button>
@@ -104,12 +112,8 @@ function StatCard({
   return (
     <section className="flex min-w-0 flex-col gap-2 rounded-card border border-border bg-surface px-6 py-5">
       <h2 className="text-body font-bold text-muted">{title}</h2>
-      <p className="text-display font-extrabold">{value}</p>
-      <Button
-        variant="secondary"
-        href={href}
-        className="mt-auto h-auto min-h-11 w-fit max-w-full whitespace-normal px-3 text-center"
-      >
+      <p className="text-[32px] leading-10 font-extrabold">{value}</p>
+      <Button variant="secondary" href={href} className={statActionClass}>
         {action}
       </Button>
     </section>
@@ -125,7 +129,7 @@ function ReservationTable({
 }) {
   return (
     <section className="min-w-0 rounded-card border border-border bg-surface px-6 py-5">
-      <h2 className="mb-3 text-title font-bold">{title}</h2>
+      <h2 className="mb-3 text-[18px] leading-7 font-bold">{title}</h2>
       {rows.length === 0 ? (
         <p className="text-muted">조건에 맞는 예약이 없습니다.</p>
       ) : (
@@ -139,33 +143,39 @@ function ReservationTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={row.id} className="border-b border-background">
-                <td className="py-2 pr-2 align-middle break-all">
-                  <Link
-                    href={`/admin/reservations/${row.id}`}
-                    className="font-semibold text-brand"
-                  >
-                    {row.reservation_no}
-                  </Link>
-                </td>
-                <td className="py-2 pr-2 align-middle break-words">
-                  {formatTime(row.starts_at)}
-                </td>
-                <td className="py-2 pr-2 align-middle break-words">
-                  {row.counselors?.name ?? "상담사 정보 없음"}
-                </td>
-                <td className="py-2 align-middle">
-                  <Badge className="max-w-full">
-                    {cancellationStatusLabel(
-                      row.status,
-                      row.cancel_reason,
-                      statusLabels[row.status],
-                    )}
-                  </Badge>
-                </td>
-              </tr>
-            ))}
+            {rows.map((row) => {
+              const status = cancellationStatusLabel(
+                row.status,
+                row.cancel_reason,
+                statusLabels[row.status],
+              );
+              return (
+                <tr key={row.id} className="border-b border-background">
+                  <td className="py-2 pr-2 align-middle break-all">
+                    <Link
+                      href={`/admin/reservations/${row.id}`}
+                      className="font-semibold text-brand"
+                    >
+                      {row.reservation_no}
+                    </Link>
+                  </td>
+                  <td className="py-2 pr-2 align-middle break-words">
+                    {formatTime(row.starts_at)}
+                  </td>
+                  <td className="py-2 pr-2 align-middle break-words">
+                    {row.counselors?.name ?? "상담사 정보 없음"}
+                  </td>
+                  <td className="py-2 align-middle">
+                    <Badge
+                      tone={reservationStatusTone(status)}
+                      className="max-w-full"
+                    >
+                      {status}
+                    </Badge>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

@@ -15,7 +15,9 @@ export function AiUsageView({ summary }: { summary: AiUsageSummary }) {
   return (
     <div className="min-w-0 space-y-7">
       <div className="space-y-2">
-        <h1 className="text-display font-extrabold">AI 사용량</h1>
+        <h1 className="text-display font-extrabold desk:text-[28px] desk:leading-9">
+          AI 사용량
+        </h1>
         <p className="text-body text-muted">
           이번 달 호출 비용과 최근 호출입니다. 날짜와 시각은 한국 시간입니다.
         </p>

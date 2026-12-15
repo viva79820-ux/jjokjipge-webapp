@@ -284,7 +284,9 @@ export async function AdminContentListPage({
       <ContentListSettled
         token={`${filters.status}:${filters.page}:${filters.deleted}:${result.count}`}
       />
-      <h1 className="text-title font-bold">콘텐츠</h1>
+      <h1 className="text-title font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
+        콘텐츠
+      </h1>
       {filters.deleted && (
         <p role="status" className="text-brand">
           콘텐츠를 삭제했습니다.

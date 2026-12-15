@@ -254,3 +254,64 @@ test("대시보드 예약 카드는 표로 바꾸지 않는다", () => {
     /<ReservationCards rows=\{data\.recent\} compact \/>/,
   );
 });
+
+test("desk 목록 제목과 상태 배지는 시안 값만 더한다", () => {
+  const badge = read("components/ui/badge.tsx");
+  const desk = read("components/admin/dashboard-desk.tsx");
+  const rules = read("lib/admin/saju-order-rules.ts");
+  const support = read("components/admin/support-list.tsx");
+  const usage = read("components/admin/ai-usage-view.tsx");
+  const chat = read("app/admin/(panel)/saju-chat/page.tsx");
+  const products = read("components/products/pages.tsx");
+  const contents = read("components/contents/pages.tsx");
+  const title = "desk:text-[28px] desk:leading-9 desk:font-extrabold";
+  const hasTitle = (source) => assert.ok(source.includes(title));
+  assert.match(badge, /tone === "halo"[\s\S]*font-extrabold text-foreground/);
+  assert.match(badge, /tone === "brand"[\s\S]*font-bold text-brand/);
+  assert.match(
+    badge,
+    /tone === "wait"[\s\S]*bg-halo px-2 py-1 text-fine font-bold text-foreground/,
+  );
+  assert.match(
+    badge,
+    /tone === "confirmed"[\s\S]*bg-brand px-2 py-1 text-fine font-bold text-on-brand/,
+  );
+  assert.match(
+    badge,
+    /tone === "quiet"[\s\S]*bg-background px-2 py-1 text-fine font-bold text-muted/,
+  );
+  assert.match(
+    badge,
+    /tone === "done"[\s\S]*bg-brand-soft px-2 py-1 text-fine font-bold text-brand-deep/,
+  );
+  assert.match(
+    badge,
+    /: "bg-brand-soft px-2 py-1 text-fine font-semibold text-brand-deep"/,
+  );
+  assert.match(rules, /export function sajuStatusBadgeTone/);
+  assert.match(reservationCards, /reservationStatusTone/);
+  assert.match(reservationCards, /<Badge>\{statusText\(row\)\}<\/Badge>/);
+  assert.match(sajuCards, /text-fine font-bold text-muted/);
+  assert.match(sajuCards, /sajuStatusBadgeTone/);
+  assert.match(orderCards, /tone="quiet"/);
+  assert.match(orderCards, /<OrderStatusBadge status=\{row\.status\} \/>/);
+  assert.match(desk, /text-\[28px\] leading-9 font-extrabold/);
+  assert.match(desk, /text-\[32px\] leading-10 font-extrabold/);
+  assert.match(desk, /text-\[16px\] leading-6 font-bold/);
+  assert.match(desk, /text-\[18px\] leading-7 font-bold/);
+  assert.match(desk, /h-9! min-h-9!/);
+  assert.match(desk, /border-border!/);
+  assert.match(desk, /text-caption! font-semibold!/);
+  assert.match(desk, /text-foreground!/);
+  hasTitle(reservations);
+  hasTitle(saju);
+  hasTitle(orders);
+  assert.match(support, /kind === "faqs"[\s\S]*text-xl font-bold/);
+  hasTitle(support);
+  assert.ok(usage.includes("desk:text-[28px] desk:leading-9"));
+  hasTitle(chat);
+  assert.ok(products.includes("desk:text-[28px] desk:leading-9"));
+  assert.ok(products.includes("desk:text-[32px] desk:leading-10"));
+  assert.ok(contents.includes("desk:text-[32px] desk:leading-10"));
+  hasTitle(contents);
+});

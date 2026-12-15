@@ -68,7 +68,9 @@ async function SajuChat({
     if (!result) return <AdminAccessDenied />;
     return (
       <div className="min-w-0 space-y-4">
-        <h1 className="text-title font-bold">AI 대화</h1>
+        <h1 className="text-title font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
+          AI 대화
+        </h1>
         <OrderLookup filters={filters} result={result} />
         <Button href={sajuChatListUrl(filters)} variant="secondary">
           상담권 목록으로
@@ -89,7 +91,9 @@ async function SajuChat({
   const listUrl = sajuChatListUrl(filters);
   return (
     <div className="min-w-0 space-y-7">
-      <h1 className="text-title font-bold">AI 대화</h1>
+      <h1 className="text-title font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
+        AI 대화
+      </h1>
       <OrderLookup filters={filters} />
       <PendingDeposits
         deposits={deposits}

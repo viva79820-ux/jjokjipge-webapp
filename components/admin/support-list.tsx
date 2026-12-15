@@ -63,7 +63,13 @@ export async function SupportList({
   const statuses = kind === "faqs" ? visibilityLabels : inquiryStatuses;
   return (
     <div className="min-w-0 space-y-4">
-      <h1 className="text-xl font-bold">
+      <h1
+        className={
+          kind === "faqs"
+            ? "text-xl font-bold"
+            : "text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold"
+        }
+      >
         {kind === "faqs" ? "FAQ 관리" : "문의 관리"}
       </h1>
       {(query.saved || query.mailFailed) && (
