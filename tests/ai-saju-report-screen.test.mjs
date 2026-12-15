@@ -165,7 +165,10 @@ test("한 줄 풀이와 계산한 월운은 자료가 있을 때만 그린다", 
   assert.match(evidence, /가장 많음/);
   assert.equal(evidence.includes("ElementBars"), false);
   assert.match(evidence, /<MonthTimeline months=\{data\.months\}/);
-  assert.doesNotMatch(screen, /view\.monthCells/);
+  assert.match(
+    screen,
+    /showsMonthCells\(view\.productSlug, view\.monthCells\)/,
+  );
   assert.equal(screen.includes("입춘"), false);
 });
 

@@ -3,9 +3,19 @@ import { previewElements } from "@/lib/ai-saju/preview-elements";
 import type { ReportVisualData } from "@/lib/ai-saju/report/visual-data";
 import type { TenGod } from "@/lib/saju";
 
-function Evidence({ title, children }: { title: string; children: ReactNode }) {
+function Evidence({
+  title,
+  children,
+  className,
+}: {
+  title: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="min-w-0 space-y-2 rounded-input border border-border bg-background p-3">
+    <div
+      className={`min-w-0 space-y-2 rounded-input border border-border bg-background p-3${className ? ` ${className}` : ""}`}
+    >
       <h4 className="text-subtitle font-bold text-brand-deep">{title}</h4>
       {children}
     </div>
@@ -57,23 +67,29 @@ function YearCards({ years }: { years: ReportVisualData["years"] }) {
   );
 }
 
-function MonthTimeline({ months }: { months: ReportVisualData["months"] }) {
+function MonthTimeline({
+  months,
+  className,
+}: {
+  months: ReportVisualData["months"];
+  className?: string;
+}) {
   if (months.length === 0) return null;
   const title = "12개월 기운 흐름표";
   return (
-    <Evidence title={title}>
-      <p className="text-caption text-muted">옆으로 밀어 보세요.</p>
+    <Evidence title={title} className={className}>
+      <p className="text-caption text-muted desk:hidden">옆으로 밀어 보세요.</p>
       <div
         role="region"
         aria-label={title}
         tabIndex={0}
-        className="overflow-x-auto rounded-input focus-visible:outline-2 focus-visible:outline-brand"
+        className="overflow-x-auto rounded-input focus-visible:outline-2 focus-visible:outline-brand desk:overflow-visible"
       >
-        <ol className="flex w-max gap-2 pb-2">
+        <ol className="flex w-max gap-2 pb-2 desk:grid desk:w-auto desk:grid-cols-6 desk:gap-2 desk:pb-0">
           {months.map(({ label, gods }) => (
             <li
               key={label}
-              className="w-24 rounded-input border border-border bg-surface p-2.5"
+              className="w-24 rounded-input border border-border bg-surface p-2.5 desk:w-auto desk:min-w-0"
             >
               <p className="text-caption text-muted">{label}</p>
               <p className="mt-1 text-label font-bold text-brand-deep">
@@ -124,18 +140,21 @@ export function ChapterEvidence({
   data,
   productSlug,
   index,
+  hideMonthTimeline = false,
 }: {
   data: ReportVisualData | null;
   productSlug: string;
   index: number;
+  hideMonthTimeline?: boolean;
 }) {
   if (!data) return null;
   const newyear = productSlug === "newyear";
   if (index === 0 && newyear) {
+    const monthClass = hideMonthTimeline ? "desk:hidden" : undefined;
     return (
       <>
         <YearCards years={data.years} />
-        <MonthTimeline months={data.months} />
+        <MonthTimeline months={data.months} className={monthClass} />
       </>
     );
   }

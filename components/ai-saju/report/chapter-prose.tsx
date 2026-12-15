@@ -66,7 +66,10 @@ export function ChapterProse({
         <p className="mt-1 text-title font-bold">{leadParts}</p>
       </div>
       {previewParts.map((paragraph, index) => (
-        <p key={index} className="text-body">
+        <p
+          key={index}
+          className="text-body desk:text-[17px] desk:leading-[29px]"
+        >
           {paragraph}
         </p>
       ))}
@@ -81,7 +84,7 @@ export function ChapterProse({
               className="group-open:rotate-180"
             />
           </summary>
-          <div className="space-y-3 text-body">
+          <div className="space-y-3 text-body desk:text-[17px] desk:leading-[29px]">
             {moreParts.map((paragraph, index) => (
               <p key={index}>{paragraph}</p>
             ))}

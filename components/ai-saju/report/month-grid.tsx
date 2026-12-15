@@ -9,11 +9,11 @@ const toneClass = {
 export function MonthGrid({ cells }: { cells: readonly ReportMonthCell[] }) {
   return (
     <div className="flex flex-col gap-3.5">
-      <div className="grid grid-cols-4 gap-1.5 pc:grid-cols-6">
+      <div className="grid grid-cols-4 gap-1.5 pc:grid-cols-6 desk:grid-cols-6 desk:gap-2">
         {cells.map((cell, index) => (
           <p
             key={`${cell.label}-${index}`}
-            className={`min-w-0 rounded-[10px] py-2 text-center text-caption leading-[18px] font-bold ${toneClass[cell.tone]}`}
+            className={`min-w-0 rounded-[10px] py-2 text-center text-caption leading-[18px] font-bold desk:rounded-input desk:px-2.5 desk:py-2.5 desk:text-left ${toneClass[cell.tone]}`}
           >
             {cell.label}
             <br />
