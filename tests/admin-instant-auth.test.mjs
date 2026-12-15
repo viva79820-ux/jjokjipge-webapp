@@ -263,7 +263,7 @@ test("관리자 껍질은 권한 확인을 기다리지 않고 메뉴는 껍질�
   assert.match(layout, /export default function PanelLayout/);
   assert.match(
     layout,
-    /<main className="p-4 @3xl\/app:p-6">\{children\}<\/main>/,
+    /<main className="p-4 @3xl\/app:p-6 desk:p-0!">\{children\}<\/main>/,
   );
   const account = layout.slice(layout.indexOf("async function AdminAccount"));
   assert.equal(account.includes("children"), false);
