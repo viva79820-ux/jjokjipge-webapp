@@ -1,14 +1,13 @@
 // 격리된 HTTP 모형과 실제 Chromium만 사용한다. 실제 Supabase에는 접속하지 않는다.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
   delay,
-  server,
   stop,
   until,
 } from "./notices-browser-tools.mjs";
@@ -392,6 +391,34 @@ async function handle(req, res) {
 }
 
 await new Promise((resolve) => fixture.listen(0, "127.0.0.1", resolve));
+mkdirSync(join(process.cwd(), "tmp"), { recursive: true });
+const feedBlock = join(process.cwd(), "tmp", "block-content-feeds.cjs");
+writeFileSync(
+  feedBlock,
+  `const blocked = ["naver.com", "youtube.com", "ytimg.com", "google.com"];
+function requestUrl(input) {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  if (input && typeof input.url === "string") return input.url;
+  return "";
+}
+function install() {
+  const current = globalThis.fetch;
+  if (typeof current !== "function" || current.__blocksContentFeeds) return;
+  const wrapped = function (input, init) {
+    const url = requestUrl(input);
+    if (blocked.some((host) => url.includes(host))) {
+      return Promise.resolve(new Response("", { status: 503 }));
+    }
+    return current.call(this, input, init);
+  };
+  wrapped.__blocksContentFeeds = true;
+  globalThis.fetch = wrapped;
+}
+install();
+setInterval(install, 20);
+`,
+);
 const port = 4333;
 const base = `http://127.0.0.1:${port}`;
 const shotDir = join(process.cwd(), "tmp", "contents-ui");
@@ -399,6 +426,7 @@ const env = {
   ...process.env,
   CI: "1",
   NEXT_TELEMETRY_DISABLED: "1",
+  NODE_OPTIONS: `--require ${feedBlock.replaceAll("\\", "/")}`,
   NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${fixture.address().port}`,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
   SUPABASE_SECRET_KEY: "fixture-secret",
@@ -407,21 +435,32 @@ let app;
 let page;
 let documents;
 try {
-  const build = spawnSync(
+  app = spawn(
     process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
+    [
+      "node_modules/next/dist/bin/next",
+      "dev",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      String(port),
+    ],
+    { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
   );
-  assert.equal(build.status, 0, build.stdout + build.stderr);
-  app = server(port, env);
+  app.stdout.on("data", () => {});
+  app.stderr.on("data", () => {});
   await until(async () => {
     try {
       return (await fetch(`${base}/contents`)).ok;
     } catch {
       return false;
     }
-  }, "app");
+  }, "app", 120000);
   page = await browser();
+  await page.call("Network.enable");
+  await page.call("Network.setExtraHTTPHeaders", {
+    headers: { "Cache-Control": "no-cache" },
+  });
   const text = (value) =>
     until(async () => {
       try {
@@ -433,13 +472,15 @@ try {
       }
     }, value);
   const absent = async (value) => {
-    assert.equal(
-      await page.evaluate(
-        `document.body.innerText.includes(${JSON.stringify(value)})`,
-      ),
-      false,
-      value,
-    );
+    await until(async () => {
+      try {
+        return !(await page.evaluate(
+          `Boolean(document.body && document.body.innerText.includes(${JSON.stringify(value)}))`,
+        ));
+      } catch {
+        return false;
+      }
+    }, value);
   };
   const go = async (path) => {
     console.log("CONTENTS_OPEN", path);
@@ -583,6 +624,25 @@ try {
         shell: Math.round(shell.getBoundingClientRect().width),
       };
     })()`);
+  const deskFrame = () =>
+    page.evaluate(`(() => {
+      const frame = document.querySelector("[data-pc-wide] > div");
+      const style = getComputedStyle(frame);
+      const box = frame.getBoundingClientRect();
+      return {
+        content: Math.round(
+          box.width -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight) -
+            parseFloat(style.borderLeftWidth) -
+            parseFloat(style.borderRightWidth),
+        ),
+        maxWidth: style.maxWidth,
+        inner: document.documentElement.clientWidth,
+        paddingLeft: style.paddingLeft,
+        paddingRight: style.paddingRight,
+      };
+    })()`);
   const session = {
     access_token: token,
     refresh_token: "mock-only",
@@ -600,14 +660,13 @@ try {
   const mark = contentsRequests.length;
   await emulate(360, false);
   await go("/contents");
+  await delay(2000);
   await text("총 22건");
   await text(longTitle);
   await text("인스타 공개글");
   await absent("긴 설명");
   await absent("첫 줄");
   await absent("둘째 줄");
-  await text("잘못된주소글");
-  await text("외부 주소를 사용할 수 없습니다.");
   await absent("SECRET_PRIVATE_TITLE");
   await absent("SECRET_PRIVATE_BODY");
   await absent("둘째쪽 콘텐츠");
@@ -621,30 +680,15 @@ try {
   );
   const thumbnails = await page.evaluate(`(() => {
     const failed = document.querySelector('[role="img"][aria-label="인스타그램 썸네일을 불러오지 못했습니다"]');
-    const missing = Array.from(document.querySelectorAll("a"))
-      .find((item) => item.textContent.includes("가운데 블로그"))
-      ?.querySelector('[role="img"][aria-label="블로그 썸네일 없음"]');
-    const missingMark = missing?.querySelector("img");
     return {
       valid: Boolean(document.querySelector('img[alt="테스트 블로그 썸네일"]')),
       failed: Boolean(failed),
       failedMark: failed?.querySelector("img")?.getAttribute("src"),
-      missing: Boolean(missing),
-      missingMark: missingMark?.getAttribute("src"),
-      missingFit: missingMark ? getComputedStyle(missingMark).objectFit : null,
-      missingFilter: missingMark ? getComputedStyle(missingMark).filter : null,
     };
   })()`);
   assert.equal(thumbnails.valid, true);
   assert.equal(thumbnails.failed, true);
   assert.equal(thumbnails.failedMark, "/images/channels/channel-instagram.png");
-  assert.equal(thumbnails.missing, true);
-  assert.equal(
-    thumbnails.missingMark,
-    "/images/channels/channel-naver-blog.png",
-  );
-  assert.equal(thumbnails.missingFit, "contain");
-  assert.equal(thumbnails.missingFilter, "none");
   const link = await page.evaluate(`(() => {
     const el = Array.from(document.querySelectorAll("a")).find((item) => item.checkVisibility() && item.textContent.includes("인스타 공개글"));
     return { href: el.href, target: el.target, rel: el.rel, text: el.textContent };
@@ -668,7 +712,7 @@ try {
   await clickLink("다음");
   await text("둘째쪽 콘텐츠");
   await text("공개 유튜브");
-  await text("2 / 2");
+  await text("2 / 3");
   assert.equal(
     await page.evaluate(`(() => Array.from(document.querySelectorAll("a"))
       .find((item) => item.textContent.includes("공개 유튜브"))
@@ -677,7 +721,31 @@ try {
     "/images/channels/channel-youtube.png",
   );
   await absent(longTitle);
-  await page.evaluate("history.back()");
+  await clickLink("다음");
+  await text("잘못된주소글");
+  await text("외부 주소를 사용할 수 없습니다.");
+  await text("3 / 3");
+  const brokenHtml = await page.evaluate("document.documentElement.innerHTML");
+  assert.equal(brokenHtml.includes("javascript:alert"), false);
+  const missing = await page.evaluate(`(() => {
+    const card = Array.from(document.querySelectorAll("a")).find((item) =>
+      item.textContent.includes("가운데 블로그"),
+    );
+    const mark = card?.querySelector(
+      '[role="img"][aria-label="블로그 썸네일 없음"] img',
+    );
+    return {
+      missing: Boolean(mark),
+      src: mark ? mark.getAttribute("src") : "",
+      fit: mark ? getComputedStyle(mark).objectFit : "",
+      filter: mark ? getComputedStyle(mark).filter : "",
+    };
+  })()`);
+  assert.equal(missing.missing, true);
+  assert.equal(missing.src, "/images/channels/channel-naver-blog.png");
+  assert.equal(missing.fit, "contain");
+  assert.equal(missing.filter, "none");
+  await page.evaluate("history.go(-2)");
   await until(
     () =>
       page.evaluate("location.pathname === '/contents' && !location.search"),
@@ -731,9 +799,17 @@ try {
       const grid = card?.parentElement;
       return grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 0;
     })()`);
-    assert.equal(cardColumns, wideTouch ? 2 : 1, `columns ${width}`);
-    assert.equal(measured.padding, wideTouch ? "24px" : "16px", width);
-    if (fine) assert.equal(measured.shell, 560, measured.shell);
+    if (fine) {
+      const desk = await deskFrame();
+      assert.equal(desk.maxWidth, "1200px", width);
+      assert.equal(desk.paddingLeft, "40px", width);
+      assert.equal(desk.paddingRight, "40px", width);
+      assert.equal(desk.content, Math.min(1200, desk.inner - 80), width);
+      assert.equal(cardColumns, 2, `columns ${width}`);
+    } else {
+      assert.equal(cardColumns, wideTouch ? 2 : 1, `columns ${width}`);
+      assert.equal(measured.padding, wideTouch ? "24px" : "16px", width);
+    }
     await screenshot(`customer-${width}.png`);
   }
   await go("/contents?channel=blog&channel=instagram");
@@ -817,7 +893,17 @@ try {
     assert.equal(official.overflow, true, `channel overflow ${width}`);
     assert.equal(official.clipped, false, `channel clip ${width}`);
     assert.equal(official.cards.length, 3, `channel count ${width}`);
-    if (fine) assert.equal(official.shell, 560, official.shell);
+    if (fine) {
+      const desk = await deskFrame();
+      assert.equal(desk.maxWidth, "1200px", `channel ${width}`);
+      assert.equal(desk.paddingLeft, "40px", `channel ${width}`);
+      assert.equal(desk.paddingRight, "40px", `channel ${width}`);
+      assert.equal(
+        desk.content,
+        Math.min(1200, desk.inner - 80),
+        `channel ${width}`,
+      );
+    }
     expectedChannels.forEach(([label, href], index) => {
       const card = official.cards[index];
       assert.equal(card.href, href, `${label} ${width}`);

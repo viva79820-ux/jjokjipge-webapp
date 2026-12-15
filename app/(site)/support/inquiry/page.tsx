@@ -7,5 +7,9 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 export default function Page() {
-  return <InquiryForm />;
+  return (
+    <div data-pc-wide className="desk:min-w-0 desk:flex-1 desk:pt-14">
+      <InquiryForm />
+    </div>
+  );
 }

@@ -6,11 +6,14 @@ export function StorePageFrame({ children }: { children: ReactNode }) {
   return (
     <div
       data-store-page
-      className="flex min-w-0 flex-col gap-4 px-4 pt-6 @3xl/app:px-6"
+      data-pc-wide
+      className="flex min-w-0 flex-col gap-4 px-4 pt-6 @3xl/app:px-6 desk:mx-auto desk:box-content desk:max-w-[1200px] desk:gap-6 desk:px-10! desk:pt-10 desk:pb-16"
     >
       <header>
-        <h1 className="text-display font-extrabold">매장상담</h1>
-        <p className="mt-1 text-body text-muted">
+        <h1 className="text-display font-extrabold desk:text-[32px] desk:leading-10">
+          매장상담
+        </h1>
+        <p className="mt-1 text-body text-muted desk:mt-2 desk:text-base desk:leading-6">
           전국에 소문난 사주·타로 잘 보는 집, 동성로에서 직접 만나요.
         </p>
       </header>
@@ -56,17 +59,17 @@ function StoreConsultLink() {
     <Link
       href="/consult"
       data-consult-cta
-      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-card bg-brand p-4 text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className="flex min-h-11 cursor-pointer items-center gap-3 rounded-card bg-brand p-4 text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand desk:justify-between desk:bg-brand-soft desk:px-7 desk:py-5 desk:text-brand-deep"
     >
       <span
         aria-hidden="true"
-        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-halo text-foreground"
+        className="flex size-11 shrink-0 items-center justify-center rounded-full bg-halo text-foreground desk:hidden"
       >
         <Phone size={22} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-subtitle font-extrabold">멀리 계신가요?</span>
-        <span className="text-caption text-brand-soft">
+        <span className="text-caption text-brand-soft desk:text-brand-deep">
           전화상담으로 매장 선생님께 상담받아요
         </span>
       </span>

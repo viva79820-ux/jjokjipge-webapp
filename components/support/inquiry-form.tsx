@@ -125,7 +125,9 @@ export function InquiryForm() {
     return <InquiryComplete receipt={receipt} onNewInquiry={newInquiry} />;
   return (
     <section>
-      <h1 className="text-lg font-bold">1:1 문의</h1>
+      <h1 className="text-lg font-bold desk:text-2xl desk:leading-8">
+        1:1 문의
+      </h1>
       <p className="mt-2 mb-6 text-caption text-muted">
         로그인 없이 문의할 수 있습니다. 예약번호를 제외한 모든 항목은
         필수입니다.

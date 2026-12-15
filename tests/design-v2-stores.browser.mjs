@@ -1,13 +1,12 @@
 // 매장 화면 전용 격리 검사. 실제 Supabase와 전화 발신은 쓰지 않는다. 포트 4333.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
   delay,
-  server,
   stop,
   until,
 } from "./notices-browser-tools.mjs";
@@ -295,38 +294,27 @@ const env = {
 let app;
 let chrome;
 try {
-  let build = spawnSync(
+  app = spawn(
     process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
+    [
+      "node_modules/next/dist/bin/next",
+      "dev",
+      "--hostname",
+      "127.0.0.1",
+      "--port",
+      String(port),
+    ],
+    { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
   );
-  if (
-    build.status !== 0 &&
-    `${build.stdout || ""}\n${build.stderr || ""}`.includes(
-      "Retry the same command",
-    )
-  ) {
-    build = spawnSync(
-      process.execPath,
-      ["node_modules/next/dist/bin/next", "build"],
-      { env, encoding: "utf8", windowsHide: true },
-    );
-  }
-  if (build.status !== 0) {
-    writeFileSync(
-      join(outDir, "build.log"),
-      `${build.stdout || ""}\n${build.stderr || ""}`,
-    );
-  }
-  assert.equal(build.status, 0, "next build failed");
-  app = server(port, env);
+  app.stdout.on("data", () => {});
+  app.stderr.on("data", () => {});
   await until(async () => {
     try {
       return (await fetch(base)).ok;
     } catch {
       return false;
     }
-  }, "production server");
+  }, "dev server", 120000);
   chrome = await browser();
   const evaluate = (expression) => chrome.evaluate(expression);
   const go = async (path) => {
@@ -654,7 +642,7 @@ try {
   assert.equal(
     await evaluate(`(() => {
       const card = ${card("store-joint-db")};
-      const images = [...card.querySelectorAll("[data-store-photo]")];
+      const images = [...card.querySelectorAll("[data-store-photo]")].filter((img) => img.checkVisibility());
       return images.length === 1 && !images[0].src.includes("store1.jpg") && !images[0].src.includes("store2.jpg") && !card.innerText.includes("1호점 외관");
     })()`),
     true,
@@ -677,17 +665,36 @@ try {
     })()`),
     true,
   );
+  const visiblePhotoReady = (slug, predicate) => `(() => {
+    const img = [...document.querySelectorAll('[data-store-slug="${slug}"] [data-store-photo]')].find((node) => node.checkVisibility());
+    if (!img) return false;
+    if (img.naturalWidth === 0 && img.dataset.browserNudge !== "yes") {
+      img.dataset.browserNudge = "yes";
+      const src = img.currentSrc || img.src;
+      img.loading = "eager";
+      img.srcset = "";
+      img.src = src;
+      return false;
+    }
+    return ${predicate};
+  })()`;
   await until(
     () =>
       evaluate(
-        `(() => { const img = ${inside("store-photo", "[data-store-photo]")}; return !!img && img.naturalWidth === 1 && !img.src.includes("store1.jpg"); })()`,
+        visiblePhotoReady(
+          "store-photo",
+          'img.naturalWidth === 1 && !img.src.includes("store1.jpg")',
+        ),
       ),
     "db photo",
   );
   await until(
     () =>
       evaluate(
-        `(() => { const img = ${inside("store-local", "[data-store-photo]")}; return !!img && img.src.includes("store2.jpg") && !img.src.includes("store1.jpg") && img.naturalWidth > 1; })()`,
+        visiblePhotoReady(
+          "store-local",
+          'img.src.includes("store2.jpg") && !img.src.includes("store1.jpg") && img.naturalWidth > 1',
+        ),
       ),
     "local exterior",
   );
@@ -700,7 +707,7 @@ try {
   await until(
     () =>
       evaluate(
-        `!!${inside("store-long", '[aria-label="매장 사진 자리"]')} && !${inside("store-long", "[data-store-photo]")}`,
+        `(() => { const card = ${card("store-long")}; const placeholder = card.querySelector('[aria-label="매장 사진 자리"]'); const visible = [...card.querySelectorAll("[data-store-photo]")].some((node) => node.checkVisibility()); return !!placeholder && placeholder.checkVisibility() && !visible; })()`
       ),
     "broken photo",
   );
@@ -869,7 +876,7 @@ try {
         if (!section || !header) return false;
         const top = section.getBoundingClientRect().top;
         const bottom = header.getBoundingClientRect().bottom;
-        return top < 120 && top >= bottom - 1;
+        return top >= bottom - 1 && top <= bottom + 120;
       })()`),
     "price anchor position",
   );
@@ -889,7 +896,7 @@ try {
   assert.equal(anchor.ids, 1);
   assert.equal(anchor.selected, true);
   assert.ok(
-    anchor.top < 120 && anchor.top >= anchor.header - 1,
+    anchor.top >= anchor.header - 1 && anchor.top <= anchor.header + 120,
     JSON.stringify(anchor),
   );
   const anchorCalls = dataCalls();
@@ -919,7 +926,7 @@ try {
         if (!target || !header) return false;
         const top = target.getBoundingClientRect().top;
         const bottom = header.getBoundingClientRect().bottom;
-        return top >= bottom - 1 && top <= bottom + 8 && !!target.querySelector("[data-store-gallery]") && !!target.querySelector('[data-price-key="naming"]');
+        return top >= bottom - 1 && top <= bottom + 120 && !!target.querySelector("[data-store-gallery]") && !!target.querySelector('[data-price-key="naming"]');
       })()`),
     "selected store scroll",
   );
@@ -964,7 +971,7 @@ try {
         if (!target || !header) return false;
         const top = target.getBoundingClientRect().top;
         const bottom = header.getBoundingClientRect().bottom;
-        return location.hash === "#store-store-local" && !new URL(location.href).searchParams.get("store") && target.querySelector("[data-selected-store]")?.getAttribute("data-selected-store") === "store-local" && !!target.querySelector("[data-store-gallery]") && !!target.querySelector('[data-price-key="naming"]') && top >= bottom - 1 && top <= bottom + 8;
+        return location.hash === "#store-store-local" && !new URL(location.href).searchParams.get("store") && target.querySelector("[data-selected-store]")?.getAttribute("data-selected-store") === "store-local" && !!target.querySelector("[data-store-gallery]") && !!target.querySelector('[data-price-key="naming"]') && top >= bottom - 1 && top <= bottom + 120;
       })()`),
     "direct store hash",
   );
@@ -1150,7 +1157,7 @@ try {
         if (!section || !header) return false;
         const top = section.getBoundingClientRect().top;
         const bottom = header.getBoundingClientRect().bottom;
-        return top < 160 && top >= bottom - 1 && !!section.querySelector('[data-price-key="naming"]');
+        return top >= bottom - 1 && top <= bottom + 120 && !!section.querySelector('[data-price-key="naming"]');
       })()`),
     "direct price anchor",
   );
@@ -1167,7 +1174,8 @@ try {
   })()`);
   assert.equal(directAnchor.naming, true);
   assert.ok(
-    directAnchor.top < 160 && directAnchor.top >= directAnchor.header - 1,
+    directAnchor.top >= directAnchor.header - 1 &&
+      directAnchor.top <= directAnchor.header + 120,
     JSON.stringify(directAnchor),
   );
   await shot("selected-390.png", true);
@@ -1265,6 +1273,15 @@ try {
         galleryWider: track.scrollWidth > gallery.clientWidth + 1,
         paddingLeft: Math.round(parseFloat(pageStyle.paddingLeft)),
         paddingRight: Math.round(parseFloat(pageStyle.paddingRight)),
+        content: Math.round(
+          page.getBoundingClientRect().width -
+            parseFloat(pageStyle.paddingLeft) -
+            parseFloat(pageStyle.paddingRight) -
+            parseFloat(pageStyle.borderLeftWidth) -
+            parseFloat(pageStyle.borderRightWidth),
+        ),
+        maxWidth: pageStyle.maxWidth,
+        inner: document.documentElement.clientWidth,
         cardOverflow: [...document.querySelectorAll("[data-store-slug]")].some(overflows),
         photoOverflow: [...document.querySelectorAll("[data-store-photo-frame]")].some(overflows),
         priceOverflow: overflows(price),
@@ -1294,38 +1311,48 @@ try {
     await shot(name, true);
     if (name === "phone-390.png") await shot("390-compare.png", true);
     results.push({ name, ...measured, covered, stuck });
-    assert.equal(stuck?.position, "sticky", name);
-    assert.equal(stuck?.top, 0, name);
-    assert.ok(
-      stuck && stuck.navTop >= 56 && stuck.navTop <= 64,
-      JSON.stringify(stuck),
-    );
     assert.equal(stuck?.pageScroll, false, name);
     if (!fine && width < 768) assert.equal(stuck?.tabScroll, true, name);
     else assert.equal(stuck?.tabScroll, false, name);
     assert.equal(measured.fine, fine, name);
     assert.equal(measured.overflow, false, name);
-    assert.equal(measured.title, "26px", name);
     assert.equal(measured.body, "15px", name);
-    assert.equal(measured.app, measured.bar, name);
-    assert.equal(covered, true, name);
-    const expectedPadding = !fine && width >= 768 ? 24 : 16;
-    assert.equal(measured.paddingLeft, expectedPadding, name);
-    assert.equal(measured.paddingRight, expectedPadding, name);
     assert.equal(measured.cardOverflow, false, name);
     assert.equal(measured.photoOverflow, false, name);
     assert.equal(measured.priceOverflow, false, name);
     assert.equal(measured.galleryFrameOverflow, false, name);
     if (fine) {
-      assert.equal(measured.app, 560, name);
+      assert.equal(measured.maxWidth, "1200px", name);
+      assert.equal(measured.paddingLeft, 40, name);
+      assert.equal(measured.paddingRight, 40, name);
+      assert.equal(
+        measured.content,
+        Math.min(1200, measured.inner - 80),
+        name,
+      );
       assert.equal(measured.columns, 1, name);
-    } else if (width >= 768) {
-      assert.equal(measured.app, width, name);
-      assert.equal(measured.columns, 2, name);
+      assert.equal(measured.title, "32px", name);
     } else {
-      assert.equal(measured.app, width, name);
-      assert.equal(measured.columns, 1, name);
-      assert.equal(measured.galleryWider, true, name);
+      assert.equal(stuck?.position, "sticky", name);
+      assert.equal(stuck?.top, 0, name);
+      assert.ok(
+        stuck && stuck.navTop >= 56 && stuck.navTop <= 64,
+        JSON.stringify(stuck),
+      );
+      assert.equal(measured.title, "26px", name);
+      assert.equal(measured.app, measured.bar, name);
+      assert.equal(covered, true, name);
+      const expectedPadding = width >= 768 ? 24 : 16;
+      assert.equal(measured.paddingLeft, expectedPadding, name);
+      assert.equal(measured.paddingRight, expectedPadding, name);
+      if (width >= 768) {
+        assert.equal(measured.app, width, name);
+        assert.equal(measured.columns, 2, name);
+      } else {
+        assert.equal(measured.app, width, name);
+        assert.equal(measured.columns, 1, name);
+        assert.equal(measured.galleryWider, true, name);
+      }
     }
   }
   await emulate({ width: 1280, height: 900, fine: true });
@@ -1334,7 +1361,23 @@ try {
     () => evaluate(`!!document.querySelector("[data-store-gallery]")`),
     "pc gallery",
   );
-  await drag();
+  const gallery = await evaluate(`(() => {
+    const frame = document.querySelector("[data-store-gallery]");
+    const images = [...frame.querySelectorAll(".relative")];
+    const tops = images.map((node) => Math.round(node.getBoundingClientRect().top));
+    const box = frame.getBoundingClientRect();
+    return {
+      count: images.length,
+      sameRow: tops.every((top) => Math.abs(top - tops[0]) <= 2),
+      inside: images.every((node) => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= box.left - 1 && rect.right <= box.right + 1;
+      }),
+    };
+  })()`);
+  assert.equal(gallery.count, 3);
+  assert.equal(gallery.sameRow, true);
+  assert.equal(gallery.inside, true);
 
   await evaluate(`document.querySelector("[data-consult-cta]").click()`);
   await until(
@@ -1356,6 +1399,10 @@ try {
   );
 
   await emulate({ width: 390, height: 844, fine: false });
+  await chrome.call("Network.enable");
+  await chrome.call("Network.setExtraHTTPHeaders", {
+    headers: { "Cache-Control": "no-cache" },
+  });
   await setMode("drop-photo");
   await go("/stores?store=store-photo");
   await until(

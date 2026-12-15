@@ -54,7 +54,10 @@ export default function Page({
   searchParams: Promise<Query>;
 }) {
   return (
-    <div className="min-w-0 px-4 pt-6 @3xl/app:px-6 @3xl/app:pt-8">
+    <div
+      data-pc-wide
+      className="min-w-0 px-4 pt-6 @3xl/app:px-6 @3xl/app:pt-8 desk:mx-auto desk:box-content desk:max-w-[1200px] desk:px-10! desk:pt-10 desk:pb-16"
+    >
       <Suspense
         fallback={
           <p role="status" className="text-body text-muted">

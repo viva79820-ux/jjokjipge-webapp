@@ -379,7 +379,7 @@ try {
   const frames = [
     ["360", 360, false, 360],
     ["390", 390, false, 390],
-    ["pc-560", 1280, true, 560],
+    ["desk-1280", 1280, true],
   ];
   async function emulate(width, fine) {
     await cdp("Emulation.setDeviceMetricsOverride", {
@@ -409,6 +409,9 @@ try {
   async function frameMetrics() {
     return evaluate(`(() => {
       const shell = document.querySelector("[data-app-shell]");
+      const frame = document.querySelector("[data-pc-wide]");
+      const frameStyle = frame ? getComputedStyle(frame) : null;
+      const frameBox = frame ? frame.getBoundingClientRect() : null;
       const nodes = document.querySelectorAll("main input, main button, main a, main section, [data-lookup-result]");
       const clipped = [...nodes].some((el) => {
         const rect = el.getBoundingClientRect();
@@ -416,6 +419,19 @@ try {
       });
       return {
         app: shell ? Math.round(shell.getBoundingClientRect().width) : null,
+        content: frame
+          ? Math.round(
+              frameBox.width -
+                parseFloat(frameStyle.paddingLeft) -
+                parseFloat(frameStyle.paddingRight) -
+                parseFloat(frameStyle.borderLeftWidth) -
+                parseFloat(frameStyle.borderRightWidth),
+            )
+          : null,
+        paddingLeft: frameStyle ? Math.round(parseFloat(frameStyle.paddingLeft)) : null,
+        paddingRight: frameStyle ? Math.round(parseFloat(frameStyle.paddingRight)) : null,
+        maxWidth: frameStyle ? frameStyle.maxWidth : null,
+        inner: document.documentElement.clientWidth,
         overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         clipped,
@@ -427,11 +443,22 @@ try {
       await emulate(width, fine);
       const metrics = await frameMetrics();
       assert.equal(metrics.fine, fine, `${state} ${name} pointer`);
-      assert.equal(
-        metrics.app,
-        expected,
-        `${state} ${name} app ${metrics.app}`,
-      );
+      if (fine) {
+        assert.equal(metrics.maxWidth, "1200px", `${state} ${name} max`);
+        assert.equal(
+          metrics.content,
+          Math.min(1200, metrics.inner - 80),
+          `${state} ${name} content ${metrics.content}`,
+        );
+        assert.equal(metrics.paddingLeft, 40, `${state} ${name} pad`);
+        assert.equal(metrics.paddingRight, 40, `${state} ${name} pad`);
+      } else {
+        assert.equal(
+          metrics.app,
+          expected,
+          `${state} ${name} app ${metrics.app}`,
+        );
+      }
       assert.ok(
         metrics.overflow <= 1,
         `${state} ${name} overflow ${metrics.overflow}`,
@@ -623,7 +650,22 @@ try {
   for (const [name, width, fine, expected] of frames) {
     await emulate(width, fine);
     const metrics = await frameMetrics();
-    assert.equal(metrics.app, expected, `cancelled ${name} app ${metrics.app}`);
+    if (fine) {
+      assert.equal(metrics.maxWidth, "1200px", `cancelled ${name} max`);
+      assert.equal(
+        metrics.content,
+        Math.min(1200, metrics.inner - 80),
+        `cancelled ${name} content ${metrics.content}`,
+      );
+      assert.equal(metrics.paddingLeft, 40, `cancelled ${name} pad`);
+      assert.equal(metrics.paddingRight, 40, `cancelled ${name} pad`);
+    } else {
+      assert.equal(
+        metrics.app,
+        expected,
+        `cancelled ${name} app ${metrics.app}`,
+      );
+    }
     assert.ok(
       metrics.overflow <= 1,
       `cancelled ${name} overflow ${metrics.overflow}`,
@@ -631,6 +673,7 @@ try {
     assert.equal(metrics.clipped, false, `cancelled ${name} clipped`);
     await shot(`result-${name}.png`);
   }
+  await emulate(360, false);
   await evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
   assert.ok(
     await evaluate(

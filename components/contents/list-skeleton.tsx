@@ -1,6 +1,10 @@
 export function ContentListSkeleton() {
   return (
-    <div role="status" data-content-list-skeleton="" className="space-y-3">
+    <div
+      role="status"
+      data-content-list-skeleton=""
+      className="space-y-3 desk:col-span-2"
+    >
       <p className="sr-only">콘텐츠를 불러오고 있습니다.</p>
       <div
         aria-hidden="true"
