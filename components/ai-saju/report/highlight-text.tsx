@@ -17,7 +17,10 @@ export function HighlightText({
       {paragraphs.map((paragraph, index) => {
         const parts = splitHighlight(paragraph, highlight);
         return (
-          <p key={index} className={reportReadingClass}>
+          <p
+            key={index}
+            className={`${reportReadingClass} desk:text-[17px] desk:leading-[29px]`}
+          >
             {parts.before}
             {parts.mark ? <b className="font-bold">{parts.mark}</b> : null}
             {parts.after}
