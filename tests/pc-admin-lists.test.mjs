@@ -34,7 +34,10 @@ test("desk 목록은 한 줄 필터와 표이고 터치 카드 클래스는 남�
     orders,
     /flex flex-col gap-3 @3xl\/app:flex-row @3xl\/app:items-end/,
   );
-  assert.match(orders, /desk:grid-cols-\[minmax\(0,16rem\)_auto_auto\]!/);
+  assert.match(
+    orders,
+    /desk:grid-cols-\[minmax\(0,16rem\)_max-content_max-content\]!/,
+  );
   assert.match(
     saju,
     /flex flex-col gap-3 @3xl\/app:flex-row @3xl\/app:items-end/,

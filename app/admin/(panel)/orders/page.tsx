@@ -64,7 +64,7 @@ async function Orders({
       <form
         key={orderListUrl(filters)}
         action="/admin/orders"
-        className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end desk:grid! desk:items-end desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4 desk:grid-cols-[minmax(0,16rem)_auto_auto]!"
+        className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end desk:grid! desk:items-end desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4 desk:grid-cols-[minmax(0,16rem)_max-content_max-content]!"
       >
         <label className="min-w-0 flex-1 space-y-1 text-sm desk:text-caption desk:font-bold">
           상태
