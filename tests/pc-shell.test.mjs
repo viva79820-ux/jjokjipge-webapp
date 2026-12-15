@@ -37,7 +37,7 @@ test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 틀
     /export const siteShellClass = `\$\{appShellClass\} desk:max-w-none`/,
   );
   assert.match(frame, /desk:max-w-pc/);
-  assert.match(frame, /desk:has-\[\[data-pc-wide\]\]:max-w-none/);
+  assert.equal(frame.includes("has-[[data-pc-wide]]"), false);
   assert.match(
     frame,
     /export const appFixedBarClass = `fixed bottom-0 left-1\/2 z-20 -translate-x-1\/2 \$\{appWidthClass\}`/,
@@ -47,7 +47,11 @@ test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 틀
   assert.match(layout, /siteMainClass/);
   assert.match(
     css,
-    /\[data-site-shell\] > main:has\(\[data-pc-wide\]\) \{\n {4}max-width: none;\n {4}padding-bottom: 0;/,
+    /\[data-site-shell\] > main:has\(\s*\[data-pc-wide\]:not\(\[style\*="display: none"\] \*\):not\(\[style\*="display: none"\]\)\s*\) \{\s*max-width: none;\s*padding-bottom: 0;\s*\}/,
+  );
+  assert.equal(
+    css.includes("[data-site-shell] > main:has([data-pc-wide]) {"),
+    false,
   );
   assert.equal(css.includes(":not(:has([data-ai-saju-tabs]))"), false);
   assert.match(admin, /appShellClass/);

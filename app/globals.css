@@ -103,7 +103,11 @@ html {
     margin-inline: auto;
   }
 
-  [data-site-shell] > main:has([data-pc-wide]) {
+  /* Activity로 숨긴 페이지는 data-pc-wide나 그 조상에
+     display:none !important를 남긴다. 보이는 표시만 본문을 넓힌다. */
+  [data-site-shell] > main:has(
+    [data-pc-wide]:not([style*="display: none"] *):not([style*="display: none"])
+  ) {
     max-width: none;
     padding-bottom: 0;
   }
