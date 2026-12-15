@@ -370,6 +370,11 @@ try {
       const main = document.querySelector("main");
       return {
         app: shell ? Math.round(shell.getBoundingClientRect().width) : null,
+        client: document.documentElement.clientWidth,
+        pcHeader: (() => {
+          const header = visible("[data-pc-header]")[0];
+          return header ? Math.round(header.getBoundingClientRect().height) : 0;
+        })(),
         bar: bar ? Math.round(bar.getBoundingClientRect().width) : null,
         booking: booking
           ? Math.round(booking.getBoundingClientRect().width)
@@ -413,11 +418,12 @@ try {
       [430, false, 430],
       [768, false, 768],
       [1024, false, 1024],
-      [1280, true, 560],
+      [1440, true, 0],
     ];
     for (const [width, fine, expected] of widths) {
       await emulate(width, fine);
       const metrics = await layoutMetrics();
+      const shellExpected = fine ? metrics.client : expected;
       assert.equal(
         metrics.fine,
         fine,
@@ -425,14 +431,29 @@ try {
       );
       assert.equal(
         metrics.app,
-        expected,
+        shellExpected,
         `${name} ${width} app ${metrics.app}`,
       );
       assert.ok(
         metrics.overflow <= 1,
         `${name} ${width} 가로 넘침 ${metrics.overflow}`,
       );
-      if (options.tabs) {
+      if (fine) {
+        assert.equal(metrics.pcHeader, 72, `${name} ${width} PC 헤더`);
+        assert.equal(metrics.bars, 0, `${name} ${width} tabs`);
+        assert.equal(metrics.headers, 0, `${name} ${width} site header`);
+        if (options.tabs) {
+          assert.equal(metrics.bookings, 0, `${name} ${width} booking`);
+        } else {
+          assert.equal(metrics.bookings, 1, `${name} ${width} booking`);
+          assert.equal(metrics.detailHeaders, 0, `${name} ${width} detail header`);
+          assert.ok(metrics.booking > 0, `${name} ${width} booking width`);
+          assert.ok(
+            metrics.booking <= metrics.client,
+            `${name} ${width} booking width`,
+          );
+        }
+      } else if (options.tabs) {
         assert.equal(metrics.bars, 1, `${name} ${width} tabs`);
         assert.equal(metrics.bookings, 0, `${name} ${width} booking`);
         assert.equal(metrics.bar, expected, `${name} ${width} tab width`);
@@ -465,11 +486,33 @@ try {
     for (const [width, fine] of [
       [360, false],
       [390, false],
-      [1280, true],
+      [1440, true],
     ]) {
       await emulate(width, fine);
       await evaluate("scrollTo(0, document.documentElement.scrollHeight)");
       await delay(250);
+      if (fine) {
+        const deskEnd = await evaluate(`(() => {
+          const target = document.querySelector(${JSON.stringify(selector)});
+          const bar = [...document.querySelectorAll("[data-app-bar]")].find((node) =>
+            node.checkVisibility(),
+          );
+          return {
+            hasTarget: !!target,
+            visibleBar: !!bar,
+            scrollY: Math.round(scrollY),
+            maxScroll: Math.round(
+              document.documentElement.scrollHeight -
+                document.documentElement.clientHeight,
+            ),
+          };
+        })()`);
+        assert.equal(deskEnd.hasTarget, true, `${name} ${width} 스크롤 끝 요소`);
+        assert.equal(deskEnd.visibleBar, false, `${name} ${width} 하단 탭`);
+        assert.equal(deskEnd.scrollY, deskEnd.maxScroll, `${name} ${width} 끝`);
+        await shot(`${name}-${width}-end.png`);
+        continue;
+      }
       const metrics = await evaluate(`(() => {
         const target = document.querySelector(${JSON.stringify(selector)});
         const bar = document.querySelector("[data-app-bar]");
@@ -985,11 +1028,11 @@ try {
   assert.equal((await textOf()).includes("강의 관리"), false);
   assert.ok((await layoutMetrics()).overflow <= 1, "일반 회원 360 가로 넘침");
   await lectureShot("member-360.png");
-  await emulate(1280, true);
+  await emulate(1440, true);
   const memberWide = await layoutMetrics();
-  assert.equal(memberWide.app, 560, "일반 회원 PC 앱 폭");
+  assert.equal(memberWide.app, memberWide.client, "일반 회원 PC 앱 폭");
   assert.ok(memberWide.overflow <= 1, "일반 회원 PC 가로 넘침");
-  await lectureShot("member-pc560.png");
+  await lectureShot("member-pc1440.png");
 
   const granted = await fetch(`${mock.url}/__test/teacher`, {
     method: "POST",
@@ -1006,11 +1049,11 @@ try {
   assert.deepEqual(teacherNarrow.sections, mypageSections);
   assert.ok((await layoutMetrics()).overflow <= 1, "선생님 360 가로 넘침");
   await lectureShot("teacher-360.png");
-  await emulate(1280, true);
+  await emulate(1440, true);
   const teacherWide = await layoutMetrics();
-  assert.equal(teacherWide.app, 560, "선생님 PC 앱 폭");
+  assert.equal(teacherWide.app, teacherWide.client, "선생님 PC 앱 폭");
   assert.ok(teacherWide.overflow <= 1, "선생님 PC 가로 넘침");
-  await lectureShot("teacher-pc560.png");
+  await lectureShot("teacher-pc1440.png");
   const revokedTeacher = await fetch(`${mock.url}/__test/teacher`, {
     method: "POST",
     headers: { "content-type": "application/json" },

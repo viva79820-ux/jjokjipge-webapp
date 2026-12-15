@@ -1,7 +1,7 @@
 // Isolated HTTP DB/Storage only. No real Supabase credentials or resources.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -242,11 +242,7 @@ const env = {
 };
 let app, b;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(port, env);
   await until(async () => {
@@ -312,7 +308,18 @@ try {
     width: 360,
     height: 900,
     deviceScaleFactor: 1,
-    mobile: false,
+    mobile: true,
+  });
+  await b.call("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 5,
+  });
+  await b.call("Emulation.setEmulatedMedia", {
+    media: "screen",
+    features: [
+      { name: "hover", value: "none" },
+      { name: "pointer", value: "coarse" },
+    ],
   });
   await go("/admin/notices/new");
   assert.equal(

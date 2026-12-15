@@ -1,7 +1,7 @@
 // 격리된 HTTP DB/Storage 모형이다. 실제 Supabase 자격증명과 자료는 쓰지 않는다.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -587,11 +587,7 @@ const env = {
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(port, env);
   await until(async () => {
@@ -660,7 +656,7 @@ try {
   };
   const selectImage = async () => {
     await page.evaluate(
-      `(async()=>{const canvas=document.createElement("canvas");canvas.width=20;canvas.height=12;const context=canvas.getContext("2d");context.fillStyle="#5e3363";context.fillRect(0,0,20,12);const blob=await new Promise((resolve)=>canvas.toBlob(resolve,"image/png"));const data=new DataTransfer();data.items.add(new File([blob],"fixture.png",{type:"image/png"}));const input=Array.from(document.querySelectorAll('input[type=file]')).find((item)=>item.checkVisibility());input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}))})()`,
+      `(async()=>{const canvas=document.createElement("canvas");canvas.width=20;canvas.height=12;const context=canvas.getContext("2d");context.fillStyle="#5e3363";context.fillRect(0,0,20,12);const blob=await new Promise((resolve)=>canvas.toBlob(resolve,"image/png"));const data=new DataTransfer();data.items.add(new File([blob],"fixture.png",{type:"image/png"}));const input=Array.from(document.querySelectorAll('input[type=file]')).find((item)=>item.checkVisibility())??document.querySelector('input[type=file]');input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}))})()`,
     );
     await until(
       () =>

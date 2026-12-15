@@ -1,7 +1,7 @@
 // Isolated fixture only. No real Supabase credentials or reservation writes.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -198,20 +198,12 @@ let app;
 let chrome;
 const report = [];
 try {
-  let build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  let build = await runNextBuild(env);
   if (
     build.status !== 0 &&
     `${build.stdout}\n${build.stderr}`.includes("SecurityFatalError")
   ) {
-    build = spawnSync(
-      process.execPath,
-      ["node_modules/next/dist/bin/next", "build"],
-      { env, encoding: "utf8", windowsHide: true },
-    );
+    build = await runNextBuild(env);
   }
   writeFileSync(
     join(outDir, "after-build.log"),
@@ -615,7 +607,7 @@ try {
     ["430", 430, 844, false],
     ["768", 768, 1024, false],
     ["1024", 1024, 1366, false],
-    ["pc-1280", 1280, 900, true],
+    ["pc-1440", 1440, 900, true],
   ];
   for (const [name, width, height, fine] of viewports) {
     await emulate({ width, height, fine });
@@ -626,12 +618,13 @@ try {
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
         app: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
       };
     })()`);
     assert.equal(reading.overflow, false, `${name} ${JSON.stringify(reading)}`);
     assert.equal(reading.fine, fine);
-    if (fine) assert.equal(reading.app, 560);
+    if (fine) assert.equal(reading.app, reading.client);
     else assert.equal(reading.app, width);
     await clickVisible('nav[aria-label="상담 분야"] a[href="/consult"]');
     await delay(80);

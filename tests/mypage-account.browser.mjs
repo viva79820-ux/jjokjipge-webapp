@@ -289,6 +289,9 @@ try {
       `Math.round(document.querySelector("[data-app-shell]").getBoundingClientRect().width)`,
     );
   }
+  async function clientWidth() {
+    return evaluate("document.documentElement.clientWidth");
+  }
   async function overflow() {
     return evaluate(
       "document.documentElement.scrollWidth - document.documentElement.clientWidth",
@@ -320,10 +323,10 @@ try {
   assert.equal(await appWidth(), 360);
   assert.ok((await overflow()) <= 1, "360 가로 넘침");
   await shot("mypage-360.png");
-  await emulate(1280, true);
-  assert.equal(await appWidth(), 560);
+  await emulate(1440, true);
+  assert.equal(await appWidth(), await clientWidth());
   assert.ok((await overflow()) <= 1, "PC 가로 넘침");
-  await shot("mypage-1280.png");
+  await shot("mypage-1440.png");
 
   await emulate(390, false);
   await fill("name", "바꾼이름");
@@ -355,10 +358,10 @@ try {
   assert.equal(await appWidth(), 360);
   assert.ok((await overflow()) <= 1, "탈퇴 360 가로 넘침");
   await shot("withdraw-360.png");
-  await emulate(1280, true);
-  assert.equal(await appWidth(), 560);
+  await emulate(1440, true);
+  assert.equal(await appWidth(), await clientWidth());
   assert.ok((await overflow()) <= 1, "탈퇴 PC 가로 넘침");
-  await shot("withdraw-1280.png");
+  await shot("withdraw-1440.png");
 
   await emulate(390, false);
   await clickSubmit();

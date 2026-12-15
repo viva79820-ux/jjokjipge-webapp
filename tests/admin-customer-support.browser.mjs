@@ -1,7 +1,8 @@
 // Isolated HTTP adapters and installed Chromium; never connects to the real DB.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawn, spawnSync, execFileSync } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { mkdtempSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -77,7 +78,12 @@ async function handle(req, res) {
     res.end("[]");
     return;
   }
-  assert.ok(["faqs", "inquiries"].includes(table));
+  if (table !== "faqs" && table !== "inquiries") {
+    const object = req.headers.accept?.includes("object+json");
+    res.setHeader("Content-Range", "*/0");
+    res.end(object ? "null" : "[]");
+    return;
+  }
   const isWrite = ["POST", "PATCH", "DELETE"].includes(req.method);
   if (isWrite) {
     assert.equal(admin, true);
@@ -134,11 +140,7 @@ const fixtureEnv = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
   SUPABASE_SECRET_KEY: "fixture-secret",
 };
-const built = spawnSync(
-  process.execPath,
-  ["node_modules/next/dist/bin/next", "build"],
-  { windowsHide: true, env: fixtureEnv, encoding: "utf8" },
-);
+const built = await runNextBuild(fixtureEnv);
 assert.equal(built.status, 0, built.stdout + built.stderr);
 const app = spawn(
   process.execPath,

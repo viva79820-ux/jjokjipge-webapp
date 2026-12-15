@@ -161,7 +161,7 @@ try {
   const contextFor = async (viewport, session) => {
     const mobile = viewport === 360;
     const context = await browser.newContext({
-      viewport: { width: mobile ? 360 : 1280, height: 900 },
+      viewport: { width: mobile ? 360 : 1440, height: 900 },
       isMobile: mobile,
       hasTouch: mobile,
     });
@@ -178,16 +178,19 @@ try {
   };
 
   async function checkFrame(page, width) {
-    assert.deepEqual(
-      await page.evaluate(() => ({
-        width: document
-          .querySelector("[data-app-shell]")
-          .getBoundingClientRect().width,
-        overflow: document.documentElement.scrollWidth > window.innerWidth,
-        finePointer: matchMedia("(hover: hover) and (pointer: fine)").matches,
-      })),
-      { width, overflow: false, finePointer: width === 560 },
-    );
+    const frame = await page.evaluate(() => ({
+      width: Math.round(
+        document.querySelector("[data-app-shell]").getBoundingClientRect()
+          .width,
+      ),
+      client: document.documentElement.clientWidth,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+      finePointer: matchMedia("(hover: hover) and (pointer: fine)").matches,
+    }));
+    const desktop = width !== 360;
+    assert.equal(frame.overflow, false);
+    assert.equal(frame.finePointer, desktop);
+    assert.equal(frame.width, desktop ? frame.client : width);
   }
 
   async function checkCopy(locator, width) {
@@ -205,7 +208,7 @@ try {
   }
 
   let recentOrderPath;
-  for (const width of [360, 560]) {
+  for (const width of [360, 1440]) {
     const context = await contextFor(width, member);
     const page = await context.newPage();
     const screenshots = (state) =>

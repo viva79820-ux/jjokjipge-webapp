@@ -1,7 +1,7 @@
 // Isolated fixture only. No real Supabase credentials or reservation writes.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -353,8 +353,10 @@ const fixture = createServer((req, res) => {
     return;
   }
   if (table === "notices") {
-    const rows = noticeRows(url);
-    json(res, object ? rows[0] || null : rows);
+    let rows = noticeRows(url);
+    const limit = Number(url.searchParams.get("limit"));
+    if (Number.isInteger(limit) && limit >= 0) rows = rows.slice(0, limit);
+    json(res, object || limit === 1 ? rows[0] || null : rows);
     return;
   }
   if (table === "stores") {
@@ -391,20 +393,15 @@ const env = {
 let app;
 let chrome;
 try {
-  const runBuild = () =>
-    spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
-      env,
-      encoding: "utf8",
-      windowsHide: true,
-    });
-  let build = runBuild();
+  const runBuild = () => runNextBuild(env);
+  let build = await runBuild();
   if (
     build.status !== 0 &&
     `${build.stdout || ""}\n${build.stderr || ""}`.includes(
       "SecurityFatalError",
     )
   ) {
-    build = runBuild();
+    build = await runBuild();
   }
   if (build.status !== 0) {
     writeFileSync(
@@ -780,6 +777,7 @@ try {
       });
       return {
         app: Math.round(shellBox.width),
+        client: document.documentElement.clientWidth,
         content,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
@@ -829,7 +827,8 @@ try {
     assert.deepEqual(box.overflowers, [], viewport.name);
     assert.equal(box.fine, viewport.fine);
     if (viewport.fine) {
-      assert.equal(box.content, 1200, viewport.name);
+      const expectedContent = box.client >= 1280 ? 1200 : box.client - 80;
+      assert.equal(box.content, expectedContent, viewport.name);
       assert.equal(box.padding, "40px", viewport.name);
       assert.equal(box.paddingRight, "40px", viewport.name);
     } else if (viewport.width >= 768) {

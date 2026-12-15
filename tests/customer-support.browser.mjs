@@ -291,13 +291,17 @@ try {
   async function click(selector) {
     await until(
       () =>
-        evaluate(
-          `Boolean(document.querySelector(${JSON.stringify(selector)})?.checkVisibility())`,
-        ),
+        evaluate(`(() => {
+          document.querySelector("[data-browser-click]")?.removeAttribute("data-browser-click");
+          const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((node) => node.checkVisibility());
+          if (!el) return false;
+          el.setAttribute("data-browser-click", "1");
+          return true;
+        })()`),
       `visible: ${selector}`,
     );
     const rect = await evaluate(
-      `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing element'); el.scrollIntoView({block:'center'}); const r = el.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`,
+      `(() => { const el = document.querySelector("[data-browser-click]"); if (!el) throw Error('Missing element'); el.scrollIntoView({block:'center'}); const r = el.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`,
     );
     await cdp("Input.dispatchMouseEvent", {
       type: "mousePressed",

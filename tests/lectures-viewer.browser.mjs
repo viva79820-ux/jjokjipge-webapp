@@ -440,6 +440,7 @@ try {
       const shell = document.querySelector("[data-app-shell]");
       return {
         app: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
       };
@@ -463,14 +464,14 @@ try {
   assert.equal(box.app, 360);
   assert.equal(box.overflow, false);
   await shot("class-empty-360.png");
-  await emulate(1280, true);
+  await emulate(1440, true);
   await open("/class");
   await text("테스트 오프라인 과정");
   box = await metrics();
   assert.equal(box.fine, true);
-  assert.equal(box.app, 560);
+  assert.equal(box.app, box.client);
   assert.equal(box.overflow, false);
-  await shot("class-empty-pc560.png");
+  await shot("class-empty-pc1440.png");
 
   showLecture = true;
   await emulate(360, false);
@@ -493,13 +494,13 @@ try {
   assert.equal(box.app, 360);
   assert.equal(box.overflow, false);
   await shot("class-list-360.png");
-  await emulate(1280, true);
+  await emulate(1440, true);
   await open("/class?type=video");
   await text("테스트 사주 강의");
   box = await metrics();
-  assert.equal(box.app, 560);
+  assert.equal(box.app, box.client);
   assert.equal(box.overflow, false);
-  await shot("class-list-pc560.png");
+  await shot("class-list-pc1440.png");
 
   await open("/class?field=tarot");
   await text("테스트 온라인 과정");
@@ -543,14 +544,14 @@ try {
   );
   await text("영상 미리보기(모형)");
 
-  await emulate(1280, true);
+  await emulate(1440, true);
   await open(`/class/lectures/${lectureId}`);
   await text("3강 정리");
   box = await metrics();
   assert.equal(box.fine, true);
-  assert.equal(box.app, 560);
+  assert.equal(box.app, box.client);
   assert.equal(box.overflow, false);
-  await shot("lecture-detail-pc560.png");
+  await shot("lecture-detail-pc1440.png");
 
   await open(`/class/lectures/${hiddenId}`);
   await text("강의를 찾을 수 없습니다.");

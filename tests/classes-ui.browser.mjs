@@ -1,7 +1,7 @@
 // 격리된 HTTP 모형이다. 실제 Supabase 자격증명과 자료는 쓰지 않는다.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -334,11 +334,7 @@ const env = {
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(port, env);
   await until(
@@ -513,6 +509,7 @@ try {
       const last = nodes.at(-1);
       return {
         width: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
         pad: pageBox ? Number.parseFloat(getComputedStyle(pageBox).paddingLeft) : null,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -1196,7 +1193,7 @@ try {
     [430, false, 16],
     [768, false, 24],
     [1024, false, 24],
-    [1280, true, 16],
+    [1440, true, 16],
   ];
   for (const [width, fine, pad] of widths) {
     await emulate({ width, fine });
@@ -1219,15 +1216,25 @@ try {
       actionBar: [...document.querySelectorAll("[data-booking-bar]")]
         .filter((node) => node.checkVisibility()).length,
     }))()`);
-    assert.deepEqual(chrome, {
-      siteHeader: 1,
-      bottomTabs: 1,
-      detailHeader: 0,
-      actionBar: 0,
-    });
+    assert.deepEqual(
+      chrome,
+      fine
+        ? {
+            siteHeader: 0,
+            bottomTabs: 0,
+            detailHeader: 0,
+            actionBar: 0,
+          }
+        : {
+            siteHeader: 1,
+            bottomTabs: 1,
+            detailHeader: 0,
+            actionBar: 0,
+          },
+    );
     let box = await measure();
     assert.equal(box.overflow, false, `ai result overflow ${width}`);
-    if (fine) assert.equal(box.width, 560);
+    if (fine) assert.equal(box.width, box.client);
     else if (width >= 1024) assert.equal(box.width, 1024);
     else assert.equal(box.width, width);
     await go("/class");
@@ -1237,7 +1244,7 @@ try {
     assert.equal(box.covered, false, `list covered ${width}`);
     assert.equal(box.controls.length, 0, `list touch ${width} ${box.controls}`);
     assert.equal(box.pad, pad, `list pad ${width}`);
-    if (fine) assert.equal(box.width, 560);
+    if (fine) assert.equal(box.width, box.client);
     else if (width >= 1024) assert.equal(box.width, 1024);
     else assert.equal(box.width, width);
     await screenshot(`customer-list-${width}.png`);
@@ -1256,8 +1263,8 @@ try {
     assert.deepEqual(chrome, {
       siteHeader: 0,
       bottomTabs: 0,
-      detailHeader: 1,
-      actionBar: 1,
+      detailHeader: fine ? 0 : 1,
+      actionBar: fine ? 0 : 1,
     });
     box = await measure();
     assert.equal(box.overflow, false, `detail overflow ${width}`);

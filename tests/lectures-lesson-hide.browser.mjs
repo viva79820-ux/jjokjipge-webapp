@@ -413,7 +413,7 @@ try {
   await signIn(teacherId);
   for (const [viewport, suffix, shell] of [
     [360, "360", 360],
-    [1200, "560", 560],
+    [1440, "1440", 1440],
   ]) {
     await width(viewport);
     await page.go(`${base}/mypage/lectures/${lectureId}`);
@@ -458,7 +458,7 @@ try {
     await page.evaluate("document.body.innerText.includes('차시 숨기기')"),
     false,
   );
-  console.log("PASS lecture lesson hide screens at 360 and PC 560");
+  console.log("PASS lecture lesson hide screens at 360, admin 560, and teacher 1440");
 } catch (error) {
   console.error(logs);
   throw error;

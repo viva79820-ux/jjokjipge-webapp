@@ -225,12 +225,12 @@ try {
       shell: 400,
     },
     {
-      name: "pc-560",
-      width: 1280,
+      name: "desk-1440",
+      width: 1440,
       height: 900,
       fine: true,
       scale: false,
-      shell: 560,
+      shell: 1440,
     },
   ];
 
@@ -262,7 +262,11 @@ try {
     const open = async (path) => {
       await page.goto(`${origin}${path}`, { waitUntil: "networkidle" });
       if (scene.scale) await page.addStyleTag({ content: textScale });
-      await page.getByText("상담사 태그", { exact: false }).first().waitFor();
+      await page
+        .getByText("상담사 태그", { exact: false })
+        .locator("visible=true")
+        .first()
+        .waitFor();
     };
     const pills = (selector) => page.locator(selector).evaluate(readPills);
     const assertLimited = (rows, visibleCount, hidden) => {

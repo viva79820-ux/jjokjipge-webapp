@@ -1,7 +1,7 @@
 // Isolated fixture only. No real Supabase credentials or resources.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -168,11 +168,7 @@ const env = {
 let app;
 let chrome;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   if (build.status !== 0) {
     writeFileSync(
       join(outDir, "build.log"),
@@ -232,6 +228,7 @@ try {
       const columns = list ? getComputedStyle(list).gridTemplateColumns : "";
       return {
         innerWidth: window.innerWidth,
+        client: document.documentElement.clientWidth,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         app: Math.round(shell.getBoundingClientRect().width),
         bar: bar ? Math.round(bar.getBoundingClientRect().width) : null,
@@ -498,7 +495,7 @@ try {
   ];
   const readTabs = () =>
     evaluate(`(() => {
-      const nav = document.querySelector('nav[aria-label="주요 메뉴"]');
+      const nav = [...document.querySelectorAll('nav[aria-label="주요 메뉴"]')].find((node) => node.checkVisibility());
       const active = nav?.querySelector('[aria-current="page"]');
       const navBox = nav?.getBoundingClientRect();
       const activeBox = active?.getBoundingClientRect();
@@ -522,7 +519,7 @@ try {
   for (const [width, fine] of [
     [360, false],
     [390, false],
-    [1280, true],
+    [1440, true],
   ]) {
     await emulate({ width, height: fine ? 900 : 844, fine });
     await go("/contents");
@@ -540,7 +537,7 @@ try {
     assert.equal(contents.active, "콘텐츠", String(width));
     assert.equal(contents.activeInside, true, `contents scroll ${width}`);
     assert.equal(contents.overflow, true, `contents page ${width}`);
-    if (fine) assert.equal(contents.shell, 560, String(contents.shell));
+    if (fine) assert.equal(contents.shell, width, String(contents.shell));
     else {
       assert.equal(contents.scrolls, true, `contents overflow tabs ${width}`);
       assert.ok(contents.scrollLeft > 0, `contents autoscroll ${width}`);
@@ -684,7 +681,7 @@ try {
     ["home-430.png", 430, 844, false],
     ["home-tablet-768.png", 768, 1024, false],
     ["home-tablet-1024.png", 1024, 1366, false],
-    ["home-pc-1280.png", 1280, 900, true],
+    ["home-pc-1440.png", 1440, 900, true],
   ];
   const results = [];
   for (const [name, width, height, fine] of viewports) {
@@ -719,7 +716,7 @@ try {
     const wideTabs = fine || width >= 768;
     const readMenu = () =>
       evaluate(`(() => {
-        const nav = document.querySelector('nav[aria-label="주요 메뉴"]');
+        const nav = [...document.querySelectorAll('nav[aria-label="주요 메뉴"]')].find((node) => node.checkVisibility());
         if (!nav) return null;
         const links = [...nav.querySelectorAll(":scope > a")];
         const navBox = nav.getBoundingClientRect();
@@ -763,7 +760,9 @@ try {
         menu.textFits &&
         menu.firstVisible &&
         (wideTabs
-          ? !menu.scrolls && menu.lastVisible && menu.span >= menu.inner - 2
+          ? !menu.scrolls &&
+            menu.lastVisible &&
+            (fine || menu.span >= menu.inner - 2)
           : menu.scrolls && !menu.lastVisible),
       );
     }, `${name} home tabs`);
@@ -775,12 +774,13 @@ try {
     if (wideTabs) {
       assert.equal(homeTabs.scrolls, false, `${name} tabs fit`);
       assert.equal(homeTabs.lastVisible, true, `${name} last visible`);
-      assert.ok(
-        homeTabs.span >= homeTabs.inner - 2,
-        `${name} span ${homeTabs.span} inner ${homeTabs.inner}`,
-      );
-      if (!fine)
+      if (!fine) {
+        assert.ok(
+          homeTabs.span >= homeTabs.inner - 2,
+          `${name} span ${homeTabs.span} inner ${homeTabs.inner}`,
+        );
         assert.ok(homeTabs.widthGap <= 1, `${name} even ${homeTabs.widthGap}`);
+      }
     } else {
       assert.equal(homeTabs.scrolls, true, `${name} tabs scroll`);
       assert.equal(homeTabs.lastVisible, false, `${name} last clipped`);
@@ -813,25 +813,27 @@ try {
     assert.equal(home.overflow, false);
     assert.equal(consult.overflow, false);
     assert.equal(home.bodySize, "15px");
-    assert.equal(home.app, home.bar);
     if (fine) {
-      assert.equal(home.app, 560);
-      assert.equal(consult.columns, 1);
+      assert.equal(home.app, home.client);
+      assert.equal(home.bar, 0);
+      assert.equal(consult.columns, 2);
     } else if (width >= 768) {
+      assert.equal(home.app, home.bar);
       assert.equal(home.app, width);
       assert.equal(consult.columns, 2);
     } else {
+      assert.equal(home.app, home.bar);
       assert.equal(home.app, width);
       assert.equal(consult.columns, 1);
     }
   }
-  await emulate({ width: 1280, height: 900, fine: true });
+  await emulate({ width: 1440, height: 900, fine: true });
   await go("/admin/login");
   const adminPc = await measure();
   assert.equal(adminPc.fine, true);
   assert.equal(adminPc.app, 560);
   assert.equal(adminPc.overflow, false);
-  await shot("admin-login-pc-1280.png");
+  await shot("admin-login-pc-1440.png");
   writeFileSync(
     join(outDir, "measurements.json"),
     JSON.stringify({ results, adminPc, calls: [...new Set(calls)] }, null, 2),

@@ -347,12 +347,28 @@ try {
     url: base,
     path: "/",
   });
-  const width = async (value) => {
+  const width = async (value, fine) => {
     await page.call("Emulation.setDeviceMetricsOverride", {
       width: value,
       height: 8000,
       deviceScaleFactor: 1,
-      mobile: false,
+      mobile: !fine,
+    });
+    await page.call("Emulation.setTouchEmulationEnabled", {
+      enabled: !fine,
+      maxTouchPoints: fine ? 1 : 5,
+    });
+    await page.call("Emulation.setEmulatedMedia", {
+      media: "screen",
+      features: fine
+        ? [
+            { name: "hover", value: "hover" },
+            { name: "pointer", value: "fine" },
+          ]
+        : [
+            { name: "hover", value: "none" },
+            { name: "pointer", value: "coarse" },
+          ],
     });
   };
   const contains = (text) =>
@@ -409,11 +425,11 @@ try {
     ],
     [`/mypage/lectures/${failedId}`, "failed", ["4강 실패", "실패"]],
   ];
-  for (const [viewport, suffix, shell] of [
-    [360, "360", 360],
-    [1200, "560", 560],
+  for (const [viewport, suffix, shell, fine] of [
+    [360, "360", 360, false],
+    [1440, "1440", 1440, true],
   ]) {
-    await width(viewport);
+    await width(viewport, fine);
     for (const [path, name, texts] of pages) {
       await page.go(`${base}${path}`);
       for (const text of texts) await contains(text);
@@ -422,7 +438,7 @@ try {
       await screenshot(`${name}-${suffix}.png`);
     }
   }
-  await width(360);
+  await width(360, false);
   await page.go(`${base}/mypage/lectures/${failedId}`);
   await contains("4강 실패");
   await page.button("삭제");
@@ -435,7 +451,7 @@ try {
     await page.evaluate("document.querySelector('dialog') == null"),
     true,
   );
-  console.log("PASS lecture upload screens at 360 and PC 560");
+  console.log("PASS lecture upload screens at 360 and desk 1440");
 } catch (error) {
   console.error(logs);
   throw error;

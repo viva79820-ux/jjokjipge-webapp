@@ -1,7 +1,7 @@
 // Isolated HTTP fixture only. No real Supabase rows or credentials.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -89,7 +89,12 @@ async function handle(request, response) {
     response.end(JSON.stringify({ role: "admin" }));
     return;
   }
-  assert.equal(table, "reviews");
+  if (table !== "reviews") {
+    const object = request.headers.accept?.includes("object+json");
+    response.setHeader("Content-Range", "*/0");
+    response.end(object ? "null" : "[]");
+    return;
+  }
 
   let selected = rows.filter((row) =>
     [...url.searchParams].every(
@@ -162,11 +167,7 @@ const env = {
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(appPort, env);
   await until(async () => {
@@ -202,7 +203,7 @@ try {
   const metrics = async (width) => {
     await page.call("Emulation.setDeviceMetricsOverride", {
       width,
-      height: 900,
+      height: 8000,
       deviceScaleFactor: 1,
       mobile: false,
     });
@@ -214,6 +215,7 @@ try {
       return {
         overflow:document.documentElement.scrollWidth>innerWidth,
         shellWidth:Math.round(shell.getBoundingClientRect().width),
+        client:document.documentElement.clientWidth,
         links:links.map(link=>({
           text:link.textContent.trim(),
           target:link.target,
@@ -234,7 +236,7 @@ try {
           link.target === "_blank" && link.rel === "noopener noreferrer",
       ),
     );
-    if (width >= 1000) assert.equal(layout.shellWidth, 560);
+    if (width >= 1024) assert.equal(layout.shellWidth, layout.client);
     else assert.equal(layout.shellWidth, width);
     return layout;
   };
@@ -252,7 +254,7 @@ try {
   );
   await screenshot("reviews-public-360.png");
   await metrics(390);
-  await metrics(1200);
+  await metrics(1440);
 
   const session = {
     access_token: token,

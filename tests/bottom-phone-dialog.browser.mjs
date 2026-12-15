@@ -247,6 +247,7 @@ try {
         app: Math.round(
           document.querySelector("[data-app-shell]").getBoundingClientRect().width,
         ),
+        client: document.documentElement.clientWidth,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
       };
     })()`);
@@ -320,25 +321,31 @@ try {
     assert.equal(call?.visible, false);
     assert.equal(call?.href, "tel:050714980232");
   };
-  const closeWithEscape = async () => {
+  const closeWithEscape = async (focusId = "bottom-phone-call") => {
     await press("Escape", "Escape", 27);
     await until(
       () => evaluate("!document.querySelector('dialog[open]')"),
       "dialog escaped",
     );
     await until(
-      () => evaluate("document.activeElement.id === 'bottom-phone-call'"),
+      () =>
+        evaluate(
+          `document.activeElement.id === ${JSON.stringify(focusId)}`,
+        ),
       "focus after escape",
     );
   };
-  const closeWithButton = async () => {
+  const closeWithButton = async (focusId = "bottom-phone-call") => {
     await chrome.button("닫기");
     await until(
       () => evaluate("!document.querySelector('dialog[open]')"),
       "dialog closed",
     );
     await until(
-      () => evaluate("document.activeElement.id === 'bottom-phone-call'"),
+      () =>
+        evaluate(
+          `document.activeElement.id === ${JSON.stringify(focusId)}`,
+        ),
       "focus after close",
     );
   };
@@ -387,18 +394,129 @@ try {
       app: 390,
     },
     {
-      name: "pc",
-      width: 1280,
+      name: "1440",
+      width: 1440,
       height: 900,
       fine: true,
       hasTouch: false,
       isMobile: false,
-      app: 560,
+      app: 1440,
     },
   ];
+  const openPcPhone = async () => {
+    const before = await evaluate("location.pathname");
+    await evaluate("document.getElementById('pc-phone-call').click()");
+    await until(
+      () => evaluate("!!document.querySelector('dialog[open]')"),
+      "pc phone dialog",
+    );
+    assert.equal(await evaluate("location.pathname"), before);
+  };
+  const assertDeskHome = async (viewport) => {
+    await until(
+      () =>
+        evaluate(`(() => {
+          const button = document.getElementById("pc-phone-call");
+          const header = document.querySelector("[data-pc-header]");
+          return Boolean(
+            button &&
+              header &&
+              button.checkVisibility() &&
+              header.checkVisibility(),
+          );
+        })()`),
+      `${viewport.name} pc header`,
+    );
+    const frame = await evaluate(`(() => {
+      const header = document.querySelector("[data-pc-header]");
+      const bar = document.querySelector("[data-app-bar]");
+      const shell = document.querySelector("[data-app-shell]");
+      return {
+        header: Math.round(header.getBoundingClientRect().height),
+        tabsHidden: !bar.checkVisibility(),
+        app: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
+        fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
+        overflow:
+          document.documentElement.scrollWidth > window.innerWidth + 1,
+      };
+    })()`);
+    assert.equal(frame.header, 72, viewport.name);
+    assert.equal(frame.tabsHidden, true, viewport.name);
+    assert.equal(
+      frame.app,
+      viewport.fine ? frame.client : viewport.app,
+      viewport.name,
+    );
+    assert.equal(frame.fine, true, viewport.name);
+    assert.equal(frame.overflow, false, viewport.name);
+    await openPcPhone();
+    const opened = await dialogState();
+    assertMouseDialog(opened);
+    assert.equal(
+      opened.app,
+      viewport.fine ? opened.client : viewport.app,
+      viewport.name,
+    );
+    for (const control of opened.controls) {
+      if (!control.visible) continue;
+      assert.ok(control.right <= viewport.width + 1, JSON.stringify(control));
+    }
+    await closeWithEscape("pc-phone-call");
+    await openPcPhone();
+    await closeWithButton("pc-phone-call");
+    await evaluate(
+      'document.querySelector(\'[data-pc-header] a[href="/support"]\').click()',
+    );
+    await until(
+      () => evaluate("location.pathname === '/support'"),
+      `${viewport.name} support`,
+    );
+    await evaluate(
+      'document.querySelector(\'[data-pc-header] a[href="/booking/lookup"]\').click()',
+    );
+    await until(
+      () => evaluate("location.pathname === '/booking/lookup'"),
+      `${viewport.name} lookup`,
+    );
+    await until(
+      () => evaluate("document.body.innerText.includes('예약 조회')"),
+      `${viewport.name} lookup text`,
+    );
+    await evaluate(
+      'document.querySelector(\'[data-pc-header] a[href="/login"]\').click()',
+    );
+    await until(
+      () => evaluate("location.pathname === '/login'"),
+      `${viewport.name} login`,
+    );
+    await until(
+      () => evaluate("document.body.innerText.includes('로그인')"),
+      `${viewport.name} login text`,
+    );
+    await evaluate(
+      'document.querySelector(\'[data-pc-header] a[href="/"]\').click()',
+    );
+    await until(
+      () => evaluate("location.pathname === '/'"),
+      `${viewport.name} home`,
+    );
+    assert.equal(
+      await evaluate(
+        "document.documentElement.scrollWidth <= window.innerWidth + 1",
+      ),
+      true,
+      viewport.name,
+    );
+  };
+
   for (const viewport of viewports) {
     await emulate(viewport);
     await go("/");
+    if (!(viewport.hasTouch && viewport.isMobile)) {
+      await assertDeskHome(viewport);
+      continue;
+    }
     await waitPhone();
     const closed = await phoneShape();
     assert.equal(closed.tag, "BUTTON", viewport.name);
@@ -427,17 +545,26 @@ try {
       const shell = document.querySelector("[data-app-shell]");
       return {
         app: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
       };
     })()`);
-    assert.equal(frame.app, viewport.app, viewport.name);
+    assert.equal(
+      frame.app,
+      viewport.fine ? frame.client : viewport.app,
+      viewport.name,
+    );
     assert.equal(frame.fine, viewport.fine, viewport.name);
 
     await openDialog(viewport.fine);
     const opened = await dialogState();
     if (viewport.hasTouch && viewport.isMobile) assertDialog(opened);
     else assertMouseDialog(opened);
-    assert.equal(opened.app, viewport.app, viewport.name);
+    assert.equal(
+      opened.app,
+      viewport.fine ? opened.client : viewport.app,
+      viewport.name,
+    );
     assert.equal(opened.fine, viewport.fine, viewport.name);
     for (const control of opened.controls) {
       if (!control.visible) continue;
@@ -516,13 +643,19 @@ try {
   }
 
   await emulate({
-    width: 1280,
+    width: 1440,
     height: 900,
     hasTouch: false,
     isMobile: false,
   });
   await go("/");
-  await waitPhone();
+  await until(
+    () =>
+      evaluate(
+        "document.getElementById('pc-phone-call')?.checkVisibility() === true",
+      ),
+    "default mouse pc phone",
+  );
   assert.equal(
     await evaluate(
       'matchMedia("(hover: hover) and (pointer: fine)").matches',
@@ -530,11 +663,12 @@ try {
     true,
     "default mouse",
   );
-  await openDialog(true);
+  await openPcPhone();
   const mouseDefault = await dialogState();
   assertMouseDialog(mouseDefault);
   assert.equal(mouseDefault.fine, true, "default mouse");
-  await closeWithEscape();
+  assert.equal(mouseDefault.app, mouseDefault.client, "default mouse");
+  await closeWithEscape("pc-phone-call");
 
   await emulate(viewports[1]);
   await go("/stores");

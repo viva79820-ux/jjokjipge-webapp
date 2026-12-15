@@ -349,12 +349,28 @@ try {
     url: base,
     path: "/",
   });
-  const width = async (value, height) => {
+  const width = async (value, height, fine) => {
     await page.call("Emulation.setDeviceMetricsOverride", {
       width: value,
       height,
       deviceScaleFactor: 1,
-      mobile: false,
+      mobile: !fine,
+    });
+    await page.call("Emulation.setTouchEmulationEnabled", {
+      enabled: !fine,
+      maxTouchPoints: fine ? 1 : 5,
+    });
+    await page.call("Emulation.setEmulatedMedia", {
+      media: "screen",
+      features: fine
+        ? [
+            { name: "hover", value: "hover" },
+            { name: "pointer", value: "fine" },
+          ]
+        : [
+            { name: "hover", value: "none" },
+            { name: "pointer", value: "coarse" },
+          ],
     });
   };
   for (const mode of modes) {
@@ -379,11 +395,11 @@ try {
         `${mode.label} app`,
         180000,
       );
-      for (const [viewport, suffix, shell] of [
-        [360, "360", 360],
-        [1200, "560", 560],
+      for (const [viewport, suffix, fine] of [
+        [360, "360", false],
+        [1440, "1440", true],
       ]) {
-        await width(viewport, 8000);
+        await width(viewport, 8000, fine);
         await page.go(`${base}/mypage/lectures/${lectureId}`);
         await until(
           () =>
@@ -419,19 +435,20 @@ try {
           const box = main.getBoundingClientRect();
           return Math.max(360, Math.ceil(box.bottom + 16));
         })()`);
-        await width(viewport, contentHeight);
+        await width(viewport, contentHeight, fine);
         assert.equal(
           await page.evaluate(
             "document.documentElement.scrollWidth<=innerWidth+1",
           ),
           true,
         );
-        assert.equal(
-          await page.evaluate(
-            "Math.round(document.querySelector('[data-app-shell]').getBoundingClientRect().width)",
-          ),
-          shell,
+        const measured = await page.evaluate(
+          `(() => ({
+            shell: Math.round(document.querySelector('[data-app-shell]').getBoundingClientRect().width),
+            client: document.documentElement.clientWidth,
+          }))()`,
         );
+        assert.equal(measured.shell, fine ? measured.client : viewport);
         const { data } = await page.call("Page.captureScreenshot", {
           format: "png",
           captureBeyondViewport: false,
@@ -448,7 +465,7 @@ try {
       stop(app);
     }
   }
-  console.log("PASS lesson upload disabled screens at 360 and PC 560");
+  console.log("PASS lesson upload disabled screens at 360 and desk 1440");
 } finally {
   try {
     await page?.close();

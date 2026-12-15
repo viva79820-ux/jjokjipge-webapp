@@ -37,6 +37,7 @@ const products = [
     image_alt: null,
     is_published: true,
     is_sold_out: false,
+    requires_shipping: true,
     is_limited: true,
     sort_order: 1,
     created_at: "2026-11-30T00:00:00.000Z",
@@ -53,6 +54,7 @@ const products = [
     image_alt: null,
     is_published: true,
     is_sold_out: false,
+    requires_shipping: true,
     is_limited: false,
     sort_order: 2,
     created_at: "2026-11-20T00:00:00.000Z",
@@ -145,7 +147,8 @@ const fixture = createServer((req, res) => {
     return;
   }
   if (table !== "products") {
-    send(res, 200, [], 0);
+    const object = (req.headers.accept || "").includes("vnd.pgrst.object");
+    send(res, 200, object ? null : [], object ? undefined : 0);
     return;
   }
   let selected = products.filter((row) => matches(row, url.searchParams));
@@ -292,7 +295,7 @@ try {
 
   for (const viewport of [
     { name: "360", width: 360, fine: false, shell: 360 },
-    { name: "560", width: 1280, fine: true, shell: 560 },
+    { name: "1440", width: 1440, fine: true, shell: 0 },
   ]) {
     await emulate(viewport);
     await page.go(`${base}/shop`);
@@ -305,7 +308,12 @@ try {
     await text("배송비 3,000원");
     await text("천사부적 사랑·인연");
     await text("5,000원");
-    assert.equal(await shellWidth(), viewport.shell);
+    assert.equal(
+      await shellWidth(),
+      viewport.fine
+        ? await page.evaluate("document.documentElement.clientWidth")
+        : viewport.shell,
+    );
     await screenshot(`v2-list-${viewport.name}.png`);
 
     await page.go(`${base}/shop/${discountId}`);
@@ -314,7 +322,12 @@ try {
     await text("100,000원");
     await text("29,000원");
     await text("배송비 3,000원");
-    assert.equal(await shellWidth(), viewport.shell);
+    assert.equal(
+      await shellWidth(),
+      viewport.fine
+        ? await page.evaluate("document.documentElement.clientWidth")
+        : viewport.shell,
+    );
     await screenshot(`v2-detail-${viewport.name}.png`);
 
     await page.go(`${base}/shop/cart`);
@@ -324,7 +337,12 @@ try {
     await text("3,000원");
     await text("총 입금액");
     await text("37,000원");
-    assert.equal(await shellWidth(), viewport.shell);
+    assert.equal(
+      await shellWidth(),
+      viewport.fine
+        ? await page.evaluate("document.documentElement.clientWidth")
+        : viewport.shell,
+    );
     await screenshot(`v2-cart-${viewport.name}.png`);
 
     await page.go(`${base}/shop/order`);
@@ -341,7 +359,12 @@ try {
     await text("총 입금액");
     await text("37,000원");
     await text("O-20261130-0001");
-    assert.equal(await shellWidth(), viewport.shell);
+    assert.equal(
+      await shellWidth(),
+      viewport.fine
+        ? await page.evaluate("document.documentElement.clientWidth")
+        : viewport.shell,
+    );
     await screenshot(`v2-complete-${viewport.name}.png`);
 
     await page.go(`${base}/admin/shop-products/${discountId}`);
@@ -366,7 +389,7 @@ try {
       true,
     );
     await text("한정판매");
-    assert.equal(await shellWidth(), viewport.shell);
+    assert.equal(await shellWidth(), viewport.fine ? 560 : viewport.shell);
     await screenshot(`v2-admin-editor-${viewport.name}.png`);
   }
   console.log("SHOP_PRICE_SHIPPING_SHOTS", shotDir);
