@@ -8,3 +8,11 @@
   height: 6.75rem;
   content: "";
 }
+
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  [data-app-shell]:not(:has(> [data-site-header])):has(
+      > main [data-site-header-space]:not([style])
+    )::before {
+    height: 4.5rem;
+  }
+}
