@@ -90,29 +90,34 @@ export function ConsultFieldFilter({
   const filtered = filterByField(counselors, selected);
   return (
     <>
-      <nav aria-label="상담 분야" className="flex flex-wrap gap-2">
-        {filters.map((filter) => {
-          const active = selected === filter.value;
-          return (
-            <a
-              key={filter.value}
-              href={filter.href}
-              aria-current={active ? "page" : undefined}
-              onClick={(event) => choose(event, filter)}
-              className={`inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-4.5 text-label font-bold ${focus} ${active ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
-            >
-              {filter.label}
-            </a>
-          );
-        })}
-      </nav>
-      <p className="text-caption font-semibold text-muted">
-        선생님 {filtered.length}명
-      </p>
+      <div className="contents desk:flex! desk:min-w-0 desk:items-center desk:justify-between desk:gap-3">
+        <nav
+          aria-label="상담 분야"
+          className="flex flex-wrap gap-2 desk:min-w-0"
+        >
+          {filters.map((filter) => {
+            const active = selected === filter.value;
+            return (
+              <a
+                key={filter.value}
+                href={filter.href}
+                aria-current={active ? "page" : undefined}
+                onClick={(event) => choose(event, filter)}
+                className={`inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border px-4.5 text-label font-bold desk:h-10! desk:min-h-10! desk:px-5 desk:text-body desk:font-semibold ${focus} ${active ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
+              >
+                {filter.label}
+              </a>
+            );
+          })}
+        </nav>
+        <p className="text-caption font-semibold text-muted desk:shrink-0 desk:text-label desk:font-normal">
+          선생님 {filtered.length}명
+        </p>
+      </div>
       {filtered.length ? (
         <ul
           data-counselor-list
-          className="grid min-w-0 gap-3 @3xl/app:grid-cols-2"
+          className="grid min-w-0 gap-3 @3xl/app:grid-cols-2 desk:grid-cols-2 desk:gap-4"
         >
           {filtered.map((counselor) => (
             <ConsultListCard key={counselor.id} counselor={counselor} />

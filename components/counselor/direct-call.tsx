@@ -42,36 +42,38 @@ export function CounselorDirectCall({
         전화하기
       </button>
       {open ? (
-        <Modal
-          title={copy.title}
-          busy={false}
-          onClose={() => setOpen(false)}
-          restoreFocusId={callButtonId}
-          footer={
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setOpen(false)}
-              >
-                닫기
-              </Button>
-              <a
-                href={copy.telHref}
-                data-counselor-call-link
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-brand px-4.5 text-label font-bold text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand pc:hidden"
-              >
-                전화 연결
-              </a>
-            </>
-          }
-        >
-          <p className="text-body">{copy.guidance}</p>
-          <p className="text-title font-bold">{copy.phone}</p>
-          <p className="hidden text-label text-muted pc:block">
-            PC에서는 휴대폰으로 위 번호에 전화해 주세요.
-          </p>
-        </Modal>
+        <div className="contents desk:[&_dialog]:w-[400px]! desk:[&_dialog]:max-w-[400px]!">
+          <Modal
+            title={copy.title}
+            busy={false}
+            onClose={() => setOpen(false)}
+            restoreFocusId={callButtonId}
+            footer={
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setOpen(false)}
+                >
+                  닫기
+                </Button>
+                <a
+                  href={copy.telHref}
+                  data-counselor-call-link
+                  className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-brand px-4.5 text-label font-bold text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand pc:hidden"
+                >
+                  전화 연결
+                </a>
+              </>
+            }
+          >
+            <p className="text-body">{copy.guidance}</p>
+            <p className="text-title font-bold">{copy.phone}</p>
+            <p className="hidden text-label text-muted pc:block">
+              PC에서는 휴대폰으로 위 번호에 전화해 주세요.
+            </p>
+          </Modal>
+        </div>
       ) : null}
     </div>
   );

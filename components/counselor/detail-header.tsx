@@ -8,7 +8,7 @@ export function CounselorDetailHeader() {
   return (
     <header
       data-counselor-header
-      className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-surface px-2"
+      className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-surface px-2 desk:hidden"
     >
       <Link
         href="/consult"
@@ -24,9 +24,15 @@ export function CounselorDetailHeader() {
 
 export function CounselorDetailPending() {
   return (
-    <div className="min-w-0">
+    <div
+      data-pc-wide
+      className="min-w-0 desk:mx-auto desk:box-content desk:max-w-[1200px] desk:px-10 desk:pt-6 desk:pb-16"
+    >
       <CounselorDetailHeader />
-      <p role="status" className="px-4 pt-6 text-body text-muted @3xl/app:px-6">
+      <p
+        role="status"
+        className="px-4 pt-6 text-body text-muted @3xl/app:px-6 desk:px-0"
+      >
         선생님 정보를 불러오는 중이에요.
       </p>
     </div>
