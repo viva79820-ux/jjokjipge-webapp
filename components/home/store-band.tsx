@@ -11,7 +11,7 @@ export function HomeStoreBand() {
     <Link
       href="/stores"
       data-home-store-band
-      className={`flex min-h-[100px] items-center gap-3 rounded-card bg-brand-soft p-3 text-brand-deep ${focus}`}
+      className={`flex min-h-[100px] items-center gap-3 rounded-card bg-brand-soft p-3 text-brand-deep desk:h-full desk:min-h-0 desk:w-full desk:flex-1 desk:gap-4 desk:p-4 ${focus}`}
     >
       <Image
         src="/images/brand/store1.jpg"
@@ -20,7 +20,7 @@ export function HomeStoreBand() {
         height={760}
         sizes={homeStoreBandSizes}
         quality={90}
-        className="size-[76px] shrink-0 rounded-input object-cover"
+        className="size-[76px] shrink-0 rounded-input object-cover desk:h-[120px] desk:w-24"
       />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-body font-extrabold wrap-anywhere">

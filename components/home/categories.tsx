@@ -46,7 +46,10 @@ const focus =
 
 export function HomeCategories() {
   return (
-    <section aria-label="상담 카테고리" className="grid grid-cols-4 gap-2">
+    <section
+      aria-label="상담 카테고리"
+      className="grid grid-cols-4 gap-2 desk:gap-3"
+    >
       {categories.map(({ key, label, href, icon: Icon }) => {
         const selected = key === "all";
         return (
@@ -54,7 +57,7 @@ export function HomeCategories() {
             key={key}
             href={href}
             data-home-category={key}
-            className={`flex h-[76px] min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card border px-0.5 text-center text-label font-bold ${focus} ${selected ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
+            className={`flex h-[76px] min-w-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-card border px-0.5 text-center text-label font-bold desk:h-[84px] ${focus} ${selected ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
           >
             <Icon
               size={26}

@@ -6,7 +6,7 @@ export function HomeFooter() {
   return (
     <footer
       data-home-footer
-      className="flex flex-col gap-1.5 border-t border-border pt-5 text-fine text-muted"
+      className="flex flex-col gap-1.5 border-t border-border pt-5 text-fine text-muted desk:hidden"
     >
       <div className="flex items-center gap-1.5 text-label font-extrabold text-foreground">
         <Image

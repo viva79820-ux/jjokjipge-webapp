@@ -17,7 +17,7 @@ export function HomeNoticeLine({ notice }: { notice: HomeNoticeLine }) {
     <Link
       href={href}
       data-home-notice={notice.status}
-      className={`flex min-w-0 items-center gap-2.5 rounded-card border border-border bg-surface p-3.5 ${focus}`}
+      className={`flex min-w-0 items-center gap-2.5 rounded-card border border-border bg-surface p-3.5 desk:w-full desk:px-6 desk:py-4 ${focus}`}
     >
       <Megaphone size={22} aria-hidden="true" className="shrink-0 text-brand" />
       <span className="min-w-0 flex-1 text-label wrap-anywhere">
