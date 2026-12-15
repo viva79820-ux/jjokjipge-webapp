@@ -12,6 +12,44 @@ import { Modal } from "@/components/ui/modal";
 const phoneButtonId = "bottom-phone-call";
 const representativeCallHref = `tel:${siteConfig.phone.replace(/\D/g, "")}`;
 
+export function RepresentativePhoneDialog({
+  open,
+  onClose,
+  restoreFocusId,
+}: {
+  open: boolean;
+  onClose: () => void;
+  restoreFocusId: string;
+}) {
+  if (!open) return null;
+  return (
+    <Modal
+      title="쪽집게천사에 전화하기"
+      busy={false}
+      onClose={onClose}
+      restoreFocusId={restoreFocusId}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            닫기
+          </Button>
+          <a
+            href={representativeCallHref}
+            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-brand px-4.5 text-label font-bold text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand pc:hidden"
+          >
+            전화 연결
+          </a>
+        </>
+      }
+    >
+      <p className="text-title font-bold">{siteConfig.phone}</p>
+      <p className="hidden text-label text-muted pc:block">
+        PC에서는 휴대폰으로 위 번호에 전화해 주세요.
+      </p>
+    </Modal>
+  );
+}
+
 const tabs = [
   { kind: "link" as const, label: "홈", href: "/", icon: Home },
   {
@@ -72,7 +110,7 @@ function BottomTabBar({
         aria-label="하단 메뉴"
         data-app-bar
         data-bottom-tabs-ready="no"
-        className={`${appFixedBarClass} flex min-h-[calc(4.5rem+env(safe-area-inset-bottom))] items-stretch overflow-visible border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]`}
+        className={`${appFixedBarClass} flex min-h-[calc(4.5rem+env(safe-area-inset-bottom))] items-stretch overflow-visible border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] desk:hidden`}
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -115,36 +153,11 @@ function BottomTabBar({
           active={accountActive(pathname, signedIn)}
         />
       </nav>
-      {phoneOpen && (
-        <Modal
-          title="쪽집게천사에 전화하기"
-          busy={false}
-          onClose={() => setPhoneOpen(false)}
-          restoreFocusId={phoneButtonId}
-          footer={
-            <>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setPhoneOpen(false)}
-              >
-                닫기
-              </Button>
-              <a
-                href={representativeCallHref}
-                className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-brand px-4.5 text-label font-bold text-on-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand pc:hidden"
-              >
-                전화 연결
-              </a>
-            </>
-          }
-        >
-          <p className="text-title font-bold">{siteConfig.phone}</p>
-          <p className="hidden text-label text-muted pc:block">
-            PC에서는 휴대폰으로 위 번호에 전화해 주세요.
-          </p>
-        </Modal>
-      )}
+      <RepresentativePhoneDialog
+        open={phoneOpen}
+        onClose={() => setPhoneOpen(false)}
+        restoreFocusId={phoneButtonId}
+      />
     </>
   );
 }

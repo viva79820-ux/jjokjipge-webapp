@@ -1,25 +1,31 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { PcHeader } from "@/components/pc-header";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { BottomTabs } from "@/components/bottom-tabs";
 import {
   hidesMemberAuthSiteHeader,
+  hidesPcSiteHeader,
   hidesSharedSiteChrome,
   hidesSiteBottomBar,
   isAiSajuPayReturnPath,
 } from "@/lib/site-path";
 
-export function SiteHeaderGate() {
+export function SiteHeaderGate({ signedIn }: { signedIn: boolean }) {
   const pathname = usePathname();
-  if (
+  const hideMobile =
     hidesSharedSiteChrome(pathname) ||
     hidesMemberAuthSiteHeader(pathname) ||
-    isAiSajuPayReturnPath(pathname)
-  ) {
-    return null;
-  }
-  return <SiteHeader />;
+    isAiSajuPayReturnPath(pathname);
+  if (hideMobile && hidesPcSiteHeader(pathname)) return null;
+  return (
+    <>
+      {hideMobile ? null : <SiteHeader />}
+      {hidesPcSiteHeader(pathname) ? null : <PcHeader signedIn={signedIn} />}
+    </>
+  );
 }
 
 export function BottomTabsGate({
@@ -37,4 +43,10 @@ export function BottomTabsGate({
     return null;
   }
   return <BottomTabs signedIn={signedIn} />;
+}
+
+export function SiteFooterGate() {
+  const pathname = usePathname();
+  if (hidesPcSiteHeader(pathname)) return null;
+  return <SiteFooter />;
 }
