@@ -48,6 +48,7 @@ test("desk 목록은 한 줄 필터와 표이고 터치 카드 클래스는 남�
   );
   for (const source of [reservationCards, orderCards, sajuCards]) {
     assert.ok(source.includes(scrollBox));
+    assert.ok(source.includes("desk:contain-layout"));
     assert.ok(source.includes(narrowTable));
     assert.match(source, /data-admin-desk-list/);
     assert.match(source, /grid gap-2 @3xl\/app:gap-3/);

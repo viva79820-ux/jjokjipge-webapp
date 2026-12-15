@@ -6,7 +6,7 @@ import type { ReservationSummary } from "@/lib/admin/reservations";
 import { cancellationStatusLabel } from "@/lib/reservations/deposit-expiry";
 
 const deskListClass =
-  "hidden w-full min-w-0 desk:block desk:overflow-x-auto desk:rounded-card desk:border desk:border-border desk:bg-surface";
+  "hidden w-full min-w-0 desk:block desk:overflow-x-auto desk:rounded-card desk:border desk:border-border desk:bg-surface desk:contain-layout";
 const deskTableClass =
   "w-full table-fixed border-collapse text-left text-label desk:max-[1279px]:min-w-[1120px]";
 const deskLinkClass =
