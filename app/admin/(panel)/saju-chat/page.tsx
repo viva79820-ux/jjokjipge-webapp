@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Suspense } from "react";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import {
@@ -102,14 +102,14 @@ async function SajuChat({
         <form
           key={listUrl}
           action="/admin/saju-chat"
-          className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end"
+          className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end desk:grid! desk:items-end desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4 desk:grid-cols-[minmax(0,16rem)_max-content_max-content]!"
         >
-          <label className="min-w-0 flex-1 space-y-1 text-sm">
+          <label className="min-w-0 flex-1 space-y-1 text-sm desk:text-caption desk:font-bold">
             결제 상태
             <select
               name="status"
               defaultValue={filters.status}
-              className="min-h-11 w-full min-w-0 cursor-pointer rounded-input border border-border bg-surface px-3"
+              className="min-h-11 w-full min-w-0 cursor-pointer rounded-input border border-border bg-surface px-3 desk:w-0! desk:min-w-full desk:text-label desk:font-normal"
             >
               <option value="">전체</option>
               {sajuChatStatusFilters.map((value) => (
@@ -119,7 +119,7 @@ async function SajuChat({
               ))}
             </select>
           </label>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 desk:contents">
             <Button type="submit">필터 적용</Button>
             <Button href="/admin/saju-chat" variant="secondary">
               필터 초기화
@@ -205,13 +205,21 @@ function OrderLookup({
             : []),
         ]
       : [];
+  const hasActions = Boolean(
+    (order?.payment_method === "bank_transfer" &&
+      (order.payment_status === "pending" || partialRefund)) ||
+    (order?.payment_method === "portone_test" && partialRefund) ||
+    (order && canReflectSajuChatFullRefund(order)) ||
+    (order?.payment_method === "portone_test" &&
+      order.payment_status === "refunded"),
+  );
   return (
     <section className="min-w-0 space-y-3">
       <h2 className="text-title font-bold">상담권 주문 조회</h2>
       <form
         key={query}
         action="/admin/saju-chat"
-        className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end"
+        className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end desk:grid! desk:items-end desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4 desk:grid-cols-[minmax(0,1fr)_max-content]!"
       >
         {filters.status && (
           <input type="hidden" name="status" value={filters.status} />
@@ -219,7 +227,7 @@ function OrderLookup({
         {filters.page > 1 && (
           <input type="hidden" name="page" value={filters.page} />
         )}
-        <label className="min-w-0 flex-1 space-y-1 text-sm">
+        <label className="min-w-0 flex-1 space-y-1 text-sm desk:text-caption desk:font-bold">
           주문 UUID 또는 포트원 결제 ID
           <input
             name="order"
@@ -227,7 +235,7 @@ function OrderLookup({
             required
             autoCapitalize="none"
             spellCheck={false}
-            className="block min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3"
+            className="block min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3 desk:w-0! desk:min-w-full desk:text-label desk:font-normal"
           />
         </label>
         <Button type="submit" className="self-start @3xl/app:self-auto">
@@ -242,40 +250,66 @@ function OrderLookup({
       {result?.status === "not_found" && (
         <p className="text-sm text-muted">일치하는 상담권 주문이 없습니다.</p>
       )}
-      {order && <OrderDetails order={order} />}
-      {order?.payment_method === "bank_transfer" &&
-        order.payment_status === "pending" && (
-          <DepositForm key={order.id} order={order} />
-        )}
-      {order?.payment_method === "bank_transfer" && partialRefund && (
-        <BankRefundForm
-          key={partialRefund.refund?.id ?? order.id}
-          orderId={order.id}
-          paidAmount={order.amount}
-          details={partialRefund}
-        />
+      {order && (
+        <div
+          className={
+            hasActions
+              ? "space-y-3 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!"
+              : undefined
+          }
+        >
+          <div
+            data-admin-desk-main
+            className={
+              hasActions
+                ? "min-w-0 desk:col-span-8 desk:col-start-1 desk:row-start-1"
+                : "min-w-0"
+            }
+          >
+            <OrderDetails order={order} />
+          </div>
+          {hasActions && (
+            <div
+              data-admin-desk-aside
+              className="space-y-3 desk:sticky desk:top-6 desk:col-span-4 desk:col-start-9 desk:row-start-1 desk:min-w-0 desk:self-start desk:space-y-0! desk:flex desk:h-fit desk:flex-col desk:gap-3"
+            >
+              {order.payment_method === "bank_transfer" &&
+                order.payment_status === "pending" && (
+                  <DepositForm key={order.id} order={order} />
+                )}
+              {order.payment_method === "bank_transfer" && partialRefund && (
+                <BankRefundForm
+                  key={partialRefund.refund?.id ?? order.id}
+                  orderId={order.id}
+                  paidAmount={order.amount}
+                  details={partialRefund}
+                />
+              )}
+              {order.payment_method === "portone_test" && partialRefund && (
+                <SajuChatPartialRefundForm
+                  key={`partial-${order.id}`}
+                  orderId={order.id}
+                  details={partialRefund}
+                  facts={portoneFacts}
+                />
+              )}
+              {order && canReflectSajuChatFullRefund(order) && (
+                <SajuChatRefundForm
+                  key={order.id}
+                  orderId={order.id}
+                  facts={portoneFacts}
+                />
+              )}
+              {order.payment_method === "portone_test" &&
+                order.payment_status === "refunded" && (
+                  <p role="status" className="text-sm text-brand">
+                    전액 환불을 반영했습니다.
+                  </p>
+                )}
+            </div>
+          )}
+        </div>
       )}
-      {order?.payment_method === "portone_test" && partialRefund && (
-        <SajuChatPartialRefundForm
-          key={`partial-${order.id}`}
-          orderId={order.id}
-          details={partialRefund}
-          facts={portoneFacts}
-        />
-      )}
-      {order && canReflectSajuChatFullRefund(order) && (
-        <SajuChatRefundForm
-          key={order.id}
-          orderId={order.id}
-          facts={portoneFacts}
-        />
-      )}
-      {order?.payment_method === "portone_test" &&
-        order.payment_status === "refunded" && (
-          <p role="status" className="text-sm text-brand">
-            전액 환불을 반영했습니다.
-          </p>
-        )}
     </section>
   );
 }
@@ -352,7 +386,7 @@ function PendingDeposits({
           이 페이지에 입금 대기 주문이 없습니다.
         </p>
       )}
-      <ul className="grid gap-2">
+      <ul className="grid gap-2 desk:hidden">
         {deposits.data.map((order) => (
           <li
             key={order.id}
@@ -381,6 +415,75 @@ function PendingDeposits({
           </li>
         ))}
       </ul>
+      {deposits.data.length > 0 && (
+        <div
+          data-admin-desk-list
+          className="hidden w-full min-w-0 desk:block desk:overflow-x-auto desk:rounded-card desk:border desk:border-border desk:bg-surface"
+        >
+          <table className="w-full table-fixed border-collapse text-left text-caption desk:max-[1279px]:min-w-[1120px]">
+            <caption className="sr-only">무통장 입금 대기 주문</caption>
+            <thead>
+              <tr className="bg-background font-bold text-muted">
+                {[
+                  "주문 번호",
+                  "회원",
+                  "입금자명",
+                  "금액",
+                  "입금 기한 (한국 시간)",
+                  "상태",
+                ].map((label) => (
+                  <th key={label} scope="col" className="px-4 py-3">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {deposits.data.map((order) => (
+                <Fragment key={order.id}>
+                  <tr>
+                    <td className="border-t border-border px-4 py-3.5 align-middle font-semibold">
+                      {order.id.slice(0, 8)}
+                    </td>
+                    <td className="border-t border-border px-4 py-3.5 align-middle break-words">
+                      {order.memberLabel}
+                    </td>
+                    <td className="border-t border-border px-4 py-3.5 align-middle break-words">
+                      {order.depositor_name}
+                    </td>
+                    <td className="border-t border-border px-4 py-3.5 align-middle font-bold whitespace-nowrap">
+                      {formatWon(order.amount)}
+                    </td>
+                    <td className="border-t border-border px-4 py-3.5 align-middle">
+                      {formatTime(order.deposit_due_at)}
+                    </td>
+                    <td className="border-t border-border px-4 py-3.5 align-middle">
+                      <Badge>
+                        {order.overdue ? "입금 기한 지남" : "입금 대기"}
+                      </Badge>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="border-t border-border px-4 py-3.5"
+                    >
+                      <DepositForm
+                        order={{
+                          id: order.id,
+                          amount: order.amount,
+                          depositor_name: order.depositor_name,
+                          deposit_due_at: order.deposit_due_at,
+                        }}
+                      />
+                    </td>
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       {(pages > 1 || page > 1) && (
         <nav
           aria-label="입금 대기 주문 목록 페이지"
@@ -419,55 +522,127 @@ function PassCards({
       </p>
     );
   return (
-    <ul className="grid gap-2 @3xl/app:gap-3">
-      {rows.map((row) => (
-        <li
-          key={row.id}
-          className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
-        >
-          <dl className="grid gap-2 text-sm">
-            <Fact label="상담권 번호">
-              <span className="font-bold">{row.passNo}</span>
-            </Fact>
-            <Fact label="회원">{row.memberLabel}</Fact>
-            <Fact label="금액">
-              <span className="font-extrabold text-pink">
-                {formatWon(row.amount)}
-              </span>
-            </Fact>
-            <div className="min-w-0">
-              <dt className="text-muted">상태</dt>
-              <dd className="mt-1">
-                <Badge>{sajuChatPaymentStatusLabel(row.paymentStatus)}</Badge>
-              </dd>
-            </div>
-            <Fact label="사용/전체 질문">
-              {row.questionsUsed}/{row.questionsTotal}
-            </Fact>
-            <Fact label="결제 시각">{formatTime(row.paidAt)}</Fact>
-            <Fact label="만료 시각">{formatTime(row.expiresAt)}</Fact>
-            <div className="min-w-0">
-              <dt className="text-muted">남은 상태</dt>
-              <dd className="mt-1">
-                <Badge>{sajuChatAvailabilityLabels[row.availability]}</Badge>
-              </dd>
-            </div>
-            <Fact label="주문">
-              {row.orderId ? (
-                <Button
-                  href={sajuChatListUrl(filters, filters.page, row.orderId)}
-                  variant="secondary"
-                >
-                  연결 주문 열기
-                </Button>
-              ) : (
-                "연결 주문 없음"
-              )}
-            </Fact>
-          </dl>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="grid gap-2 @3xl/app:gap-3 desk:hidden">
+        {rows.map((row) => (
+          <li
+            key={row.id}
+            className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+          >
+            <dl className="grid gap-2 text-sm">
+              <Fact label="상담권 번호">
+                <span className="font-bold">{row.passNo}</span>
+              </Fact>
+              <Fact label="회원">{row.memberLabel}</Fact>
+              <Fact label="금액">
+                <span className="font-extrabold text-pink">
+                  {formatWon(row.amount)}
+                </span>
+              </Fact>
+              <div className="min-w-0">
+                <dt className="text-muted">상태</dt>
+                <dd className="mt-1">
+                  <Badge>{sajuChatPaymentStatusLabel(row.paymentStatus)}</Badge>
+                </dd>
+              </div>
+              <Fact label="사용/전체 질문">
+                {row.questionsUsed}/{row.questionsTotal}
+              </Fact>
+              <Fact label="결제 시각">{formatTime(row.paidAt)}</Fact>
+              <Fact label="만료 시각">{formatTime(row.expiresAt)}</Fact>
+              <div className="min-w-0">
+                <dt className="text-muted">남은 상태</dt>
+                <dd className="mt-1">
+                  <Badge>{sajuChatAvailabilityLabels[row.availability]}</Badge>
+                </dd>
+              </div>
+              <Fact label="주문">
+                {row.orderId ? (
+                  <Button
+                    href={sajuChatListUrl(filters, filters.page, row.orderId)}
+                    variant="secondary"
+                  >
+                    연결 주문 열기
+                  </Button>
+                ) : (
+                  "연결 주문 없음"
+                )}
+              </Fact>
+            </dl>
+          </li>
+        ))}
+      </ul>
+      <div
+        data-admin-desk-list
+        className="hidden w-full min-w-0 desk:block desk:overflow-x-auto desk:rounded-card desk:border desk:border-border desk:bg-surface"
+      >
+        <table className="w-full table-fixed border-collapse text-left text-caption desk:max-[1279px]:min-w-[1120px]">
+          <caption className="sr-only">상담권 목록</caption>
+          <thead>
+            <tr className="bg-background font-bold text-muted">
+              {[
+                "상담권 번호",
+                "회원",
+                "금액",
+                "상태",
+                "사용/전체 질문",
+                "결제 시각",
+                "만료 시각",
+                "남은 상태",
+                "주문",
+              ].map((label) => (
+                <th key={label} scope="col" className="px-4 py-3">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td className="border-t border-border px-4 py-3.5 align-middle font-bold">
+                  {row.passNo}
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle break-words">
+                  {row.memberLabel}
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle font-extrabold whitespace-nowrap text-pink">
+                  {formatWon(row.amount)}
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle">
+                  <Badge>{sajuChatPaymentStatusLabel(row.paymentStatus)}</Badge>
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle">
+                  {row.questionsUsed}/{row.questionsTotal}
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle">
+                  {formatTime(row.paidAt)}
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle">
+                  {formatTime(row.expiresAt)}
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle">
+                  <Badge>{sajuChatAvailabilityLabels[row.availability]}</Badge>
+                </td>
+                <td className="border-t border-border px-4 py-3.5 align-middle">
+                  {row.orderId ? (
+                    <Button
+                      href={sajuChatListUrl(filters, filters.page, row.orderId)}
+                      variant="secondary"
+                      className="desk:px-3"
+                    >
+                      연결 주문 열기
+                    </Button>
+                  ) : (
+                    "연결 주문 없음"
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 

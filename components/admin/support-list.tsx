@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { requireAdmin } from "@/lib/admin/auth";
@@ -61,7 +62,7 @@ export async function SupportList({
   const categories = kind === "faqs" ? faqCategories : categoryLabels;
   const statuses = kind === "faqs" ? visibilityLabels : inquiryStatuses;
   return (
-    <div className="space-y-4">
+    <div className="min-w-0 space-y-4">
       <h1 className="text-xl font-bold">
         {kind === "faqs" ? "FAQ 관리" : "문의 관리"}
       </h1>
@@ -82,14 +83,14 @@ export async function SupportList({
       <form
         key={returnTo}
         action={base}
-        className="grid gap-3 @3xl/app:grid-cols-2"
+        className="grid min-w-0 gap-3 @3xl/app:grid-cols-2 desk:items-end desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4 desk:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content]!"
       >
-        <label>
+        <label className="min-w-0 desk:text-caption desk:font-bold">
           분류
           <select
             name="category"
             defaultValue={filters.category}
-            className="mt-1 min-h-11 w-full rounded-input border border-border bg-surface px-3"
+            className="mt-1 min-h-11 w-full min-w-0 cursor-pointer rounded-input border border-border bg-surface px-3 desk:text-label desk:font-normal"
           >
             <option value="">전체</option>
             {Object.entries(categories).map(([v, l]) => (
@@ -99,12 +100,12 @@ export async function SupportList({
             ))}
           </select>
         </label>
-        <label>
+        <label className="min-w-0 desk:text-caption desk:font-bold">
           {kind === "faqs" ? "공개 상태" : "상태"}
           <select
             name="status"
             defaultValue={filters.status}
-            className="mt-1 min-h-11 w-full rounded-input border border-border bg-surface px-3"
+            className="mt-1 min-h-11 w-full min-w-0 cursor-pointer rounded-input border border-border bg-surface px-3 desk:text-label desk:font-normal"
           >
             <option value="">전체</option>
             {Object.entries(statuses).map(([v, l]) => (
@@ -121,7 +122,7 @@ export async function SupportList({
       </form>
       <p className="text-sm text-muted">총 {result.count}건 · 페이지당 20건</p>
       {!result.data.length && <p role="status">등록된 항목이 없습니다.</p>}
-      <div className="space-y-3">
+      <div className="space-y-3 desk:hidden">
         {result.data.map((row) => (
           <article
             key={row.id}
@@ -152,6 +153,82 @@ export async function SupportList({
           </article>
         ))}
       </div>
+      {result.data.length > 0 && (
+        <div
+          data-admin-desk-list
+          className="hidden w-full min-w-0 desk:block desk:overflow-x-auto desk:rounded-card desk:border desk:border-border desk:bg-surface desk:contain-layout"
+        >
+          <table className="w-full table-fixed border-collapse text-left text-caption desk:max-[1279px]:min-w-[1120px]">
+            <caption className="sr-only">
+              {kind === "faqs" ? "FAQ 목록" : "문의 목록"}
+            </caption>
+            <thead>
+              <tr className="bg-background font-bold text-muted">
+                {(kind === "faqs"
+                  ? ["질문", "공개 상태", "표시 순서", "분류", ""]
+                  : ["문의번호", "이름", "상태", "접수 시각", "분류", ""]
+                ).map((label) => (
+                  <th key={label || "detail"} scope="col" className="px-4 py-3">
+                    {label || (
+                      <span className="sr-only">
+                        {kind === "faqs" ? "편집" : "상세"}
+                      </span>
+                    )}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {result.data.map((row) => {
+                const href = `${base}/${row.id}?returnTo=${encodeURIComponent(returnTo)}`;
+                return (
+                  <tr key={row.id}>
+                    {"question" in row ? (
+                      <>
+                        <td className="border-t border-border px-4 py-3.5 align-middle font-semibold break-words">
+                          {row.question}
+                        </td>
+                        <td className="border-t border-border px-4 py-3.5 align-middle">
+                          <Badge>{row.is_active ? "공개" : "비공개"}</Badge>
+                        </td>
+                        <td className="border-t border-border px-4 py-3.5 align-middle">
+                          {row.sort_order}
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="border-t border-border px-4 py-3.5 align-middle font-semibold break-all">
+                          {row.inquiry_no}
+                        </td>
+                        <td className="border-t border-border px-4 py-3.5 align-middle break-words">
+                          {row.customer_name}
+                        </td>
+                        <td className="border-t border-border px-4 py-3.5 align-middle">
+                          <Badge>{inquiryStatuses[row.status]}</Badge>
+                        </td>
+                        <td className="border-t border-border px-4 py-3.5 align-middle">
+                          {formatTime(row.created_at)}
+                        </td>
+                      </>
+                    )}
+                    <td className="border-t border-border px-4 py-3.5 align-middle break-words">
+                      {categories[row.category as keyof typeof categories]}
+                    </td>
+                    <td className="border-t border-border px-4 py-3.5 align-middle">
+                      <Link
+                        href={href}
+                        className="inline-flex min-h-11 w-full cursor-pointer items-center justify-end text-right font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                      >
+                        {kind === "faqs" ? "편집" : "상세 보기"}
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       <nav
         aria-label="목록 페이지"
         className="flex items-center justify-center gap-3"

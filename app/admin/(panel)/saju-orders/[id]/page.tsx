@@ -188,16 +188,18 @@ async function Detail({ params, searchParams }: Props) {
     },
   ];
   const backLink = (
-    <Button href={back} variant="secondary">
+    <Button href={back} variant="secondary" className="desk:self-start">
       AI 사주 주문 목록으로
     </Button>
   );
-  return (
-    <div className="space-y-4">
-      {!pendingDeposit && backLink}
-      <h1 className="text-title font-bold">AI 사주 주문 상세</h1>
-      {pendingDeposit && controls}
-      {pendingDeposit && backLink}
+  const split =
+    "space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!";
+  const main =
+    "space-y-4 desk:col-span-8 desk:col-start-1 desk:row-start-1 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!";
+  const aside =
+    "space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:col-start-9 desk:row-start-1 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0! desk:self-start";
+  const summary = (
+    <>
       <div className="flex flex-wrap items-center gap-3">
         <p className="break-all text-subtitle font-bold">{row.order_no}</p>
         <Badge>{row.paymentStatusLabel}</Badge>
@@ -227,7 +229,37 @@ async function Detail({ params, searchParams }: Props) {
           </section>
         ))}
       </div>
-      {!pendingDeposit && controls}
+    </>
+  );
+  if (pendingDeposit) {
+    return (
+      <div className={split}>
+        <div data-admin-desk-main className={`${main} mb-0`}>
+          <h1 className="text-title font-bold desk:order-2">
+            AI 사주 주문 상세
+          </h1>
+          <div className="space-y-4 desk:hidden">{controls}</div>
+          <div className="desk:order-1">{backLink}</div>
+          <div className="space-y-4 desk:order-3 desk:flex desk:flex-col desk:gap-4 desk:space-y-0!">
+            {summary}
+          </div>
+        </div>
+        <div data-admin-desk-aside className={`hidden ${aside}`}>
+          {controls}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className={split}>
+      <div data-admin-desk-main className={main}>
+        {backLink}
+        <h1 className="text-title font-bold">AI 사주 주문 상세</h1>
+        {summary}
+      </div>
+      <div data-admin-desk-aside className={aside}>
+        {controls}
+      </div>
     </div>
   );
 }
