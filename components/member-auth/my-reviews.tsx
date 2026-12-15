@@ -20,16 +20,20 @@ export function MyReviews({
   writableCount?: number;
 }) {
   return (
-    <section aria-labelledby="my-reviews-title" className="mt-7">
+    <section
+      id="my-reviews"
+      aria-labelledby="my-reviews-title"
+      className="mt-7 scroll-mt-site-header desk:order-3 desk:mt-0 desk:min-w-0 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6"
+    >
       <h2 id="my-reviews-title" className="text-title font-bold">
         내 후기
       </h2>
       {unavailable ? (
-        <p className="mt-3 rounded-card border border-border bg-surface p-3 text-body text-muted @3xl/app:p-4">
+        <p className="mt-3 rounded-card border border-border bg-surface p-3 text-body text-muted @3xl/app:p-4 desk:border-0 desk:bg-transparent desk:p-0">
           내 후기를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.
         </p>
       ) : reviews.length === 0 ? (
-        <div className="mt-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
+        <div className="mt-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4 desk:border-0 desk:bg-transparent desk:p-0">
           <p className="text-body text-muted">작성한 후기가 없어요.</p>
           {writableCount === 0 ? (
             <p className="mt-2 text-body text-muted">

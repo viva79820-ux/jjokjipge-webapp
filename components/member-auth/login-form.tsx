@@ -114,6 +114,7 @@ export function LoginForm({ next }: { next: string }) {
             describedBy={errors.email ? "email-error" : undefined}
             disabled={pending}
             defaultValue={state.email}
+            hideIconOnDesk
           />
           {errors.email && (
             <p
