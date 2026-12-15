@@ -743,6 +743,15 @@ try {
       const shell = document.querySelector("[data-app-shell]");
       const root = document.querySelector("[data-home-root]");
       const shellBox = shell.getBoundingClientRect();
+      const rootBox = root.getBoundingClientRect();
+      const rootStyle = getComputedStyle(root);
+      const content = Math.round(
+        rootBox.width -
+          parseFloat(rootStyle.paddingLeft) -
+          parseFloat(rootStyle.paddingRight) -
+          parseFloat(rootStyle.borderLeftWidth) -
+          parseFloat(rootStyle.borderRightWidth),
+      );
       const skip = (node) => {
         const inSlider = node.closest?.(
           "[data-home-banner], [data-home-recommend]",
@@ -771,9 +780,11 @@ try {
       });
       return {
         app: Math.round(shellBox.width),
+        content,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-        padding: getComputedStyle(root).paddingLeft,
+        padding: rootStyle.paddingLeft,
+        paddingRight: rootStyle.paddingRight,
         overflowers,
         footerCovered: footer.bottom > tab.top + 1,
         overlaps: items.some(Boolean),
@@ -818,8 +829,9 @@ try {
     assert.deepEqual(box.overflowers, [], viewport.name);
     assert.equal(box.fine, viewport.fine);
     if (viewport.fine) {
-      assert.equal(box.app, 560);
-      assert.equal(box.padding, "16px");
+      assert.equal(box.content, 1200, viewport.name);
+      assert.equal(box.padding, "40px", viewport.name);
+      assert.equal(box.paddingRight, "40px", viewport.name);
     } else if (viewport.width >= 768) {
       assert.equal(box.app, viewport.width);
       assert.equal(box.padding, "24px");

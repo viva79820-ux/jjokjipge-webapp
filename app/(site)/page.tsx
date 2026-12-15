@@ -37,36 +37,49 @@ export default function Home() {
         {siteConfig.name} 홈
       </h1>
       <HomeNoticePopup />
-      <div data-home-root className="min-w-0 px-4 pt-4 @3xl/app:px-6">
-        <Suspense fallback={<HomeBannerSkeleton />}>
-          <HomeBannerBlock />
-        </Suspense>
-        <div className="mt-4">
-          <HomeCategories />
+      <div
+        data-home-root
+        data-pc-wide
+        className="min-w-0 px-4 pt-4 @3xl/app:px-6 desk:mx-auto desk:box-content desk:flex desk:max-w-[1200px] desk:flex-col desk:gap-12 desk:px-10 desk:pt-8 desk:pb-16"
+      >
+        <div className="desk:grid desk:min-w-0 desk:grid-cols-12 desk:gap-6">
+          <div className="desk:col-span-8 desk:min-w-0">
+            <Suspense fallback={<HomeBannerSkeleton />}>
+              <HomeBannerBlock />
+            </Suspense>
+          </div>
+          <div className="desk:col-span-4 desk:flex desk:h-[360px] desk:min-w-0 desk:flex-col desk:gap-4">
+            <div className="mt-4 desk:mt-0">
+              <HomeCategories />
+            </div>
+            <div className="mt-4 desk:mt-0 desk:flex desk:min-h-0 desk:flex-1">
+              <HomeStoreBand />
+            </div>
+          </div>
         </div>
-        <div className="mt-4">
-          <HomeStoreBand />
-        </div>
-        <div className="mt-7">
-          <section aria-labelledby="home-recommend-title">
+        <div className="mt-7 desk:mt-0">
+          <section
+            aria-labelledby="home-recommend-title"
+            className="desk:grid desk:grid-cols-[minmax(0,1fr)_auto] desk:items-center desk:gap-x-4"
+          >
             <HomeRecommendHeading />
             <Suspense fallback={<HomeRecommendSkeleton />}>
               <HomeRecommendBlock />
             </Suspense>
           </section>
         </div>
-        <div className="mt-7">
+        <div className="mt-7 desk:mt-0">
           <HomeStoreMenu />
         </div>
-        <div className="mt-7">
+        <div className="mt-7 desk:mt-0">
           <HomeDirectory counselors={getCounselors()} />
         </div>
-        <div className="mt-6">
+        <div className="mt-6 desk:mt-0">
           <Suspense fallback={<HomeNoticeSkeleton />}>
             <HomeNoticeBlock />
           </Suspense>
         </div>
-        <div className="mt-6 pb-6">
+        <div className="mt-6 pb-6 desk:hidden">
           <HomeFooter />
         </div>
       </div>
