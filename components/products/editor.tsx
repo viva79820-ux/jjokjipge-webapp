@@ -850,353 +850,375 @@ export function ProductEditor({
           disabled={busy || uncertain || (!initial && !draftId)}
           className="min-w-0 space-y-4"
         >
-          <div>
-            <label
-              htmlFor={`${prefix}-name`}
-              className="text-label font-semibold"
+          <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+            <div
+              data-editor-body
+              className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
             >
-              상품명
-            </label>
-            <input
-              id={`${prefix}-name`}
-              name="name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={`${prefix}-name-error`}
-            />
-            <p
-              id={`${prefix}-name-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.name}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-description`}
-              className="text-label font-semibold"
-            >
-              상품 설명
-            </label>
-            <textarea
-              id={`${prefix}-description`}
-              name="description"
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className={`${control} min-h-32 resize-y whitespace-pre-wrap`}
-              aria-invalid={Boolean(errors.description)}
-              aria-describedby={`${prefix}-description-error`}
-            />
-            <p
-              id={`${prefix}-description-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.description}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-price`}
-              className="text-label font-semibold"
-            >
-              가격
-            </label>
-            <input
-              id={`${prefix}-price`}
-              name="price"
-              inputMode="numeric"
-              value={price}
-              onChange={(event) => setPrice(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.price)}
-              aria-describedby={`${prefix}-price-hint ${prefix}-price-error`}
-            />
-            <p id={`${prefix}-price-hint`} className="text-caption text-muted">
-              1원 이상 2147483647원 이하의 정수입니다.
-            </p>
-            <p
-              id={`${prefix}-price-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.price}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-compare_at_price`}
-              className="text-label font-semibold"
-            >
-              할인 전 가격
-            </label>
-            <input
-              id={`${prefix}-compare_at_price`}
-              name="compare_at_price"
-              inputMode="numeric"
-              value={compareAtPrice}
-              onChange={(event) => setCompareAtPrice(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.compare_at_price)}
-              aria-describedby={`${prefix}-compare_at_price-hint ${prefix}-compare_at_price-error`}
-            />
-            <p
-              id={`${prefix}-compare_at_price-hint`}
-              className="text-caption text-muted"
-            >
-              비워 둘 수 있습니다. 판매가보다 클 때만 손님 화면에 취소선으로
-              보입니다.
-            </p>
-            <p
-              id={`${prefix}-compare_at_price-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.compare_at_price}
-            </p>
-          </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
-            <input
-              type="checkbox"
-              checked={!requiresShipping}
-              onChange={(event) => setRequiresShipping(!event.target.checked)}
-              aria-invalid={Boolean(errors.requires_shipping)}
-              aria-describedby={`${prefix}-requires_shipping-hint`}
-            />
-            배송 없는 상품(타로 상담 등)
-          </label>
-          <p
-            id={`${prefix}-requires_shipping-hint`}
-            className="text-caption text-muted"
-          >
-            타로 상담처럼 주문 때 생년월일·질문 등 상담 정보를 받는 상품만
-            선택하세요. 체크하면 주문서에서 상담 정보와 동의를 받습니다.
-          </p>
-          {errors.requires_shipping && (
-            <p role="alert" className="text-caption text-error">
-              {errors.requires_shipping}
-            </p>
-          )}
-          <div hidden={!requiresShipping}>
-            <label
-              htmlFor={`${prefix}-shipping_fee`}
-              className="text-label font-semibold"
-            >
-              배송비
-            </label>
-            <input
-              id={`${prefix}-shipping_fee`}
-              name="shipping_fee"
-              inputMode="numeric"
-              value={shippingFee}
-              onChange={(event) => setShippingFee(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.shipping_fee)}
-              aria-describedby={`${prefix}-shipping_fee-hint ${prefix}-shipping_fee-error`}
-            />
-            <p
-              id={`${prefix}-shipping_fee-hint`}
-              className="text-caption text-muted"
-            >
-              0원 이상 2147483647원 이하의 정수입니다. 한 주문의 배송비는 담긴
-              상품 중 가장 큰 값입니다.
-            </p>
-            <p
-              id={`${prefix}-shipping_fee-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.shipping_fee}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-image_path`}
-              className="text-label font-semibold"
-            >
-              대표 사진
-            </label>
-            <input
-              ref={fileRef}
-              id={`${prefix}-image_path`}
-              name="image_file"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className={`${control} cursor-pointer`}
-              aria-invalid={Boolean(errors.image_path)}
-              aria-describedby={`${prefix}-image-hint ${prefix}-image_path-error`}
-              onChange={(event) => setFile(event.target.files?.[0] || null)}
-            />
-            <p id={`${prefix}-image-hint`} className="text-caption text-muted">
-              JPEG·PNG·WebP, 5MiB 이하 한 장입니다. 사진을 바꾸거나 빼기 전에는
-              저장된 사진이 유지됩니다.
-            </p>
-            <p
-              id={`${prefix}-image_path-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.image_path}
-            </p>
-            <div className="mt-3 max-w-60">
-              <ProductPhoto
-                src={photoSrc}
-                alt={alt || "상품 사진"}
-                missing={!file && !path}
-                sizes="240px"
-              />
-            </div>
-            {(file || path) && (
-              <Button
-                type="button"
-                variant="secondary"
-                className="mt-3"
-                onClick={() => {
-                  const retire = uploadToken.current;
-                  const hadUpload = uploaded.current;
-                  setFile(null);
-                  setPath("");
-                  uploaded.current = null;
-                  uploadedFile.current = null;
-                  uploadToken.current = null;
-                  confirmToken.current = null;
-                  if (hadUpload && retire && !uncertain)
-                    addCleanup(() => retire());
-                  if (fileRef.current) fileRef.current.value = "";
-                }}
-              >
-                사진 빼기
-              </Button>
-            )}
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-image_alt`}
-              className="text-label font-semibold"
-            >
-              사진 대체 설명
-            </label>
-            <input
-              id={`${prefix}-image_alt`}
-              name="image_alt"
-              value={alt}
-              onChange={(event) => setAlt(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.image_alt)}
-              aria-describedby={`${prefix}-image_alt-hint ${prefix}-image_alt-error`}
-            />
-            <p
-              id={`${prefix}-image_alt-hint`}
-              className="text-caption text-muted"
-            >
-              사진이 있을 때 필수입니다. 200자 이하로 입력해 주세요.
-            </p>
-            <p
-              id={`${prefix}-image_alt-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.image_alt}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-sort_order`}
-              className="text-label font-semibold"
-            >
-              정렬 순서
-            </label>
-            <input
-              id={`${prefix}-sort_order`}
-              name="sort_order"
-              inputMode="numeric"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.sort_order)}
-              aria-describedby={`${prefix}-sort_order-hint ${prefix}-sort_order-error`}
-            />
-            <p
-              id={`${prefix}-sort_order-hint`}
-              className="text-caption text-muted"
-            >
-              0 이상의 정수입니다. 작은 수가 앞에 표시됩니다.
-            </p>
-            <p
-              id={`${prefix}-sort_order-error`}
-              role="alert"
-              className="text-caption text-error"
-            >
-              {errors.sort_order}
-            </p>
-          </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
-            <input
-              id={`${prefix}-is_published`}
-              name="is_published"
-              type="checkbox"
-              checked={published}
-              onChange={(event) => setPublished(event.target.checked)}
-              aria-invalid={Boolean(errors.is_published)}
-            />
-            공개
-          </label>
-          <p role="alert" className="text-caption text-error">
-            {errors.is_published}
-          </p>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
-            <input
-              id={`${prefix}-is_sold_out`}
-              name="is_sold_out"
-              type="checkbox"
-              checked={soldOut}
-              onChange={(event) => setSoldOut(event.target.checked)}
-              aria-invalid={Boolean(errors.is_sold_out)}
-            />
-            품절
-          </label>
-          <p role="alert" className="text-caption text-error">
-            {errors.is_sold_out}
-          </p>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
-            <input
-              id={`${prefix}-is_limited`}
-              name="is_limited"
-              type="checkbox"
-              checked={limited}
-              onChange={(event) => setLimited(event.target.checked)}
-              aria-invalid={Boolean(errors.is_limited)}
-            />
-            한정판매
-          </label>
-          <p role="alert" className="text-caption text-error">
-            {errors.is_limited}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">저장 전 확인</Button>
-            {original && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setModal("delete")}
-              >
-                삭제 전 확인
-              </Button>
-            )}
-            {(original || conflict) && (
-              <div ref={reloadRef}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setModal("reload")}
+              <div>
+                <label
+                  htmlFor={`${prefix}-name`}
+                  className="text-label font-semibold"
                 >
-                  최신 내용 다시 불러오기
-                </Button>
+                  상품명
+                </label>
+                <input
+                  id={`${prefix}-name`}
+                  name="name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.name)}
+                  aria-describedby={`${prefix}-name-error`}
+                />
+                <p
+                  id={`${prefix}-name-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.name}
+                </p>
               </div>
-            )}
+              <div>
+                <label
+                  htmlFor={`${prefix}-description`}
+                  className="text-label font-semibold"
+                >
+                  상품 설명
+                </label>
+                <textarea
+                  id={`${prefix}-description`}
+                  name="description"
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  className={`${control} min-h-32 resize-y whitespace-pre-wrap`}
+                  aria-invalid={Boolean(errors.description)}
+                  aria-describedby={`${prefix}-description-error`}
+                />
+                <p
+                  id={`${prefix}-description-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.description}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-price`}
+                  className="text-label font-semibold"
+                >
+                  가격
+                </label>
+                <input
+                  id={`${prefix}-price`}
+                  name="price"
+                  inputMode="numeric"
+                  value={price}
+                  onChange={(event) => setPrice(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.price)}
+                  aria-describedby={`${prefix}-price-hint ${prefix}-price-error`}
+                />
+                <p
+                  id={`${prefix}-price-hint`}
+                  className="text-caption text-muted"
+                >
+                  1원 이상 2147483647원 이하의 정수입니다.
+                </p>
+                <p
+                  id={`${prefix}-price-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.price}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-compare_at_price`}
+                  className="text-label font-semibold"
+                >
+                  할인 전 가격
+                </label>
+                <input
+                  id={`${prefix}-compare_at_price`}
+                  name="compare_at_price"
+                  inputMode="numeric"
+                  value={compareAtPrice}
+                  onChange={(event) => setCompareAtPrice(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.compare_at_price)}
+                  aria-describedby={`${prefix}-compare_at_price-hint ${prefix}-compare_at_price-error`}
+                />
+                <p
+                  id={`${prefix}-compare_at_price-hint`}
+                  className="text-caption text-muted"
+                >
+                  비워 둘 수 있습니다. 판매가보다 클 때만 손님 화면에 취소선으로
+                  보입니다.
+                </p>
+                <p
+                  id={`${prefix}-compare_at_price-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.compare_at_price}
+                </p>
+              </div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+                <input
+                  type="checkbox"
+                  checked={!requiresShipping}
+                  onChange={(event) =>
+                    setRequiresShipping(!event.target.checked)
+                  }
+                  aria-invalid={Boolean(errors.requires_shipping)}
+                  aria-describedby={`${prefix}-requires_shipping-hint`}
+                />
+                배송 없는 상품(타로 상담 등)
+              </label>
+              <p
+                id={`${prefix}-requires_shipping-hint`}
+                className="text-caption text-muted"
+              >
+                타로 상담처럼 주문 때 생년월일·질문 등 상담 정보를 받는 상품만
+                선택하세요. 체크하면 주문서에서 상담 정보와 동의를 받습니다.
+              </p>
+              {errors.requires_shipping && (
+                <p role="alert" className="text-caption text-error">
+                  {errors.requires_shipping}
+                </p>
+              )}
+              <div hidden={!requiresShipping}>
+                <label
+                  htmlFor={`${prefix}-shipping_fee`}
+                  className="text-label font-semibold"
+                >
+                  배송비
+                </label>
+                <input
+                  id={`${prefix}-shipping_fee`}
+                  name="shipping_fee"
+                  inputMode="numeric"
+                  value={shippingFee}
+                  onChange={(event) => setShippingFee(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.shipping_fee)}
+                  aria-describedby={`${prefix}-shipping_fee-hint ${prefix}-shipping_fee-error`}
+                />
+                <p
+                  id={`${prefix}-shipping_fee-hint`}
+                  className="text-caption text-muted"
+                >
+                  0원 이상 2147483647원 이하의 정수입니다. 한 주문의 배송비는
+                  담긴 상품 중 가장 큰 값입니다.
+                </p>
+                <p
+                  id={`${prefix}-shipping_fee-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.shipping_fee}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-image_path`}
+                  className="text-label font-semibold"
+                >
+                  대표 사진
+                </label>
+                <input
+                  ref={fileRef}
+                  id={`${prefix}-image_path`}
+                  name="image_file"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className={`${control} cursor-pointer`}
+                  aria-invalid={Boolean(errors.image_path)}
+                  aria-describedby={`${prefix}-image-hint ${prefix}-image_path-error`}
+                  onChange={(event) => setFile(event.target.files?.[0] || null)}
+                />
+                <p
+                  id={`${prefix}-image-hint`}
+                  className="text-caption text-muted"
+                >
+                  JPEG·PNG·WebP, 5MiB 이하 한 장입니다. 사진을 바꾸거나 빼기
+                  전에는 저장된 사진이 유지됩니다.
+                </p>
+                <p
+                  id={`${prefix}-image_path-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.image_path}
+                </p>
+                <div className="mt-3 max-w-60">
+                  <ProductPhoto
+                    src={photoSrc}
+                    alt={alt || "상품 사진"}
+                    missing={!file && !path}
+                    sizes="240px"
+                  />
+                </div>
+                {(file || path) && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="mt-3"
+                    onClick={() => {
+                      const retire = uploadToken.current;
+                      const hadUpload = uploaded.current;
+                      setFile(null);
+                      setPath("");
+                      uploaded.current = null;
+                      uploadedFile.current = null;
+                      uploadToken.current = null;
+                      confirmToken.current = null;
+                      if (hadUpload && retire && !uncertain)
+                        addCleanup(() => retire());
+                      if (fileRef.current) fileRef.current.value = "";
+                    }}
+                  >
+                    사진 빼기
+                  </Button>
+                )}
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-image_alt`}
+                  className="text-label font-semibold"
+                >
+                  사진 대체 설명
+                </label>
+                <input
+                  id={`${prefix}-image_alt`}
+                  name="image_alt"
+                  value={alt}
+                  onChange={(event) => setAlt(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.image_alt)}
+                  aria-describedby={`${prefix}-image_alt-hint ${prefix}-image_alt-error`}
+                />
+                <p
+                  id={`${prefix}-image_alt-hint`}
+                  className="text-caption text-muted"
+                >
+                  사진이 있을 때 필수입니다. 200자 이하로 입력해 주세요.
+                </p>
+                <p
+                  id={`${prefix}-image_alt-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.image_alt}
+                </p>
+              </div>
+            </div>
+            <aside
+              data-editor-settings
+              className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
+            >
+              <div>
+                <label
+                  htmlFor={`${prefix}-sort_order`}
+                  className="text-label font-semibold"
+                >
+                  정렬 순서
+                </label>
+                <input
+                  id={`${prefix}-sort_order`}
+                  name="sort_order"
+                  inputMode="numeric"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.sort_order)}
+                  aria-describedby={`${prefix}-sort_order-hint ${prefix}-sort_order-error`}
+                />
+                <p
+                  id={`${prefix}-sort_order-hint`}
+                  className="text-caption text-muted"
+                >
+                  0 이상의 정수입니다. 작은 수가 앞에 표시됩니다.
+                </p>
+                <p
+                  id={`${prefix}-sort_order-error`}
+                  role="alert"
+                  className="text-caption text-error"
+                >
+                  {errors.sort_order}
+                </p>
+              </div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+                <input
+                  id={`${prefix}-is_published`}
+                  name="is_published"
+                  type="checkbox"
+                  checked={published}
+                  onChange={(event) => setPublished(event.target.checked)}
+                  aria-invalid={Boolean(errors.is_published)}
+                />
+                공개
+              </label>
+              <p role="alert" className="text-caption text-error">
+                {errors.is_published}
+              </p>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+                <input
+                  id={`${prefix}-is_sold_out`}
+                  name="is_sold_out"
+                  type="checkbox"
+                  checked={soldOut}
+                  onChange={(event) => setSoldOut(event.target.checked)}
+                  aria-invalid={Boolean(errors.is_sold_out)}
+                />
+                품절
+              </label>
+              <p role="alert" className="text-caption text-error">
+                {errors.is_sold_out}
+              </p>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+                <input
+                  id={`${prefix}-is_limited`}
+                  name="is_limited"
+                  type="checkbox"
+                  checked={limited}
+                  onChange={(event) => setLimited(event.target.checked)}
+                  aria-invalid={Boolean(errors.is_limited)}
+                />
+                한정판매
+              </label>
+              <p role="alert" className="text-caption text-error">
+                {errors.is_limited}
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" className="desk:w-full">
+                  저장 전 확인
+                </Button>
+                {original && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setModal("delete")}
+                  >
+                    삭제 전 확인
+                  </Button>
+                )}
+                {(original || conflict) && (
+                  <div ref={reloadRef}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setModal("reload")}
+                    >
+                      최신 내용 다시 불러오기
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         </fieldset>
       </form>

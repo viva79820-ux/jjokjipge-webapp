@@ -485,324 +485,351 @@ export function CounselorEditor({
           disabled={!draftId || busy || done || uncertain}
           className="min-w-0 space-y-4"
         >
-          <div>
-            <label htmlFor={`${prefix}-name`}>이름</label>
-            <input
-              id={`${prefix}-name`}
-              name="name"
-              maxLength={30}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={`${prefix}-name-error`}
-            />
-            <p id={`${prefix}-name-error`} role="alert" className="text-error">
-              {errors.name}
-            </p>
-          </div>
-          <fieldset
-            id={`${prefix}-fields`}
-            tabIndex={-1}
-            className="min-w-0 space-y-2"
-          >
-            <legend className="font-semibold">전체 분야</legend>
-            <p className="text-sm text-muted">
-              타로와 사주 중 하나 이상 선택합니다.
-            </p>
-            {(["tarot", "saju"] as const).map((value) => (
-              <label
-                key={value}
-                className="flex min-h-11 cursor-pointer items-center gap-2"
-              >
-                <input
-                  type="checkbox"
-                  checked={fields.includes(value)}
-                  onChange={() => toggleField(value)}
-                />
-                {fieldLabel[value]}
-              </label>
-            ))}
-            <p role="alert" className="text-error">
-              {errors.fields}
-            </p>
-          </fieldset>
-          <fieldset
-            id={`${prefix}-field`}
-            tabIndex={-1}
-            className="min-w-0 space-y-2"
-          >
-            <legend className="font-semibold">대표 분야</legend>
-            {fields.length ? (
-              fields.map((value) => (
-                <label
-                  key={value}
-                  className="flex min-h-11 cursor-pointer items-center gap-2"
-                >
-                  <input
-                    type="radio"
-                    name="representative"
-                    checked={representative === value}
-                    onChange={() => setRepresentative(value)}
-                  />
-                  {fieldLabel[value]}
-                </label>
-              ))
-            ) : (
-              <p className="text-sm text-muted">
-                전체 분야를 먼저 선택해 주세요.
-              </p>
-            )}
-            <p role="alert" className="text-error">
-              {errors.field}
-            </p>
-          </fieldset>
-          <div>
-            <label htmlFor={`${prefix}-store_id`}>소속 매장</label>
-            <select
-              id={`${prefix}-store_id`}
-              name="store_id"
-              value={storeId}
-              onChange={(event) => setStoreId(event.target.value)}
-              className={control}
+          <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+            <div
+              data-editor-body
+              className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
             >
-              <option value="">미지정</option>
-              {storeId && !knownStore && (
-                <option value={storeId}>저장된 매장 (목록에 없음)</option>
-              )}
-              {stores.map((store) => (
-                <option key={store.id} value={store.id}>
-                  {store.name}
-                  {store.is_active ? "" : " (숨김)"}
-                </option>
-              ))}
-            </select>
-            <p role="alert" className="text-error">
-              {errors.store_id}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-intro`}>한 줄 소개</label>
-            <input
-              id={`${prefix}-intro`}
-              name="intro"
-              maxLength={150}
-              value={intro}
-              onChange={(event) => setIntro(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.intro)}
-            />
-            <p className="text-right text-sm text-muted">
-              {intro.length} / 150자
-            </p>
-            <p role="alert" className="text-error">
-              {errors.intro}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-description`}>상세 소개</label>
-            <textarea
-              id={`${prefix}-description`}
-              name="description"
-              rows={8}
-              maxLength={5000}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.description)}
-            />
-            <p className="text-right text-sm text-muted">
-              {description.length} / 5000자
-            </p>
-            <p role="alert" className="text-error">
-              {errors.description}
-            </p>
-          </div>
-          <ItemList
-            id={`${prefix}-tags`}
-            title="상담 주제"
-            help="분야와 별도로 연애운, 진로처럼 상담 주제를 적습니다. 이미 저장된 주제는 자동으로 지우거나 분야로 옮기지 않습니다."
-            items={tags}
-            limit={8}
-            maxLength={20}
-            addLabel="주제 추가"
-            onChange={setTags}
-            error={errors.tags}
-            moveItem={(index, direction) =>
-              move(tags, setTags, index, direction)
-            }
-          />
-          <ItemList
-            id={`${prefix}-careers`}
-            title="경력·교육·자격"
-            help="한 칸에 하나씩 적습니다. 입력한 순서대로 저장하고, 이수·자격·경력의 뜻은 바꾸지 않습니다."
-            items={careers}
-            limit={20}
-            maxLength={200}
-            addLabel="경력 추가"
-            onChange={setCareers}
-            error={errors.careers}
-            moveItem={(index, direction) =>
-              move(careers, setCareers, index, direction)
-            }
-          />
-          <section
-            aria-labelledby={`${prefix}-image-heading`}
-            className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
-          >
-            <h2 id={`${prefix}-image-heading`} className="text-lg font-bold">
-              사진
-            </h2>
-            <label className="block" htmlFor={`${prefix}-image_path`}>
-              사진 선택
-              <input
-                id={`${prefix}-image_path`}
-                className={control}
-                type="file"
-                disabled={hasUpload}
-                accept="image/jpeg,image/png,image/webp"
-                onChange={async (event) => {
-                  const selected = event.target.files?.[0];
-                  if (!selected) return;
-                  setBusy(true);
-                  try {
-                    await inspectImage(selected);
-                    setPreview("");
-                    setFile(selected);
-                    uploaded.current = null;
-                    setHasUpload(false);
-                    setMessage("");
-                  } catch (error) {
-                    setMessage(
-                      error instanceof Error
-                        ? error.message
-                        : "사진을 확인해 주세요.",
-                    );
-                    event.target.value = "";
-                  } finally {
-                    setBusy(false);
+              <div className="min-w-0 space-y-4 desk:grid desk:grid-cols-2 desk:gap-4 desk:space-y-0! desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6">
+                <div className="desk:col-start-1 desk:row-start-1">
+                  <label htmlFor={`${prefix}-name`}>이름</label>
+                  <input
+                    id={`${prefix}-name`}
+                    name="name"
+                    maxLength={30}
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    className={control}
+                    aria-invalid={Boolean(errors.name)}
+                    aria-describedby={`${prefix}-name-error`}
+                  />
+                  <p
+                    id={`${prefix}-name-error`}
+                    role="alert"
+                    className="text-error"
+                  >
+                    {errors.name}
+                  </p>
+                </div>
+                <fieldset
+                  id={`${prefix}-fields`}
+                  tabIndex={-1}
+                  className="min-w-0 space-y-2 desk:col-start-1 desk:row-start-2"
+                >
+                  <legend className="font-semibold">전체 분야</legend>
+                  <p className="text-sm text-muted">
+                    타로와 사주 중 하나 이상 선택합니다.
+                  </p>
+                  {(["tarot", "saju"] as const).map((value) => (
+                    <label
+                      key={value}
+                      className="flex min-h-11 cursor-pointer items-center gap-2"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={fields.includes(value)}
+                        onChange={() => toggleField(value)}
+                      />
+                      {fieldLabel[value]}
+                    </label>
+                  ))}
+                  <p role="alert" className="text-error">
+                    {errors.fields}
+                  </p>
+                </fieldset>
+                <fieldset
+                  id={`${prefix}-field`}
+                  tabIndex={-1}
+                  className="min-w-0 space-y-2 desk:col-start-2 desk:row-start-2"
+                >
+                  <legend className="font-semibold">대표 분야</legend>
+                  {fields.length ? (
+                    fields.map((value) => (
+                      <label
+                        key={value}
+                        className="flex min-h-11 cursor-pointer items-center gap-2"
+                      >
+                        <input
+                          type="radio"
+                          name="representative"
+                          checked={representative === value}
+                          onChange={() => setRepresentative(value)}
+                        />
+                        {fieldLabel[value]}
+                      </label>
+                    ))
+                  ) : (
+                    <p className="text-sm text-muted">
+                      전체 분야를 먼저 선택해 주세요.
+                    </p>
+                  )}
+                  <p role="alert" className="text-error">
+                    {errors.field}
+                  </p>
+                </fieldset>
+                <div className="desk:col-start-2 desk:row-start-1">
+                  <label htmlFor={`${prefix}-store_id`}>소속 매장</label>
+                  <select
+                    id={`${prefix}-store_id`}
+                    name="store_id"
+                    value={storeId}
+                    onChange={(event) => setStoreId(event.target.value)}
+                    className={control}
+                  >
+                    <option value="">미지정</option>
+                    {storeId && !knownStore && (
+                      <option value={storeId}>저장된 매장 (목록에 없음)</option>
+                    )}
+                    {stores.map((store) => (
+                      <option key={store.id} value={store.id}>
+                        {store.name}
+                        {store.is_active ? "" : " (숨김)"}
+                      </option>
+                    ))}
+                  </select>
+                  <p role="alert" className="text-error">
+                    {errors.store_id}
+                  </p>
+                </div>
+                <div className="desk:col-span-2 desk:row-start-3">
+                  <label htmlFor={`${prefix}-intro`}>한 줄 소개</label>
+                  <input
+                    id={`${prefix}-intro`}
+                    name="intro"
+                    maxLength={150}
+                    value={intro}
+                    onChange={(event) => setIntro(event.target.value)}
+                    className={control}
+                    aria-invalid={Boolean(errors.intro)}
+                  />
+                  <p className="text-right text-sm text-muted">
+                    {intro.length} / 150자
+                  </p>
+                  <p role="alert" className="text-error">
+                    {errors.intro}
+                  </p>
+                </div>
+                <div className="desk:col-span-2 desk:row-start-4">
+                  <label htmlFor={`${prefix}-description`}>상세 소개</label>
+                  <textarea
+                    id={`${prefix}-description`}
+                    name="description"
+                    rows={8}
+                    maxLength={5000}
+                    value={description}
+                    onChange={(event) => setDescription(event.target.value)}
+                    className={control}
+                    aria-invalid={Boolean(errors.description)}
+                  />
+                  <p className="text-right text-sm text-muted">
+                    {description.length} / 5000자
+                  </p>
+                  <p role="alert" className="text-error">
+                    {errors.description}
+                  </p>
+                </div>
+              </div>
+              <div className="min-w-0 space-y-4 desk:grid desk:grid-cols-2 desk:items-start desk:gap-4 desk:space-y-0!">
+                <ItemList
+                  id={`${prefix}-tags`}
+                  title="상담 주제"
+                  help="분야와 별도로 연애운, 진로처럼 상담 주제를 적습니다. 이미 저장된 주제는 자동으로 지우거나 분야로 옮기지 않습니다."
+                  items={tags}
+                  limit={8}
+                  maxLength={20}
+                  addLabel="주제 추가"
+                  onChange={setTags}
+                  error={errors.tags}
+                  moveItem={(index, direction) =>
+                    move(tags, setTags, index, direction)
                   }
-                }}
-              />
-            </label>
-            {imageSrc && (
-              <div className="space-y-2">
-                <Image
-                  unoptimized
-                  width={1200}
-                  height={1200}
-                  src={imageSrc}
-                  alt={
-                    name.trim()
-                      ? `${name.trim()} 사진 미리보기`
-                      : "선택한 사진 미리보기"
-                  }
-                  className="h-auto max-h-80 w-auto max-w-full object-contain"
-                  data-counselor-image-preview
                 />
-                <a
-                  href={imageSrc}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 cursor-pointer items-center text-brand underline"
-                >
-                  사진 크게 보기
-                </a>
+                <ItemList
+                  id={`${prefix}-careers`}
+                  title="경력·교육·자격"
+                  help="한 칸에 하나씩 적습니다. 입력한 순서대로 저장하고, 이수·자격·경력의 뜻은 바꾸지 않습니다."
+                  items={careers}
+                  limit={20}
+                  maxLength={200}
+                  addLabel="경력 추가"
+                  onChange={setCareers}
+                  error={errors.careers}
+                  moveItem={(index, direction) =>
+                    move(careers, setCareers, index, direction)
+                  }
+                />
               </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {file && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setFile(null);
-                    uploaded.current = null;
-                    setHasUpload(false);
-                  }}
-                >
-                  선택한 파일 취소
-                </Button>
-              )}
-              {(file || path) && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={hasUpload}
-                  onClick={() => {
-                    setFile(null);
-                    setPath("");
-                    uploaded.current = null;
-                    setHasUpload(false);
-                  }}
-                >
-                  사진 제거
-                </Button>
-              )}
             </div>
-            <p role="alert" className="text-error">
-              {errors.image_path}
-            </p>
-          </section>
-          <div>
-            <label htmlFor={`${prefix}-sort_order`}>표시 순서</label>
-            <input
-              id={`${prefix}-sort_order`}
-              name="sort_order"
-              inputMode="numeric"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.sort_order)}
-            />
-            <p className="text-sm text-muted">0부터 9999까지의 정수입니다.</p>
-            <p role="alert" className="text-error">
-              {errors.sort_order}
-            </p>
-          </div>
-          <div className="space-y-2">
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={recommended}
-                onChange={(event) => setRecommended(event.target.checked)}
-              />
-              추천 상담사
-            </label>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={isNew}
-                onChange={(event) => setIsNew(event.target.checked)}
-              />
-              신규 상담사
-            </label>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={active}
-                onChange={(event) => setActive(event.target.checked)}
-              />
-              공개
-            </label>
-            <p className="text-sm text-muted">
-              고객 화면에서 숨기려면 공개를 해제합니다. 상담사 삭제는 하지
-              않습니다.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">저장 전 확인</Button>
-            {conflict && (
-              <div ref={reloadRef}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setModal("reload")}
+            <aside
+              data-editor-settings
+              className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
+            >
+              <section
+                aria-labelledby={`${prefix}-image-heading`}
+                className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4 desk:rounded-none desk:border-0 desk:bg-transparent desk:p-0!"
+              >
+                <h2
+                  id={`${prefix}-image-heading`}
+                  className="text-lg font-bold"
                 >
-                  최신 내용 다시 불러오기
-                </Button>
+                  사진
+                </h2>
+                <label className="block" htmlFor={`${prefix}-image_path`}>
+                  사진 선택
+                  <input
+                    id={`${prefix}-image_path`}
+                    className={control}
+                    type="file"
+                    disabled={hasUpload}
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={async (event) => {
+                      const selected = event.target.files?.[0];
+                      if (!selected) return;
+                      setBusy(true);
+                      try {
+                        await inspectImage(selected);
+                        setPreview("");
+                        setFile(selected);
+                        uploaded.current = null;
+                        setHasUpload(false);
+                        setMessage("");
+                      } catch (error) {
+                        setMessage(
+                          error instanceof Error
+                            ? error.message
+                            : "사진을 확인해 주세요.",
+                        );
+                        event.target.value = "";
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+                {imageSrc && (
+                  <div className="space-y-2">
+                    <Image
+                      unoptimized
+                      width={1200}
+                      height={1200}
+                      src={imageSrc}
+                      alt={
+                        name.trim()
+                          ? `${name.trim()} 사진 미리보기`
+                          : "선택한 사진 미리보기"
+                      }
+                      className="h-auto max-h-80 w-auto max-w-full object-contain"
+                      data-counselor-image-preview
+                    />
+                    <a
+                      href={imageSrc}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 cursor-pointer items-center text-brand underline"
+                    >
+                      사진 크게 보기
+                    </a>
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {file && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setFile(null);
+                        uploaded.current = null;
+                        setHasUpload(false);
+                      }}
+                    >
+                      선택한 파일 취소
+                    </Button>
+                  )}
+                  {(file || path) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={hasUpload}
+                      onClick={() => {
+                        setFile(null);
+                        setPath("");
+                        uploaded.current = null;
+                        setHasUpload(false);
+                      }}
+                    >
+                      사진 제거
+                    </Button>
+                  )}
+                </div>
+                <p role="alert" className="text-error">
+                  {errors.image_path}
+                </p>
+              </section>
+              <div>
+                <label htmlFor={`${prefix}-sort_order`}>표시 순서</label>
+                <input
+                  id={`${prefix}-sort_order`}
+                  name="sort_order"
+                  inputMode="numeric"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.sort_order)}
+                />
+                <p className="text-sm text-muted">
+                  0부터 9999까지의 정수입니다.
+                </p>
+                <p role="alert" className="text-error">
+                  {errors.sort_order}
+                </p>
               </div>
-            )}
+              <div className="space-y-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={recommended}
+                    onChange={(event) => setRecommended(event.target.checked)}
+                  />
+                  추천 상담사
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={isNew}
+                    onChange={(event) => setIsNew(event.target.checked)}
+                  />
+                  신규 상담사
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={active}
+                    onChange={(event) => setActive(event.target.checked)}
+                  />
+                  공개
+                </label>
+                <p className="text-sm text-muted">
+                  고객 화면에서 숨기려면 공개를 해제합니다. 상담사 삭제는 하지
+                  않습니다.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" className="desk:w-full">
+                  저장 전 확인
+                </Button>
+                {conflict && (
+                  <div ref={reloadRef}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setModal("reload")}
+                    >
+                      최신 내용 다시 불러오기
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         </fieldset>
       </form>
