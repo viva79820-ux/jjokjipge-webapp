@@ -68,6 +68,17 @@ export function hidesSiteBottomBar(
   return isAiSajuSectionPath(pathname);
 }
 
+// 클래스 상세, 결과지, 결제 복귀, 로그인 화면은 넓은 창에서도 PC 헤더를 두지 않는다.
+// 상담사 상세(/consult/[id], 예약 /book 제외)는 여기 포함하지 않는다.
+export function hidesPcSiteHeader(pathname: string | null) {
+  return (
+    isClassDetailPath(pathname) ||
+    isAiSajuReportPath(pathname) ||
+    isAiSajuPayReturnPath(pathname) ||
+    hidesMemberAuthSiteHeader(pathname)
+  );
+}
+
 export function hidesMemberAuthSiteHeader(pathname: string | null) {
   if (!pathname) return false;
   const path = pathname.split("?")[0]?.split("#")[0] ?? "";
