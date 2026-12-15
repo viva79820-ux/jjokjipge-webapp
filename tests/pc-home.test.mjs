@@ -38,7 +38,7 @@ test("홈 넓은 화면은 content-box 1200과 섹션 간격을 desk로만 잡�
     "desk:box-content",
     "desk:max-w-[1200px]",
     "desk:px-10",
-    "desk:pt-8",
+    "desk:pt-10",
     "desk:pb-16",
     "desk:gap-12",
   ]) {
@@ -79,6 +79,10 @@ test("배너·분야·매장 카드의 모바일 크기 클래스는 남고 desk
   assert.equal(banner.includes("desk:h-[360px]"), true);
   assert.equal(banner.includes("desk:w-[300px]"), true);
   assert.equal(banner.includes("desk:max-w-[calc(100%-300px)]"), true);
+  assert.equal(banner.includes("desk:text-[32px] desk:leading-10"), true);
+  assert.equal(banner.includes("desk:h-12 desk:min-h-12"), true);
+  assert.equal(categories.includes("font-bold"), true);
+  assert.equal(categories.includes("desk:font-bold"), true);
   assert.equal(banner.includes('aria-label="이전 선생님"'), true);
   assert.equal(banner.includes('aria-label="다음 선생님"'), true);
   assert.equal(banner.includes("hidden size-9"), true);
