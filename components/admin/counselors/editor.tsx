@@ -452,7 +452,7 @@ export function CounselorEditor({
           </Link>
         )}
       </div>
-      <h1 className="text-xl font-bold">
+      <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {initial ? "상담사 편집" : "상담사 등록"}
       </h1>
       <p className="text-sm text-muted">
@@ -492,7 +492,12 @@ export function CounselorEditor({
             >
               <div className="min-w-0 space-y-4 desk:grid desk:grid-cols-2 desk:gap-4 desk:space-y-0! desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6">
                 <div className="desk:col-start-1 desk:row-start-1">
-                  <label htmlFor={`${prefix}-name`}>이름</label>
+                  <label
+                    htmlFor={`${prefix}-name`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    이름
+                  </label>
                   <input
                     id={`${prefix}-name`}
                     name="name"
@@ -516,17 +521,20 @@ export function CounselorEditor({
                   tabIndex={-1}
                   className="min-w-0 space-y-2 desk:col-start-1 desk:row-start-2"
                 >
-                  <legend className="font-semibold">전체 분야</legend>
+                  <legend className="font-semibold desk:text-label desk:font-bold">
+                    전체 분야
+                  </legend>
                   <p className="text-sm text-muted">
                     타로와 사주 중 하나 이상 선택합니다.
                   </p>
                   {(["tarot", "saju"] as const).map((value) => (
                     <label
                       key={value}
-                      className="flex min-h-11 cursor-pointer items-center gap-2"
+                      className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold"
                     >
                       <input
                         type="checkbox"
+                        className="desk:size-[18px]"
                         checked={fields.includes(value)}
                         onChange={() => toggleField(value)}
                       />
@@ -542,16 +550,19 @@ export function CounselorEditor({
                   tabIndex={-1}
                   className="min-w-0 space-y-2 desk:col-start-2 desk:row-start-2"
                 >
-                  <legend className="font-semibold">대표 분야</legend>
+                  <legend className="font-semibold desk:text-label desk:font-bold">
+                    대표 분야
+                  </legend>
                   {fields.length ? (
                     fields.map((value) => (
                       <label
                         key={value}
-                        className="flex min-h-11 cursor-pointer items-center gap-2"
+                        className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold"
                       >
                         <input
                           type="radio"
                           name="representative"
+                          className="desk:size-[18px]"
                           checked={representative === value}
                           onChange={() => setRepresentative(value)}
                         />
@@ -568,13 +579,18 @@ export function CounselorEditor({
                   </p>
                 </fieldset>
                 <div className="desk:col-start-2 desk:row-start-1">
-                  <label htmlFor={`${prefix}-store_id`}>소속 매장</label>
+                  <label
+                    htmlFor={`${prefix}-store_id`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    소속 매장
+                  </label>
                   <select
                     id={`${prefix}-store_id`}
                     name="store_id"
                     value={storeId}
                     onChange={(event) => setStoreId(event.target.value)}
-                    className={control}
+                    className={`${control} desk:h-12 desk:min-h-12`}
                   >
                     <option value="">미지정</option>
                     {storeId && !knownStore && (
@@ -592,7 +608,12 @@ export function CounselorEditor({
                   </p>
                 </div>
                 <div className="desk:col-span-2 desk:row-start-3">
-                  <label htmlFor={`${prefix}-intro`}>한 줄 소개</label>
+                  <label
+                    htmlFor={`${prefix}-intro`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    한 줄 소개
+                  </label>
                   <input
                     id={`${prefix}-intro`}
                     name="intro"
@@ -610,7 +631,12 @@ export function CounselorEditor({
                   </p>
                 </div>
                 <div className="desk:col-span-2 desk:row-start-4">
-                  <label htmlFor={`${prefix}-description`}>상세 소개</label>
+                  <label
+                    htmlFor={`${prefix}-description`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    상세 소개
+                  </label>
                   <textarea
                     id={`${prefix}-description`}
                     name="description"
@@ -674,7 +700,10 @@ export function CounselorEditor({
                 >
                   사진
                 </h2>
-                <label className="block" htmlFor={`${prefix}-image_path`}>
+                <label
+                  className="block desk:text-label desk:font-bold"
+                  htmlFor={`${prefix}-image_path`}
+                >
                   사진 선택
                   <input
                     id={`${prefix}-image_path`}
@@ -766,7 +795,12 @@ export function CounselorEditor({
                 </p>
               </section>
               <div>
-                <label htmlFor={`${prefix}-sort_order`}>표시 순서</label>
+                <label
+                  htmlFor={`${prefix}-sort_order`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  표시 순서
+                </label>
                 <input
                   id={`${prefix}-sort_order`}
                   name="sort_order"
@@ -784,25 +818,28 @@ export function CounselorEditor({
                 </p>
               </div>
               <div className="space-y-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold">
                   <input
                     type="checkbox"
+                    className="desk:size-[18px]"
                     checked={recommended}
                     onChange={(event) => setRecommended(event.target.checked)}
                   />
                   추천 상담사
                 </label>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold">
                   <input
                     type="checkbox"
+                    className="desk:size-[18px]"
                     checked={isNew}
                     onChange={(event) => setIsNew(event.target.checked)}
                   />
                   신규 상담사
                 </label>
-                <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold">
                   <input
                     type="checkbox"
+                    className="desk:size-[18px]"
                     checked={active}
                     onChange={(event) => setActive(event.target.checked)}
                   />
@@ -814,7 +851,10 @@ export function CounselorEditor({
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" className="desk:w-full">
+                <Button
+                  type="submit"
+                  className="desk:h-[52px] desk:min-h-[52px] desk:w-full desk:text-[16px] desk:leading-6"
+                >
                   저장 전 확인
                 </Button>
                 {conflict && (
@@ -822,6 +862,7 @@ export function CounselorEditor({
                     <Button
                       type="button"
                       variant="secondary"
+                      className="desk:h-12 desk:min-h-12"
                       onClick={() => setModal("reload")}
                     >
                       최신 내용 다시 불러오기
@@ -970,7 +1011,11 @@ function ItemList({
 }) {
   return (
     <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} tabIndex={-1} className="font-semibold">
+      <h2
+        id={id}
+        tabIndex={-1}
+        className="font-semibold desk:text-[16px] desk:font-bold"
+      >
         {title}
       </h2>
       <p className="text-sm text-muted">{help}</p>
@@ -979,7 +1024,10 @@ function ItemList({
           key={`${title}-${index}`}
           className="space-y-2 rounded-card border border-border p-3"
         >
-          <label className="block" htmlFor={`${id}-${index}`}>
+          <label
+            className="block desk:text-label desk:font-bold"
+            htmlFor={`${id}-${index}`}
+          >
             {title} {index + 1}
             <input
               id={`${id}-${index}`}

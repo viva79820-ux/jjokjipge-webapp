@@ -110,18 +110,27 @@ export function ReservationControls({
       ) : (
         <div className="flex flex-wrap gap-2">
           {status === "pending_payment" && bankTransfer && (
-            <Button disabled={pending} onClick={() => open("confirm")}>
+            <Button
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("confirm")}
+            >
               {labels.confirm}
             </Button>
           )}
           {status === "confirmed" && (
-            <Button disabled={pending} onClick={() => open("complete")}>
+            <Button
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("complete")}
+            >
               {labels.complete}
             </Button>
           )}
           <Button
             variant="secondary"
             disabled={pending}
+            className="desk:h-12 desk:min-h-12"
             onClick={() => open("cancel")}
           >
             {labels.cancel}

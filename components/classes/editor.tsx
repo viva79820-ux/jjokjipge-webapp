@@ -538,7 +538,7 @@ export function ClassEditor({
       >
         클래스 목록으로
       </Link>
-      <h1 className="text-display font-extrabold">
+      <h1 className="text-display font-extrabold desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {original ? "클래스 편집" : "클래스 등록"}
       </h1>
       <p className="text-caption text-muted">
@@ -581,7 +581,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-title`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   제목
                 </label>
@@ -605,7 +605,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-description`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   설명
                 </label>
@@ -668,7 +668,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-is_online`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   수업 형태
                 </label>
@@ -677,7 +677,7 @@ export function ClassEditor({
                   name="is_online"
                   value={online ? "true" : "false"}
                   onChange={(event) => setOnline(event.target.value === "true")}
-                  className={`${control} cursor-pointer`}
+                  className={`${control} cursor-pointer desk:h-12 desk:min-h-12`}
                   aria-invalid={Boolean(errors.is_online)}
                   aria-describedby={`${prefix}-is_online-error`}
                 >
@@ -695,7 +695,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-field`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   분야
                 </label>
@@ -704,7 +704,7 @@ export function ClassEditor({
                   name="field"
                   value={field}
                   onChange={(event) => setField(event.target.value)}
-                  className={`${control} cursor-pointer`}
+                  className={`${control} cursor-pointer desk:h-12 desk:min-h-12`}
                   aria-invalid={Boolean(errors.field)}
                   aria-describedby={`${prefix}-field-error`}
                 >
@@ -723,7 +723,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-video_url`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   영상 주소
                 </label>
@@ -755,7 +755,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-poster_path`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   포스터
                 </label>
@@ -811,7 +811,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-poster_alt`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   포스터 대체 설명
                 </label>
@@ -846,7 +846,7 @@ export function ClassEditor({
               <div>
                 <label
                   htmlFor={`${prefix}-sort_order`}
-                  className="text-label font-semibold"
+                  className="text-label font-semibold desk:font-bold"
                 >
                   표시 순서
                 </label>
@@ -874,7 +874,7 @@ export function ClassEditor({
                   {errors.sort_order}
                 </p>
               </div>
-              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold desk:font-bold">
                 <input
                   id={`${prefix}-is_published`}
                   name="is_published"
@@ -889,13 +889,17 @@ export function ClassEditor({
                 {errors.is_published}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Button type="submit" className="desk:w-full">
+                <Button
+                  type="submit"
+                  className="desk:h-[52px] desk:min-h-[52px] desk:w-full desk:text-[16px] desk:leading-6"
+                >
                   저장 전 확인
                 </Button>
                 {original && (
                   <Button
                     type="button"
                     variant="secondary"
+                    className="desk:h-12 desk:min-h-12"
                     onClick={() => setModal("delete")}
                   >
                     삭제 전 확인
@@ -906,6 +910,7 @@ export function ClassEditor({
                     <Button
                       type="button"
                       variant="secondary"
+                      className="desk:h-12 desk:min-h-12"
                       onClick={() => setModal("reload")}
                     >
                       최신 내용 다시 불러오기

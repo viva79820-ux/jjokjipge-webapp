@@ -235,7 +235,7 @@ async function Detail({ params, searchParams }: Props) {
     return (
       <div className={split}>
         <div data-admin-desk-main className={`${main} mb-0`}>
-          <h1 className="text-title font-bold desk:order-2">
+          <h1 className="text-title font-bold desk:order-2 desk:text-[28px] desk:leading-9 desk:font-extrabold">
             AI 사주 주문 상세
           </h1>
           <div className="space-y-4 desk:hidden">{controls}</div>
@@ -254,7 +254,9 @@ async function Detail({ params, searchParams }: Props) {
     <div className={split}>
       <div data-admin-desk-main className={main}>
         {backLink}
-        <h1 className="text-title font-bold">AI 사주 주문 상세</h1>
+        <h1 className="text-title font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
+          AI 사주 주문 상세
+        </h1>
         {summary}
       </div>
       <div data-admin-desk-aside className={aside}>
