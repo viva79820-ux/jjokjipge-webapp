@@ -13,7 +13,10 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div data-app-shell className={appShellClass}>
+    <div
+      data-app-shell
+      className={`${appShellClass} desk:has-[[data-admin-desk]]:max-w-none`}
+    >
       {children}
     </div>
   );
