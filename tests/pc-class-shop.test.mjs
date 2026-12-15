@@ -60,7 +60,7 @@ test("클래스·천사샵·장바구니 최상위에 넓은 화면 표시와 co
     /desk:-mx-6 desk:-my-6 desk:w-\[calc\(100%\+3rem\)\]/,
   );
   assert.match(shopSkeleton, /data-pc-wide/);
-  assert.equal(detailHeader.includes("desk:hidden"), false);
+  assert.match(detailHeader, /desk:hidden/);
 });
 
 test("클래스 목록은 제목 오른쪽 전환, 2열 카드, 포스터 320px이다", () => {
