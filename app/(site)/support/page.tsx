@@ -16,8 +16,10 @@ async function FaqContent() {
 }
 export default function Page() {
   return (
-    <section>
-      <h1 className="mb-3 text-lg font-bold">자주 묻는 질문</h1>
+    <section data-pc-wide className="desk:min-w-0 desk:flex-1 desk:pt-14">
+      <h1 className="mb-3 text-lg font-bold desk:mb-5 desk:text-2xl desk:leading-8">
+        자주 묻는 질문
+      </h1>
       <Suspense
         fallback={
           <p role="status" className="py-6 text-muted">

@@ -147,7 +147,7 @@ export function SignupForm() {
       noValidate
       aria-busy={pending}
       onSubmit={onSubmit}
-      className="flex flex-col gap-4"
+      className="flex flex-col gap-4 desk:grid desk:grid-cols-2 desk:gap-x-5 desk:gap-y-4"
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor="name" className={screenLabelClass}>
@@ -253,7 +253,7 @@ export function SignupForm() {
 
       <section
         aria-labelledby="signup-agreements"
-        className="rounded-card border border-border bg-surface px-3.5 py-2"
+        className="rounded-card border border-border bg-surface px-3.5 py-2 desk:col-span-2"
       >
         <h2 id="signup-agreements" className="sr-only">
           약관 동의
@@ -310,7 +310,7 @@ export function SignupForm() {
       </section>
 
       {state.message && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 desk:col-span-2">
           <p
             ref={feedbackRef}
             tabIndex={-1}
@@ -334,11 +334,11 @@ export function SignupForm() {
       <Button
         type="submit"
         disabled={pending || !allAgreed}
-        className="h-13 w-full text-base disabled:cursor-not-allowed disabled:opacity-50"
+        className="h-13 w-full text-base disabled:cursor-not-allowed disabled:opacity-50 desk:col-span-2"
       >
         {pending ? "가입 요청 중..." : "가입하고 인증 메일 받기"}
       </Button>
-      <p className="text-center text-label text-muted">
+      <p className="text-center text-label text-muted desk:col-span-2">
         이미 회원이신가요?{" "}
         <Link
           href="/login"

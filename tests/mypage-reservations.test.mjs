@@ -225,8 +225,9 @@ test("member history labels a deposit expiry apart from a normal cancellation", 
       reviewsReady: false,
     }),
   );
+  const list = html.slice(0, html.indexOf("</ol>"));
   const badges = [
-    ...html.matchAll(
+    ...list.matchAll(
       /data-reservation-status="([^"]+)" class="([^"]*)">([^<]*)</g,
     ),
   ].map((match) => ({

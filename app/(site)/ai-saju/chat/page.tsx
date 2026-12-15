@@ -134,18 +134,21 @@ export default async function AiSajuChatPage() {
   return (
     <div
       data-ai-saju-panel="chat"
-      className="flex flex-col gap-3.5 px-4 py-5 @3xl/app:px-6"
+      data-pc-wide
+      className="flex flex-col gap-3.5 px-4 py-5 @3xl/app:px-6 desk:mx-auto desk:box-content desk:grid desk:max-w-[1200px] desk:grid-cols-1 desk:items-start desk:gap-6 desk:px-10 desk:pt-10 desk:pb-16 desk:min-[1280px]:grid-cols-12"
     >
       {chatOpen ? (
         <Suspense fallback={null}>
           <ChatPassBanner characterNames={characterNames} />
         </Suspense>
       ) : null}
-      <div className="flex flex-col gap-1.5">
-        <p className="text-caption font-extrabold text-brand">
-          {chatOpen ? "대화" : "대화 · 준비 중"}
-        </p>
-        <h1 className="text-display font-extrabold">누구에게 물어볼까요?</h1>
+      <div data-ai-chat-slot="title" className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5">
+          <p className="text-caption font-extrabold text-brand">
+            {chatOpen ? "대화" : "대화 · 준비 중"}
+          </p>
+          <h1 className="text-display font-extrabold">누구에게 물어볼까요?</h1>
+        </div>
         {chatOpen ? (
           <Button
             href="/ai-saju/chat/history"
@@ -156,20 +159,30 @@ export default async function AiSajuChatPage() {
           </Button>
         ) : null}
       </div>
-      <p className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep">
+      <p
+        data-ai-chat-slot="notice"
+        className="flex gap-2 rounded-xl bg-brand-soft px-3.5 py-3 text-caption text-brand-deep"
+      >
         <Info size={18} aria-hidden="true" className="mt-px shrink-0" />
         <span>
           <strong className="font-bold">AI가 만든 가상 상담사입니다.</strong>{" "}
           사람 선생님이 아니에요.
         </span>
       </p>
-      <div className="grid grid-cols-3 gap-2">
+      <div
+        data-ai-chat-slot="list"
+        data-ai-chat-grid=""
+        className="grid grid-cols-3 gap-2 desk:grid-cols-2 desk:gap-5 desk:min-[1280px]:grid-cols-3"
+      >
         {chatCharacters.map((character) => (
           <article
             key={character.key}
             className="flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-surface"
           >
-            <div className="relative h-[150px] bg-brand-soft">
+            <div
+              data-chat-card-photo=""
+              className="relative h-[150px] bg-brand-soft"
+            >
               <Image
                 src={character.portrait}
                 alt={`${characterNames[character.key]} 이미지`}
@@ -205,14 +218,17 @@ export default async function AiSajuChatPage() {
           </article>
         ))}
       </div>
-      <section className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5">
+      <section
+        data-ai-chat-slot="pass"
+        className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5"
+      >
         <p className="text-body font-extrabold">상담사마다 첫 질문 1회 무료</p>
         <p className="text-caption">
           이어지는 답은 상담권이 필요해요. 9,900원. 입금 확인 후 발급되며,
           발급일부터 14일 동안 질문 10개를 쓸 수 있어요.
         </p>
       </section>
-      <p className="text-caption text-muted">
+      <p data-ai-chat-slot="note" className="text-caption text-muted">
         어느 상담사에게나 아무 질문을 해도 돼요. 사주는 내 정보에 저장된 값을
         써요.
       </p>

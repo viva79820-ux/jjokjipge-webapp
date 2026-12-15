@@ -49,12 +49,14 @@ const productDetailPhotoSizes = [
 
 export function ShopListHeading() {
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-display font-extrabold">천사샵</h1>
-        <ShopCartLink />
+    <div className="space-y-2 desk:grid desk:grid-cols-[minmax(0,1fr)_auto] desk:items-end desk:gap-x-6 desk:gap-y-2 desk:space-y-0!">
+      <div className="flex items-center justify-between gap-3 desk:contents">
+        <h1 className="text-display font-extrabold desk:col-start-1 desk:row-start-1 desk:text-[32px] desk:leading-10">
+          천사샵
+        </h1>
+        <ShopCartLink wide />
       </div>
-      <p className="text-body text-muted">
+      <p className="text-body text-muted desk:col-start-1 desk:row-start-2 desk:text-base desk:leading-6">
         매장에서 쓰는 카드와 천사부적을 집에서 받아 보세요.
       </p>
     </div>
@@ -74,7 +76,7 @@ export function ShopCategoryLinks({ category }: { category: string }) {
             key={item.label}
             href={productListUrl(false, 1, "", "", item.value)}
             aria-current={selected ? "page" : undefined}
-            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border px-4.5 text-label font-bold whitespace-nowrap ${filterFocus} ${selected ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
+            className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full border px-4.5 text-label font-bold whitespace-nowrap desk:h-10 desk:min-h-10 desk:px-5 desk:text-[15px] desk:font-semibold ${filterFocus} ${selected ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
           >
             {item.label}
           </Link>
@@ -96,9 +98,11 @@ export async function ShopCategoryFromQuery({
 function SalePrice({
   price,
   compareAt,
+  deskLarge = false,
 }: {
   price: number;
   compareAt: number | null;
+  deskLarge?: boolean;
 }) {
   const previous = visibleCompareAtPrice(compareAt, price);
   return (
@@ -109,7 +113,9 @@ function SalePrice({
           {formatWon(previous)}
         </s>
       ) : null}
-      <span className="text-price font-extrabold text-pink">
+      <span
+        className={`text-price font-extrabold text-pink ${deskLarge ? "desk:text-[20px] desk:leading-6" : ""}`}
+      >
         {formatWon(price)}
       </span>
     </p>
@@ -150,7 +156,7 @@ function ProductCard({
         />
         <div className="space-y-2 p-3 @3xl/app:p-4">
           <h2
-            className={`font-bold wrap-anywhere text-foreground ${admin ? "text-subtitle" : "text-body"}`}
+            className={`font-bold wrap-anywhere text-foreground ${admin ? "text-subtitle" : "text-body desk:text-[17px] desk:leading-6"}`}
           >
             {row.name}
           </h2>
@@ -159,7 +165,11 @@ function ProductCard({
               {formatWon(row.price)}
             </p>
           ) : (
-            <SalePrice price={row.price} compareAt={row.compare_at_price} />
+            <SalePrice
+              price={row.price}
+              compareAt={row.compare_at_price}
+              deskLarge
+            />
           )}
           {!admin && (
             <p className="text-caption font-semibold text-muted">
@@ -327,7 +337,13 @@ export async function ProductListPage({
           </table>
         </div>
       )}
-      <div className={admin ? "grid gap-3" : "grid grid-cols-2 gap-3"}>
+      <div
+        className={
+          admin
+            ? "grid gap-3"
+            : "grid grid-cols-2 gap-3 desk:grid-cols-3 desk:gap-6 desk:min-[1280px]:grid-cols-4"
+        }
+      >
         {result.data.map((row) => (
           <ProductCard
             key={row.id}

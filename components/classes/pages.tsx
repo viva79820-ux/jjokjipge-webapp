@@ -42,7 +42,7 @@ export async function PublicClassCatalog({
   const filters = classFilters(await searchParams, false);
   if (!filters)
     return (
-      <div role="alert" className="space-y-3">
+      <div role="alert" className="space-y-3 desk:col-span-2 desk:row-start-3">
         <p>목록 조건이 올바르지 않습니다.</p>
         <Button href={classListUrl(false)} variant="secondary">
           조건 초기화
@@ -63,15 +63,17 @@ async function CourseList({ field, page }: { field: string; page: number }) {
     posterPath(row.poster_path),
   );
   return (
-    <div className="space-y-7">
-      <p className="text-caption text-muted">과정 {result.count}개</p>
+    <div className="space-y-7 desk:contents desk:space-y-0!">
+      <p className="text-caption text-muted desk:col-start-2 desk:row-start-2 desk:self-center desk:justify-self-end desk:text-sm">
+        과정 {result.count}개
+      </p>
       {!result.data.length && (
-        <div className="space-y-3">
+        <div className="space-y-3 desk:col-span-2">
           <p role="status">등록된 클래스가 없습니다.</p>
           <Button href="/class?type=video">영상 강의 보기</Button>
         </div>
       )}
-      <div className="space-y-3">
+      <div className="space-y-3 desk:col-span-2 desk:grid desk:min-w-0 desk:grid-cols-2 desk:gap-6 desk:space-y-0!">
         {result.data.map((row, index) => (
           <PublicClassCard
             key={row.id}
@@ -99,10 +101,16 @@ async function VideoLectureList({
   }
   const firstPoster = window.rows.findIndex((row) => row.thumbnailUrl);
   return (
-    <div className="space-y-7">
-      <p className="text-caption text-muted">영상 강의 {rows.length}개</p>
-      {!rows.length && <p role="status">공개된 영상 강의가 없습니다.</p>}
-      <div className="space-y-3">
+    <div className="space-y-7 desk:contents desk:space-y-0!">
+      <p className="text-caption text-muted desk:col-start-2 desk:row-start-2 desk:self-center desk:justify-self-end desk:text-sm">
+        영상 강의 {rows.length}개
+      </p>
+      {!rows.length && (
+        <p role="status" className="desk:col-span-2">
+          공개된 영상 강의가 없습니다.
+        </p>
+      )}
+      <div className="space-y-3 desk:col-span-2 desk:grid desk:min-w-0 desk:grid-cols-2 desk:gap-6 desk:space-y-0!">
         {window.rows.map((row, index) => (
           <LectureCard key={row.id} row={row} eager={index === firstPoster} />
         ))}
@@ -126,7 +134,7 @@ function ClassPager({
   return (
     <nav
       aria-label="클래스 페이지"
-      className="flex flex-wrap items-center justify-center gap-3"
+      className="flex flex-wrap items-center justify-center gap-3 desk:col-span-2"
     >
       {page > 1 && (
         <Button
@@ -361,14 +369,14 @@ function LectureCard({
           fit="cover"
           eager={eager}
         />
-        <div className="space-y-2 p-3 @3xl/app:p-4">
+        <div className="space-y-2 p-3 @3xl/app:p-4 desk:p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex min-h-6 items-center rounded-full bg-brand px-2 text-fine font-bold text-on-brand">
               {lectureFieldLabel(row.field)}
             </span>
             <span className="text-caption text-muted">{row.teacherName}</span>
           </div>
-          <h2 className="text-subtitle font-extrabold wrap-anywhere">
+          <h2 className="text-subtitle font-extrabold wrap-anywhere desk:text-[22px] desk:leading-[30px]">
             {row.title}
           </h2>
           <p className="text-caption text-muted">

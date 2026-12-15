@@ -39,9 +39,11 @@ const filterClass =
 
 export function ContentPageIntro() {
   return (
-    <header className="space-y-2">
-      <h1 className="text-display font-extrabold">콘텐츠</h1>
-      <p className="text-body text-muted">
+    <header className="space-y-2 desk:min-w-0 desk:flex-1">
+      <h1 className="text-display font-extrabold desk:text-[32px] desk:leading-10">
+        콘텐츠
+      </h1>
+      <p className="text-body text-muted desk:text-base desk:leading-6">
         쪽집게천사의 블로그·인스타그램·유튜브 소식을 모아 봤어요.
       </p>
     </header>
@@ -50,7 +52,10 @@ export function ContentPageIntro() {
 
 export function ContentOfficialChannels() {
   return (
-    <section aria-label="공식 채널" className="grid grid-cols-3 gap-2">
+    <section
+      aria-label="공식 채널"
+      className="grid grid-cols-3 gap-2 desk:flex! desk:shrink-0 desk:flex-nowrap! desk:justify-end desk:gap-3"
+    >
       {publicChannels.map((channel) => (
         <OfficialChannelCard
           key={channel}
@@ -114,7 +119,7 @@ export async function ContentListPage({
   const filters = publicFilters(await searchParams);
   if (!filters)
     return (
-      <div role="alert" className="space-y-3">
+      <div role="alert" className="space-y-3 desk:col-span-2">
         <p>목록 조건이 올바르지 않습니다.</p>
         <Button href={publicListUrl()}>조건 초기화</Button>
       </div>
@@ -122,7 +127,7 @@ export async function ContentListPage({
   const result = await publicContentList(filters.page, filters.channel);
   if (result.error)
     return (
-      <div role="alert" className="space-y-3">
+      <div role="alert" className="space-y-3 desk:col-span-2">
         <p>콘텐츠 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
         <ContentRetry />
       </div>
@@ -131,12 +136,14 @@ export async function ContentListPage({
   if (filters.page > pages) redirect(publicListUrl(pages, filters.channel));
   const emptyCatalog = result.catalogTotal === 0;
   return (
-    <div className="space-y-3">
-      <p className="text-caption font-medium text-muted">총 {result.count}건</p>
+    <div className="space-y-3 desk:contents">
+      <p className="text-caption font-medium text-muted desk:col-start-2 desk:row-start-1 desk:text-right">
+        총 {result.count}건
+      </p>
       {result.count === 0 && emptyCatalog && (
         <div
           role="status"
-          className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface px-4 py-8 text-center"
+          className="flex flex-col items-center gap-3 rounded-card border border-border bg-surface px-4 py-8 text-center desk:col-span-2"
         >
           <Image
             src="/images/brand/logo-angel-mark.png"
@@ -151,7 +158,7 @@ export async function ContentListPage({
       {result.count === 0 && !emptyCatalog && (
         <div
           role="status"
-          className="space-y-3 rounded-card border border-border bg-surface px-4 py-8 text-center"
+          className="space-y-3 rounded-card border border-border bg-surface px-4 py-8 text-center desk:col-span-2"
         >
           <p>선택한 채널의 콘텐츠가 없습니다.</p>
           <Button href={publicListUrl()} variant="secondary">
@@ -159,7 +166,7 @@ export async function ContentListPage({
           </Button>
         </div>
       )}
-      <div className="grid min-w-0 grid-cols-1 gap-2.5 @3xl/app:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 @3xl/app:grid-cols-2 desk:col-span-2 desk:grid-cols-2 desk:gap-4">
         {result.rows.map((row, index) => {
           const body = (
             <>
@@ -194,7 +201,7 @@ export async function ContentListPage({
             </>
           );
           const className =
-            "flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-3 text-foreground min-[282px]:flex-row min-[282px]:items-start @3xl/app:p-4";
+            "flex min-w-0 flex-col gap-3 rounded-card border border-border bg-surface p-3 text-foreground min-[282px]:flex-row min-[282px]:items-start @3xl/app:p-4 desk:items-start desk:gap-4 desk:p-4";
           return row.href ? (
             <a
               key={row.id}
@@ -215,7 +222,7 @@ export async function ContentListPage({
       {result.count > 0 && (
         <nav
           aria-label="콘텐츠 페이지"
-          className="flex flex-wrap items-center justify-center gap-3"
+          className="flex flex-wrap items-center justify-center gap-3 desk:col-span-2"
         >
           {filters.page > 1 && (
             <Button href={publicListUrl(filters.page - 1, filters.channel)}>

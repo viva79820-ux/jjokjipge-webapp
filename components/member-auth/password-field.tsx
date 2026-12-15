@@ -43,7 +43,7 @@ export function PasswordField({
           <Lock
             aria-hidden="true"
             size={20}
-            className="pointer-events-none absolute top-3.5 left-3.5 text-muted"
+            className="pointer-events-none absolute top-3.5 left-3.5 text-muted desk:hidden"
           />
         ) : null}
         <input
@@ -60,7 +60,7 @@ export function PasswordField({
           aria-describedby={describedBy}
           className={
             screen
-              ? `${screenFieldClass(invalid)} pr-18 ${showIcon ? "pl-11" : "pl-3.5"}`
+              ? `${screenFieldClass(invalid)} pr-18 ${showIcon ? "pl-11 desk:pl-3.5" : "pl-3.5"}`
               : `${fieldClass(invalid)} pr-20`
           }
         />

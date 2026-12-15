@@ -5,7 +5,11 @@ import type { MemberInquiry } from "@/lib/member-auth/inquiries";
 
 export function InquiryHistory({ inquiries }: { inquiries: MemberInquiry[] }) {
   return (
-    <section aria-labelledby="member-inquiries-title" className="mt-7">
+    <section
+      id="member-inquiries"
+      aria-labelledby="member-inquiries-title"
+      className="mt-7 scroll-mt-site-header desk:order-4 desk:mt-0 desk:min-w-0 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6"
+    >
       <h2 id="member-inquiries-title" className="text-title font-bold">
         내 문의
       </h2>
@@ -14,7 +18,7 @@ export function InquiryHistory({ inquiries }: { inquiries: MemberInquiry[] }) {
         이메일로 조회해 주세요.
       </p>
       {inquiries.length === 0 ? (
-        <p className="mt-3 rounded-card border border-border bg-surface p-3 text-body text-muted @3xl/app:p-4">
+        <p className="mt-3 rounded-card border border-border bg-surface p-3 text-body text-muted @3xl/app:p-4 desk:border-0 desk:bg-transparent desk:p-0">
           접수한 문의가 없어요.
         </p>
       ) : (

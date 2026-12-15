@@ -435,37 +435,59 @@ export function ChatRoom({
   }, [pinned]);
 
   useEffect(() => {
-    if (!composerFocused) return;
+    const deskQuery =
+      typeof window.matchMedia === "function"
+        ? window.matchMedia(
+            "(hover: hover) and (pointer: fine) and (min-width: 1024px)",
+          )
+        : null;
+    if (!pinned || (!composerFocused && !deskQuery?.matches)) return;
     const shell = shellRef.current;
     const list = listRef.current;
     const viewport = window.visualViewport;
     // 아이폰은 입력 초점으로 문서를 밀어 머리말이 화면 밖으로 나간다.
     // 그 높이만큼 다시 띄우면 빈 띠가 남으므로, 보이는 화면만 채우고 스크롤은 되돌린다.
+    // desk 고정 열은 PC 헤더 72px와 하위 탭 52px 아래를 채운다.
     const pinList = () => {
       if (list) list.scrollTop = list.scrollHeight;
     };
     const place = () => {
       if (!shell) return;
+      const desk = deskQuery?.matches ?? false;
+      if (!composerFocused && !desk) return;
       const scrolling = document.scrollingElement ?? document.documentElement;
-      if (scrolling.scrollTop !== 0) scrolling.scrollTop = 0;
-      const top = viewport?.offsetTop ?? 0;
-      const height = viewport?.height ?? window.innerHeight;
+      if (!desk && scrolling.scrollTop !== 0) scrolling.scrollTop = 0;
+      const deskChrome = desk ? 72 + 52 : 0;
+      const top = (viewport?.offsetTop ?? 0) + deskChrome;
+      const height = (viewport?.height ?? window.innerHeight) - deskChrome;
       const nextTop = `${top}px`;
       const nextHeight = `${Math.max(0, height)}px`;
       const resized =
         shell.style.top !== nextTop || shell.style.height !== nextHeight;
       shell.style.top = nextTop;
       shell.style.height = nextHeight;
-      if (resized) pinList();
+      if (resized && !desk) pinList();
+    };
+    const onDesk = () => {
+      if (!composerFocused && !deskQuery?.matches) {
+        if (shell) {
+          shell.style.top = "";
+          shell.style.height = "";
+        }
+        return;
+      }
+      place();
     };
     place();
     viewport?.addEventListener("resize", place);
     viewport?.addEventListener("scroll", place);
     window.addEventListener("scroll", place);
+    deskQuery?.addEventListener("change", onDesk);
     return () => {
       viewport?.removeEventListener("resize", place);
       viewport?.removeEventListener("scroll", place);
       window.removeEventListener("scroll", place);
+      deskQuery?.removeEventListener("change", onDesk);
       if (shell) {
         shell.style.top = "";
         shell.style.height = "";
@@ -473,7 +495,7 @@ export function ChatRoom({
       pinList();
       requestAnimationFrame(pinList);
     };
-  }, [composerFocused]);
+  }, [composerFocused, pinned]);
 
   useEffect(() => {
     if (enteringBirth) return;
@@ -487,11 +509,13 @@ export function ChatRoom({
     <div
       ref={shellRef}
       data-ai-saju-chat="room"
+      data-pc-wide=""
+      data-chat-pinned={pinned ? "" : undefined}
       data-chat-state={state}
       className={
         pinned
-          ? "fixed top-[var(--spacing-site-header)] left-1/2 z-10 flex h-[calc(100dvh-var(--spacing-site-header)-4.5rem-env(safe-area-inset-bottom))] w-full max-w-app -translate-x-1/2 flex-col overflow-hidden bg-background break-keep pc:max-w-pc"
-          : "flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep"
+          ? "fixed top-[var(--spacing-site-header)] left-1/2 z-10 flex h-[calc(100dvh-var(--spacing-site-header)-4.5rem-env(safe-area-inset-bottom))] w-full max-w-app -translate-x-1/2 flex-col overflow-hidden bg-background break-keep pc:max-w-pc desk:top-[calc(72px+52px)] desk:h-[calc(100dvh-72px-52px)] desk:max-w-[720px]"
+          : "flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep desk:mx-auto desk:w-full desk:max-w-[720px]"
       }
     >
       <header

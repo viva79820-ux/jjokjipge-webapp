@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import test from "node:test";
+
+const ts = createRequire(import.meta.url)("typescript");
 
 const root = new URL("..", import.meta.url);
 const read = (path) =>
   readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+
+function load(file) {
+  const exports = {};
+  new Function(
+    "require",
+    "exports",
+    ts.transpileModule(read(file), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+      },
+    }).outputText,
+  )(() => {
+    throw Error("unexpected import");
+  }, exports);
+  return exports;
+}
 
 test("desk 변형은 마우스이면서 1024px 이상이고 pc 변형은 그대로다", () => {
   const css = read("app/globals.css");
@@ -37,7 +57,7 @@ test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 패
     /export const siteShellClass = `\$\{appShellClass\} desk:max-w-none`/,
   );
   assert.match(frame, /desk:max-w-pc/);
-  assert.match(frame, /desk:has-\[\[data-pc-wide\]\]:max-w-none/);
+  assert.equal(frame.includes("has-[[data-pc-wide]]"), false);
   assert.match(
     frame,
     /export const appFixedBarClass = `fixed bottom-0 left-1\/2 z-20 -translate-x-1\/2 \$\{appWidthClass\}`/,
@@ -47,7 +67,11 @@ test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 패
   assert.match(layout, /siteMainClass/);
   assert.match(
     css,
-    /\[data-site-shell\] > main:has\(\[data-pc-wide\]\) \{\n {4}max-width: none;\n {4}padding-bottom: 0;/,
+    /\[data-site-shell\] > main:has\(\s*\[data-pc-wide\]:not\(\[style\*="display: none"\] \*\):not\(\[style\*="display: none"\]\)\s*\) \{\s*max-width: none;\s*padding-bottom: 0;\s*\}/,
+  );
+  assert.equal(
+    css.includes("[data-site-shell] > main:has([data-pc-wide]) {"),
+    false,
   );
   assert.equal(css.includes(":not(:has([data-ai-saju-tabs]))"), false);
   assert.match(admin, /appShellClass/);
@@ -141,4 +165,43 @@ test("PC 푸터 문구는 홈 푸터와 같은 설정 값이다", () => {
     assert.match(paths, new RegExp(`"${key}"`));
   }
   assert.equal(paths.includes('"/ai-saju/chat"'), false);
+});
+
+test("PC 헤더는 결제 복귀만 숨기고 클래스 상세·결과지·회원 화면은 보여 준다", () => {
+  const paths = load("lib/site-path.ts");
+  const classPath = "/class/11111111-1111-4111-8111-111111111111";
+  const reportPath = "/ai-saju/report/11111111-1111-4111-8111-111111111111";
+  assert.equal(paths.hidesPcSiteHeader("/ai-saju/pay/return"), true);
+  assert.equal(paths.hidesPcSiteHeader("/ai-saju/pay/return/"), true);
+  assert.equal(paths.hidesPcSiteHeader(classPath), false);
+  assert.equal(paths.hidesPcSiteHeader(reportPath), false);
+  assert.equal(paths.hidesPcSiteHeader("/ai-saju/report"), false);
+  assert.equal(paths.hidesPcSiteHeader("/login"), false);
+  assert.equal(paths.hidesPcSiteHeader("/signup"), false);
+  assert.equal(paths.hidesPcSiteHeader("/forgot-password"), false);
+  assert.equal(paths.hidesPcSiteHeader("/ai-saju/chat/mago"), false);
+  assert.equal(paths.isAiSajuChatRoomPath("/ai-saju/chat/mago"), true);
+  assert.equal(paths.hidesSharedSiteChrome(classPath), true);
+  assert.equal(paths.hidesSharedSiteChrome(reportPath), true);
+  assert.equal(paths.hidesSharedSiteChrome("/ai-saju/pay/return"), false);
+  assert.equal(paths.hidesMemberAuthSiteHeader("/login"), true);
+  assert.equal(paths.hidesMemberAuthSiteHeader("/signup"), true);
+  assert.equal(paths.hidesMemberAuthSiteHeader("/forgot-password"), true);
+  assert.match(
+    read("components/classes/detail-header.tsx"),
+    /<header className="[^"]* desk:hidden">/,
+  );
+  assert.match(
+    read("components/ai-saju/report/report-header.tsx"),
+    /<header className="[^"]* desk:hidden">/,
+  );
+  assert.match(
+    read("components/member-auth/auth-screen.tsx"),
+    /data-auth-header\n\s+className="[^"]* desk:hidden"/,
+  );
+  const footerGate = read("components/site-chrome.tsx").slice(
+    read("components/site-chrome.tsx").indexOf("function SiteFooterGate"),
+  );
+  assert.match(footerGate, /hidesPcSiteHeader\(pathname\)/);
+  assert.match(footerGate, /isAiSajuChatRoomPath\(pathname\)/);
 });

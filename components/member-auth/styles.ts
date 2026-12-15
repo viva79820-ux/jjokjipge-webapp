@@ -32,3 +32,12 @@ export const statusClass =
 
 export const noteClass =
   "text-caption leading-relaxed wrap-anywhere text-muted";
+
+export const pcMemberFrame =
+  "desk:mx-auto desk:box-content desk:max-w-[1200px] desk:px-10!";
+
+export const deskMenuLinkClass =
+  "flex min-h-11 cursor-pointer items-center rounded-lg px-3.5 text-body font-semibold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+
+export const deskSideLinkClass =
+  "flex min-h-11 cursor-pointer items-center px-3.5 text-label font-semibold text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";

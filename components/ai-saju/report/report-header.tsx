@@ -6,7 +6,7 @@ const focus =
 
 export function ReportHeader() {
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-surface px-2 pc:h-[60px]">
+    <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-surface px-2 pc:h-[60px] desk:hidden">
       <Link
         href="/ai-saju/me"
         aria-label="뒤로"

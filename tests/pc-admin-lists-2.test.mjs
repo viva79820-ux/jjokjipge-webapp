@@ -78,7 +78,10 @@ const lists = [
     end: "export async function ProductDetailPage",
     columns: ["이름", "가격", "판매", "한정", "공개", "정렬"],
     href: "productEditUrl(row.id, filters.page, filters.status)",
-    keep: ['admin ? "grid gap-3" : "grid grid-cols-2 gap-3"'],
+    keep: [
+      '? "grid gap-3"',
+      "grid grid-cols-2 gap-3 desk:grid-cols-3 desk:gap-6 desk:min-[1280px]:grid-cols-4",
+    ],
     filter: false,
     hide: "card",
   },

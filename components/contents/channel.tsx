@@ -69,7 +69,7 @@ export function OfficialChannelCard({
         width={mark.width}
         height={mark.height}
         unoptimized
-        className="h-11 w-auto shrink-0"
+        className="h-11 w-auto shrink-0 desk:col-start-1 desk:row-span-2 desk:h-9"
       />
       <span className="max-w-full text-label font-extrabold break-keep text-foreground">
         {channelLabels[channel]}
@@ -80,7 +80,7 @@ export function OfficialChannelCard({
     </>
   );
   const className =
-    "flex min-h-11 min-w-0 flex-col items-center gap-1.5 rounded-card border border-border bg-surface px-1.5 py-3.5 text-center";
+    "flex min-h-11 min-w-0 flex-col items-center gap-1.5 rounded-card border border-border bg-surface px-1.5 py-3.5 text-center desk:grid! desk:grid-cols-[auto_minmax(0,1fr)] desk:items-center desk:gap-x-2.5 desk:gap-y-0 desk:px-4 desk:py-3 desk:text-left";
   if (!href) return <div className={className}>{body}</div>;
   return (
     <a

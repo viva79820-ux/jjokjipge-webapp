@@ -27,7 +27,9 @@ export async function generateMetadata({
 function InquiryDirect({ result }: { result: InquiryResultData }) {
   return (
     <section>
-      <h1 className="text-lg font-bold">문의 조회</h1>
+      <h1 className="text-lg font-bold desk:text-2xl desk:leading-8">
+        문의 조회
+      </h1>
       <div>
         <h2
           tabIndex={-1}
@@ -60,14 +62,16 @@ export default function Page({
   searchParams: Promise<Query>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <p role="status" className="text-body text-muted">
-          문의 조회 화면을 준비하고 있어요.
-        </p>
-      }
-    >
-      <InquiryLookupContent searchParams={searchParams} />
-    </Suspense>
+    <div data-pc-wide className="desk:min-w-0 desk:flex-1 desk:pt-14">
+      <Suspense
+        fallback={
+          <p role="status" className="text-body text-muted">
+            문의 조회 화면을 준비하고 있어요.
+          </p>
+        }
+      >
+        <InquiryLookupContent searchParams={searchParams} />
+      </Suspense>
+    </div>
   );
 }

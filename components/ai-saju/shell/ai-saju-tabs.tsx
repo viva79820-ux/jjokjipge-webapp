@@ -29,26 +29,29 @@ export function AiSajuTabs({ pathname }: { pathname: string | null }) {
       aria-label="AI 사주 메뉴"
       className={`${appFixedBarClass} grid h-[calc(4.5rem+env(safe-area-inset-bottom))] grid-cols-3 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]`}
     >
-      {tabs.map((tab) => {
-        const Icon = tab.icon;
-        const active =
-          path === tab.href ||
-          (tab.href !== "/ai-saju" && path.startsWith(`${tab.href}/`));
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            aria-current={active ? "page" : undefined}
-            className={`flex h-full min-h-11 cursor-pointer flex-col items-center justify-center gap-1 text-fine ${focus} ${active ? "font-extrabold text-brand" : "font-semibold text-muted"}`}
-          >
-            <Icon size={24} aria-hidden="true" />
-            {tab.label}
-            <span
-              className={`h-[3px] w-5 rounded-full ${active ? "bg-brand" : "bg-transparent"}`}
-            />
-          </Link>
-        );
-      })}
+      <div data-ai-saju-tab-row="" className="contents">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const active =
+            path === tab.href ||
+            (tab.href !== "/ai-saju" && path.startsWith(`${tab.href}/`));
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              aria-current={active ? "page" : undefined}
+              className={`flex h-full min-h-11 cursor-pointer flex-col items-center justify-center gap-1 text-fine ${focus} ${active ? "font-extrabold text-brand" : "font-semibold text-muted"}`}
+            >
+              <Icon size={24} aria-hidden="true" />
+              {tab.label}
+              <span
+                className={`h-[3px] w-5 rounded-full ${active ? "bg-brand" : "bg-transparent"}`}
+                data-ai-saju-tab-mark=""
+              />
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }

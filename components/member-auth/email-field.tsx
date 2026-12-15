@@ -8,6 +8,7 @@ export function EmailField({
   disabled,
   autoComplete,
   defaultValue,
+  hideIconOnDesk = false,
 }: {
   id: string;
   invalid: boolean;
@@ -15,6 +16,7 @@ export function EmailField({
   disabled?: boolean;
   autoComplete: "username" | "email";
   defaultValue?: string;
+  hideIconOnDesk?: boolean;
 }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -25,7 +27,7 @@ export function EmailField({
         <Mail
           aria-hidden="true"
           size={20}
-          className="pointer-events-none absolute top-3.5 left-3.5 text-muted"
+          className={`pointer-events-none absolute top-3.5 left-3.5 text-muted ${hideIconOnDesk ? "desk:hidden" : ""}`}
         />
         <input
           id={id}
@@ -40,7 +42,7 @@ export function EmailField({
           placeholder="example@email.com"
           aria-invalid={invalid}
           aria-describedby={describedBy}
-          className={`${screenFieldClass(invalid)} pr-3.5 pl-11`}
+          className={`${screenFieldClass(invalid)} pr-3.5 pl-11 ${hideIconOnDesk ? "desk:pl-3.5" : ""}`}
         />
       </div>
     </div>

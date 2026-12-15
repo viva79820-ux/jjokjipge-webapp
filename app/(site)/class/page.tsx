@@ -22,16 +22,21 @@ export const metadata: Metadata = {
 
 export default function Page(props: { searchParams: Promise<ClassQuery> }) {
   return (
-    <div className="space-y-7 wrap-anywhere">
-      <ClassPageIntro />
-      <Suspense fallback={<ClassBrowseNavView type="" field="" />}>
-        <ClassBrowseNav />
-      </Suspense>
-      <Suspense fallback={<ClassListSkeleton />}>
-        <ClassListBoundary>
-          <PublicClassCatalog searchParams={props.searchParams} />
-        </ClassListBoundary>
-      </Suspense>
+    <div
+      data-pc-wide
+      className="desk:-mx-6 desk:-my-6 desk:w-[calc(100%+3rem)]"
+    >
+      <div className="space-y-7 wrap-anywhere desk:mx-auto desk:box-content desk:grid desk:max-w-[1200px] desk:grid-cols-[minmax(0,1fr)_auto] desk:items-end desk:gap-x-6 desk:gap-y-6 desk:space-y-0! desk:px-10 desk:pt-10 desk:pb-16">
+        <ClassPageIntro />
+        <Suspense fallback={<ClassBrowseNavView type="" field="" />}>
+          <ClassBrowseNav />
+        </Suspense>
+        <Suspense fallback={<ClassListSkeleton />}>
+          <ClassListBoundary>
+            <PublicClassCatalog searchParams={props.searchParams} />
+          </ClassListBoundary>
+        </Suspense>
+      </div>
     </div>
   );
 }

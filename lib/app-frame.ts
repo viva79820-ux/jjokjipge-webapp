@@ -17,5 +17,6 @@ export const appFixedBarClass = `fixed bottom-0 left-1/2 z-20 -translate-x-1/2 $
 export const appMainClass =
   "pb-[calc(4.5rem+1.25rem+1.25rem+env(safe-area-inset-bottom))]";
 
-// Non-wide pages stay a centered 560px column. data-pc-wide opts the page out.
-export const siteMainClass = `${appMainClass} @container/app desk:mx-auto desk:w-full desk:max-w-pc desk:has-[[data-pc-wide]]:max-w-none`;
+// Non-wide pages stay a centered 560px column. A visible data-pc-wide drops
+// that cap in app/globals.css. A hidden Activity page must not.
+export const siteMainClass = `${appMainClass} @container/app desk:mx-auto desk:w-full desk:max-w-pc`;
