@@ -119,13 +119,13 @@ export function CounselorIntroText({ description }: { description: string }) {
         <div
           id={contentId}
           ref={bodyRef}
-          className={`relative flex min-w-0 flex-col gap-3 text-body ${collapsed ? "overflow-hidden" : ""}`}
+          className={`relative flex min-w-0 flex-col gap-3 text-body desk:text-base desk:leading-[26px] ${collapsed ? "overflow-hidden" : ""}`}
           style={collapsed && limit ? { maxHeight: limit } : undefined}
         >
           <span
             ref={probeRef}
             aria-hidden="true"
-            className="invisible absolute text-body"
+            className="invisible absolute text-body desk:text-base desk:leading-[26px]"
           >
             가
           </span>
@@ -134,7 +134,7 @@ export function CounselorIntroText({ description }: { description: string }) {
               return (
                 <h3
                   key={`heading-${index}`}
-                  className="text-subtitle font-bold wrap-anywhere"
+                  className="text-subtitle font-bold wrap-anywhere desk:text-base desk:leading-[26px]"
                 >
                   {segment.text}
                 </h3>
@@ -149,7 +149,7 @@ export function CounselorIntroText({ description }: { description: string }) {
                   {segment.items.map((item, itemIndex) => (
                     <li
                       key={`${itemIndex}-${item}`}
-                      className="flex min-w-0 items-start gap-2 text-body"
+                      className="flex min-w-0 items-start gap-2 text-body desk:text-base desk:leading-[26px]"
                     >
                       <Check
                         size={18}
@@ -167,7 +167,7 @@ export function CounselorIntroText({ description }: { description: string }) {
             return (
               <p
                 key={`paragraph-${index}`}
-                className="text-body wrap-anywhere whitespace-pre-wrap"
+                className="text-body wrap-anywhere whitespace-pre-wrap desk:text-base desk:leading-[26px]"
               >
                 {segment.text}
               </p>
@@ -175,14 +175,24 @@ export function CounselorIntroText({ description }: { description: string }) {
           })}
         </div>
         {collapsed ? (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-14"
-            style={{
-              background:
-                "linear-gradient(to top, var(--color-background), transparent)",
-            }}
-          />
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-14 desk:hidden"
+              style={{
+                background:
+                  "linear-gradient(to top, var(--color-background), transparent)",
+              }}
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-14 desk:block"
+              style={{
+                background:
+                  "linear-gradient(to top, var(--color-surface), transparent)",
+              }}
+            />
+          </>
         ) : null}
       </div>
       {overflows ? (
@@ -209,7 +219,7 @@ export function CounselorIntroText({ description }: { description: string }) {
             userToggled.current = true;
             setOpen(true);
           }}
-          className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-1 text-label font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="mt-1 inline-flex min-h-11 cursor-pointer items-center gap-1 text-label font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand desk:mt-2 desk:h-10 desk:min-h-10 desk:rounded-full desk:border desk:border-border desk:bg-surface desk:px-5 desk:text-foreground"
         >
           {open ? "소개 접기" : "소개 더 보기"}
           <ChevronDown

@@ -12,8 +12,13 @@ export function syncBookingSpace(frame: HTMLElement) {
     ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0
     : 0;
   const bar = frame.querySelector<HTMLElement>("[data-booking-bar]");
+  // A hidden route keeps the last measurement. The desk card is in normal
+  // flow, so it must not add the fixed bar's clearance.
   if (bar && bar.getClientRects().length === 0) return;
-  const barHeight = bar ? bar.getBoundingClientRect().height : 0;
+  const barHeight =
+    bar && getComputedStyle(bar).position === "fixed"
+      ? bar.getBoundingClientRect().height
+      : 0;
   const nextMargin = mainPad > 0 ? `-${mainPad}px` : "";
   const nextPad = barHeight > 0 ? `${Math.ceil(barHeight)}px` : "";
   if (frame.style.marginBottom !== nextMargin)
@@ -53,7 +58,12 @@ export function CounselorDetailFrame({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div ref={frameRef} data-counselor-detail className="min-w-0">
+    <div
+      ref={frameRef}
+      data-counselor-detail
+      data-pc-wide
+      className="min-w-0 desk:mx-auto desk:box-content desk:max-w-[1200px] desk:px-10 desk:pt-6 desk:pb-16"
+    >
       {children}
     </div>
   );

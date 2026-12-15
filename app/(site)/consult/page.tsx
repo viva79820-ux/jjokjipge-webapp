@@ -35,10 +35,15 @@ export default function ConsultPage({
   searchParams: SearchParams;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-4 px-4 pt-6 @3xl/app:px-6">
+    <div
+      data-pc-wide
+      className="flex min-w-0 flex-col gap-4 px-4 pt-6 @3xl/app:px-6 desk:mx-auto desk:box-content desk:max-w-[1200px] desk:gap-6 desk:px-10! desk:pt-10 desk:pb-16"
+    >
       <div>
-        <h1 className="text-display font-extrabold">전화상담</h1>
-        <p className="mt-1 text-body text-muted">
+        <h1 className="text-display font-extrabold desk:text-[32px] desk:leading-10">
+          전화상담
+        </h1>
+        <p className="mt-1 text-body text-muted desk:mt-2 desk:text-base desk:leading-6">
           예약한 시간에 선생님이 매장 전화로 연락드려요.
         </p>
       </div>
