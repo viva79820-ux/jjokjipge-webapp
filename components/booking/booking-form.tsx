@@ -614,19 +614,21 @@ export function BookingForm({
         <SectionTitle title="예약 요약" />
         <div className="flex items-start justify-between gap-3 text-body">
           <span className="text-muted">상담사</span>
-          <span className="min-w-0 text-right font-semibold">
+          <span className="min-w-0 text-right font-semibold wrap-anywhere">
             {counselorName}
           </span>
         </div>
         <div className="flex items-start justify-between gap-3 text-body">
           <span className="text-muted">상품</span>
-          <span className="min-w-0 text-right font-semibold">
+          <span className="min-w-0 text-right font-semibold wrap-anywhere">
             {product.name}
           </span>
         </div>
         <div className="flex items-start justify-between gap-3 text-body">
           <span className="shrink-0 text-muted">일시</span>
-          <span className="min-w-0 text-right font-semibold">{whenLabel}</span>
+          <span className="min-w-0 text-right font-semibold wrap-anywhere">
+            {whenLabel}
+          </span>
         </div>
         {summary.offer ? (
           <p className="text-caption text-muted">

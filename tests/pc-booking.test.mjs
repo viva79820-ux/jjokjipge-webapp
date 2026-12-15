@@ -32,6 +32,10 @@ test("입력은 8열, 예약 요약은 4열이고 헤더 아래 24px에 붙는�
   assert.match(form, /desk:grid desk:grid-cols-3/);
   assert.match(form, /desk:grid-cols-6/);
   assert.match(form, /desk:min-\[1280px\]:grid-cols-8!/);
+  assert.equal(
+    form.split("min-w-0 text-right font-semibold wrap-anywhere").length - 1,
+    3,
+  );
 });
 
 test("desk에서는 하단 예약 버튼을 숨기고 요약 카드가 같은 폼을 제출한다", () => {
