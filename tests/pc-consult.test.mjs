@@ -96,6 +96,10 @@ test("전화하기 창은 기존 PC 안내를 유지하고 desk에서만 폭 400
   assert.match(call, /desk:\[&_dialog\]:w-\[400px\]!/);
   assert.match(call, /desk:\[&_dialog\]:max-w-\[400px\]!/);
   assert.match(call, /전화하기/);
+  assert.match(call, /desk:w-auto desk:shrink-0/);
+  assert.match(call, /desk:h-8 desk:min-h-8 desk:w-auto/);
+  assert.match(call, /desk:basis-full/);
+  assert.match(detailPage, /contents desk:flex desk:w-full desk:flex-wrap/);
   assert.match(detailPage, /CounselorDirectCall/);
   assert.match(detailPage, /counselorId=\{counselor\.id\}/);
   assert.match(detailPage, /name=\{counselor\.name\}/);

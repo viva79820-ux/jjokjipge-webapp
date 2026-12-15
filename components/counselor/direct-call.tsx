@@ -23,17 +23,23 @@ export function CounselorDirectCall({
   const copy = counselorDirectCallCopy(name, call);
   if (copy.status === "unconfirmed") {
     return (
-      <p data-counselor-call="unconfirmed" className="text-label text-muted">
+      <p
+        data-counselor-call="unconfirmed"
+        className="text-label text-muted desk:basis-full"
+      >
         {copy.guidance}
       </p>
     );
   }
   return (
-    <div data-counselor-call="approved" className="min-w-0">
+    <div
+      data-counselor-call="approved"
+      className="min-w-0 desk:w-auto desk:shrink-0"
+    >
       <button
         type="button"
         id={callButtonId}
-        className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-brand bg-surface px-4 text-label font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        className="inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border border-brand bg-surface px-4 text-label font-bold text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand desk:h-8 desk:min-h-8 desk:w-auto desk:px-3.5"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(true)}

@@ -107,6 +107,8 @@ test("클래스 상세는 포스터와 정보를 나누고 desk 문의에는 전
   assert.match(detailBody, /href="\/class"/);
   assert.match(detailBody, />\s*클래스\s*</);
   assert.match(detailBody, /desk:grid-cols-4/);
+  assert.match(detailBody, /desk:text-\[22px\] desk:leading-\[30px\]/);
+  assert.equal(detailBody.includes("desk:text-[24px]"), false);
   const desk = sliceBetween(
     inquiry,
     "export function ClassInquiryDesk",
