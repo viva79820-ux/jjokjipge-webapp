@@ -26,10 +26,12 @@ export function ReservationDateRange({
     };
   }, [from, to]);
   const fieldClass =
-    "min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3";
+    "min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3 desk:w-0! desk:min-w-full desk:text-label desk:font-normal";
+  const labelClass =
+    "min-w-0 space-y-1 text-sm desk:text-caption desk:font-bold";
   return (
     <>
-      <label className="min-w-0 space-y-1 text-sm">
+      <label className={labelClass}>
         상담 시작일 (부터)
         <input
           ref={inputRef}
@@ -43,7 +45,7 @@ export function ReservationDateRange({
           }}
         />
       </label>
-      <label className="min-w-0 space-y-1 text-sm">
+      <label className={labelClass}>
         상담 시작일 (까지)
         <input
           name="to"

@@ -50,21 +50,25 @@ async function SajuOrders({
   const listUrl = sajuOrderListUrl(filters);
   return (
     <div className="space-y-4">
-      <h1 className="text-title font-bold">AI 사주 주문</h1>
-      <p className="text-sm text-muted">
-        주문 최신순 50건 · 모든 날짜와 시각은 한국 시간 기준입니다.
-      </p>
+      <div className="space-y-4 desk:space-y-1">
+        <h1 className="text-title font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
+          AI 사주 주문
+        </h1>
+        <p className="text-sm text-muted desk:text-caption">
+          주문 최신순 50건 · 모든 날짜와 시각은 한국 시간 기준입니다.
+        </p>
+      </div>
       <form
         key={listUrl}
         action="/admin/saju-orders"
-        className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end"
+        className="flex flex-col gap-3 @3xl/app:flex-row @3xl/app:items-end desk:grid! desk:items-end desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4 desk:grid-cols-[minmax(0,200px)_minmax(0,1fr)_auto_auto]!"
       >
-        <label className="min-w-0 flex-1 space-y-1 text-sm">
+        <label className="min-w-0 flex-1 space-y-1 text-sm desk:text-caption desk:font-bold">
           결제 상태
           <select
             name="status"
             defaultValue={filters.status}
-            className="min-h-11 w-full min-w-0 cursor-pointer rounded-input border border-border bg-surface px-3"
+            className="min-h-11 w-full min-w-0 cursor-pointer rounded-input border border-border bg-surface px-3 desk:w-0! desk:min-w-full desk:text-label desk:font-normal"
           >
             <option value="">전체</option>
             {Object.entries(sajuPaymentStatusLabels).map(([value, label]) => (
@@ -74,7 +78,7 @@ async function SajuOrders({
             ))}
           </select>
         </label>
-        <label className="min-w-0 flex-1 space-y-1 text-sm">
+        <label className="min-w-0 flex-1 space-y-1 text-sm desk:text-caption desk:font-bold">
           주문번호·연락처
           <input
             name="q"
@@ -82,10 +86,10 @@ async function SajuOrders({
             maxLength={30}
             autoComplete="off"
             placeholder="A-20261203-0001 또는 010-0000-0000"
-            className="min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3"
+            className="min-h-11 w-full min-w-0 rounded-input border border-border bg-surface px-3 desk:w-0! desk:min-w-full desk:text-label desk:font-normal"
           />
         </label>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 desk:contents">
           <Button type="submit">필터 적용</Button>
           <Button href="/admin/saju-orders" variant="secondary">
             필터 초기화
