@@ -43,7 +43,72 @@ async function Body() {
         <p className="text-body text-muted">{description}</p>
       </div>
       {!rows.length && <p role="status">등록된 상품이 없습니다.</p>}
-      <ul className="grid gap-3">
+      {rows.length > 0 && (
+        <div
+          data-admin-table
+          className="hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+        >
+          <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+            <thead>
+              <tr className="bg-background text-caption font-bold text-muted">
+                <th scope="col" className="px-5 py-3 font-bold">
+                  이름
+                </th>
+                <th scope="col" className="px-5 py-3 font-bold">
+                  상담사
+                </th>
+                <th scope="col" className="w-28 px-5 py-3 font-bold">
+                  키
+                </th>
+                <th scope="col" className="w-28 px-5 py-3 font-bold">
+                  판매가
+                </th>
+                <th scope="col" className="w-28 px-5 py-3 font-bold">
+                  정가
+                </th>
+                <th scope="col" className="w-20 px-5 py-3 font-bold">
+                  노출
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr
+                  key={row.id}
+                  className="relative border-t border-border text-label"
+                >
+                  <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                    <Link
+                      href={`/admin/saju-products/${row.id}`}
+                      aria-label={`${row.name} 편집`}
+                      className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                    />
+                    {row.name}
+                  </td>
+                  <td className="px-5 py-3.5 align-middle wrap-anywhere">
+                    {sajuCharacterLabel(row.character_key, names)}
+                  </td>
+                  <td className="px-5 py-3.5 align-middle wrap-anywhere">
+                    {row.character_key}
+                  </td>
+                  <td className="px-5 py-3.5 align-middle">
+                    <span className="text-price font-extrabold text-pink">
+                      {formatWon(row.price)}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3.5 align-middle">
+                    {row.list_price == null ? "없음" : formatWon(row.list_price)}
+                  </td>
+                  <td className="px-5 py-3.5 align-middle">
+                    <Badge>{row.is_visible ? "노출" : "숨김"}</Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ul className="grid gap-3 desk:hidden">
         {rows.map((row) => (
           <li key={row.id}>
             <Link

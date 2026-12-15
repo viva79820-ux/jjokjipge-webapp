@@ -132,7 +132,13 @@ function ProductCard({
 }) {
   const isConsultation = !admin && row.requires_shipping === false;
   return (
-    <article className="min-w-0 overflow-hidden rounded-card border border-border bg-surface">
+    <article
+      className={
+        admin
+          ? "min-w-0 overflow-hidden rounded-card border border-border bg-surface desk:hidden"
+          : "min-w-0 overflow-hidden rounded-card border border-border bg-surface"
+      }
+    >
       <Link href={href} className="block min-h-11 cursor-pointer">
         <ProductPhoto
           src={publicImageUrl(row.image_path)}
@@ -249,6 +255,78 @@ export async function ProductListPage({
         {admin ? `총 ${result.count}건` : `상품 ${result.count}개`}
       </p>
       {!result.data.length && <p role="status">등록된 상품이 없습니다.</p>}
+      {admin && result.data.length > 0 && (
+        <div
+          data-admin-table
+          className="hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+        >
+          <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+            <thead>
+              <tr className="bg-background text-caption font-bold text-muted">
+                <th scope="col" className="px-5 py-3 font-bold">
+                  이름
+                </th>
+                <th scope="col" className="w-28 px-5 py-3 font-bold">
+                  가격
+                </th>
+                <th scope="col" className="w-28 px-5 py-3 font-bold">
+                  판매
+                </th>
+                <th scope="col" className="w-28 px-5 py-3 font-bold">
+                  한정
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  공개
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  정렬
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.data.map((row) => {
+                const href = productEditUrl(row.id, filters.page, filters.status);
+                return (
+                  <tr
+                    key={row.id}
+                    className="relative border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      <Link
+                        href={href}
+                        aria-label={`${row.name} 편집`}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                      />
+                      {row.name}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      <span className="text-price font-extrabold text-pink">
+                        {formatWon(row.price)}
+                      </span>
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {row.is_sold_out ? "품절" : "판매 가능"}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {row.is_limited ? "한정판매" : ""}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {"is_published" in row
+                        ? row.is_published
+                          ? "공개"
+                          : "비공개"
+                        : ""}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {"sort_order" in row ? `정렬 ${row.sort_order}` : ""}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className={admin ? "grid gap-3" : "grid grid-cols-2 gap-3"}>
         {result.data.map((row) => (
           <ProductCard

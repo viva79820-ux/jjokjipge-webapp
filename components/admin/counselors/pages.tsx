@@ -71,28 +71,133 @@ export async function CounselorAdminListPage({
       </Button>
       <form
         action="/admin/counselors"
-        className="flex flex-wrap items-end gap-2"
+        data-admin-filter-bar
+        className="flex flex-wrap items-end gap-2 desk:flex-nowrap desk:gap-3 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4"
       >
-        <label>
+        <label className="desk:flex desk:min-w-0 desk:flex-1 desk:flex-col desk:gap-1 desk:text-caption desk:font-bold">
           공개 상태
           <select
             name="status"
             defaultValue={parsed.status}
-            className="mt-1 block min-h-11 rounded-input border border-border bg-surface p-2"
+            className="mt-1 block min-h-11 rounded-input border border-border bg-surface p-2 desk:mt-0 desk:w-full desk:cursor-pointer desk:text-label desk:font-normal"
           >
             <option value="">전체</option>
             <option value="public">공개</option>
             <option value="private">비공개</option>
           </select>
         </label>
-        <Button type="submit">필터 적용</Button>
-        <Button href="/admin/counselors" variant="secondary">
+        <Button type="submit" className="desk:shrink-0">
+          필터 적용
+        </Button>
+        <Button
+          href="/admin/counselors"
+          variant="secondary"
+          className="desk:shrink-0"
+        >
           초기화
         </Button>
       </form>
       <p className="text-sm text-muted">총 {result.count}건</p>
       {!result.data.length && <p role="status">등록된 상담사가 없습니다.</p>}
-      <ul className="space-y-2">
+      {result.data.length > 0 && (
+        <div
+          data-admin-table
+          className="hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+        >
+          <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+            <thead>
+              <tr className="bg-background text-caption font-bold text-muted">
+                <th scope="col" className="w-20 px-5 py-3 font-bold">
+                  사진
+                </th>
+                <th scope="col" className="px-5 py-3 font-bold">
+                  이름
+                </th>
+                <th scope="col" className="px-5 py-3 font-bold">
+                  분야
+                </th>
+                <th scope="col" className="px-5 py-3 font-bold">
+                  소속
+                </th>
+                <th scope="col" className="px-5 py-3 font-bold">
+                  상태
+                </th>
+                <th scope="col" className="w-32 px-5 py-3 font-bold">
+                  상품
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.data.map((counselor) => {
+                const store = counselor.stores;
+                const storeLabel = !store
+                  ? "미지정"
+                  : store.is_active
+                    ? store.name
+                    : `${store.name} (숨김)`;
+                const editHref = `/admin/counselors/${counselor.id}?returnTo=${encodeURIComponent(back)}`;
+                return (
+                  <tr
+                    key={counselor.id}
+                    className="relative border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle">
+                      <Link
+                        href={editHref}
+                        aria-label={`${counselor.name} 편집`}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                      />
+                      <CounselorPhoto
+                        src={publicImageUrl(counselor.image_path)}
+                        alt={`${counselor.name} 사진`}
+                        sizes={adminCounselorPhotoSizes}
+                        className="h-16 w-12 shrink-0 rounded-card"
+                      />
+                    </td>
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      {counselor.name}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle wrap-anywhere">
+                      전체{" "}
+                      {counselor.fields
+                        .map((field) => fieldLabel[field])
+                        .join("·")}{" "}
+                      · 대표 {fieldLabel[counselor.field]}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle wrap-anywhere">
+                      소속 {storeLabel}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      <div className="flex flex-wrap gap-1">
+                        <Badge>{counselor.is_active ? "공개" : "비공개"}</Badge>
+                        <Badge>
+                          {counselor.is_recommended ? "추천" : "추천 아님"}
+                        </Badge>
+                        <Badge>{counselor.is_new ? "신규" : "신규 아님"}</Badge>
+                        {counselor.approval_status !== "approved" && (
+                          <Badge>
+                            {approvalLabel[counselor.approval_status]}
+                          </Badge>
+                        )}
+                      </div>
+                    </td>
+                    <td className="relative z-10 px-5 py-3.5 align-middle">
+                      <Button
+                        href={productListUrl(counselor.id, 1, "", back)}
+                        variant="secondary"
+                        className="shrink-0"
+                      >
+                        상품 관리
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ul className="space-y-2 desk:hidden">
         {result.data.map((counselor) => {
           const store = counselor.stores;
           const storeLabel = !store
