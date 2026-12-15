@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 
-const tabs = [
+export const siteTopTabs = [
   ["전화상담", "/consult"],
   ["AI 사주", "/ai-saju"],
   ["클래스", "/class"],
@@ -105,7 +105,7 @@ export function TopTabs() {
       aria-label="주요 메뉴"
       className="flex h-12 min-w-0 gap-1 overflow-x-auto border-b border-border bg-surface px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
-      {tabs.map(([label, href]) => {
+      {siteTopTabs.map(([label, href]) => {
         const active = pathname === href || pathname.startsWith(`${href}/`);
         return (
           <Link

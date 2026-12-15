@@ -6,6 +6,12 @@
   }
 }
 
+@custom-variant desk {
+  @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+    @slot;
+  }
+}
+
 @custom-variant keyboard (&:where(html[data-keyboard-focus] *));
 
 @theme inline {
@@ -75,6 +81,32 @@ html {
 
 [data-app-shell]:has(> [data-app-bar]) > main {
   padding-bottom: var(--site-bottom-inset);
+}
+
+/* 마우스이면서 1024px 이상. 관리자 틀(data-site-shell 없음)은 그대로 둔다. */
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  html:has([data-pc-header]) {
+    --spacing-site-header: 72px;
+  }
+
+  html:has([data-pc-header]) .scroll-mt-site-header {
+    scroll-margin-top: 72px;
+  }
+
+  [data-site-shell] {
+    max-width: none;
+  }
+
+  [data-site-shell] > main {
+    width: 100%;
+    max-width: var(--container-pc);
+    margin-inline: auto;
+  }
+
+  [data-site-shell] > main:has([data-pc-wide]) {
+    max-width: none;
+    padding-bottom: 0;
+  }
 }
 
 html,
