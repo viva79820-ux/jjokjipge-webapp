@@ -54,6 +54,8 @@ test("AI 사주 홈은 넓은 화면에서 상품·잠긴 항목 2열, 상담사
   assert.match(products, /pc:hidden/);
   assert.match(products, /pc:flex/);
   assert.match(products, /desk:grid-cols-2/);
+  assert.match(products, /size=\{72\}/);
+  assert.match(products, /desk:h-12/);
   assert.match(directory, /@3xl\/app:grid-cols-2/);
   assert.match(directory, /desk:grid-cols-4/);
   assert.match(directory, /desk:min-\[1280px\]:grid-cols-5/);

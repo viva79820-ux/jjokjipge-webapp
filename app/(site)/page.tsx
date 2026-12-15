@@ -40,7 +40,7 @@ export default function Home() {
       <div
         data-home-root
         data-pc-wide
-        className="min-w-0 px-4 pt-4 @3xl/app:px-6 desk:mx-auto desk:box-content desk:flex desk:max-w-[1200px] desk:flex-col desk:gap-12 desk:px-10 desk:pt-8 desk:pb-16"
+        className="min-w-0 px-4 pt-4 @3xl/app:px-6 desk:mx-auto desk:box-content desk:flex desk:max-w-[1200px] desk:flex-col desk:gap-12 desk:px-10 desk:pt-10 desk:pb-16"
       >
         <div className="desk:grid desk:min-w-0 desk:grid-cols-12 desk:gap-6">
           <div className="desk:col-span-8 desk:min-w-0">

@@ -21,6 +21,7 @@ const contents = read("components/contents/pages.tsx");
 const lookupPage = read("app/(site)/booking/lookup/page.tsx");
 const lookup = read("components/booking-lookup/reservation-lookup.tsx");
 const support = read("app/(site)/support/page.tsx");
+const supportLayout = read("app/(site)/support/layout.tsx");
 const inquiry = read("app/(site)/support/inquiry/page.tsx");
 const inquiryLookup = read("app/(site)/support/lookup/page.tsx");
 const nav = read("components/support/support-nav.tsx");
@@ -71,6 +72,7 @@ test("예약 조회는 입력 7열과 안내 5열이고 매장 문의 전화 연
   assert.match(lookup, /desk:col-span-5/);
   assert.match(lookup, /예약 상태 안내/);
   assert.match(lookup, /예약번호를 잊으셨나요\?/);
+  assert.match(lookup, /desk:text-\[17px\]/);
   assert.match(lookup, /contact\.href\.startsWith\("tel:"\)/);
   assert.match(lookup, /pc:hidden/);
   assert.match(lookup, /전화 연결/);
@@ -195,4 +197,14 @@ test("고객센터 탭은 desk에서 왼쪽 메뉴가 되고 질문은 펼치는
   assert.match(faq, /<summary/);
   assert.match(faq, /찾으시는 답변이 없으신가요\?/);
   assert.match(faq, /1:1 문의 작성/);
+  assert.match(faq, /desk:h-10 desk:min-h-10/);
+  assert.match(
+    supportLayout,
+    /desk:text-\[32px\] desk:leading-10 desk:font-extrabold desk:text-foreground/,
+  );
+  assert.match(supportLayout, /text-2xl font-bold text-brand/);
+  assert.match(
+    nav,
+    /desk:text-\[32px\] desk:leading-10 desk:font-extrabold desk:text-foreground/,
+  );
 });

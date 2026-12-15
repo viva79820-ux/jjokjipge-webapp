@@ -338,7 +338,7 @@ export function ReservationLookup({ linkNotice }: { linkNotice?: string }) {
           >
             <h2
               id="lookup-missing-number"
-              className="text-body font-extrabold text-brand-deep"
+              className="text-body font-extrabold text-brand-deep desk:text-[17px]"
             >
               예약번호를 잊으셨나요?
             </h2>

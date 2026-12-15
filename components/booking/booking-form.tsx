@@ -45,6 +45,7 @@ type Props = {
 };
 const inputClass =
   "mt-1 min-h-11 w-full rounded-input border bg-surface px-3 text-body";
+const contactInputClass = `${inputClass} desk:h-13 desk:min-h-13`;
 const deskCard =
   "desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6";
 
@@ -429,7 +430,7 @@ export function BookingForm({
                     onBlur={() => checkField("phone")}
                     aria-invalid={!!errors.phone}
                     aria-describedby={errors.phone ? "phone-error" : undefined}
-                    className={`${inputClass} ${errors.phone ? "border-error" : "border-border"}`}
+                    className={`${contactInputClass} ${errors.phone ? "border-error" : "border-border"}`}
                   />
                 ) : (
                   <input
@@ -454,7 +455,7 @@ export function BookingForm({
                         .filter(Boolean)
                         .join(" ") || undefined
                     }
-                    className={`${inputClass} ${errors[field.name] ? "border-error" : "border-border"}`}
+                    className={`${contactInputClass} ${errors[field.name] ? "border-error" : "border-border"}`}
                   />
                 )}
                 {field.name === "email" && (

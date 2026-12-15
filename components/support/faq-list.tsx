@@ -29,7 +29,7 @@ export function FaqList({ faqs, error }: { faqs: Faq[]; error: boolean }) {
             type="button"
             aria-pressed={category === key}
             onClick={() => setCategory(key)}
-            className={`min-h-11 rounded-full px-3 text-sm font-medium ${category === key ? "bg-brand text-on-brand" : "bg-surface-muted text-muted"}`}
+            className={`min-h-11 rounded-full px-3 text-sm font-medium desk:h-10 desk:min-h-10 ${category === key ? "bg-brand text-on-brand" : "bg-surface-muted text-muted"}`}
           >
             {label}
           </button>
