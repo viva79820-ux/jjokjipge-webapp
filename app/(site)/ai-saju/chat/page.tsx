@@ -138,9 +138,11 @@ export default async function AiSajuChatPage() {
       className="flex flex-col gap-3.5 px-4 py-5 @3xl/app:px-6 desk:mx-auto desk:box-content desk:grid desk:max-w-[1200px] desk:grid-cols-1 desk:items-start desk:gap-6 desk:px-10 desk:pt-10 desk:pb-16 desk:min-[1280px]:grid-cols-12"
     >
       {chatOpen ? (
-        <Suspense fallback={null}>
-          <ChatPassBanner characterNames={characterNames} />
-        </Suspense>
+        <div className="contents desk:min-[1280px]:hidden">
+          <Suspense fallback={null}>
+            <ChatPassBanner characterNames={characterNames} />
+          </Suspense>
+        </div>
       ) : null}
       <div data-ai-chat-slot="title" className="flex flex-col gap-1.5">
         <div className="flex flex-col gap-1.5">
@@ -218,20 +220,42 @@ export default async function AiSajuChatPage() {
           </article>
         ))}
       </div>
-      <section
-        data-ai-chat-slot="pass"
-        className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5"
+      <aside
+        data-ai-chat-aside=""
+        className="contents desk:min-[1280px]:col-span-4 desk:min-[1280px]:col-start-9 desk:min-[1280px]:row-span-3 desk:min-[1280px]:row-start-1 desk:min-[1280px]:mt-[76px] desk:min-[1280px]:flex desk:min-[1280px]:flex-col desk:min-[1280px]:gap-4 desk:min-[1280px]:self-start"
       >
-        <p className="text-body font-extrabold">상담사마다 첫 질문 1회 무료</p>
-        <p className="text-caption">
-          이어지는 답은 상담권이 필요해요. 9,900원. 입금 확인 후 발급되며,
-          발급일부터 14일 동안 질문 10개를 쓸 수 있어요.
+        {chatOpen ? (
+          <div className="hidden desk:min-[1280px]:block">
+            <Suspense fallback={null}>
+              <ChatPassBanner characterNames={characterNames} />
+            </Suspense>
+          </div>
+        ) : null}
+        <section
+          data-ai-chat-slot="pass"
+          className="flex flex-col gap-1 rounded-card border border-halo bg-halo px-4 py-3.5"
+        >
+          <p className="text-body font-extrabold">
+            상담사마다 첫 질문 1회 무료
+          </p>
+          <p className="text-caption">
+            이어지는 답은 상담권이 필요해요. 9,900원. 입금 확인 후 발급되며,
+            발급일부터 14일 동안 질문 10개를 쓸 수 있어요.
+          </p>
+          <p className="hidden text-caption text-pretty text-muted desk:min-[1280px]:block">
+            어느 상담사에게나 아무 질문을 해도 돼요.
+            <br />
+            사주는 내 정보에 저장된 값을 써요.
+          </p>
+        </section>
+        <p
+          data-ai-chat-slot="note"
+          className="text-caption text-muted desk:min-[1280px]:hidden"
+        >
+          어느 상담사에게나 아무 질문을 해도 돼요. 사주는 내 정보에 저장된 값을
+          써요.
         </p>
-      </section>
-      <p data-ai-chat-slot="note" className="text-caption text-muted">
-        어느 상담사에게나 아무 질문을 해도 돼요. 사주는 내 정보에 저장된 값을
-        써요.
-      </p>
+      </aside>
     </div>
   );
 }

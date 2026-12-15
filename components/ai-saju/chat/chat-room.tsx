@@ -514,40 +514,42 @@ export function ChatRoom({
       data-chat-state={state}
       className={
         pinned
-          ? "fixed top-[var(--spacing-site-header)] left-1/2 z-10 flex h-[calc(100dvh-var(--spacing-site-header)-4.5rem-env(safe-area-inset-bottom))] w-full max-w-app -translate-x-1/2 flex-col overflow-hidden bg-background break-keep pc:max-w-pc desk:top-[calc(72px+52px)] desk:h-[calc(100dvh-72px-52px)] desk:max-w-[720px]"
-          : "flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep desk:mx-auto desk:w-full desk:max-w-[720px]"
+          ? "fixed top-[var(--spacing-site-header)] left-1/2 z-10 flex h-[calc(100dvh-var(--spacing-site-header)-4.5rem-env(safe-area-inset-bottom))] w-full max-w-app -translate-x-1/2 flex-col overflow-hidden bg-background break-keep pc:max-w-pc desk:top-[calc(72px+52px)] desk:right-0! desk:left-0! desk:h-[calc(100dvh-72px-52px)] desk:w-auto! desk:max-w-none! desk:translate-x-0!"
+          : "flex min-h-[calc(100dvh-var(--spacing-site-header)-7rem-env(safe-area-inset-bottom))] flex-col break-keep desk:w-full desk:max-w-none!"
       }
     >
       <header
-        className={`flex min-h-16 items-center gap-2 border-b border-border bg-surface px-2 py-2 ${pinned ? "shrink-0" : enteringBirth ? "" : "sticky top-[var(--spacing-site-header)] z-20"}`}
+        className={`flex min-h-16 items-center gap-2 border-b border-border bg-surface px-2 py-2 desk:px-0 ${pinned ? "shrink-0" : enteringBirth ? "" : "sticky top-[var(--spacing-site-header)] z-20"}`}
       >
-        <Link
-          href={backHref}
-          aria-label={backLabel}
-          className={`flex size-11 shrink-0 cursor-pointer items-center justify-center text-foreground ${focus}`}
-        >
-          <ChevronLeft size={24} aria-hidden="true" />
-        </Link>
-        <CharacterAvatar
-          characterKey={character}
-          characterName={characterName}
-          size={40}
-          priority
-        />
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5 text-subtitle font-extrabold">
-            <span className="min-w-0 wrap-anywhere">{characterName}</span>
-            <AiBadge />
-          </p>
-          <p className="text-caption text-muted">AI가 만든 가상 상담사</p>
+        <div className="contents desk:mx-auto desk:flex desk:w-full desk:max-w-[720px] desk:items-center desk:gap-2">
+          <Link
+            href={backHref}
+            aria-label={backLabel}
+            className={`flex size-11 shrink-0 cursor-pointer items-center justify-center text-foreground ${focus}`}
+          >
+            <ChevronLeft size={24} aria-hidden="true" />
+          </Link>
+          <CharacterAvatar
+            characterKey={character}
+            characterName={characterName}
+            size={40}
+            priority
+          />
+          <div className="min-w-0">
+            <p className="flex items-center gap-1.5 text-subtitle font-extrabold">
+              <span className="min-w-0 wrap-anywhere">{characterName}</span>
+              <AiBadge />
+            </p>
+            <p className="text-caption text-muted">AI가 만든 가상 상담사</p>
+          </div>
         </div>
       </header>
       <div
         ref={listRef}
         className={
           pinned
-            ? "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-4 pb-6 @3xl/app:px-6"
-            : "flex flex-1 flex-col gap-3 px-4 py-4 @3xl/app:px-6"
+            ? "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pt-4 pb-6 @3xl/app:px-6 desk:mx-auto desk:box-border desk:w-full desk:max-w-[720px] desk:self-center desk:px-0!"
+            : "flex flex-1 flex-col gap-3 px-4 py-4 @3xl/app:px-6 desk:mx-auto desk:box-border desk:w-full desk:max-w-[720px] desk:self-center desk:px-0!"
         }
       >
         {pinned ? (
@@ -935,63 +937,65 @@ function Composer({
   return (
     <div
       data-chat-composer=""
-      className="shrink-0 border-t border-border bg-surface px-4 pt-3 pb-3"
+      className="shrink-0 border-t border-border bg-surface px-4 pt-3 pb-3 desk:px-0"
     >
-      {purchase?.message ? (
-        <p role="status" className="mb-2 text-label text-muted">
-          {purchase.message}
-        </p>
-      ) : null}
-      {state === "free_used" ? (
-        <FreeUsedNotice
-          isMember={isMember}
-          loginHref={loginHref}
-          purchase={purchase}
-        />
-      ) : state === "pass_empty" ? (
-        <p className="flex h-12 items-center gap-2 rounded-full border border-border bg-background px-4 text-label text-muted">
-          <Lock size={16} aria-hidden="true" className="shrink-0" />
-          이어지는 질문은 상담권으로 보낼 수 있어요
-        </p>
-      ) : (
-        <form
-          className="flex flex-col gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault();
-            onSend(draft);
-          }}
-        >
-          <div className="flex gap-2">
-            <input
-              aria-label="질문 입력"
-              value={draft}
-              disabled={!asking}
-              placeholder={placeholder}
-              onFocus={() => {
-                if (!isFinePointer()) onFocusChange(true);
-              }}
-              onBlur={() => onFocusChange(false)}
-              onChange={(event) => onDraft(event.target.value)}
-              className={`h-12 min-w-0 flex-1 rounded-full border bg-surface px-4 text-body text-foreground placeholder:text-muted disabled:bg-background disabled:text-muted disabled:opacity-100 ${asking && draft.trim().length > 0 ? "border-brand" : "border-border"}`}
-            />
-            <button
-              type="submit"
-              aria-label="보내기"
-              disabled={!asking || draft.trim().length === 0}
-              className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand text-on-brand disabled:cursor-not-allowed disabled:bg-border disabled:text-muted ${focus}`}
-            >
-              <Send size={20} aria-hidden="true" />
-            </button>
-          </div>
-          {showCount && (state === "ready" || state === "pass_active") ? (
-            <p
-              className={`px-2 text-right text-caption ${draft.length > 300 ? "text-error" : "text-muted"}`}
-            >
-              {draft.length}/300
-            </p>
-          ) : null}
-        </form>
-      )}
+      <div className="contents desk:mx-auto desk:flex desk:w-full desk:max-w-[720px] desk:flex-col">
+        {purchase?.message ? (
+          <p role="status" className="mb-2 text-label text-muted">
+            {purchase.message}
+          </p>
+        ) : null}
+        {state === "free_used" ? (
+          <FreeUsedNotice
+            isMember={isMember}
+            loginHref={loginHref}
+            purchase={purchase}
+          />
+        ) : state === "pass_empty" ? (
+          <p className="flex h-12 items-center gap-2 rounded-full border border-border bg-background px-4 text-label text-muted">
+            <Lock size={16} aria-hidden="true" className="shrink-0" />
+            이어지는 질문은 상담권으로 보낼 수 있어요
+          </p>
+        ) : (
+          <form
+            className="flex flex-col gap-1.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSend(draft);
+            }}
+          >
+            <div className="flex gap-2">
+              <input
+                aria-label="질문 입력"
+                value={draft}
+                disabled={!asking}
+                placeholder={placeholder}
+                onFocus={() => {
+                  if (!isFinePointer()) onFocusChange(true);
+                }}
+                onBlur={() => onFocusChange(false)}
+                onChange={(event) => onDraft(event.target.value)}
+                className={`h-12 min-w-0 flex-1 rounded-full border bg-surface px-4 text-body text-foreground placeholder:text-muted disabled:bg-background disabled:text-muted disabled:opacity-100 ${asking && draft.trim().length > 0 ? "border-brand" : "border-border"}`}
+              />
+              <button
+                type="submit"
+                aria-label="보내기"
+                disabled={!asking || draft.trim().length === 0}
+                className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand text-on-brand disabled:cursor-not-allowed disabled:bg-border disabled:text-muted ${focus}`}
+              >
+                <Send size={20} aria-hidden="true" />
+              </button>
+            </div>
+            {showCount && (state === "ready" || state === "pass_active") ? (
+              <p
+                className={`px-2 text-right text-caption ${draft.length > 300 ? "text-error" : "text-muted"}`}
+              >
+                {draft.length}/300
+              </p>
+            ) : null}
+          </form>
+        )}
+      </div>
     </div>
   );
 }
