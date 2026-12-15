@@ -10,6 +10,7 @@ import {
   hidesPcSiteHeader,
   hidesSharedSiteChrome,
   hidesSiteBottomBar,
+  isAiSajuChatRoomPath,
   isAiSajuPayReturnPath,
 } from "@/lib/site-path";
 
@@ -47,6 +48,8 @@ export function BottomTabsGate({
 
 export function SiteFooterGate() {
   const pathname = usePathname();
-  if (hidesPcSiteHeader(pathname)) return null;
+  if (hidesPcSiteHeader(pathname) || isAiSajuChatRoomPath(pathname)) {
+    return null;
+  }
   return <SiteFooter />;
 }

@@ -105,9 +105,6 @@ html {
 
   [data-site-shell] > main:has([data-pc-wide]) {
     max-width: none;
-  }
-
-  [data-app-shell][data-site-shell]:not(:has([data-ai-saju-tabs])) > main {
     padding-bottom: 0;
   }
 }

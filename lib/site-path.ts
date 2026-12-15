@@ -68,6 +68,29 @@ export function hidesSiteBottomBar(
   return isAiSajuSectionPath(pathname);
 }
 
+// lib/ai-saju/chat/character-key.ts의 CHAT_CHARACTER_KEYS와 같다.
+// 이 파일은 기존 검사가 import 없이 불러서, 키 목록을 여기서 다시 적는다.
+const aiSajuChatRoomKeys = new Set([
+  "mago",
+  "seonnyeo",
+  "todak",
+  "cheongnam",
+  "dosa",
+  "dasibom",
+]);
+
+// 대화방(/ai-saju/chat/상담사)만. 대화 목록과 이용권·기록 화면은 포함하지 않는다.
+export function isAiSajuChatRoomPath(pathname: string | null) {
+  const parts = normalizedPathname(pathname).split("/");
+  return (
+    parts.length === 4 &&
+    parts[0] === "" &&
+    parts[1] === "ai-saju" &&
+    parts[2] === "chat" &&
+    aiSajuChatRoomKeys.has(parts[3] ?? "")
+  );
+}
+
 // 클래스 상세, 결과지, 결제 복귀, 로그인 화면은 넓은 창에서도 PC 헤더를 두지 않는다.
 // 상담사 상세(/consult/[id], 예약 /book 제외)는 여기 포함하지 않는다.
 export function hidesPcSiteHeader(pathname: string | null) {

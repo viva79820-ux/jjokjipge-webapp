@@ -45,7 +45,11 @@ test("data-pc-wide가 있으면 desk에서 본문 제한을 풀고 관리자 틀
   assert.match(layout, /data-site-shell/);
   assert.match(layout, /siteShellClass/);
   assert.match(layout, /siteMainClass/);
-  assert.match(css, /\[data-site-shell\] > main:has\(\[data-pc-wide\]\)/);
+  assert.match(
+    css,
+    /\[data-site-shell\] > main:has\(\[data-pc-wide\]\) \{\n {4}max-width: none;\n {4}padding-bottom: 0;/,
+  );
+  assert.equal(css.includes(":not(:has([data-ai-saju-tabs]))"), false);
   assert.match(admin, /appShellClass/);
   assert.equal(admin.includes("siteShellClass"), false);
   assert.equal(admin.includes("desk:"), false);
@@ -117,8 +121,23 @@ test("PC 푸터 문구는 홈 푸터와 같은 설정 값이다", () => {
   assert.match(footer, /href="\/notices"/);
   assert.match(footer, /href="\/support"/);
   assert.match(footer, /hidden border-t border-border bg-surface desk:block/);
-  assert.match(
-    read("components/site-chrome.tsx"),
-    /hidesPcSiteHeader\(pathname\)/,
-  );
+  const chrome = read("components/site-chrome.tsx");
+  const paths = read("lib/site-path.ts");
+  assert.match(chrome, /hidesPcSiteHeader\(pathname\)/);
+  const footerGate = chrome.slice(chrome.indexOf("function SiteFooterGate"));
+  assert.match(footerGate, /isAiSajuChatRoomPath\(pathname\)/);
+  assert.match(paths, /export function isAiSajuChatRoomPath/);
+  assert.match(paths, /parts\[2\] === "chat"/);
+  assert.match(paths, /parts\.length === 4/);
+  for (const key of [
+    "mago",
+    "seonnyeo",
+    "todak",
+    "cheongnam",
+    "dosa",
+    "dasibom",
+  ]) {
+    assert.match(paths, new RegExp(`"${key}"`));
+  }
+  assert.equal(paths.includes('"/ai-saju/chat"'), false);
 });
