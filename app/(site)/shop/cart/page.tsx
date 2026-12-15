@@ -8,5 +8,12 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <CartView />;
+  return (
+    <div
+      data-pc-wide
+      className="desk:-mx-6 desk:-my-6 desk:w-[calc(100%+3rem)]"
+    >
+      <CartView />
+    </div>
+  );
 }

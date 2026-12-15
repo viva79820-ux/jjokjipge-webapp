@@ -11,6 +11,7 @@ export function ProductPhoto({
   sizes = appContentSizes,
   variant = "square",
   eager = false,
+  className = "",
 }: {
   src: string | null;
   alt: string;
@@ -18,14 +19,16 @@ export function ProductPhoto({
   sizes?: string;
   variant?: "square" | "strip" | "fill";
   eager?: boolean;
+  className?: string;
 }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const frame =
+  const frame = `${
     variant === "strip"
-      ? "relative flex h-[170px] w-full items-center justify-center overflow-hidden bg-brand-soft"
+      ? "relative flex h-[170px] w-full items-center justify-center overflow-hidden bg-brand-soft desk:aspect-square desk:h-auto"
       : variant === "fill"
         ? "relative flex h-full w-full items-center justify-center overflow-hidden bg-brand-soft"
-        : "relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-card bg-brand-soft";
+        : "relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-card bg-brand-soft"
+  }${className ? ` ${className}` : ""}`;
   if (missing)
     return (
       <div

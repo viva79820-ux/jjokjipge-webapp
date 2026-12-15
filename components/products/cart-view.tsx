@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ProductPhoto } from "@/components/products/photo";
@@ -36,11 +37,28 @@ function catalogCovers(source: CartCatalog, items: CartLine[]) {
 
 function CartHeader() {
   return (
-    <div className="space-y-3">
-      <h1 className="text-display font-extrabold">장바구니</h1>
-      <Button href="/shop" variant="secondary">
-        상품 목록
-      </Button>
+    <div>
+      <nav
+        aria-label="현재 위치"
+        className="mb-5 hidden text-label text-muted desk:flex! desk:items-center desk:gap-2"
+      >
+        <Link
+          href="/shop"
+          className="cursor-pointer text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          천사샵
+        </Link>
+        <span aria-hidden="true">›</span>
+        <span className="font-semibold text-foreground">장바구니</span>
+      </nav>
+      <div className="space-y-3">
+        <h1 className="text-display font-extrabold desk:text-[32px] desk:leading-10">
+          장바구니
+        </h1>
+        <Button href="/shop" variant="secondary" className="desk:hidden">
+          상품 목록
+        </Button>
+      </div>
     </div>
   );
 }
@@ -111,22 +129,25 @@ function ProductFields({
   row: Exclude<CartRow, { kind: "unavailable" }>;
 }) {
   return (
-    <>
+    <div className="space-y-3 desk:flex desk:flex-1 desk:items-center desk:gap-5 desk:space-y-0!">
       <ProductPhoto
         src={publicImageUrl(row.image_path)}
         alt={row.image_alt || `${row.name} 사진`}
         missing={!row.image_path}
+        className="desk:size-24 desk:shrink-0 desk:rounded-input"
       />
-      <h2 className="text-subtitle font-bold wrap-anywhere text-foreground">
-        {row.name}
-      </h2>
-      <p className="text-price font-extrabold text-pink">
-        {formatWon(row.price)}
-      </p>
-      {!row.requires_shipping && (
-        <p className="text-caption text-muted">{noShippingProductLabel}</p>
-      )}
-    </>
+      <div className="min-w-0 space-y-3 desk:flex desk:min-w-min desk:flex-1 desk:flex-col desk:gap-1 desk:space-y-0!">
+        <h2 className="text-subtitle font-bold wrap-anywhere text-foreground desk:text-lg desk:leading-[26px]">
+          {row.name}
+        </h2>
+        <p className="text-price font-extrabold text-pink desk:shrink-0 desk:text-[20px] desk:leading-6 desk:whitespace-nowrap">
+          {formatWon(row.price)}
+        </p>
+        {!row.requires_shipping && (
+          <p className="text-caption text-muted">{noShippingProductLabel}</p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -263,7 +284,7 @@ export function CartView() {
     </div>
   );
   return (
-    <section className="space-y-7 wrap-anywhere">
+    <section className="space-y-7 wrap-anywhere desk:mx-auto desk:box-content desk:max-w-[1200px] desk:space-y-5! desk:px-10 desk:pt-6 desk:pb-16">
       <CartHeader />
       {notice ? <p role={noticeAlert ? "alert" : "status"}>{notice}</p> : null}
       {phase === "loading" && <p role="status">{cartMessages.loading}</p>}
@@ -295,12 +316,12 @@ export function CartView() {
         </div>
       )}
       {phase === "ready" && ready && (
-        <div className="space-y-7">
-          <div className="space-y-3">
+        <div className="space-y-7 desk:grid desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+          <div className="space-y-3 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!">
             {ready.rows.map((row) => (
               <article
                 key={row.id}
-                className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+                className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4 desk:flex desk:flex-wrap desk:items-center desk:gap-5 desk:space-y-0! desk:p-5!"
               >
                 {row.kind === "unavailable" ? (
                   <h2 className="text-subtitle font-bold">
@@ -330,48 +351,59 @@ export function CartView() {
             ))}
           </div>
           {ready.rows.some((row) => row.kind !== "available") && (
-            <p className="text-body text-muted">{cartMessages.excluded}</p>
+            <p className="text-body text-muted desk:col-span-8">
+              {cartMessages.excluded}
+            </p>
           )}
           {ready.shippingMode === "mixed" ? (
-            <p role="alert" className="text-body text-error">
+            <p role="alert" className="text-body text-error desk:col-span-8">
               {mixedShippingMessage}
             </p>
           ) : (
-            <div className="space-y-2">
-              <dl className="space-y-2 text-body">
-                <div className="flex justify-between gap-3">
-                  <dt>상품 금액</dt>
-                  <dd>{formatWon(ready.total)}</dd>
-                </div>
-                {ready.shippingMode === "shipping" && (
+            <aside
+              data-pc-cart-summary
+              className="contents desk:sticky desk:top-24 desk:row-start-1 desk:[grid-column:9_/_span_4] desk:flex! desk:flex-col desk:gap-3 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6"
+            >
+              <div className="space-y-2">
+                <dl className="space-y-2 text-body">
                   <div className="flex justify-between gap-3">
-                    <dt>배송비</dt>
-                    <dd>{formatWon(ready.shippingFee)}</dd>
+                    <dt>상품 금액</dt>
+                    <dd>{formatWon(ready.total)}</dd>
                   </div>
+                  {ready.shippingMode === "shipping" && (
+                    <div className="flex justify-between gap-3">
+                      <dt>배송비</dt>
+                      <dd>{formatWon(ready.shippingFee)}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between gap-3 font-bold desk:items-baseline desk:border-t desk:border-border desk:pt-3">
+                    <dt>총 입금액</dt>
+                    <dd className="text-price font-extrabold text-pink desk:text-[24px] desk:leading-8">
+                      {formatWon(ready.payable)}
+                    </dd>
+                  </div>
+                </dl>
+                {ready.shippingMode === "shipping" && (
+                  <p className="text-caption text-muted">
+                    {shopCartDispatchNotice}
+                  </p>
                 )}
-                <div className="flex justify-between gap-3 font-bold">
-                  <dt>총 입금액</dt>
-                  <dd className="text-price font-extrabold text-pink">
-                    {formatWon(ready.payable)}
-                  </dd>
-                </div>
-              </dl>
-              {ready.shippingMode === "shipping" && (
-                <p className="text-caption text-muted">
-                  {shopCartDispatchNotice}
+              </div>
+              {ready.rows.length > 0 &&
+              ready.rows.every((row) => row.kind === "available") ? (
+                <Button
+                  href="/shop/order"
+                  className="mt-7 desk:mt-2! desk:h-13 desk:w-full desk:text-base"
+                >
+                  주문서 작성
+                </Button>
+              ) : (
+                <p className="mt-7 text-body text-muted desk:mt-0">
+                  구매할 수 없는 상품을 정리한 뒤 주문해 주세요.
                 </p>
               )}
-            </div>
+            </aside>
           )}
-          {ready.shippingMode !== "mixed" &&
-            (ready.rows.length > 0 &&
-            ready.rows.every((row) => row.kind === "available") ? (
-              <Button href="/shop/order">주문서 작성</Button>
-            ) : (
-              <p className="text-body text-muted">
-                구매할 수 없는 상품을 정리한 뒤 주문해 주세요.
-              </p>
-            ))}
         </div>
       )}
     </section>

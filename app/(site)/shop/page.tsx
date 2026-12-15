@@ -19,14 +19,19 @@ export const metadata: Metadata = {
 
 export default function Page(props: { searchParams: Promise<ProductQuery> }) {
   return (
-    <div className="space-y-7 wrap-anywhere">
-      <ShopListHeading />
-      <Suspense fallback={<ShopCategoryLinks category="" />}>
-        <ShopCategoryFromQuery searchParams={props.searchParams} />
-      </Suspense>
-      <Suspense fallback={<ShopProductSkeleton />}>
-        <ProductListPage searchParams={props.searchParams} />
-      </Suspense>
+    <div
+      data-pc-wide
+      className="desk:-mx-6 desk:-my-6 desk:w-[calc(100%+3rem)]"
+    >
+      <div className="space-y-7 wrap-anywhere desk:mx-auto desk:box-content desk:max-w-[1200px] desk:space-y-6! desk:px-10 desk:pt-10 desk:pb-16">
+        <ShopListHeading />
+        <Suspense fallback={<ShopCategoryLinks category="" />}>
+          <ShopCategoryFromQuery searchParams={props.searchParams} />
+        </Suspense>
+        <Suspense fallback={<ShopProductSkeleton />}>
+          <ProductListPage searchParams={props.searchParams} />
+        </Suspense>
+      </div>
     </div>
   );
 }

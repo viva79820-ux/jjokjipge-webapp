@@ -579,7 +579,8 @@ test("화면은 담기 합계와 세 가지 안내를 나누고 주문서로 연
     /ShopListHeading/,
   );
   assert.match(list, /grid-cols-2/);
-  assert.match(list, /admin \? "grid gap-3" : "grid grid-cols-2 gap-3"/);
+  assert.match(list, /admin\s*\?\s*"grid gap-3"/);
+  assert.match(list, /"grid grid-cols-2 gap-3/);
   assert.match(list, /!admin &&/);
   assert.equal(list.includes("ProductCartActions"), false);
   assert.match(add, /장바구니 담기/);
