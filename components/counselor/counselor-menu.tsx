@@ -72,7 +72,7 @@ function ProductPicker({
               return (
                 <label
                   key={product.id}
-                  className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-card bg-surface p-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand desk:px-4 desk:py-3.5 ${active ? "border-2 border-brand" : "border border-border"}`}
+                  className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-card bg-surface p-3.5 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand desk:flex-wrap desk:px-4 desk:py-3.5 ${active ? "border-2 border-brand" : "border border-border"}`}
                 >
                   <input
                     type="radio"
@@ -90,7 +90,7 @@ function ProductPicker({
                       <span className="size-2.5 rounded-full bg-brand" />
                     ) : null}
                   </span>
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 desk:min-w-[4.75rem]!">
                     <span className="block text-base font-bold wrap-anywhere">
                       {product.name}
                     </span>
@@ -98,7 +98,7 @@ function ProductPicker({
                   {priceView.offer ? (
                     <PercentPrice offer={priceView.offer} deskInline />
                   ) : (
-                    <span className="shrink-0 text-price font-extrabold text-pink">
+                    <span className="shrink-0 text-price font-extrabold text-pink desk:ml-auto">
                       {priceView.payableLabel}
                     </span>
                   )}

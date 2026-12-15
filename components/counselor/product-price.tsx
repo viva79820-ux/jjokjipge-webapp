@@ -12,7 +12,7 @@ export function PercentPrice({
   const alignClass =
     align === "start" ? "items-start text-left" : "items-end text-right";
   const inline = deskInline
-    ? " desk:flex-row desk:flex-wrap desk:items-center desk:justify-end desk:gap-x-1.5"
+    ? " desk:ml-auto desk:w-max desk:max-w-full desk:flex-row desk:flex-wrap desk:items-center desk:justify-end desk:gap-x-1.5"
     : "";
   return (
     <span className={`flex shrink-0 flex-col ${alignClass}${inline}`}>
