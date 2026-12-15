@@ -77,73 +77,83 @@ async function Detail({ params, searchParams }: Props) {
     },
   ];
   return (
-    <div className="space-y-4">
-      <Button href={back} variant="secondary">
-        주문 목록으로
-      </Button>
-      <h1 className="text-title font-bold">주문 상세</h1>
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="break-all text-subtitle font-bold">{row.order_no}</p>
-        <OrderStatusBadge status={row.status} />
-      </div>
-      <p className="text-sm text-muted">
-        모든 날짜와 시각은 한국 시간(Asia/Seoul) 기준입니다.
-      </p>
-      <section
-        aria-label="주문 상품"
-        className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+    <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+      <div
+        data-admin-desk-main
+        className="space-y-4 desk:col-span-8 desk:col-start-1 desk:row-start-1 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
       >
-        <h2 className="mb-3 text-subtitle font-bold">주문 상품</h2>
-        <ul className="space-y-3">
-          {row.order_items.map((item) => (
-            <li
-              key={item.line_no}
-              className="min-w-0 border-b border-border pb-3 last:border-0 last:pb-0"
+        <Button href={back} variant="secondary" className="desk:self-start">
+          주문 목록으로
+        </Button>
+        <h1 className="text-title font-bold">주문 상세</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <p className="break-all text-subtitle font-bold">{row.order_no}</p>
+          <OrderStatusBadge status={row.status} />
+        </div>
+        <p className="text-sm text-muted">
+          모든 날짜와 시각은 한국 시간(Asia/Seoul) 기준입니다.
+        </p>
+        <section
+          aria-label="주문 상품"
+          className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+        >
+          <h2 className="mb-3 text-subtitle font-bold">주문 상품</h2>
+          <ul className="space-y-3">
+            {row.order_items.map((item) => (
+              <li
+                key={item.line_no}
+                className="min-w-0 border-b border-border pb-3 last:border-0 last:pb-0"
+              >
+                <p className="font-semibold whitespace-pre-wrap wrap-anywhere">
+                  {item.product_name}
+                </p>
+                <p className="mt-1 text-sm text-muted">
+                  {formatWon(item.unit_price)} × {item.quantity}개
+                </p>
+                <p className="mt-1 font-bold">{formatWon(item.line_total)}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+        {row.consultRequest ? (
+          <OrderConsultInfo result={row.consultRequest} />
+        ) : null}
+        <div className="grid gap-3 @3xl/app:grid-cols-2">
+          {groups.map((group) => (
+            <section
+              key={group.title}
+              aria-label={group.title}
+              className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
             >
-              <p className="font-semibold whitespace-pre-wrap wrap-anywhere">
-                {item.product_name}
-              </p>
-              <p className="mt-1 text-sm text-muted">
-                {formatWon(item.unit_price)} × {item.quantity}개
-              </p>
-              <p className="mt-1 font-bold">{formatWon(item.line_total)}</p>
-            </li>
+              <h2 className="mb-3 text-subtitle font-bold">{group.title}</h2>
+              <dl className="space-y-3">
+                {group.fields.map(([label, value]) => (
+                  <div key={label} className="min-w-0">
+                    <dt className="text-sm text-muted">{label}</dt>
+                    <dd className="mt-1 break-all whitespace-pre-wrap">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
           ))}
-        </ul>
-      </section>
-      {row.consultRequest ? (
-        <OrderConsultInfo result={row.consultRequest} />
-      ) : null}
-      <div className="grid gap-3 @3xl/app:grid-cols-2">
-        {groups.map((group) => (
-          <section
-            key={group.title}
-            aria-label={group.title}
-            className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
-          >
-            <h2 className="mb-3 text-subtitle font-bold">{group.title}</h2>
-            <dl className="space-y-3">
-              {group.fields.map(([label, value]) => (
-                <div key={label} className="min-w-0">
-                  <dt className="text-sm text-muted">{label}</dt>
-                  <dd className="mt-1 break-all whitespace-pre-wrap">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        ))}
+        </div>
       </div>
-      <OrderControls
-        id={row.id}
-        version={row.updated_at}
-        status={row.status}
-        requiresShipping={requiresShipping}
-        orderNo={row.order_no}
-        total={row.total}
-        customerName={row.customer_name}
-      />
+      <div
+        data-admin-desk-aside
+        className="desk:sticky desk:top-6 desk:col-span-4 desk:col-start-9 desk:row-start-1 desk:min-w-0 desk:self-start"
+      >
+        <OrderControls
+          id={row.id}
+          version={row.updated_at}
+          status={row.status}
+          requiresShipping={requiresShipping}
+          orderNo={row.order_no}
+          total={row.total}
+          customerName={row.customer_name}
+        />
+      </div>
     </div>
   );
 }

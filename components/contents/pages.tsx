@@ -305,10 +305,70 @@ export async function AdminContentListPage({
       {result.count === 0 && !emptyCatalog && (
         <p role="status">선택한 공개 상태의 콘텐츠가 없습니다.</p>
       )}
+      {result.rows.length > 0 && (
+        <div
+          data-admin-table
+          className="hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+        >
+          <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+            <thead>
+              <tr className="bg-background text-caption font-bold text-muted">
+                <th scope="col" className="px-5 py-3 font-bold">
+                  제목
+                </th>
+                <th scope="col" className="w-32 px-5 py-3 font-bold">
+                  채널
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  공개
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  순서
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.rows.map((row) => {
+                const href = adminEditUrl(row.id, back);
+                return (
+                  <tr
+                    key={row.id}
+                    className="relative border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      <Link
+                        href={href}
+                        aria-label={`${row.title} 편집`}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                      />
+                      {row.title}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {isChannel(row.channel) ? (
+                        <ChannelMark channel={row.channel} />
+                      ) : (
+                        <span className="text-caption text-muted">
+                          채널 확인 필요
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      <Badge>{row.is_published ? "공개" : "비공개"}</Badge>
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      순서 {row.sort_order}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {result.rows.map((row) => (
         <article
           key={row.id}
-          className="min-w-0 space-y-2 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+          className="min-w-0 space-y-2 rounded-card border border-border bg-surface p-3 @3xl/app:p-4 desk:hidden"
         >
           <Link
             href={adminEditUrl(row.id, back)}

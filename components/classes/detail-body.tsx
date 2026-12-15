@@ -56,7 +56,7 @@ function StructuredDetail({
       </dl>
       {content.curriculum.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-title font-bold desk:text-[24px] desk:leading-8">
+          <h2 className="text-title font-bold desk:text-[22px] desk:leading-[30px]">
             커리큘럼
           </h2>
           <ol className="m-0 list-none p-0 desk:grid desk:grid-cols-4 desk:gap-3">
@@ -85,7 +85,7 @@ function StructuredDetail({
       )}
       {content.options.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-title font-bold desk:text-[24px] desk:leading-8">
+          <h2 className="text-title font-bold desk:text-[22px] desk:leading-[30px]">
             선택할 수 있는 과정
           </h2>
           <ul className="m-0 list-none space-y-2 p-0">
@@ -114,7 +114,7 @@ function StructuredDetail({
       )}
       {content.learnings.length > 0 && (
         <section className="space-y-3">
-          <h2 className="text-title font-bold desk:text-[24px] desk:leading-8">
+          <h2 className="text-title font-bold desk:text-[22px] desk:leading-[30px]">
             이런 걸 배워요
           </h2>
           <ul className="m-0 list-none space-y-2 p-0">
@@ -196,7 +196,7 @@ export function ClassDetailBody({ row }: { row: PublicClassDetail }) {
           )}
           {row.video_url && (
             <section className="space-y-3">
-              <h2 className="text-title font-bold desk:text-[24px] desk:leading-8">
+              <h2 className="text-title font-bold desk:text-[22px] desk:leading-[30px]">
                 강의 영상
               </h2>
               <ClassVideoLink url={row.video_url} />

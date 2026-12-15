@@ -30,7 +30,7 @@ const menus = [
 type MenuLink = readonly [label: string, href: string, prefetch?: false];
 
 // Editing names is occasional, so open this screen only when requested.
-const visibleMenus: readonly MenuLink[] = [
+export const visibleMenus: readonly MenuLink[] = [
   ...menus,
   ["AI 상담사 이름", "/admin/saju-characters", false],
 ];
@@ -153,7 +153,7 @@ function MenuLinks({
     <nav
       ref={menuRef}
       aria-label="관리자 메뉴"
-      className="border-b border-border px-4 @3xl/app:px-6"
+      className="border-b border-border px-4 @3xl/app:px-6 desk:hidden"
       onPointerMove={moveTab}
       onPointerCancel={() => {
         press.current = null;

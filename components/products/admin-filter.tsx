@@ -25,7 +25,8 @@ export function ProductAdminFilter({
   return (
     <Form
       action="/admin/shop-products"
-      className="flex flex-wrap gap-2"
+      data-admin-filter-bar
+      className="flex flex-wrap gap-2 desk:grid desk:grid-cols-[minmax(0,1fr)_auto] desk:items-end desk:gap-3 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4"
       onSubmit={(event) => {
         if (lock.current) {
           event.preventDefault();
@@ -40,21 +41,21 @@ export function ProductAdminFilter({
         setTarget(nextSignature);
       }}
     >
-      <label className="text-label font-semibold">
+      <label className="text-label font-semibold desk:min-w-0 desk:text-caption desk:font-bold">
         공개 상태
         <select
           key={status}
           name="status"
           defaultValue={status}
           disabled={pending}
-          className="mt-1 block min-h-11 w-full cursor-pointer rounded-input border border-border bg-surface p-3"
+          className="mt-1 block min-h-11 w-full cursor-pointer rounded-input border border-border bg-surface p-3 desk:mt-0 desk:text-label desk:font-normal"
         >
           <option value="">전체</option>
           <option value="public">공개</option>
           <option value="private">비공개</option>
         </select>
       </label>
-      <div className="flex items-end gap-2">
+      <div className="flex items-end gap-2 desk:shrink-0">
         <Button type="submit" disabled={pending}>
           {pending ? "필터 적용 중…" : "필터 적용"}
         </Button>
@@ -63,7 +64,7 @@ export function ProductAdminFilter({
         </Button>
       </div>
       {pending && (
-        <p role="status" className="w-full text-caption text-muted">
+        <p role="status" className="w-full text-caption text-muted desk:col-span-2">
           필터를 적용하는 중입니다.
         </p>
       )}

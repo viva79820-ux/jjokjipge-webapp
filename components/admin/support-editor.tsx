@@ -217,138 +217,178 @@ export function SupportEditor(props: Props) {
       )}
     </div>
   );
+  const statusLabel =
+    kind === "faqs"
+      ? faq.is_active
+        ? "공개"
+        : "비공개"
+      : inquiry?.status === "answered"
+        ? "답변 완료"
+        : "답변 대기";
   return (
-    <div className="min-w-0 space-y-4 wrap-anywhere">
-      <Button href={returnTo} variant="secondary">
-        목록으로 돌아가기
-      </Button>
-      <h1 className="text-xl font-bold">
-        {kind === "faqs"
-          ? original
-            ? "FAQ 편집"
-            : "FAQ 등록"
-          : `${inquiry?.inquiry_no} · ${inquiry?.status === "answered" ? "답변 완료" : "답변 대기"}`}
-      </h1>
-      {notice && (
-        <p ref={noticeRef} tabIndex={-1} role="status" className="text-brand">
-          {notice}
-        </p>
-      )}
-      {inquiry && (
-        <>
-          <section className="space-y-2 rounded-card border border-border bg-surface p-4">
-            <h2 className="text-lg font-bold">고객 정보</h2>
-            <p>이름: {inquiry.customer_name}</p>
-            <p>이메일: {inquiry.customer_email}</p>
-            <p>휴대폰: {inquiry.customer_phone}</p>
-          </section>
-          <section className="space-y-2 rounded-card border border-border bg-surface p-4">
-            <h2 className="text-lg font-bold">문의 정보</h2>
-            <p>
-              {categoryLabels[inquiry.category]} ·{" "}
-              {formatTime(inquiry.created_at)}
-            </p>
-            {inquiry.reservation_no && (
-              <p>참고용 예약번호: {inquiry.reservation_no}</p>
-            )}
-            <p className="whitespace-pre-wrap">{inquiry.content}</p>
-          </section>
-          <section className="space-y-2 rounded-card border border-border bg-surface p-4">
-            <h2 className="text-lg font-bold">현재 답변</h2>
-            <p className="whitespace-pre-wrap">
-              {inquiry.answer ?? "아직 답변이 등록되지 않았습니다."}
-            </p>
-            {inquiry.answered_at && (
-              <p>답변 시각: {formatTime(inquiry.answered_at)}</p>
-            )}
-          </section>
-        </>
-      )}
-      <form ref={formRef} onSubmit={openSave} noValidate>
-        <fieldset disabled={pending} className="min-w-0 space-y-4">
-          <legend className="mb-3 text-lg font-bold">
+    <div className="min-w-0 wrap-anywhere">
+      <form
+        ref={formRef}
+        onSubmit={openSave}
+        noValidate
+        className="min-w-0 space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!"
+      >
+        <div
+          data-admin-desk-main
+          className="min-w-0 space-y-4 desk:col-span-8 desk:col-start-1 desk:row-start-1 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
+        >
+          <Button
+            href={returnTo}
+            variant="secondary"
+            className="desk:self-start"
+          >
+            목록으로 돌아가기
+          </Button>
+          <h1 className="text-xl font-bold">
             {kind === "faqs"
-              ? "FAQ 내용"
-              : inquiry?.status === "answered"
-                ? "답변 수정"
-                : "답변 등록"}
-          </legend>
-          {kind === "faqs" && (
+              ? original
+                ? "FAQ 편집"
+                : "FAQ 등록"
+              : `${inquiry?.inquiry_no} · ${statusLabel}`}
+          </h1>
+          {notice && (
+            <p
+              ref={noticeRef}
+              tabIndex={-1}
+              role="status"
+              className="text-brand"
+            >
+              {notice}
+            </p>
+          )}
+          {inquiry && (
             <>
-              <div>
-                <label htmlFor={`${fieldPrefix}-category`}>분류</label>
-                <select
-                  id={`${fieldPrefix}-category`}
-                  name="category"
-                  className={inputClass}
-                  value={faq.category}
-                  onChange={(e) => setFaq({ ...faq, category: e.target.value })}
-                  aria-invalid={!!errors.category}
-                  aria-describedby={`${fieldPrefix}-category-error`}
-                >
-                  <option value="">분류 선택</option>
-                  {Object.entries(faqCategories).map(([v, l]) => (
-                    <option key={v} value={v}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-                <p
-                  id={`${fieldPrefix}-category-error`}
-                  role="alert"
-                  className="text-error"
-                >
-                  {errors.category}
+              <section className="space-y-2 rounded-card border border-border bg-surface p-4">
+                <h2 className="text-lg font-bold">고객 정보</h2>
+                <p>이름: {inquiry.customer_name}</p>
+                <p>이메일: {inquiry.customer_email}</p>
+                <p>휴대폰: {inquiry.customer_phone}</p>
+              </section>
+              <section className="space-y-2 rounded-card border border-border bg-surface p-4">
+                <h2 className="text-lg font-bold">문의 정보</h2>
+                <p>
+                  {categoryLabels[inquiry.category]} ·{" "}
+                  {formatTime(inquiry.created_at)}
                 </p>
-              </div>
-              {field("question", "질문", 300)}
-              {field("sort_order", "표시 순서", 10)}
-              <p className="text-sm text-muted">
-                0~2147483647 사이 정수입니다. 작은 값이 먼저 나옵니다.
-              </p>
-              <label className="flex min-h-11 items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={faq.is_active}
-                  onChange={(e) =>
-                    setFaq({ ...faq, is_active: e.target.checked })
-                  }
-                />
-                공개
-              </label>
+                {inquiry.reservation_no && (
+                  <p>참고용 예약번호: {inquiry.reservation_no}</p>
+                )}
+                <p className="whitespace-pre-wrap">{inquiry.content}</p>
+              </section>
+              <section className="space-y-2 rounded-card border border-border bg-surface p-4">
+                <h2 className="text-lg font-bold">현재 답변</h2>
+                <p className="whitespace-pre-wrap">
+                  {inquiry.answer ?? "아직 답변이 등록되지 않았습니다."}
+                </p>
+                {inquiry.answered_at && (
+                  <p>답변 시각: {formatTime(inquiry.answered_at)}</p>
+                )}
+              </section>
             </>
           )}
-          <div>
-            <label htmlFor={`${fieldPrefix}-answer`}>답변</label>
-            <textarea
-              id={`${fieldPrefix}-answer`}
-              name="answer"
-              rows={9}
-              maxLength={5000}
-              className={inputClass}
-              value={kind === "faqs" ? faq.answer : answer}
-              onChange={(e) =>
-                kind === "faqs"
-                  ? setFaq({ ...faq, answer: e.target.value })
-                  : setAnswer(e.target.value)
-              }
-              aria-invalid={!!errors.answer}
-              aria-describedby={`${fieldPrefix}-answer-help ${fieldPrefix}-answer-error`}
-            />
-            <p className="text-right text-sm text-muted">
-              {(kind === "faqs" ? faq.answer : answer).length} / 5000자
+          <fieldset disabled={pending} className="min-w-0 space-y-4">
+            <legend className="mb-3 text-lg font-bold">
+              {kind === "faqs"
+                ? "FAQ 내용"
+                : inquiry?.status === "answered"
+                  ? "답변 수정"
+                  : "답변 등록"}
+            </legend>
+            {kind === "faqs" && (
+              <>
+                <div>
+                  <label htmlFor={`${fieldPrefix}-category`}>분류</label>
+                  <select
+                    id={`${fieldPrefix}-category`}
+                    name="category"
+                    className={inputClass}
+                    value={faq.category}
+                    onChange={(e) =>
+                      setFaq({ ...faq, category: e.target.value })
+                    }
+                    aria-invalid={!!errors.category}
+                    aria-describedby={`${fieldPrefix}-category-error`}
+                  >
+                    <option value="">분류 선택</option>
+                    {Object.entries(faqCategories).map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                  <p
+                    id={`${fieldPrefix}-category-error`}
+                    role="alert"
+                    className="text-error"
+                  >
+                    {errors.category}
+                  </p>
+                </div>
+                {field("question", "질문", 300)}
+                {field("sort_order", "표시 순서", 10)}
+                <p className="text-sm text-muted">
+                  0~2147483647 사이 정수입니다. 작은 값이 먼저 나옵니다.
+                </p>
+                <label className="flex min-h-11 items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={faq.is_active}
+                    onChange={(e) =>
+                      setFaq({ ...faq, is_active: e.target.checked })
+                    }
+                  />
+                  공개
+                </label>
+              </>
+            )}
+            <div>
+              <label htmlFor={`${fieldPrefix}-answer`}>답변</label>
+              <textarea
+                id={`${fieldPrefix}-answer`}
+                name="answer"
+                rows={9}
+                maxLength={5000}
+                className={inputClass}
+                value={kind === "faqs" ? faq.answer : answer}
+                onChange={(e) =>
+                  kind === "faqs"
+                    ? setFaq({ ...faq, answer: e.target.value })
+                    : setAnswer(e.target.value)
+                }
+                aria-invalid={!!errors.answer}
+                aria-describedby={`${fieldPrefix}-answer-help ${fieldPrefix}-answer-error`}
+              />
+              <p className="text-right text-sm text-muted">
+                {(kind === "faqs" ? faq.answer : answer).length} / 5000자
+              </p>
+              <p
+                id={`${fieldPrefix}-answer-error`}
+                role="alert"
+                className="text-error"
+              >
+                {errors.answer}
+              </p>
+            </div>
+            <p id={`${fieldPrefix}-answer-help`} className="text-sm text-muted">
+              고객에게 보이는 내용입니다. 내부 메모·개인정보 등 고객에게
+              보여서는 안 되는 내용을 적지 마세요.
             </p>
-            <p
-              id={`${fieldPrefix}-answer-error`}
-              role="alert"
-              className="text-error"
-            >
-              {errors.answer}
-            </p>
-          </div>
-          <p id={`${fieldPrefix}-answer-help`} className="text-sm text-muted">
-            고객에게 보이는 내용입니다. 내부 메모·개인정보 등 고객에게 보여서는
-            안 되는 내용을 적지 마세요.
+          </fieldset>
+        </div>
+        <div
+          data-admin-desk-aside
+          className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:col-start-9 desk:row-start-1 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
+        >
+          <p className="hidden desk:block">
+            <span className="text-caption font-bold text-muted">상태</span>
+            <span className="mt-1 block text-label font-bold">
+              {statusLabel}
+            </span>
           </p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending}>
@@ -388,7 +428,7 @@ export function SupportEditor(props: Props) {
               {error}
             </p>
           )}
-        </fieldset>
+        </div>
       </form>
       {modal && (
         <Modal
