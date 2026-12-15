@@ -40,7 +40,15 @@ export async function NoticeListPage({
   const back = listUrl(admin, f.page, f.status);
   return (
     <div className="space-y-4 wrap-anywhere">
-      <h1 className="text-xl font-bold">공지사항</h1>
+      <h1
+        className={
+          admin
+            ? "text-xl font-bold"
+            : "text-xl font-bold desk:text-[32px] desk:leading-10 desk:font-extrabold"
+        }
+      >
+        공지사항
+      </h1>
       {admin && <NoticeRefresh />}
       {f.saved && (
         <p role="status" className="text-brand">
@@ -207,7 +215,9 @@ export async function NoticeDetailPage({
   return (
     <>
       <header className="space-y-3 border-b border-border pb-4 @3xl/app:pb-6">
-        <h1 className="text-2xl leading-tight font-extrabold">{row.title}</h1>
+        <h1 className="text-2xl leading-tight font-extrabold desk:text-[32px] desk:leading-10">
+          {row.title}
+        </h1>
         <div className="flex flex-wrap items-center gap-2">
           {row.is_pinned && <Badge>고정</Badge>}
           <p className="text-sm text-muted">
