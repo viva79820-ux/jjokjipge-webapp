@@ -4,7 +4,10 @@ export function ShopProductSkeleton() {
   return (
     <div role="status" data-shop-list-skeleton="">
       <p className="sr-only">상품 목록을 불러오고 있습니다.</p>
-      <div aria-hidden="true" className="grid grid-cols-2 gap-3">
+      <div
+        aria-hidden="true"
+        className="grid grid-cols-2 gap-3 desk:grid-cols-3 desk:gap-6 desk:min-[1280px]:grid-cols-4"
+      >
         {cardKeys.map((key) => (
           <div
             key={key}
@@ -41,17 +44,25 @@ export function ShopDetailSkeleton() {
 
 export function ShopCartSkeleton() {
   return (
-    <section role="status" className="space-y-7 wrap-anywhere">
-      <h1 className="text-display font-extrabold">장바구니</h1>
-      <p className="sr-only">장바구니를 확인하고 있습니다.</p>
-      <div
-        aria-hidden="true"
-        data-shop-cart-skeleton=""
-        className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
-      >
-        <div className="aspect-square w-full rounded-card bg-surface-muted" />
-        <div className="h-6 w-2/3 rounded-full bg-surface-muted" />
-        <div className="h-6 w-2/5 rounded-full bg-surface-muted" />
+    <section
+      role="status"
+      data-pc-wide
+      className="desk:-mx-6 desk:-my-6 desk:w-[calc(100%+3rem)]"
+    >
+      <div className="space-y-7 wrap-anywhere desk:mx-auto desk:box-content desk:max-w-[1200px] desk:space-y-5! desk:px-10 desk:pt-6 desk:pb-16">
+        <h1 className="text-display font-extrabold desk:text-[32px] desk:leading-10">
+          장바구니
+        </h1>
+        <p className="sr-only">장바구니를 확인하고 있습니다.</p>
+        <div
+          aria-hidden="true"
+          data-shop-cart-skeleton=""
+          className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+        >
+          <div className="aspect-square w-full rounded-card bg-surface-muted" />
+          <div className="h-6 w-2/3 rounded-full bg-surface-muted" />
+          <div className="h-6 w-2/5 rounded-full bg-surface-muted" />
+        </div>
       </div>
     </section>
   );

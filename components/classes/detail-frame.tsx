@@ -8,8 +8,8 @@ function syncInquirySpace(frame: HTMLElement) {
     ? Number.parseFloat(getComputedStyle(main).paddingBottom) || 0
     : 0;
   const bar = frame.querySelector<HTMLElement>("[data-class-inquiry]");
-  if (bar && bar.getClientRects().length === 0) return;
-  const barHeight = bar ? bar.getBoundingClientRect().height : 0;
+  const barVisible = !!bar && bar.getClientRects().length > 0;
+  const barHeight = barVisible ? bar.getBoundingClientRect().height : 0;
   const nextMargin = mainPad > 0 ? `-${mainPad}px` : "";
   const nextPad = barHeight > 0 ? `${Math.ceil(barHeight)}px` : "";
   if (frame.style.marginBottom !== nextMargin)
@@ -54,7 +54,12 @@ export function ClassDetailFrame({ children }: { children: ReactNode }) {
     };
   }, []);
   return (
-    <div ref={frameRef} data-class-detail className="min-w-0">
+    <div
+      ref={frameRef}
+      data-class-detail
+      data-pc-wide
+      className="min-w-0 desk:-mx-6 desk:-my-6 desk:w-[calc(100%+3rem)]"
+    >
       {children}
     </div>
   );

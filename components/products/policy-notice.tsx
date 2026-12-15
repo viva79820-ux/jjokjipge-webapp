@@ -14,24 +14,36 @@ export function ShopPolicyNotice({
       aria-label={requiresShipping ? "배송·교환·환불" : "환불 안내"}
       className={
         icon
-          ? "flex gap-2.5 rounded-card border border-border bg-surface p-3.5 text-caption text-muted"
+          ? "flex gap-2.5 rounded-card border border-border bg-surface p-3.5 text-caption text-muted desk:grid desk:grid-cols-2 desk:gap-x-8 desk:gap-y-2 desk:px-6 desk:py-5 desk:text-sm desk:leading-[21px]"
           : "rounded-card border border-border bg-surface px-4 py-3 text-label font-semibold text-foreground"
       }
     >
       {icon ? (
         <Truck
-          className="mt-0.5 shrink-0 text-brand"
+          className="mt-0.5 shrink-0 text-brand desk:hidden"
           size={18}
           aria-hidden="true"
         />
       ) : null}
-      <div className="min-w-0 space-y-2">
+      <div className={`min-w-0 space-y-2 ${icon ? "desk:contents" : ""}`}>
         {requiresShipping ? (
           <>
             {shopShippingLines.map((line) => (
               <p key={line}>{line}</p>
             ))}
-            <p>{shopPolicyNotice}</p>
+            {icon ? (
+              <div className="space-y-2">
+                <p>{shopPolicyNotice}</p>
+                <Link
+                  href="/refund-policy"
+                  className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
+                >
+                  민원·환불 처리방침
+                </Link>
+              </div>
+            ) : (
+              <p>{shopPolicyNotice}</p>
+            )}
           </>
         ) : (
           <>
@@ -46,12 +58,14 @@ export function ShopPolicyNotice({
             </p>
           </>
         )}
-        <Link
-          href="/refund-policy"
-          className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
-        >
-          민원·환불 처리방침
-        </Link>
+        {icon && requiresShipping ? null : (
+          <Link
+            href="/refund-policy"
+            className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
+          >
+            민원·환불 처리방침
+          </Link>
+        )}
       </div>
     </section>
   );

@@ -12,7 +12,7 @@ import {
 } from "@/lib/classes/rules";
 
 const tabClass = (selected: boolean) =>
-  `inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full px-4.5 text-label font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand ${selected ? "bg-brand text-on-brand" : "border border-brand bg-surface text-brand"}`;
+  `inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center rounded-full px-4.5 text-label font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand desk:h-10 desk:min-h-10 desk:px-5 desk:text-[15px] ${selected ? "bg-brand text-on-brand" : "border border-brand bg-surface text-brand desk:border-0! desk:bg-transparent! desk:font-semibold desk:text-foreground"}`;
 
 export function ClassBrowseNavView({
   type,
@@ -28,10 +28,10 @@ export function ClassBrowseNavView({
   const courseCurrent = typeKnown && type === "";
   const videoCurrent = typeKnown && type === "video";
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 desk:contents desk:space-y-0!">
       <nav
         aria-label="클래스 종류"
-        className="flex max-w-full gap-2 overflow-x-auto"
+        className="flex max-w-full gap-2 overflow-x-auto desk:col-start-2 desk:row-start-1 desk:w-max desk:gap-0 desk:self-end desk:justify-self-end desk:overflow-visible desk:rounded-full desk:border desk:border-border desk:bg-surface desk:p-1"
       >
         <Link
           href={classListUrl(false, 1, "", "", field, "")}
@@ -51,7 +51,7 @@ export function ClassBrowseNavView({
       <div
         role="group"
         aria-label="분야"
-        className="flex max-w-full gap-2 overflow-x-auto"
+        className="flex max-w-full gap-2 overflow-x-auto desk:col-start-1 desk:row-start-2 desk:self-center desk:overflow-visible"
       >
         {publicFieldFilters.map((item) => {
           const selected = fieldKnown && field === item.value;
@@ -60,7 +60,7 @@ export function ClassBrowseNavView({
               key={item.label}
               href={classListUrl(false, 1, "", "", item.value, type)}
               variant={selected ? "primary" : "secondary"}
-              className="shrink-0"
+              className={`shrink-0 desk:h-10! desk:min-h-10! desk:px-5 desk:text-[15px] desk:font-semibold! ${selected ? "" : "desk:border-border! desk:text-foreground!"}`}
             >
               {item.label}
             </Button>

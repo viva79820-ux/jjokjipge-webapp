@@ -46,10 +46,10 @@ export function PublicClassCard({
             : content.body || row.description,
         );
   return (
-    <article className="overflow-hidden rounded-card border border-border bg-surface">
+    <article className="overflow-hidden rounded-card border border-border bg-surface desk:flex desk:flex-col">
       <Link
         href={`/class/${row.id}`}
-        className="block min-w-0 cursor-pointer text-foreground"
+        className="block min-w-0 cursor-pointer text-foreground desk:flex desk:h-full desk:flex-col"
       >
         <ClassPoster
           src={poster}
@@ -57,7 +57,7 @@ export function PublicClassCard({
           fit="cover"
           eager={eager}
         />
-        <div className="space-y-2 p-3 @3xl/app:p-4">
+        <div className="space-y-2 p-3 @3xl/app:p-4 desk:flex desk:flex-1 desk:flex-col desk:gap-3 desk:space-y-0! desk:p-6">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex min-h-6 items-center rounded-full bg-brand px-2 text-fine font-bold text-on-brand">
               {fieldLabel(row.field)}
@@ -67,7 +67,7 @@ export function PublicClassCard({
               <span className="text-caption text-muted">{instructors}</span>
             )}
           </div>
-          <h2 className="text-subtitle font-extrabold wrap-anywhere">
+          <h2 className="text-subtitle font-extrabold wrap-anywhere desk:text-[22px] desk:leading-[30px]">
             {row.title}
           </h2>
           {summary && (
@@ -102,11 +102,11 @@ export function PublicClassCard({
               ))}
             </div>
           )}
-          <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="flex items-center justify-between gap-2 border-t border-border pt-3 desk:mt-auto desk:pt-4">
             <span className="text-price font-extrabold text-pink">
               {tuitionLabel(content)}
             </span>
-            <span className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-4 text-label font-bold text-on-brand">
+            <span className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand px-4 text-label font-bold text-on-brand desk:h-11 desk:border desk:border-brand desk:bg-surface desk:px-5 desk:text-[15px] desk:text-brand">
               자세히 보기
             </span>
           </div>

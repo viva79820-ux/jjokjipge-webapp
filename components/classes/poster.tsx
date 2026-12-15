@@ -53,7 +53,7 @@ export function ClassPoster({
         aria-label={
           src ? `${alt} 이미지를 불러오지 못했습니다` : "등록된 포스터 없음"
         }
-        className={`flex items-center justify-center bg-brand-soft ${fit === "cover" ? "h-[210px]" : "min-h-[210px]"}`}
+        className={`flex items-center justify-center bg-brand-soft ${fit === "cover" ? "h-[210px] desk:h-[320px]" : "min-h-[210px]"}`}
       >
         <Image
           src="/images/brand/logo-angel-mark.png"
@@ -85,7 +85,7 @@ export function ClassPoster({
   return (
     <div
       ref={loading ? undefined : observeCard}
-      className="relative h-[210px] overflow-hidden bg-brand-soft"
+      className="relative h-[210px] overflow-hidden bg-brand-soft desk:h-[320px]"
     >
       {loading && (
         <Image
