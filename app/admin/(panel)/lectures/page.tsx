@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { AdminAccessDenied } from "@/components/admin/access-denied";
 import {
@@ -73,7 +74,74 @@ async function LectureModeration({
       ) : lectures.length === 0 ? (
         <p className="mt-5 text-body text-muted">등록된 강의가 없어요.</p>
       ) : (
-        <ul className="mt-5 space-y-3">
+        <>
+          <div
+            data-admin-table
+            className="mt-5 hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+          >
+            <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+              <thead>
+                <tr className="bg-background text-caption font-bold text-muted">
+                  <th scope="col" className="px-5 py-3 font-bold">
+                    제목
+                  </th>
+                  <th scope="col" className="px-5 py-3 font-bold">
+                    선생님
+                  </th>
+                  <th scope="col" className="w-24 px-5 py-3 font-bold">
+                    분야
+                  </th>
+                  <th scope="col" className="w-24 px-5 py-3 font-bold">
+                    공개
+                  </th>
+                  <th scope="col" className="w-40 px-5 py-3 font-bold">
+                    비공개
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {lectures.map((lecture) => (
+                  <tr
+                    key={lecture.id}
+                    className="relative border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      <Link
+                        href={`/admin/lectures/${lecture.id}`}
+                        aria-label={`${lecture.title} 차시 보기`}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                      />
+                      {lecture.title}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle wrap-anywhere">
+                      {lecture.teacherName || "이름 없는 선생님"}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {fieldLabel(lecture.field)}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      <Badge>{lecture.is_published ? "공개" : "비공개"}</Badge>
+                    </td>
+                    <td className="relative z-10 px-5 py-3.5 align-middle">
+                      {lecture.is_published ? (
+                        <form action={unpublishLecture}>
+                          <input type="hidden" name="id" value={lecture.id} />
+                          <Button type="submit" variant="secondary">
+                            비공개로 바꾸기
+                          </Button>
+                        </form>
+                      ) : (
+                        <p className="text-caption text-muted">
+                          이미 비공개예요.
+                        </p>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="mt-5 space-y-3 desk:hidden">
           {lectures.map((lecture) => (
             <li
               key={lecture.id}
@@ -109,7 +177,8 @@ async function LectureModeration({
               )}
             </li>
           ))}
-        </ul>
+          </ul>
+        </>
       )}
     </div>
   );

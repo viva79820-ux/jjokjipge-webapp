@@ -66,8 +66,15 @@ async function TeachersPage({
           {results[result]}
         </p>
       ) : null}
-      <form method="get" className="mt-5 min-w-0">
-        <label htmlFor="teacher-email" className="text-label font-bold">
+      <form
+        method="get"
+        data-admin-filter-bar
+        className="mt-5 min-w-0 desk:grid desk:grid-cols-[minmax(0,1fr)_auto] desk:items-end desk:gap-3 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4"
+      >
+        <label
+          htmlFor="teacher-email"
+          className="text-label font-bold desk:col-start-1 desk:row-start-1 desk:text-caption"
+        >
           회원 이메일
         </label>
         <input
@@ -76,9 +83,9 @@ async function TeachersPage({
           type="email"
           defaultValue={email}
           autoComplete="off"
-          className="mt-1 w-full min-h-11 min-w-0 rounded-input border border-border bg-surface px-3 text-body"
+          className="mt-1 w-full min-h-11 min-w-0 rounded-input border border-border bg-surface px-3 text-body desk:col-start-1 desk:row-start-2"
         />
-        <div className="mt-3">
+        <div className="mt-3 desk:col-start-2 desk:row-start-2 desk:mt-0 desk:shrink-0">
           <Button type="submit">찾기</Button>
         </div>
       </form>
@@ -139,7 +146,66 @@ async function TeachersPage({
       ) : teachers.length === 0 ? (
         <p className="mt-3 text-body text-muted">아직 선생님이 없어요.</p>
       ) : (
-        <ul className="mt-3 space-y-3">
+        <>
+          <div
+            data-admin-table
+            className="mt-3 hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+          >
+            <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+              <thead>
+                <tr className="bg-background text-caption font-bold text-muted">
+                  <th scope="col" className="px-5 py-3 font-bold">
+                    이름
+                  </th>
+                  <th scope="col" className="px-5 py-3 font-bold">
+                    이메일
+                  </th>
+                  <th scope="col" className="w-44 px-5 py-3 font-bold">
+                    권한 부여
+                  </th>
+                  <th scope="col" className="w-32 px-5 py-3 font-bold">
+                    회수
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {teachers.map((teacher) => (
+                  <tr
+                    key={teacher.userId}
+                    className="border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      {teacher.name || "등록된 이름이 없어요."}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle break-all">
+                      {teacher.email}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      권한 부여 {formatGranted(teacher.grantedAt)}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      <form action={revokeTeacher}>
+                        <input
+                          type="hidden"
+                          name="user_id"
+                          value={teacher.userId}
+                        />
+                        <input
+                          type="hidden"
+                          name="email"
+                          value={teacher.email}
+                        />
+                        <Button type="submit" variant="secondary">
+                          권한 회수
+                        </Button>
+                      </form>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <ul className="mt-3 space-y-3 desk:hidden">
           {teachers.map((teacher) => (
             <li
               key={teacher.userId}
@@ -163,7 +229,8 @@ async function TeachersPage({
               </form>
             </li>
           ))}
-        </ul>
+          </ul>
+        </>
       )}
     </div>
   );
