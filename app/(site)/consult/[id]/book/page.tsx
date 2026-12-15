@@ -11,7 +11,11 @@ import { getMember } from "@/lib/member-auth/session";
 import { getAvailabilityCalendar } from "@/lib/reservations/availability";
 import { formatPhone } from "@/lib/reservations/rules";
 import { BookingForm } from "@/components/booking/booking-form";
+import { CounselorPhoto } from "@/components/counselor/photo";
 import { Badge } from "@/components/ui/badge";
+
+const pcWideFrame =
+  "desk:mx-auto desk:box-content desk:max-w-[1200px] desk:px-10!";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -31,7 +35,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 function BookingPending() {
   return (
-    <div className="min-w-0 px-4 pt-3 @3xl/app:px-6">
+    <div
+      data-pc-wide
+      className={`min-w-0 px-4 pt-3 @3xl/app:px-6 ${pcWideFrame}`}
+    >
       <h1 className="text-xl font-bold">전화상담 예약</h1>
       <p role="status" className="mt-3 text-body text-muted">
         예약 가능 시간을 확인하고 있어요.
@@ -57,7 +64,7 @@ async function BookingContent({ params, searchParams }: Props) {
     counselor.products[0];
   if (!product)
     return (
-      <div className="px-4 pt-6 @3xl/app:px-6">
+      <div data-pc-wide className={`px-4 pt-6 @3xl/app:px-6 ${pcWideFrame}`}>
         <h1 className="text-xl font-bold">전화상담 예약</h1>
         <p className="mt-3 wrap-anywhere text-base font-bold">
           {counselorHeading(counselor.name)}
@@ -100,7 +107,7 @@ async function BookingContent({ params, searchParams }: Props) {
     calendar[0];
   if (!selected)
     return (
-      <div className="px-4 py-6 @3xl/app:px-6">
+      <div data-pc-wide className={`px-4 py-6 @3xl/app:px-6 ${pcWideFrame}`}>
         <h1 className="text-xl font-bold">전화상담 예약</h1>
         <p className="mt-3 wrap-anywhere text-base font-bold">
           {counselorHeading(counselor.name)}
@@ -110,28 +117,65 @@ async function BookingContent({ params, searchParams }: Props) {
         </p>
       </div>
     );
+  const heading = counselorHeading(counselor.name);
   return (
-    <div className="min-w-0 space-y-7 px-4 pt-3 @3xl/app:space-y-9 @3xl/app:px-6">
+    <div
+      data-pc-wide
+      className={`min-w-0 space-y-7 px-4 pt-3 @3xl/app:space-y-9 @3xl/app:px-6 ${pcWideFrame} desk:space-y-5! desk:pt-6! desk:pb-16`}
+    >
       <header className="min-w-0">
         <Link
           href={`/consult/${counselor.id}`}
-          className="inline-flex min-h-11 items-center text-sm text-muted"
+          className="inline-flex min-h-11 items-center text-sm text-muted desk:hidden!"
         >
           <ChevronLeft size={18} aria-hidden="true" />
           상담사 정보
         </Link>
-        <h1 className="mt-2 text-xl font-bold">전화상담 예약</h1>
-        <p className="mt-3 wrap-anywhere text-base font-bold">
-          {counselorHeading(counselor.name)}
+        <nav
+          aria-label="현재 위치"
+          className="hidden text-sm text-muted desk:block"
+        >
+          <Link href="/consult" className="cursor-pointer text-muted">
+            전화상담
+          </Link>
+          {" › "}
+          <Link
+            href={`/consult/${counselor.id}`}
+            className="cursor-pointer text-muted"
+          >
+            {heading}
+          </Link>
+          {" › "}
+          <span className="font-semibold text-foreground">예약</span>
+        </nav>
+        <div className="hidden desk:mt-5 desk:flex desk:items-center desk:gap-4">
+          <CounselorPhoto
+            src={counselor.imageUrl}
+            alt=""
+            sizes="56px"
+            className="size-14 shrink-0 rounded-full"
+            imageClassName="object-cover object-top"
+          />
+          <div className="min-w-0">
+            <h1 className="text-[32px] leading-[40px] font-extrabold">
+              전화상담 예약
+            </h1>
+            <p className="wrap-anywhere text-base text-muted">{heading}</p>
+          </div>
+        </div>
+        <h1 className="mt-2 text-xl font-bold desk:hidden">전화상담 예약</h1>
+        <p className="mt-3 wrap-anywhere text-base font-bold desk:hidden">
+          {heading}
         </p>
         {counselor.storeName.trim() && (
-          <Badge icon={Store} className="mt-2 px-3">
+          <Badge icon={Store} className="mt-2 px-3 desk:hidden!">
             {counselor.storeName} 상담사
           </Badge>
         )}
       </header>
       <BookingForm
         counselorSlug={counselor.id}
+        counselorName={heading}
         products={counselor.products}
         calendars={calendars}
         initialProductId={product.id}

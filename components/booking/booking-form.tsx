@@ -41,9 +41,12 @@ type Props = {
   initialProductId: string;
   initialDate: string;
   initialContact?: Pick<ContactValues, "name" | "phone" | "email">;
+  counselorName: string;
 };
 const inputClass =
   "mt-1 min-h-11 w-full rounded-input border bg-surface px-3 text-body";
+const deskCard =
+  "desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6";
 
 export function BookingForm({
   counselorSlug,
@@ -52,6 +55,7 @@ export function BookingForm({
   initialProductId,
   initialDate,
   initialContact,
+  counselorName,
 }: Props) {
   const router = useRouter();
   const [productId, setProductId] = useState(initialProductId);
@@ -216,352 +220,439 @@ export function BookingForm({
     ) : null;
   }
   if (state.success) return <BookingComplete reservation={state.success} />;
-  return (
-    <div className="space-y-7 @3xl/app:space-y-9">
-      <section>
-        <SectionTitle title="상품 선택" />
-        <div className="grid gap-2 @3xl/app:grid-cols-2">
-          {pricedProducts.map((item) => {
-            const priceView = phoneConsultPriceView(counselorSlug, item);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                disabled={pending}
-                onClick={() => selectProduct(item.id)}
-                aria-pressed={item.id === product.id}
-                className={`block min-h-11 min-w-0 rounded-card border bg-surface p-3 text-left @3xl/app:p-4 ${item.id === product.id ? "border-brand" : "border-border"}`}
-              >
-                <span className="block wrap-anywhere font-bold">
-                  {item.name}
-                </span>
-                {priceView.offer ? (
-                  <span className="mt-2 block">
-                    <PercentPrice offer={priceView.offer} align="start" />
-                  </span>
-                ) : (
-                  <span className="mt-2 block">{priceView.payableLabel}</span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-        <p className="mt-3 text-caption text-muted">{phoneConsultTimeNote}</p>
-      </section>
-      <section>
-        <SectionTitle title="날짜 선택" />
-        <DragRow
-          containerClassName="gap-2 pb-2"
-          selectedIndex={calendar.findIndex((day) => day.date === date)}
-        >
-          {calendar.map((day) => (
-            <button
-              key={day.date}
-              type="button"
-              disabled={pending || !day.slots.some((slot) => slot.available)}
-              aria-pressed={day.date === date}
-              onClick={() => selectDate(day.date)}
-              className={`inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm disabled:opacity-40 ${day.date === date ? "bg-brand text-on-brand" : "bg-surface-muted text-muted"}`}
-            >
-              {dateLabel(day.date)}
-            </button>
-          ))}
-        </DragRow>
-      </section>
-      <form
-        action={action}
-        noValidate
-        onSubmit={validateBeforeSubmit}
-        className="space-y-7 @3xl/app:space-y-9"
+  const submitLabel = pending ? "예약 중..." : "예약하기";
+  const whenLabel = `${dateLabel(date)} · ${startsAt ? timeLabel(startsAt) : "시간을 선택해 주세요."}`;
+  function dateButton(day: { date: string; slots: Slot[] }, className: string) {
+    return (
+      <button
+        key={day.date}
+        type="button"
+        disabled={pending || !day.slots.some((slot) => slot.available)}
+        aria-pressed={day.date === date}
+        onClick={() => selectDate(day.date)}
+        className={className}
       >
-        <input type="hidden" name="counselorSlug" value={counselorSlug} />
-        <input type="hidden" name="productId" value={product.id} />
-        <input type="hidden" name="displayedPrice" value={summary.payable} />
-        <input type="hidden" name="startsAt" value={startsAt} />
-        <input type="hidden" name="paymentMethod" value="bank_transfer" />
-        <input
-          ref={openedAtInput}
-          type="hidden"
-          name={openedAtField}
-          defaultValue=""
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed top-0 left-0 -z-10 h-0 w-0 overflow-hidden opacity-0"
+        {dateLabel(day.date)}
+      </button>
+    );
+  }
+  const summaryNotes = (
+    <>
+      <p className="mt-3 text-caption text-muted">
+        예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금 확인
+        후 확정돼요.
+      </p>
+      <p className="mt-3 text-body text-foreground">
+        상담이 시작된 뒤에는 환불되지 않아요. 상담 시작 전 취소는 전액 환불해
+        드려요.
+      </p>
+      <Link
+        href="/refund-policy"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
+      >
+        민원·환불 처리방침
+      </Link>
+    </>
+  );
+  return (
+    <div className="desk:grid desk:grid-cols-12 desk:items-start desk:gap-6">
+      <div className="space-y-7 @3xl/app:space-y-9 desk:col-span-8 desk:min-w-0 desk:space-y-5!">
+        <section className={deskCard}>
+          <SectionTitle title="상품 선택" />
+          <div className="grid gap-2 @3xl/app:grid-cols-2 desk:grid-cols-3! desk:gap-3!">
+            {pricedProducts.map((item) => {
+              const priceView = phoneConsultPriceView(counselorSlug, item);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={pending}
+                  onClick={() => selectProduct(item.id)}
+                  aria-pressed={item.id === product.id}
+                  className={`block min-h-11 min-w-0 rounded-card border bg-surface p-3 text-left @3xl/app:p-4 ${item.id === product.id ? "border-brand desk:border-2!" : "border-border"}`}
+                >
+                  <span className="block wrap-anywhere font-bold">
+                    {item.name}
+                  </span>
+                  {priceView.offer ? (
+                    <span className="mt-2 block">
+                      <PercentPrice offer={priceView.offer} align="start" />
+                    </span>
+                  ) : (
+                    <span className="mt-2 block">{priceView.payableLabel}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-3 text-caption text-muted">{phoneConsultTimeNote}</p>
+        </section>
+        <section className={deskCard}>
+          <SectionTitle title="날짜 선택" />
+          <DragRow
+            className="desk:hidden"
+            containerClassName="gap-2 pb-2"
+            selectedIndex={calendar.findIndex((day) => day.date === date)}
+          >
+            {calendar.map((day) =>
+              dateButton(
+                day,
+                `inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-sm disabled:opacity-40 ${day.date === date ? "bg-brand text-on-brand" : "bg-surface-muted text-muted"}`,
+              ),
+            )}
+          </DragRow>
+          <div className="hidden desk:grid desk:grid-cols-6 desk:gap-2 desk:min-[1280px]:grid-cols-8!">
+            {calendar.map((day) =>
+              dateButton(
+                day,
+                `inline-flex min-h-11 w-full items-center justify-center rounded-full px-2 text-sm font-semibold disabled:opacity-40 ${day.date === date ? "border border-brand bg-brand text-on-brand" : "border border-border bg-surface text-foreground"}`,
+              ),
+            )}
+          </div>
+        </section>
+        <form
+          id="booking-form"
+          action={action}
+          noValidate
+          onSubmit={validateBeforeSubmit}
+          className="space-y-7 @3xl/app:space-y-9 desk:space-y-5!"
         >
-          <label htmlFor="reservation-company-website">
-            웹사이트
-            <input
-              id="reservation-company-website"
-              name={honeypotField}
-              type="text"
-              tabIndex={-1}
-              autoComplete="off"
-              defaultValue=""
-            />
-          </label>
-        </div>
-        <fieldset disabled={pending}>
-          <legend className="mb-3 text-lg font-bold">시간 선택</legend>
-          <div className="grid grid-cols-4 gap-2 @3xl/app:grid-cols-6">
-            {slots.map((slot) => (
-              <button
-                key={slot.startsAt}
-                type="button"
-                disabled={!slot.available}
-                aria-pressed={startsAt === slot.startsAt}
-                onClick={() => {
-                  setStartsAt(slot.startsAt);
+          <input type="hidden" name="counselorSlug" value={counselorSlug} />
+          <input type="hidden" name="productId" value={product.id} />
+          <input type="hidden" name="displayedPrice" value={summary.payable} />
+          <input type="hidden" name="startsAt" value={startsAt} />
+          <input type="hidden" name="paymentMethod" value="bank_transfer" />
+          <input
+            ref={openedAtInput}
+            type="hidden"
+            name={openedAtField}
+            defaultValue=""
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed top-0 left-0 -z-10 h-0 w-0 overflow-hidden opacity-0"
+          >
+            <label htmlFor="reservation-company-website">
+              웹사이트
+              <input
+                id="reservation-company-website"
+                name={honeypotField}
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                defaultValue=""
+              />
+            </label>
+          </div>
+          <fieldset disabled={pending} className={deskCard}>
+            <legend className="mb-3 text-lg font-bold">시간 선택</legend>
+            <div className="grid grid-cols-4 gap-2 @3xl/app:grid-cols-6 desk:grid-cols-6 desk:min-[1280px]:grid-cols-8!">
+              {slots.map((slot) => (
+                <button
+                  key={slot.startsAt}
+                  type="button"
+                  disabled={!slot.available}
+                  aria-pressed={startsAt === slot.startsAt}
+                  onClick={() => {
+                    setStartsAt(slot.startsAt);
+                    setErrors((previous) => ({
+                      ...previous,
+                      startsAt: undefined,
+                    }));
+                  }}
+                  className={`min-h-11 rounded-full border text-sm disabled:opacity-40 desk:rounded-input! desk:font-semibold ${startsAt === slot.startsAt ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
+                >
+                  {timeLabel(slot.startsAt)}
+                </button>
+              ))}
+            </div>
+            {!slots.some((slot) => slot.available) && (
+              <p className="mt-3 text-muted">
+                이 날은 예약 가능한 시간이 없어요.
+              </p>
+            )}
+            {errorFor("startsAt")}
+            {errorFor("productId")}
+            {errorFor("counselorSlug")}
+          </fieldset>
+          <fieldset
+            disabled={pending}
+            className={`space-y-3 ${deskCard} desk:grid desk:grid-cols-3 desk:items-start desk:gap-4 desk:space-y-0!`}
+          >
+            <legend className="mb-3 text-lg font-bold desk:col-span-full">
+              연락처
+            </legend>
+            {(
+              [
+                {
+                  name: "name",
+                  label: "이름",
+                  type: "text",
+                  autoComplete: "name",
+                  inputMode: "text",
+                  maxLength: 30,
+                },
+                {
+                  name: "phone",
+                  label: "휴대폰",
+                  type: "tel",
+                  autoComplete: "tel",
+                  inputMode: "numeric",
+                  maxLength: 13,
+                },
+                {
+                  name: "email",
+                  label: "이메일",
+                  type: "email",
+                  autoComplete: "email",
+                  inputMode: "email",
+                  maxLength: 254,
+                },
+              ] as const
+            ).map((field) => (
+              <div key={field.name}>
+                <label htmlFor={field.name} className="font-medium">
+                  {field.label}
+                </label>
+                {field.name === "phone" ? (
+                  <PhoneInput
+                    id="phone"
+                    name="phone"
+                    required
+                    autoComplete="tel"
+                    inputMode="numeric"
+                    placeholder="010-1234-5678"
+                    value={contact.phone}
+                    onValueChange={(value) => changeContact("phone", value)}
+                    onBlur={() => checkField("phone")}
+                    aria-invalid={!!errors.phone}
+                    aria-describedby={errors.phone ? "phone-error" : undefined}
+                    className={`${inputClass} ${errors.phone ? "border-error" : "border-border"}`}
+                  />
+                ) : (
+                  <input
+                    name={field.name}
+                    type={field.type}
+                    autoComplete={field.autoComplete}
+                    inputMode={field.inputMode}
+                    maxLength={field.maxLength}
+                    id={field.name}
+                    required
+                    value={contact[field.name]}
+                    onChange={(event) =>
+                      changeContact(field.name, event.target.value)
+                    }
+                    onBlur={() => checkField(field.name)}
+                    aria-invalid={!!errors[field.name]}
+                    aria-describedby={
+                      [
+                        field.name === "email" ? "email-help" : "",
+                        errors[field.name] ? `${field.name}-error` : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ") || undefined
+                    }
+                    className={`${inputClass} ${errors[field.name] ? "border-error" : "border-border"}`}
+                  />
+                )}
+                {field.name === "email" && (
+                  <p id="email-help" className="mt-1 text-caption text-muted">
+                    예약 조회에 쓰여요.
+                  </p>
+                )}
+                {errorFor(field.name)}
+              </div>
+            ))}
+          </fieldset>
+          <fieldset disabled={pending} className={deskCard}>
+            <legend className="mb-3 text-lg font-bold">결제 방법</legend>
+            <label className="flex min-h-11 items-center gap-2 rounded-card border border-brand bg-surface p-3">
+              <input type="radio" checked readOnly name="paymentChoice" />
+              무통장입금
+            </label>
+            {errorFor("paymentMethod")}
+            <label className="mt-3 flex min-h-11 items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={sameDepositor}
+                onChange={(event) => {
+                  setSameDepositor(event.target.checked);
                   setErrors((previous) => ({
                     ...previous,
-                    startsAt: undefined,
+                    depositor: undefined,
                   }));
                 }}
-                className={`min-h-11 rounded-full border text-sm disabled:opacity-40 ${startsAt === slot.startsAt ? "border-brand bg-brand text-on-brand" : "border-border bg-surface text-foreground"}`}
-              >
-                {timeLabel(slot.startsAt)}
-              </button>
-            ))}
-          </div>
-          {!slots.some((slot) => slot.available) && (
-            <p className="mt-3 text-muted">
-              이 날은 예약 가능한 시간이 없어요.
-            </p>
-          )}
-          {errorFor("startsAt")}
-          {errorFor("productId")}
-          {errorFor("counselorSlug")}
-        </fieldset>
-        <fieldset disabled={pending} className="space-y-3">
-          <legend className="mb-3 text-lg font-bold">연락처</legend>
-          {(
-            [
-              {
-                name: "name",
-                label: "이름",
-                type: "text",
-                autoComplete: "name",
-                inputMode: "text",
-                maxLength: 30,
-              },
-              {
-                name: "phone",
-                label: "휴대폰",
-                type: "tel",
-                autoComplete: "tel",
-                inputMode: "numeric",
-                maxLength: 13,
-              },
-              {
-                name: "email",
-                label: "이메일",
-                type: "email",
-                autoComplete: "email",
-                inputMode: "email",
-                maxLength: 254,
-              },
-            ] as const
-          ).map((field) => (
-            <div key={field.name}>
-              <label htmlFor={field.name} className="font-medium">
-                {field.label}
-              </label>
-              {field.name === "phone" ? (
-                <PhoneInput
-                  id="phone"
-                  name="phone"
-                  required
-                  autoComplete="tel"
-                  inputMode="numeric"
-                  placeholder="010-1234-5678"
-                  value={contact.phone}
-                  onValueChange={(value) => changeContact("phone", value)}
-                  onBlur={() => checkField("phone")}
-                  aria-invalid={!!errors.phone}
-                  aria-describedby={errors.phone ? "phone-error" : undefined}
-                  className={`${inputClass} ${errors.phone ? "border-error" : "border-border"}`}
-                />
-              ) : (
+              />
+              예약자 이름으로 입금
+            </label>
+            {sameDepositor ? (
+              <input type="hidden" name="depositor" value="" />
+            ) : (
+              <div>
+                <label htmlFor="depositor" className="block font-medium">
+                  입금자명
+                </label>
                 <input
-                  name={field.name}
-                  type={field.type}
-                  autoComplete={field.autoComplete}
-                  inputMode={field.inputMode}
-                  maxLength={field.maxLength}
-                  id={field.name}
-                  required
-                  value={contact[field.name]}
+                  id="depositor"
+                  name="depositor"
+                  maxLength={30}
+                  autoComplete="name"
+                  value={contact.depositor}
                   onChange={(event) =>
-                    changeContact(field.name, event.target.value)
+                    changeContact("depositor", event.target.value)
                   }
-                  onBlur={() => checkField(field.name)}
-                  aria-invalid={!!errors[field.name]}
-                  aria-describedby={
-                    [
-                      field.name === "email" ? "email-help" : "",
-                      errors[field.name] ? `${field.name}-error` : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ") || undefined
-                  }
-                  className={`${inputClass} ${errors[field.name] ? "border-error" : "border-border"}`}
+                  onBlur={() => checkField("depositor")}
+                  className={`${inputClass} ${errors.depositor ? "border-error" : "border-border"}`}
+                  aria-invalid={!!errors.depositor}
+                  aria-describedby={`depositor-help${errors.depositor ? " depositor-error" : ""}`}
                 />
-              )}
-              {field.name === "email" && (
-                <p id="email-help" className="mt-1 text-caption text-muted">
-                  예약 조회에 쓰여요.
+                <p id="depositor-help" className="mt-1 text-caption text-muted">
+                  비우면 예약자 이름으로 처리돼요.
                 </p>
-              )}
-              {errorFor(field.name)}
-            </div>
-          ))}
-        </fieldset>
-        <fieldset disabled={pending}>
-          <legend className="mb-3 text-lg font-bold">결제 방법</legend>
-          <label className="flex min-h-11 items-center gap-2 rounded-card border border-brand bg-surface p-3">
-            <input type="radio" checked readOnly name="paymentChoice" />
-            무통장입금
-          </label>
-          {errorFor("paymentMethod")}
-          <label className="mt-3 flex min-h-11 items-center gap-2 font-medium">
-            <input
-              type="checkbox"
-              checked={sameDepositor}
-              onChange={(event) => {
-                setSameDepositor(event.target.checked);
-                setErrors((previous) => ({
-                  ...previous,
-                  depositor: undefined,
-                }));
-              }}
-            />
-            예약자 이름으로 입금
-          </label>
-          {sameDepositor ? (
-            <input type="hidden" name="depositor" value="" />
-          ) : (
-            <div>
-              <label htmlFor="depositor" className="block font-medium">
-                입금자명
+                {errorFor("depositor")}
+              </div>
+            )}
+          </fieldset>
+          <fieldset disabled={pending} className={`space-y-4 ${deskCard}`}>
+            <legend className="mb-3 text-lg font-bold">안내와 동의</legend>
+            <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
+              <label className="flex min-h-11 items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  name="refundConsent"
+                  aria-invalid={!!errors.refundConsent}
+                  required
+                  checked={consent.refundConsent}
+                  onChange={(event) => toggleConsent(event, "refundConsent")}
+                  aria-describedby={
+                    errors.refundConsent ? "refundConsent-error" : undefined
+                  }
+                />
+                [필수] 환불 규정 확인
               </label>
-              <input
-                id="depositor"
-                name="depositor"
-                maxLength={30}
-                autoComplete="name"
-                value={contact.depositor}
-                onChange={(event) =>
-                  changeContact("depositor", event.target.value)
-                }
-                onBlur={() => checkField("depositor")}
-                className={`${inputClass} ${errors.depositor ? "border-error" : "border-border"}`}
-                aria-invalid={!!errors.depositor}
-                aria-describedby={`depositor-help${errors.depositor ? " depositor-error" : ""}`}
-              />
-              <p id="depositor-help" className="mt-1 text-caption text-muted">
-                비우면 예약자 이름으로 처리돼요.
-              </p>
-              {errorFor("depositor")}
+              <div className="space-y-2 text-caption leading-relaxed text-muted">
+                <p>
+                  상담 시작 전에는 언제든 전액 환불됩니다. 상담이 시작된 뒤에는
+                  환불되지 않습니다. 다만 상담사 사정으로 상담이 제대로
+                  이루어지지 않은 경우에는 전액 환불 또는 재예약해 드립니다.
+                </p>
+                <p>
+                  예약 시간에 상담사가 매장 번호로 전화드립니다. 받지 못하시면
+                  1회 무료로 다시 예약해 드립니다.
+                </p>
+                <p>사주타로 상담은 참고용 해석이며 결과를 보장하지 않습니다.</p>
+              </div>
+              {errorFor("refundConsent")}
             </div>
-          )}
-        </fieldset>
-        <fieldset disabled={pending} className="space-y-4">
-          <legend className="mb-3 text-lg font-bold">안내와 동의</legend>
-          <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
-            <label className="flex min-h-11 items-center gap-2 font-semibold">
-              <input
-                type="checkbox"
-                name="refundConsent"
-                aria-invalid={!!errors.refundConsent}
-                required
-                checked={consent.refundConsent}
-                onChange={(event) => toggleConsent(event, "refundConsent")}
-                aria-describedby={
-                  errors.refundConsent ? "refundConsent-error" : undefined
-                }
-              />
-              [필수] 환불 규정 확인
-            </label>
-            <div className="space-y-2 text-caption leading-relaxed text-muted">
-              <p>
-                상담 시작 전에는 언제든 전액 환불됩니다. 상담이 시작된 뒤에는
-                환불되지 않습니다. 다만 상담사 사정으로 상담이 제대로 이루어지지
-                않은 경우에는 전액 환불 또는 재예약해 드립니다.
+            <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
+              <label className="flex min-h-11 items-center gap-2 font-semibold">
+                <input
+                  type="checkbox"
+                  name="privacyConsent"
+                  aria-invalid={!!errors.privacyConsent}
+                  required
+                  checked={consent.privacyConsent}
+                  onChange={(event) => toggleConsent(event, "privacyConsent")}
+                  aria-describedby={
+                    errors.privacyConsent ? "privacyConsent-error" : undefined
+                  }
+                />
+                [필수] 개인정보 수집이용
+              </label>
+              <p className="text-caption leading-relaxed text-muted">
+                수집 항목: 이름, 휴대폰 번호, 이메일 / 목적: 상담 예약과 연락,
+                예약 조회 / 보관 기간: 전자상거래법에 따라 5년
               </p>
-              <p>
-                예약 시간에 상담사가 매장 번호로 전화드립니다. 받지 못하시면 1회
-                무료로 다시 예약해 드립니다.
-              </p>
-              <p>사주타로 상담은 참고용 해석이며 결과를 보장하지 않습니다.</p>
+              {errorFor("privacyConsent")}
             </div>
-            {errorFor("refundConsent")}
-          </div>
-          <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
-            <label className="flex min-h-11 items-center gap-2 font-semibold">
-              <input
-                type="checkbox"
-                name="privacyConsent"
-                aria-invalid={!!errors.privacyConsent}
-                required
-                checked={consent.privacyConsent}
-                onChange={(event) => toggleConsent(event, "privacyConsent")}
-                aria-describedby={
-                  errors.privacyConsent ? "privacyConsent-error" : undefined
-                }
-              />
-              [필수] 개인정보 수집이용
-            </label>
-            <p className="text-caption leading-relaxed text-muted">
-              수집 항목: 이름, 휴대폰 번호, 이메일 / 목적: 상담 예약과 연락,
-              예약 조회 / 보관 기간: 전자상거래법에 따라 5년
+          </fieldset>
+          <section className="rounded-card bg-brand-soft p-3 @3xl/app:p-4 desk:hidden">
+            <SectionTitle title="예약 요약" />
+            <p className="font-semibold">{product.name}</p>
+            <p className="mt-1">{whenLabel}</p>
+            {summary.offer ? (
+              <p className="mt-1 text-caption text-muted">
+                <span className="line-through">
+                  {won(summary.offer.listPrice)}
+                </span>
+                {` ${summary.offer.percent}% 할인`}
+              </p>
+            ) : null}
+            <p className="mt-1 font-bold">{summary.payableLabel}</p>
+            <p className="mt-3 text-caption text-muted">
+              예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금
+              확인 후 확정돼요.
             </p>
-            {errorFor("privacyConsent")}
-          </div>
-        </fieldset>
-        <section className="rounded-card bg-brand-soft p-3 @3xl/app:p-4">
-          <SectionTitle title="예약 요약" />
-          <p className="font-semibold">{product.name}</p>
-          <p className="mt-1">
-            {dateLabel(date)} ·{" "}
-            {startsAt ? timeLabel(startsAt) : "시간을 선택해 주세요."}
-          </p>
-          {summary.offer ? (
-            <p className="mt-1 text-caption text-muted">
-              <span className="line-through">
-                {won(summary.offer.listPrice)}
-              </span>
-              {` ${summary.offer.percent}% 할인`}
+            <p className="mt-3 text-body text-foreground">
+              상담이 시작된 뒤에는 환불되지 않아요. 상담 시작 전 취소는 전액
+              환불해 드려요.
             </p>
-          ) : null}
-          <p className="mt-1 font-bold">{summary.payableLabel}</p>
-          <p className="mt-3 text-caption text-muted">
-            예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금
-            확인 후 확정돼요.
+            <Link
+              href="/refund-policy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
+            >
+              민원·환불 처리방침
+            </Link>
+            <Button
+              type="submit"
+              disabled={!startsAt || pending}
+              className="mt-3 w-full disabled:opacity-50 desk:hidden!"
+            >
+              {submitLabel}
+            </Button>
+            <p role="alert" className="mt-2 font-semibold text-brand">
+              {state.message}
+            </p>
+          </section>
+        </form>
+      </div>
+      <aside className="hidden desk:sticky desk:top-[96px] desk:col-span-4 desk:flex desk:flex-col desk:gap-3 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6">
+        <SectionTitle title="예약 요약" />
+        <div className="flex items-start justify-between gap-3 text-body">
+          <span className="text-muted">상담사</span>
+          <span className="min-w-0 text-right font-semibold">
+            {counselorName}
+          </span>
+        </div>
+        <div className="flex items-start justify-between gap-3 text-body">
+          <span className="text-muted">상품</span>
+          <span className="min-w-0 text-right font-semibold">
+            {product.name}
+          </span>
+        </div>
+        <div className="flex items-start justify-between gap-3 text-body">
+          <span className="shrink-0 text-muted">일시</span>
+          <span className="min-w-0 text-right font-semibold">{whenLabel}</span>
+        </div>
+        {summary.offer ? (
+          <p className="text-caption text-muted">
+            <span className="line-through">{won(summary.offer.listPrice)}</span>
+            {` ${summary.offer.percent}% 할인`}
           </p>
-          <p className="mt-3 text-body text-foreground">
-            상담이 시작된 뒤에는 환불되지 않아요. 상담 시작 전 취소는 전액
-            환불해 드려요.
-          </p>
-          <Link
-            href="/refund-policy"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 cursor-pointer items-center font-bold text-brand underline underline-offset-2"
-          >
-            민원·환불 처리방침
-          </Link>
-          <Button
-            type="submit"
-            disabled={!startsAt || pending}
-            className="mt-3 w-full disabled:opacity-50"
-          >
-            {pending ? "예약 중..." : "예약하기"}
-          </Button>
-          <p role="alert" className="mt-2 font-semibold text-brand">
-            {state.message}
-          </p>
-        </section>
-      </form>
+        ) : null}
+        <div className="flex items-baseline justify-between gap-3 border-t border-border pt-3">
+          <span className="text-body font-bold">결제 금액</span>
+          <span className="text-[24px] leading-8 font-extrabold text-pink">
+            {summary.payableLabel}
+          </span>
+        </div>
+        {summaryNotes}
+        <Button
+          type="submit"
+          form="booking-form"
+          disabled={!startsAt || pending}
+          className="mt-2 h-[52px] w-full text-base! disabled:opacity-50"
+        >
+          {submitLabel}
+        </Button>
+        <p role="alert" className="font-semibold text-brand">
+          {state.message}
+        </p>
+      </aside>
     </div>
   );
 }
