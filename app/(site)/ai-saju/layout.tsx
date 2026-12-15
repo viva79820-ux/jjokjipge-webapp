@@ -11,10 +11,10 @@ export default function AiSajuLayout({
   if (!isAiSajuEnabled()) return children;
   return (
     <div data-ai-saju-shell>
-      {children}
       <Suspense fallback={null}>
         <AiSajuTabGate />
       </Suspense>
+      {children}
     </div>
   );
 }

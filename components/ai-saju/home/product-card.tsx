@@ -28,12 +28,14 @@ const productAvatarSizes = [
 function TocList({
   items,
   className,
+  wide = false,
 }: {
   items: readonly string[];
   className: string;
+  wide?: boolean;
 }) {
   return (
-    <ol className={className}>
+    <ol className={className} data-ai-saju-toc={wide ? "" : undefined}>
       {items.map((item, index) => (
         <li key={`${index}-${item}`} className="flex items-center gap-2">
           <Lock size={15} aria-hidden="true" className="shrink-0 text-muted" />
@@ -163,7 +165,8 @@ export async function ProductCard({
       {product.toc.length > 0 ? (
         <TocList
           items={product.toc}
-          className="hidden list-none flex-col gap-1.5 border-t border-border p-0 pt-3 text-body pc:flex"
+          wide
+          className="hidden list-none flex-col gap-1.5 border-t border-border p-0 pt-3 text-body pc:flex desk:grid desk:grid-cols-2 desk:gap-x-4 desk:gap-y-2.5"
         />
       ) : null}
       <div className="hidden items-center gap-3 border-t border-border pt-3 pc:flex">

@@ -4,7 +4,10 @@ import { ChevronRight } from "lucide-react";
 import { introOnlyCharacters } from "@/components/ai-saju/characters/intro-only-characters";
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
-import { aiSajuCharacterByKey } from "@/components/ai-saju/shell/characters";
+import {
+  aiSajuCharacterByKey,
+  characterImageSrc,
+} from "@/components/ai-saju/shell/characters";
 import type { SajuCharacterKey } from "@/lib/ai-saju/character-names";
 import type { TarotProduct } from "@/lib/ai-saju/tarot-products";
 import { sharpPhotoSizes } from "@/lib/images";
@@ -19,6 +22,11 @@ const counselors = [
   aiSajuCharacterByKey.todak,
   { key: "dasibom", ...introOnlyCharacters.dasibom },
 ] as const;
+
+function directoryImageSrc(counselor: (typeof counselors)[number]) {
+  if ("portrait" in counselor) return counselor.portrait;
+  return characterImageSrc(counselor.key, "square");
+}
 
 export function CounselorDirectory({
   characterNames,
@@ -35,33 +43,49 @@ export function CounselorDirectory({
       >
         AI 상담사 둘러보기
       </h2>
-      <ul className="grid gap-2 @3xl/app:grid-cols-2">
+      <ul
+        data-ai-counselor-grid=""
+        className="grid gap-2 @3xl/app:grid-cols-2 desk:grid-cols-4 desk:gap-6 desk:min-[1280px]:grid-cols-5"
+      >
         {counselors.map((counselor) => {
           const tarotProduct = tarotProducts[counselor.key];
+          const imageAlt = `${characterNames[counselor.key]} 이미지`;
           return (
             <li key={counselor.key} className="min-w-0">
               <Link
                 href={`/ai-saju/characters/${counselor.key}`}
+                data-ai-counselor-card=""
                 className="flex min-h-11 cursor-pointer items-center gap-3 rounded-card border border-border bg-surface p-3 hover:border-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
-                {"portrait" in counselor ? (
-                  <Image
-                    src={counselor.portrait}
-                    alt={`${characterNames[counselor.key]} 이미지`}
-                    width={48}
-                    height={48}
-                    sizes={directoryAvatarSizes}
-                    className="size-12 shrink-0 rounded-full bg-brand-soft object-cover object-top"
-                  />
-                ) : (
-                  <CharacterAvatar
-                    characterKey={counselor.key}
-                    characterName={characterNames[counselor.key]}
-                    size={48}
-                    sizes={directoryAvatarSizes}
-                  />
-                )}
-                <div className="min-w-0 flex-1">
+                <span data-counselor-row="" className="contents">
+                  {"portrait" in counselor ? (
+                    <Image
+                      src={counselor.portrait}
+                      alt={imageAlt}
+                      width={48}
+                      height={48}
+                      sizes={directoryAvatarSizes}
+                      className="size-12 shrink-0 rounded-full bg-brand-soft object-cover object-top"
+                    />
+                  ) : (
+                    <CharacterAvatar
+                      characterKey={counselor.key}
+                      characterName={characterNames[counselor.key]}
+                      size={48}
+                      sizes={directoryAvatarSizes}
+                    />
+                  )}
+                </span>
+                <Image
+                  data-counselor-portrait=""
+                  src={directoryImageSrc(counselor)}
+                  alt={imageAlt}
+                  width={480}
+                  height={600}
+                  sizes="240px"
+                  className="hidden w-full object-cover object-top"
+                />
+                <div data-counselor-copy="" className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span className="min-w-0 text-label font-bold wrap-anywhere">
                       {characterNames[counselor.key]}
@@ -80,11 +104,13 @@ export function CounselorDirectory({
                     </p>
                   ) : null}
                 </div>
-                <ChevronRight
-                  size={18}
-                  aria-hidden="true"
-                  className="shrink-0 text-muted"
-                />
+                <span data-counselor-chevron="" className="contents">
+                  <ChevronRight
+                    size={18}
+                    aria-hidden="true"
+                    className="shrink-0 text-muted"
+                  />
+                </span>
               </Link>
             </li>
           );
