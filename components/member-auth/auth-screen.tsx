@@ -15,7 +15,7 @@ export function AuthScreenHeader({
   return (
     <header
       data-auth-header
-      className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-surface px-2"
+      className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-border bg-surface px-2 desk:hidden"
     >
       <Link
         href={backHref}

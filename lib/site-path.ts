@@ -91,15 +91,10 @@ export function isAiSajuChatRoomPath(pathname: string | null) {
   );
 }
 
-// 클래스 상세, 결과지, 결제 복귀, 로그인 화면은 넓은 창에서도 PC 헤더를 두지 않는다.
-// 상담사 상세(/consult/[id], 예약 /book 제외)는 여기 포함하지 않는다.
+// 결제 복귀만 넓은 창에서도 PC 헤더를 두지 않는다.
+// 클래스 상세, 결과지, 로그인 화면은 desk에서 PC 헤더를 쓴다.
 export function hidesPcSiteHeader(pathname: string | null) {
-  return (
-    isClassDetailPath(pathname) ||
-    isAiSajuReportPath(pathname) ||
-    isAiSajuPayReturnPath(pathname) ||
-    hidesMemberAuthSiteHeader(pathname)
-  );
+  return isAiSajuPayReturnPath(pathname);
 }
 
 export function hidesMemberAuthSiteHeader(pathname: string | null) {
