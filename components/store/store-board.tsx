@@ -93,40 +93,45 @@ export function StoreBoard({ entries }: { entries: StoreEntry[] }) {
 
   return (
     <>
-      <p data-store-guide className="text-body text-muted">
+      <p data-store-guide className="text-body text-muted desk:text-sm">
         {guide}
       </p>
-      <ul
-        data-store-list
-        className="grid min-w-0 grid-cols-1 gap-4 @3xl/app:grid-cols-2"
-      >
-        {entries.map((entry) => (
-          <li key={entry.store.id} className="min-w-0">
-            <StoreCard
-              store={entry.store}
-              staff={entry.staff}
-              selected={selected?.store.id === entry.store.id}
+      <div className="flex flex-col gap-4 desk:grid! desk:grid-cols-12 desk:items-start desk:gap-6">
+        <ul
+          data-store-list
+          className="grid min-w-0 grid-cols-1 gap-4 @3xl/app:grid-cols-2 desk:col-span-5 desk:grid-cols-1! desk:gap-4"
+        >
+          {entries.map((entry) => (
+            <li key={entry.store.id} className="min-w-0">
+              <StoreCard
+                store={entry.store}
+                staff={entry.staff}
+                selected={selected?.store.id === entry.store.id}
+                onSelect={selectStore}
+              />
+            </li>
+          ))}
+        </ul>
+        <section
+          id="store-detail"
+          className="flex min-w-0 flex-col gap-4 desk:sticky desk:top-24 desk:col-span-7 desk:self-start"
+        >
+          {selected ? (
+            <div
+              id={`store-${selected.store.id}`}
+              className="flex scroll-mt-site-header flex-col gap-4 desk:gap-4 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6"
+            >
+              <SelectedStore entry={selected} />
+            </div>
+          ) : (
+            <StoreChoicePrompt
+              entries={entries}
+              invalid={selection.invalid}
               onSelect={selectStore}
             />
-          </li>
-        ))}
-      </ul>
-      <section id="store-detail" className="flex min-w-0 flex-col gap-4">
-        {selected ? (
-          <div
-            id={`store-${selected.store.id}`}
-            className="flex scroll-mt-site-header flex-col gap-4"
-          >
-            <SelectedStore entry={selected} />
-          </div>
-        ) : (
-          <StoreChoicePrompt
-            entries={entries}
-            invalid={selection.invalid}
-            onSelect={selectStore}
-          />
-        )}
-      </section>
+          )}
+        </section>
+      </div>
     </>
   );
 }
@@ -136,8 +141,10 @@ function SelectedStore({ entry }: { entry: StoreEntry }) {
   return (
     <>
       <div data-selected-store={entry.store.id} className="flex flex-col gap-1">
-        <h2 className="text-title font-bold">선택한 매장</h2>
-        <p className="text-subtitle font-bold wrap-anywhere">
+        <h2 className="text-title font-bold desk:text-fine desk:font-bold desk:text-brand">
+          선택한 매장
+        </h2>
+        <p className="text-subtitle font-bold wrap-anywhere desk:text-[22px] desk:leading-[30px] desk:font-extrabold">
           {entry.store.name}
         </p>
         {entry.store.address ? (
@@ -150,7 +157,10 @@ function SelectedStore({ entry }: { entry: StoreEntry }) {
         aria-labelledby="store-interior-title"
         className="flex min-w-0 flex-col gap-2.5"
       >
-        <h2 id="store-interior-title" className="text-title font-bold">
+        <h2
+          id="store-interior-title"
+          className="text-title font-bold desk:text-base desk:leading-6"
+        >
           매장 내부 참고 사진
         </h2>
         <p className="text-caption text-muted">{visit.note}</p>

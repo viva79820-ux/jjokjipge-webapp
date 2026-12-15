@@ -3,7 +3,10 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const read = (path) =>
-  readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
 
 function between(source, start, end) {
   const from = source.indexOf(start);
@@ -46,7 +49,7 @@ test("store page keeps the title outside the list skeleton", () => {
   assert.match(page, /fallback=\{<StoreListSkeleton/);
   assert.match(
     frame,
-    /<h1 className="text-display font-extrabold">매장상담<\/h1>/,
+    /<h1 className="text-display font-extrabold[^"]*">\s*매장상담\s*<\/h1>/,
   );
   assert.match(frame, /bg-surface-muted/);
   assert.equal(frame.includes("원"), false);

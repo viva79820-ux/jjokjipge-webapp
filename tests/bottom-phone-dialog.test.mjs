@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
 function load(file, adapters = {}) {
@@ -65,5 +66,7 @@ test("하단 전화하기는 모달을 열고 전화 연결에서만 대표번�
   assert.match(bottom, /href: "\/category"/);
   assert.match(bottom, /href: "\/booking\/lookup"/);
   assert.match(store, /href=\{storeTelHref\(store\.phone\)\}/);
-  assert.equal(store.includes("Modal"), false);
+  assert.match(store, /pc:hidden/);
+  assert.match(store, /전화 연결/);
+  assert.match(store, /PC에서는 휴대폰으로 위 번호에 전화해 주세요\./);
 });

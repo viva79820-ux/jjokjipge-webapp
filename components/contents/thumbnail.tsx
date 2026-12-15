@@ -120,7 +120,7 @@ export function ContentThumbnail({
       <span
         role="img"
         aria-label={label}
-        className="flex h-21 w-28 shrink-0 items-center justify-center rounded-input bg-brand-soft"
+        className="flex h-21 w-28 shrink-0 items-center justify-center rounded-input bg-brand-soft desk:h-[120px] desk:w-40"
       >
         <Image
           unoptimized
@@ -135,7 +135,7 @@ export function ContentThumbnail({
   return (
     <span
       ref={frame}
-      className="relative h-21 w-28 shrink-0 overflow-hidden rounded-input bg-brand-soft"
+      className="relative h-21 w-28 shrink-0 overflow-hidden rounded-input bg-brand-soft desk:h-[120px] desk:w-40"
     >
       {external ? (
         deferred ? null : (
