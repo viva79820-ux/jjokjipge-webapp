@@ -117,7 +117,7 @@ function HomeBannerSlides({ counselors }: { counselors: Counselor[] }) {
                     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
                       <p
                         data-home-banner-name
-                        className="min-w-0 text-display font-extrabold wrap-anywhere text-on-brand"
+                        className="min-w-0 text-display font-extrabold wrap-anywhere text-on-brand desk:text-[32px] desk:leading-10"
                       >
                         <CounselorName
                           name={counselor.name}
@@ -142,7 +142,7 @@ function HomeBannerSlides({ counselors }: { counselors: Counselor[] }) {
                       href={`/consult/${counselor.id}`}
                       draggable={false}
                       data-home-banner-reserve={counselor.id}
-                      className={`mt-1.5 inline-flex min-h-11 w-fit max-w-full items-center gap-1 rounded-full bg-surface px-3.5 text-label font-extrabold text-brand ${focus}`}
+                      className={`mt-1.5 inline-flex min-h-11 w-fit max-w-full items-center gap-1 rounded-full bg-surface px-3.5 text-label font-extrabold text-brand desk:h-12 desk:min-h-12 ${focus}`}
                     >
                       {counselor.products.length
                         ? "상담 예약하기"

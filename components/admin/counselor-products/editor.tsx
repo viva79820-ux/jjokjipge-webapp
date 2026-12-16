@@ -271,106 +271,128 @@ export function ProductEditor({
           disabled={busy || uncertain || (!initial && !draftId)}
           className="min-w-0 space-y-4"
         >
-          <div>
-            <label htmlFor={`${prefix}-name`}>상품명</label>
-            <input
-              id={`${prefix}-name`}
-              name="name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={`${prefix}-name-error`}
-            />
-            <p id={`${prefix}-name-error`} role="alert" className="text-error">
-              {errors.name}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-minutes`}>상담 시간(분)</label>
-            <input
-              id={`${prefix}-minutes`}
-              name="minutes"
-              inputMode="numeric"
-              value={minutes}
-              onChange={(event) => setMinutes(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.minutes)}
-              aria-describedby={`${prefix}-minutes-error`}
-            />
-            <p className="text-sm text-muted">
-              분 단위의 양의 정수입니다. 30분 배수로 제한하지 않습니다.
-            </p>
-            <p
-              id={`${prefix}-minutes-error`}
-              role="alert"
-              className="text-error"
+          <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+            <div
+              data-editor-body
+              className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
             >
-              {errors.minutes}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-price`}>가격(원)</label>
-            <input
-              id={`${prefix}-price`}
-              name="price"
-              inputMode="numeric"
-              value={price}
-              onChange={(event) => setPrice(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.price)}
-              aria-describedby={`${prefix}-price-error`}
-            />
-            <p className="text-sm text-muted">0원도 저장할 수 있습니다.</p>
-            <p id={`${prefix}-price-error`} role="alert" className="text-error">
-              {errors.price}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-sort_order`}>정렬 순서</label>
-            <input
-              id={`${prefix}-sort_order`}
-              name="sort_order"
-              inputMode="numeric"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.sort_order)}
-              aria-describedby={`${prefix}-sort_order-error`}
-            />
-            <p className="text-sm text-muted">
-              작은 수가 앞에 옵니다. 비어 있으면 저장되지 않고, 새 상품의 처음
-              값은 0입니다.
-            </p>
-            <p
-              id={`${prefix}-sort_order-error`}
-              role="alert"
-              className="text-error"
-            >
-              {errors.sort_order}
-            </p>
-          </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={active}
-              onChange={(event) => setActive(event.target.checked)}
-            />
-            공개
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">저장 전 확인</Button>
-            {conflict && (
-              <div ref={reloadRef}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setModal("reload")}
+              <div>
+                <label htmlFor={`${prefix}-name`}>상품명</label>
+                <input
+                  id={`${prefix}-name`}
+                  name="name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.name)}
+                  aria-describedby={`${prefix}-name-error`}
+                />
+                <p
+                  id={`${prefix}-name-error`}
+                  role="alert"
+                  className="text-error"
                 >
-                  최신 내용 다시 불러오기
-                </Button>
+                  {errors.name}
+                </p>
               </div>
-            )}
+              <div>
+                <label htmlFor={`${prefix}-minutes`}>상담 시간(분)</label>
+                <input
+                  id={`${prefix}-minutes`}
+                  name="minutes"
+                  inputMode="numeric"
+                  value={minutes}
+                  onChange={(event) => setMinutes(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.minutes)}
+                  aria-describedby={`${prefix}-minutes-error`}
+                />
+                <p className="text-sm text-muted">
+                  분 단위의 양의 정수입니다. 30분 배수로 제한하지 않습니다.
+                </p>
+                <p
+                  id={`${prefix}-minutes-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.minutes}
+                </p>
+              </div>
+              <div>
+                <label htmlFor={`${prefix}-price`}>가격(원)</label>
+                <input
+                  id={`${prefix}-price`}
+                  name="price"
+                  inputMode="numeric"
+                  value={price}
+                  onChange={(event) => setPrice(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.price)}
+                  aria-describedby={`${prefix}-price-error`}
+                />
+                <p className="text-sm text-muted">0원도 저장할 수 있습니다.</p>
+                <p
+                  id={`${prefix}-price-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.price}
+                </p>
+              </div>
+            </div>
+            <aside
+              data-editor-settings
+              className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
+            >
+              <div>
+                <label htmlFor={`${prefix}-sort_order`}>정렬 순서</label>
+                <input
+                  id={`${prefix}-sort_order`}
+                  name="sort_order"
+                  inputMode="numeric"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.sort_order)}
+                  aria-describedby={`${prefix}-sort_order-error`}
+                />
+                <p className="text-sm text-muted">
+                  작은 수가 앞에 옵니다. 비어 있으면 저장되지 않고, 새 상품의
+                  처음 값은 0입니다.
+                </p>
+                <p
+                  id={`${prefix}-sort_order-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.sort_order}
+                </p>
+              </div>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(event) => setActive(event.target.checked)}
+                />
+                공개
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" className="desk:w-full">
+                  저장 전 확인
+                </Button>
+                {conflict && (
+                  <div ref={reloadRef}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setModal("reload")}
+                    >
+                      최신 내용 다시 불러오기
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         </fieldset>
       </form>

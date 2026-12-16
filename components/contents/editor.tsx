@@ -752,318 +752,332 @@ export function ContentEditor({
           disabled={busy || uncertain || gone || (!original && !draftId)}
           className="min-w-0 space-y-4"
         >
-          <div>
-            <label
-              htmlFor={`${prefix}-title`}
-              className="flex min-h-11 items-center text-label font-semibold"
+          <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+            <div
+              data-editor-body
+              className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
             >
-              제목
-            </label>
-            <input
-              id={`${prefix}-title`}
-              name="title"
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.title)}
-              aria-describedby={`${prefix}-title-error`}
-            />
-            <p
-              id={`${prefix}-title-error`}
-              role={errors.title ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.title}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-description`}
-              className="flex min-h-11 items-center text-label font-semibold"
-            >
-              설명
-            </label>
-            <textarea
-              id={`${prefix}-description`}
-              name="description"
-              value={description}
-              rows={5}
-              onChange={(event) => setDescription(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.description)}
-              aria-describedby={`${prefix}-description-help ${prefix}-description-error`}
-            />
-            <p
-              id={`${prefix}-description-help`}
-              className="text-caption text-muted"
-            >
-              비워 두면 설명을 저장하지 않습니다. 줄바꿈은 그대로 보입니다.
-            </p>
-            <p
-              id={`${prefix}-description-error`}
-              role={errors.description ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.description}
-            </p>
-          </div>
-          <fieldset className="min-w-0 space-y-1">
-            <legend className="flex min-h-11 items-center text-label font-semibold">
-              채널
-            </legend>
-            {channels.map((item) => (
-              <label
-                key={item}
-                className="flex min-h-11 cursor-pointer items-center gap-2"
-              >
-                <input
-                  id={item === "blog" ? `${prefix}-channel` : undefined}
-                  type="radio"
-                  name="channel"
-                  value={item}
-                  checked={channel === item}
-                  onChange={() => setChannel(item)}
-                />
-                {channelLabels[item]}
-              </label>
-            ))}
-            <p
-              id={`${prefix}-channel-error`}
-              role={errors.channel ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.channel}
-            </p>
-          </fieldset>
-          <div>
-            <label
-              htmlFor={`${prefix}-external_url`}
-              className="flex min-h-11 items-center text-label font-semibold"
-            >
-              외부 주소
-            </label>
-            <input
-              id={`${prefix}-external_url`}
-              name="external_url"
-              type="text"
-              inputMode="url"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              value={externalUrl}
-              onChange={(event) => setExternalUrl(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.external_url)}
-              aria-describedby={`${prefix}-external_url-help ${prefix}-external_url-error`}
-            />
-            <p
-              id={`${prefix}-external_url-help`}
-              className="text-caption break-all text-muted"
-            >
-              https 주소만 저장합니다. 주소에 접속하거나 내용을 가져오지
-              않습니다.
-            </p>
-            <p
-              id={`${prefix}-external_url-error`}
-              role={errors.external_url ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.external_url}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-thumbnail_path`}
-              className="flex min-h-11 items-center text-label font-semibold"
-            >
-              썸네일
-            </label>
-            <input
-              ref={fileRef}
-              id={`${prefix}-thumbnail_path`}
-              name="thumbnail_file"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className={`${control} cursor-pointer`}
-              aria-invalid={Boolean(errors.thumbnail_path)}
-              aria-describedby={`${prefix}-thumbnail-help ${prefix}-thumbnail_path-error`}
-              onChange={(event) => setFile(event.target.files?.[0] || null)}
-            />
-            <p
-              id={`${prefix}-thumbnail-help`}
-              className="text-caption text-muted"
-            >
-              JPEG·PNG·WebP, 5MiB 이하 한 장입니다. 바꾸거나 빼기 전에는 저장된
-              썸네일이 유지됩니다.
-            </p>
-            <p
-              id={`${prefix}-thumbnail_path-error`}
-              role={errors.thumbnail_path ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.thumbnail_path}
-            </p>
-            <div className="mt-3 max-w-60">
-              <ContentThumbnail
-                src={thumbnailSrc}
-                alt={thumbnailAlt || "콘텐츠 썸네일"}
-                channel={channel || "blog"}
-              />
-            </div>
-            {(file || thumbnail) && (
-              <Button
-                type="button"
-                variant="secondary"
-                className="mt-3"
-                onClick={() => {
-                  const retire = uploadToken.current;
-                  const hadUpload = uploaded.current;
-                  setFile(null);
-                  setThumbnail("");
-                  setThumbnailAlt("");
-                  uploaded.current = null;
-                  uploadedFile.current = null;
-                  uploadToken.current = null;
-                  confirmToken.current = null;
-                  if (hadUpload && retire && !uncertain)
-                    addCleanup(() => retire());
-                  if (fileRef.current) fileRef.current.value = "";
-                }}
-              >
-                썸네일 빼기
-              </Button>
-            )}
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-thumbnail_alt`}
-              className="flex min-h-11 items-center text-label font-semibold"
-            >
-              썸네일 대체 설명
-            </label>
-            <input
-              id={`${prefix}-thumbnail_alt`}
-              name="thumbnail_alt"
-              value={thumbnailAlt}
-              onChange={(event) => setThumbnailAlt(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.thumbnail_alt)}
-              aria-describedby={`${prefix}-thumbnail_alt-help ${prefix}-thumbnail_alt-error`}
-            />
-            <p
-              id={`${prefix}-thumbnail_alt-help`}
-              className="text-caption text-muted"
-            >
-              썸네일이 있을 때 필수입니다. 200자 이하로 입력해 주세요.
-            </p>
-            <p
-              id={`${prefix}-thumbnail_alt-error`}
-              role={errors.thumbnail_alt ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.thumbnail_alt}
-            </p>
-          </div>
-          <div>
-            <label
-              htmlFor={`${prefix}-posted_on`}
-              className="flex min-h-11 items-center text-label font-semibold"
-            >
-              원본 게시일
-            </label>
-            <input
-              id={`${prefix}-posted_on`}
-              name="posted_on"
-              type="date"
-              value={postedOn}
-              onChange={(event) => setPostedOn(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.posted_on)}
-              aria-describedby={`${prefix}-posted_on-help ${prefix}-posted_on-error`}
-            />
-            <p
-              id={`${prefix}-posted_on-help`}
-              className="text-caption text-muted"
-            >
-              선택 사항입니다. 원본 채널에 게시된 날짜를 입력해 주세요.
-            </p>
-            <p
-              id={`${prefix}-posted_on-error`}
-              role={errors.posted_on ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.posted_on}
-            </p>
-          </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
-            <input
-              id={`${prefix}-is_published`}
-              type="checkbox"
-              name="is_published"
-              checked={published}
-              onChange={(event) => setPublished(event.target.checked)}
-            />
-            공개
-          </label>
-          <p
-            role={errors.is_published ? "alert" : undefined}
-            className="text-error"
-          >
-            {errors.is_published}
-          </p>
-          <div>
-            <label
-              htmlFor={`${prefix}-sort_order`}
-              className="flex min-h-11 items-center text-label font-semibold"
-            >
-              표시 순서
-            </label>
-            <input
-              id={`${prefix}-sort_order`}
-              name="sort_order"
-              inputMode="numeric"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.sort_order)}
-              aria-describedby={`${prefix}-sort_order-help ${prefix}-sort_order-error`}
-            />
-            <p
-              id={`${prefix}-sort_order-help`}
-              className="text-caption text-muted"
-            >
-              0 이상의 정수입니다. 작을수록 앞에 표시됩니다.
-            </p>
-            <p
-              id={`${prefix}-sort_order-error`}
-              role={errors.sort_order ? "alert" : undefined}
-              className="text-error"
-            >
-              {errors.sort_order}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">저장 전 확인</Button>
-            {original && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setModal("delete")}
-              >
-                삭제 전 확인
-              </Button>
-            )}
-            {(original || conflict || uncertain) && (
-              <div ref={reloadRef}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setModal("reload")}
+              <div>
+                <label
+                  htmlFor={`${prefix}-title`}
+                  className="flex min-h-11 items-center text-label font-semibold"
                 >
-                  최신 내용 다시 불러오기
-                </Button>
+                  제목
+                </label>
+                <input
+                  id={`${prefix}-title`}
+                  name="title"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.title)}
+                  aria-describedby={`${prefix}-title-error`}
+                />
+                <p
+                  id={`${prefix}-title-error`}
+                  role={errors.title ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.title}
+                </p>
               </div>
-            )}
+              <div>
+                <label
+                  htmlFor={`${prefix}-description`}
+                  className="flex min-h-11 items-center text-label font-semibold"
+                >
+                  설명
+                </label>
+                <textarea
+                  id={`${prefix}-description`}
+                  name="description"
+                  value={description}
+                  rows={5}
+                  onChange={(event) => setDescription(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.description)}
+                  aria-describedby={`${prefix}-description-help ${prefix}-description-error`}
+                />
+                <p
+                  id={`${prefix}-description-help`}
+                  className="text-caption text-muted"
+                >
+                  비워 두면 설명을 저장하지 않습니다. 줄바꿈은 그대로 보입니다.
+                </p>
+                <p
+                  id={`${prefix}-description-error`}
+                  role={errors.description ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.description}
+                </p>
+              </div>
+              <fieldset className="min-w-0 space-y-1">
+                <legend className="flex min-h-11 items-center text-label font-semibold">
+                  채널
+                </legend>
+                {channels.map((item) => (
+                  <label
+                    key={item}
+                    className="flex min-h-11 cursor-pointer items-center gap-2"
+                  >
+                    <input
+                      id={item === "blog" ? `${prefix}-channel` : undefined}
+                      type="radio"
+                      name="channel"
+                      value={item}
+                      checked={channel === item}
+                      onChange={() => setChannel(item)}
+                    />
+                    {channelLabels[item]}
+                  </label>
+                ))}
+                <p
+                  id={`${prefix}-channel-error`}
+                  role={errors.channel ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.channel}
+                </p>
+              </fieldset>
+              <div>
+                <label
+                  htmlFor={`${prefix}-external_url`}
+                  className="flex min-h-11 items-center text-label font-semibold"
+                >
+                  외부 주소
+                </label>
+                <input
+                  id={`${prefix}-external_url`}
+                  name="external_url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={externalUrl}
+                  onChange={(event) => setExternalUrl(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.external_url)}
+                  aria-describedby={`${prefix}-external_url-help ${prefix}-external_url-error`}
+                />
+                <p
+                  id={`${prefix}-external_url-help`}
+                  className="text-caption break-all text-muted"
+                >
+                  https 주소만 저장합니다. 주소에 접속하거나 내용을 가져오지
+                  않습니다.
+                </p>
+                <p
+                  id={`${prefix}-external_url-error`}
+                  role={errors.external_url ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.external_url}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-thumbnail_path`}
+                  className="flex min-h-11 items-center text-label font-semibold"
+                >
+                  썸네일
+                </label>
+                <input
+                  ref={fileRef}
+                  id={`${prefix}-thumbnail_path`}
+                  name="thumbnail_file"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className={`${control} cursor-pointer`}
+                  aria-invalid={Boolean(errors.thumbnail_path)}
+                  aria-describedby={`${prefix}-thumbnail-help ${prefix}-thumbnail_path-error`}
+                  onChange={(event) => setFile(event.target.files?.[0] || null)}
+                />
+                <p
+                  id={`${prefix}-thumbnail-help`}
+                  className="text-caption text-muted"
+                >
+                  JPEG·PNG·WebP, 5MiB 이하 한 장입니다. 바꾸거나 빼기 전에는
+                  저장된 썸네일이 유지됩니다.
+                </p>
+                <p
+                  id={`${prefix}-thumbnail_path-error`}
+                  role={errors.thumbnail_path ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.thumbnail_path}
+                </p>
+                <div className="mt-3 max-w-60">
+                  <ContentThumbnail
+                    src={thumbnailSrc}
+                    alt={thumbnailAlt || "콘텐츠 썸네일"}
+                    channel={channel || "blog"}
+                  />
+                </div>
+                {(file || thumbnail) && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="mt-3"
+                    onClick={() => {
+                      const retire = uploadToken.current;
+                      const hadUpload = uploaded.current;
+                      setFile(null);
+                      setThumbnail("");
+                      setThumbnailAlt("");
+                      uploaded.current = null;
+                      uploadedFile.current = null;
+                      uploadToken.current = null;
+                      confirmToken.current = null;
+                      if (hadUpload && retire && !uncertain)
+                        addCleanup(() => retire());
+                      if (fileRef.current) fileRef.current.value = "";
+                    }}
+                  >
+                    썸네일 빼기
+                  </Button>
+                )}
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-thumbnail_alt`}
+                  className="flex min-h-11 items-center text-label font-semibold"
+                >
+                  썸네일 대체 설명
+                </label>
+                <input
+                  id={`${prefix}-thumbnail_alt`}
+                  name="thumbnail_alt"
+                  value={thumbnailAlt}
+                  onChange={(event) => setThumbnailAlt(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.thumbnail_alt)}
+                  aria-describedby={`${prefix}-thumbnail_alt-help ${prefix}-thumbnail_alt-error`}
+                />
+                <p
+                  id={`${prefix}-thumbnail_alt-help`}
+                  className="text-caption text-muted"
+                >
+                  썸네일이 있을 때 필수입니다. 200자 이하로 입력해 주세요.
+                </p>
+                <p
+                  id={`${prefix}-thumbnail_alt-error`}
+                  role={errors.thumbnail_alt ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.thumbnail_alt}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-posted_on`}
+                  className="flex min-h-11 items-center text-label font-semibold"
+                >
+                  원본 게시일
+                </label>
+                <input
+                  id={`${prefix}-posted_on`}
+                  name="posted_on"
+                  type="date"
+                  value={postedOn}
+                  onChange={(event) => setPostedOn(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.posted_on)}
+                  aria-describedby={`${prefix}-posted_on-help ${prefix}-posted_on-error`}
+                />
+                <p
+                  id={`${prefix}-posted_on-help`}
+                  className="text-caption text-muted"
+                >
+                  선택 사항입니다. 원본 채널에 게시된 날짜를 입력해 주세요.
+                </p>
+                <p
+                  id={`${prefix}-posted_on-error`}
+                  role={errors.posted_on ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.posted_on}
+                </p>
+              </div>
+            </div>
+            <aside
+              data-editor-settings
+              className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
+            >
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 text-label font-semibold">
+                <input
+                  id={`${prefix}-is_published`}
+                  type="checkbox"
+                  name="is_published"
+                  checked={published}
+                  onChange={(event) => setPublished(event.target.checked)}
+                />
+                공개
+              </label>
+              <p
+                role={errors.is_published ? "alert" : undefined}
+                className="text-error"
+              >
+                {errors.is_published}
+              </p>
+              <div>
+                <label
+                  htmlFor={`${prefix}-sort_order`}
+                  className="flex min-h-11 items-center text-label font-semibold"
+                >
+                  표시 순서
+                </label>
+                <input
+                  id={`${prefix}-sort_order`}
+                  name="sort_order"
+                  inputMode="numeric"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.sort_order)}
+                  aria-describedby={`${prefix}-sort_order-help ${prefix}-sort_order-error`}
+                />
+                <p
+                  id={`${prefix}-sort_order-help`}
+                  className="text-caption text-muted"
+                >
+                  0 이상의 정수입니다. 작을수록 앞에 표시됩니다.
+                </p>
+                <p
+                  id={`${prefix}-sort_order-error`}
+                  role={errors.sort_order ? "alert" : undefined}
+                  className="text-error"
+                >
+                  {errors.sort_order}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" className="desk:w-full">
+                  저장 전 확인
+                </Button>
+                {original && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => setModal("delete")}
+                  >
+                    삭제 전 확인
+                  </Button>
+                )}
+                {(original || conflict || uncertain) && (
+                  <div ref={reloadRef}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setModal("reload")}
+                    >
+                      최신 내용 다시 불러오기
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         </fieldset>
       </form>

@@ -207,7 +207,77 @@ export async function ClassListPage({
       />
       <p className="text-caption text-muted">총 {result.count}건</p>
       {!result.data.length && <p role="status">등록된 클래스가 없습니다.</p>}
-      <div className="space-y-3">
+      {result.data.length > 0 && (
+        <div
+          data-admin-table
+          className="hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+        >
+          <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+            <thead>
+              <tr className="bg-background text-caption font-bold text-muted">
+                <th scope="col" className="px-5 py-3 font-bold">
+                  제목
+                </th>
+                <th scope="col" className="w-20 px-5 py-3 font-bold">
+                  분야
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  진행
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  공개
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  순서
+                </th>
+                <th scope="col" className="px-5 py-3 font-bold">
+                  소개
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.data.map((row) => {
+                const href = classEditUrl(row.id, filters.page, filters.status);
+                return (
+                  <tr
+                    key={row.id}
+                    className="relative border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      <Link
+                        href={href}
+                        aria-label={`${row.title} 편집`}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                      />
+                      {row.title}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {fieldLabel(row.field)}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {"is_online" in row ? deliveryLabel(row.is_online) : ""}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {"is_published" in row
+                        ? row.is_published
+                          ? "공개"
+                          : "비공개"
+                        : ""}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {"sort_order" in row ? `표시 순서 ${row.sort_order}` : ""}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle wrap-anywhere">
+                      {summarize(row.description)}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="space-y-3 desk:hidden">
         {result.data.map((row) => {
           const href = classEditUrl(row.id, filters.page, filters.status);
           return (

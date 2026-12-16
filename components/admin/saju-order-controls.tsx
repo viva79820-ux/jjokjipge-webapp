@@ -243,7 +243,11 @@ export function SajuOrderControls({
         {canConfirm || canCancel || canRefund ? (
           <div className="flex flex-wrap gap-2">
             {canConfirm && (
-              <Button disabled={busy} onClick={() => open("confirm")}>
+              <Button
+                disabled={busy}
+                className="desk:h-12 desk:min-h-12"
+                onClick={() => open("confirm")}
+              >
                 {labels.confirm}
               </Button>
             )}
@@ -251,6 +255,7 @@ export function SajuOrderControls({
               <Button
                 variant="secondary"
                 disabled={busy}
+                className="desk:h-12 desk:min-h-12"
                 onClick={() => open("cancel")}
               >
                 {labels.cancel}
@@ -260,6 +265,7 @@ export function SajuOrderControls({
               <Button
                 variant="secondary"
                 disabled={busy}
+                className="desk:h-12 desk:min-h-12"
                 onClick={() => open("refund")}
               >
                 {labels.refund}
@@ -376,7 +382,12 @@ export function SajuOrderControls({
             </p>
           )}
           {reportButton && (
-            <Button type="button" disabled={busy} onClick={openReport}>
+            <Button
+              type="button"
+              disabled={busy}
+              className="desk:h-12 desk:min-h-12"
+              onClick={openReport}
+            >
               {reportPending ? "만드는 중…" : reportButton.label}
             </Button>
           )}

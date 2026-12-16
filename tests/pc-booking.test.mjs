@@ -16,6 +16,7 @@ test("예약 페이지는 넓은 PC 틀과 경로를 표시한다", () => {
   assert.match(page, /data-pc-wide/);
   assert.match(page, /desk:mx-auto desk:box-content desk:max-w-\[1200px\]/);
   assert.match(page, /desk:px-10/);
+  assert.match(page, /desk:pt-10!/);
   assert.match(page, /aria-label="현재 위치"/);
   assert.match(page, /전화상담/);
   assert.match(page, />\s*예약\s*</);
@@ -23,7 +24,7 @@ test("예약 페이지는 넓은 PC 틀과 경로를 표시한다", () => {
   assert.equal(page.split("data-pc-wide").length - 1, 4);
 });
 
-test("입력은 8열, 예약 요약은 4열이고 헤더 아래 24px에 붙는다", () => {
+test("입력은 8열, 예약 요약은 4열이고 본문 위 여백은 40px이다", () => {
   assert.match(form, /desk:grid-cols-12/);
   assert.match(form, /desk:col-span-8/);
   assert.match(form, /desk:col-span-4/);
@@ -32,6 +33,12 @@ test("입력은 8열, 예약 요약은 4열이고 헤더 아래 24px에 붙는�
   assert.match(form, /desk:grid desk:grid-cols-3/);
   assert.match(form, /desk:grid-cols-6/);
   assert.match(form, /desk:min-\[1280px\]:grid-cols-8!/);
+  assert.equal(
+    form.split("min-w-0 text-right font-semibold wrap-anywhere").length - 1,
+    3,
+  );
+  assert.match(form, /desk:h-13 desk:min-h-13/);
+  assert.equal(form.split("contactInputClass").length - 1, 3);
 });
 
 test("desk에서는 하단 예약 버튼을 숨기고 요약 카드가 같은 폼을 제출한다", () => {
