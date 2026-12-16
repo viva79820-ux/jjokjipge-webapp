@@ -1,11 +1,12 @@
 // Isolated fixture only. No real Supabase credentials or reservation writes.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { runNextBuild } from "./next-build.mjs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   delay,
   server,
   stop,
@@ -353,8 +354,11 @@ const fixture = createServer((req, res) => {
     return;
   }
   if (table === "notices") {
-    const rows = noticeRows(url);
-    json(res, object ? rows[0] || null : rows);
+    let rows = noticeRows(url);
+    const limitText = url.searchParams.get("limit");
+    const limit = limitText === null ? Number.NaN : Number(limitText);
+    if (Number.isInteger(limit) && limit >= 0) rows = rows.slice(0, limit);
+    json(res, object || limit === 1 ? rows[0] || null : rows);
     return;
   }
   if (table === "stores") {
@@ -391,20 +395,16 @@ const env = {
 let app;
 let chrome;
 try {
-  const runBuild = () =>
-    spawnSync(process.execPath, ["node_modules/next/dist/bin/next", "build"], {
-      env,
-      encoding: "utf8",
-      windowsHide: true,
-    });
-  let build = runBuild();
+  rmSync(join(".next", "cache"), { recursive: true, force: true });
+  const runBuild = () => runNextBuild(env);
+  let build = await runBuild();
   if (
     build.status !== 0 &&
     `${build.stdout || ""}\n${build.stderr || ""}`.includes(
       "SecurityFatalError",
     )
   ) {
-    build = runBuild();
+    build = await runBuild();
   }
   if (build.status !== 0) {
     writeFileSync(
@@ -422,6 +422,7 @@ try {
     }
   }, "production server");
   chrome = await browser();
+  await bypassPublicCache(chrome, base);
   const evaluate = (expression) => chrome.evaluate(expression);
   const go = async (path) => {
     await chrome.go(`${base}${path}`);
@@ -568,13 +569,24 @@ try {
 
   await emulate({ width: 390, height: 844, fine: false });
   await go("/");
-  await until(
-    () =>
-      evaluate(
-        `!!document.querySelector("dialog[open]") && document.body.innerText.includes(${JSON.stringify(longNotice)}) && document.body.innerText.includes(${JSON.stringify(popupBody)})`,
-      ),
-    "home popup",
-  );
+  let lastPopup = null;
+  try {
+    await until(async () => {
+      lastPopup = await evaluate(`(() => ({
+        open: !!document.querySelector("dialog[open]"),
+        ready: document.querySelector("[data-notice-popup-ready]")?.getAttribute("data-notice-popup-ready") || "",
+        text: (document.body?.innerText || "").slice(0, 500),
+      }))()`);
+      return (
+        lastPopup.open &&
+        lastPopup.text.includes(longNotice) &&
+        lastPopup.text.includes(popupBody)
+      );
+    }, "home popup");
+  } catch (error) {
+    console.error("HOME_POPUP_STATE", JSON.stringify(lastPopup));
+    throw error;
+  }
   assert.equal(
     await evaluate(
       `document.activeElement.closest("dialog") === document.querySelector("dialog[open]")`,
@@ -780,6 +792,7 @@ try {
       });
       return {
         app: Math.round(shellBox.width),
+        client: document.documentElement.clientWidth,
         content,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
@@ -829,7 +842,8 @@ try {
     assert.deepEqual(box.overflowers, [], viewport.name);
     assert.equal(box.fine, viewport.fine);
     if (viewport.fine) {
-      assert.equal(box.content, 1200, viewport.name);
+      const expectedContent = box.client >= 1280 ? 1200 : box.client - 80;
+      assert.equal(box.content, expectedContent, viewport.name);
       assert.equal(box.padding, "40px", viewport.name);
       assert.equal(box.paddingRight, "40px", viewport.name);
     } else if (viewport.width >= 768) {
@@ -949,7 +963,8 @@ try {
     () =>
       evaluate(`(() => {
         const guide = document.body.innerText.includes("매장을 선택하면 사진과 참고 가격을 볼 수 있어요");
-        return location.pathname === "/stores" && location.hash === "#store-prices" && guide && !document.querySelector("[data-selected-store]");
+        const selected = [...document.querySelectorAll("[data-selected-store]")].some((node) => node.checkVisibility());
+        return location.pathname === "/stores" && location.hash === "#store-prices" && guide && !selected;
       })()`),
     "store choice",
   );
@@ -962,13 +977,28 @@ try {
     "home notice",
   );
   await evaluate(`document.querySelector("[data-home-notice]").click()`);
-  await until(
-    () =>
-      evaluate(
-        `location.pathname === ${JSON.stringify(`/notices/${pinnedId}`)} && document.body.innerText.includes("목록으로 돌아가기") && document.body.innerText.includes(${JSON.stringify(popupBody)}) && document.body.innerText.includes(${JSON.stringify(longNotice)})`,
-      ),
-    "notice detail",
-  );
+  let noticeDetail = null;
+  try {
+    await until(async () => {
+      noticeDetail = await evaluate(`(() => {
+        const text = document.body?.innerText || "";
+        const compact = text.replace(/\\s+/g, "");
+        return {
+          path: location.pathname,
+          compact: compact.slice(0, 500),
+          ready:
+            location.pathname === ${JSON.stringify(`/notices/${pinnedId}`)} &&
+            compact.includes("목록으로돌아가기") &&
+            compact.includes(${JSON.stringify(popupBody)}) &&
+            compact.includes(${JSON.stringify(longNotice)}),
+        };
+      })()`);
+      return noticeDetail.ready;
+    }, "notice detail");
+  } catch (error) {
+    console.error("NOTICE_DETAIL_STATE", JSON.stringify(noticeDetail));
+    throw error;
+  }
 
   await setMode("empty");
   await go("/");

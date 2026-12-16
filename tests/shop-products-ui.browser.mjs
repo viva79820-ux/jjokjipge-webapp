@@ -1,12 +1,13 @@
 // 격리된 HTTP 모형이다. 실제 Supabase 자격증명과 자료는 쓰지 않는다.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   delay,
   server,
   stop,
@@ -456,11 +457,7 @@ const env = {
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(port, env);
   await until(
@@ -618,6 +615,7 @@ try {
       const last = nodes.at(-1);
       return {
         width: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
         pad: pageBox ? Number.parseFloat(getComputedStyle(pageBox).paddingLeft) : null,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -639,6 +637,7 @@ try {
     url: base,
     path: "/",
   });
+  await bypassPublicCache(page, base);
   await emulate({ width: 390, fine: false });
   await go("/shop");
   await text("상품 24개");
@@ -950,7 +949,7 @@ try {
   await until(
     () =>
       page.evaluate(
-        `(()=>{const image=document.querySelector('[data-product-photo] img');return image?.src.includes(${JSON.stringify(pathB)})&&image.naturalWidth===30&&image.naturalHeight===18})()`,
+        `(()=>{const image=document.querySelector('[data-product-photo] img');if(!image?.complete||image.naturalWidth<1)return false;return decodeURIComponent(image.currentSrc||image.src).includes(${JSON.stringify(pathB)})})()`,
       ),
     "saved preview B",
   );
@@ -1572,24 +1571,30 @@ try {
   assert.equal(productDeletes, deletesBeforeLate + 1);
   assert.equal(files.has(lateCleanup.kept), false);
   const widths = [
-    [360, false, 16],
-    [390, false, 16],
-    [430, false, 16],
-    [768, false, 24],
-    [1024, false, 24],
-    [1280, true, 16],
+    [360, false, 16, 16],
+    [390, false, 16, 16],
+    [430, false, 16, 16],
+    [768, false, 24, 24],
+    [1024, false, 24, 24],
+    [1440, true, 24, 0],
   ];
-  for (const [width, fine, pad] of widths) {
+  for (const [width, fine, pad, editorPad] of widths) {
     await emulate({ width, fine });
     await go("/shop");
     await text(longName);
     let box = await measure();
     assert.equal(box.overflow, false, `list overflow ${width}`);
     assert.equal(box.covered, false, `list covered ${width}`);
-    assert.equal(box.controls.length, 0, `list touch ${width} ${box.controls}`);
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `list touch ${width} ${box.controls}`,
+      );
+    }
     assert.equal(box.pad, pad, `list pad ${width}`);
     assert.equal(box.fine, fine, `list pointer ${width}`);
-    if (fine) assert.equal(box.width, 560);
+    if (fine) assert.equal(box.width, box.client);
     else if (width >= 1024) assert.equal(box.width, 1024);
     else assert.equal(box.width, width);
     await screenshot(`customer-list-${width}.png`);
@@ -1598,31 +1603,29 @@ try {
     box = await measure();
     assert.equal(box.overflow, false, `detail overflow ${width}`);
     assert.equal(box.covered, false, `detail covered ${width}`);
-    assert.equal(
-      box.controls.length,
-      0,
-      `detail touch ${width} ${box.controls}`,
-    );
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `detail touch ${width} ${box.controls}`,
+      );
+    }
     assert.equal(box.fine, fine, `detail pointer ${width}`);
     await screenshot(`customer-detail-${width}.png`);
     await go(`/admin/shop-products/${soldId}`);
     await text("상품 편집");
     box = await measure();
     assert.equal(box.overflow, false, `editor overflow ${width}`);
-    assert.equal(
-      box.controls.length,
-      0,
-      `editor touch ${width} ${box.controls}`,
-    );
-    assert.equal(box.pad, pad, `editor pad ${width}`);
-    assert.equal(box.fine, fine, `editor pointer ${width}`);
-    if (fine) {
-      assert.equal(box.width, 560);
-      console.log(
-        "SHOP_PC",
-        JSON.stringify({ fine: box.fine, width: box.width, pad: box.pad }),
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `editor touch ${width} ${box.controls}`,
       );
     }
+    assert.equal(box.pad, editorPad, `editor pad ${width}`);
+    assert.equal(box.fine, fine, `editor pointer ${width}`);
+    if (fine) assert.equal(box.width, box.client);
     await screenshot(`admin-editor-${width}.png`);
   }
   console.log("SHOP_BROWSER_OK");

@@ -1,7 +1,7 @@
 // Isolated HTTP fixture only. No real Supabase rows or credentials.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -292,11 +292,7 @@ const env = {
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(appPort, env);
   await until(async () => {
@@ -364,10 +360,21 @@ try {
     );
   };
   const shellWidth = async (expected) => {
-    const actual = await page.evaluate(
-      "Math.round(document.querySelector('[data-app-shell]').getBoundingClientRect().width)",
-    );
-    assert.equal(actual, expected);
+    const box = await page.evaluate(`(() => {
+      const shell = document.querySelector("[data-app-shell]");
+      const nav = document.querySelector("[data-admin-nav]");
+      return {
+        shell: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
+        nav: nav ? Math.round(nav.getBoundingClientRect().width) : 0,
+      };
+    })()`);
+    if (expected === "client") {
+      assert.equal(box.shell, box.client);
+      assert.equal(box.nav, 248);
+      return;
+    }
+    assert.equal(box.shell, expected);
   };
 
   await width(360);
@@ -406,7 +413,7 @@ try {
   await go("/admin/lectures");
   await contains("테스트 사주 강의");
   await contains("비공개로 바꾸기");
-  await shellWidth(560);
+  await shellWidth("client");
   await noOverflow();
   await page.button("비공개로 바꾸기");
   await contains("강의를 비공개로 바꿨어요.");
@@ -421,7 +428,7 @@ try {
   await noOverflow();
   await shellWidth(360);
   await screenshot("teachers-admin-360.png");
-  console.log("PASS lecture teacher/member/admin 360 and PC 560");
+  console.log("PASS lecture teacher/member 360 and admin desk");
 } finally {
   try {
     await page?.close();

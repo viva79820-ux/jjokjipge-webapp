@@ -307,19 +307,35 @@ try {
           .click();
       };
       await open(list);
-      await page.getByText("가상회원", { exact: true }).first().waitFor();
-      await page.getByText("입금 기한 지남", { exact: true }).waitFor();
+      const visibleBadge = (text) =>
+        page
+          .locator("span.inline-flex")
+          .filter({ hasText: text })
+          .locator("visible=true");
+      const visibleStatus = (text) =>
+        page
+          .getByRole("status")
+          .filter({ hasText: text })
+          .locator("visible=true");
+      await page
+        .getByText("가상회원", { exact: true })
+        .locator("visible=true")
+        .first()
+        .waitFor();
+      await visibleBadge("입금 기한 지남").waitFor();
       await checkLayout();
       await showReview(
         "입금 확인",
         ["ab000000", "가상입금자", "9,900원", "2025. 12. 01. 13:00"],
         "입금 확인하고 발급",
       );
-      await page.getByText("발급 완료", { exact: true }).waitFor();
+      await visibleBadge("발급 완료").waitFor();
       await page
         .getByText(state.deposit.saju_chat_passes.id.slice(0, 8), {
           exact: true,
         })
+        .locator("visible=true")
+        .first()
         .waitFor();
 
       for (const [row, label, kind, amount] of [
@@ -337,7 +353,7 @@ try {
           "이 내용으로 접수",
         );
         if (kind === "partial") {
-          await page.getByText(/잠시 후 다시 확인해 주세요/).waitFor();
+          await visibleStatus("잠시 후 다시 확인해 주세요").waitFor();
           assert.equal(await page.getByLabel("송금 증빙").count(), 0);
           const firstId = state.refunds.at(-1).id;
           await showReview(
@@ -351,7 +367,7 @@ try {
             .fill("2025-12-01T13:01");
           await page.getByLabel("환불 근거").fill("가상 접수 기록");
           await showReview("환불 접수", [label], "이 내용으로 접수");
-          await page.getByText(/잠시 후 다시 확인해 주세요/).waitFor();
+          await visibleStatus("잠시 후 다시 확인해 주세요").waitFor();
           const newId = state.refunds.at(-1).id;
           assert.notEqual(newId, firstId);
           state.inProgress = false;
@@ -372,7 +388,7 @@ try {
           [evidence, row.id.slice(0, 8)],
           "송금 기록하기",
         );
-        await page.getByText(`${label} 송금을 기록했습니다.`).waitFor();
+        await visibleStatus(`${label} 송금을 기록했습니다.`).waitFor();
         await checkLayout();
       }
       await open(`${list}?order=${state.portone.id}`);

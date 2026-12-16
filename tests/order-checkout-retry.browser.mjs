@@ -208,13 +208,16 @@ try {
   assert.equal(box.fine, false);
   await screenshot("order-checkout-360.png");
 
-  await emulate({ width: 1280, fine: true });
+  await emulate({ width: 1440, fine: true });
   await until(
     async () => (await fieldValue("name")) === "테스트주문자수정",
     "pc draft",
   );
   box = await measure();
-  assert.equal(box.shellWidth, 560);
+  assert.equal(
+    box.shellWidth,
+    await page.evaluate("document.documentElement.clientWidth"),
+  );
   assert.equal(box.overflow, false);
   assert.equal(box.fine, true);
   await screenshot("order-checkout-pc560.png");

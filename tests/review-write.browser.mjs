@@ -196,10 +196,11 @@ try {
     );
     const metrics = await page.evaluate(`(()=>{
       const shell=document.querySelector('[data-app-shell]');
-      const write=[...document.querySelectorAll('a')].filter(link=>link.textContent.trim()==='후기 쓰기');
+      const write=[...document.querySelectorAll('a')].filter(link=>link.textContent.trim()==='후기 쓰기'&&link.checkVisibility());
       return {
         overflow:document.documentElement.scrollWidth>innerWidth,
         shellWidth:Math.round(shell.getBoundingClientRect().width),
+        client:document.documentElement.clientWidth,
         write:write.length,
         writeInside:write.every(link=>link.getBoundingClientRect().left>=0&&link.getBoundingClientRect().right<=innerWidth&&link.getBoundingClientRect().height>=44),
       };
@@ -207,7 +208,7 @@ try {
     assert.equal(metrics.overflow, false, `${width} overflow`);
     assert.equal(metrics.write, 1, `${width} write buttons`);
     assert.equal(metrics.writeInside, true, `${width} write button`);
-    if (width >= 1000) assert.equal(metrics.shellWidth, 560);
+    if (width >= 1024) assert.equal(metrics.shellWidth, metrics.client);
     else assert.equal(metrics.shellWidth, width);
     return metrics;
   };
@@ -254,7 +255,7 @@ try {
   );
   await screenshot("edit-360.png");
 
-  await layout(1200, "/mypage");
+  await layout(1440, "/mypage");
   await screenshot("mypage-560.png");
   await page.go(`${base}/mypage/reviews/new/${completedId}`);
   await until(
@@ -266,10 +267,11 @@ try {
     return {
       overflow:document.documentElement.scrollWidth>innerWidth,
       shellWidth:Math.round(shell.getBoundingClientRect().width),
+      client:document.documentElement.clientWidth,
     };
   })()`);
   assert.equal(desktop.overflow, false);
-  assert.equal(desktop.shellWidth, 560);
+  assert.equal(desktop.shellWidth, desktop.client);
   await screenshot("write-560.png");
   console.log("PASS review write 360 and PC 560");
 } catch (error) {

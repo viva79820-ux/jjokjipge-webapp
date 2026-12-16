@@ -23,6 +23,28 @@ export function stop(child) {
     else process.kill(-child.pid, "SIGTERM");
   } catch {}
 }
+// 운영 빌드의 use cache는 시간 단위라, 같은 서버에서 모형을 바꿔도 이전 목록이 남는다.
+// 빌드가 만든 로컬 미리보기 식별자로 초안 모드를 켜 그 요청만 다시 읽게 한다.
+export function previewBypassValue() {
+  const config = JSON.parse(
+    readFileSync(join(".next", "cache", ".previewinfo"), "utf8"),
+  );
+  const id = config.previewModeId;
+  if (typeof id !== "string" || !/^[a-f0-9]+$/.test(id))
+    throw new Error("로컬 미리보기 식별자를 찾지 못했습니다.");
+  return id;
+}
+
+export async function bypassPublicCache(page, url) {
+  await page.call("Network.enable");
+  await page.call("Network.setCookie", {
+    name: "__prerender_bypass",
+    value: previewBypassValue(),
+    url,
+    path: "/",
+  });
+}
+
 export function server(port, env = process.env) {
   return spawn(
     process.execPath,

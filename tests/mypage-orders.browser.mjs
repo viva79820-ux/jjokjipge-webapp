@@ -208,8 +208,10 @@ try {
   const measure = () =>
     page.evaluate(`(() => {
       const shell = document.querySelector("[data-app-shell]");
+      const desk = matchMedia("(hover: hover) and (pointer: fine) and (min-width: 1024px)").matches;
       const controls = [...document.querySelectorAll("a,button,input,select,textarea")]
         .filter((node) => node.checkVisibility() && node.type !== "hidden")
+        .filter((node) => !(desk && node.closest("[data-pc-header], footer")))
         .filter((node) => node.getBoundingClientRect().height < 44)
         .map((node) => node.tagName + ":" + Math.round(node.getBoundingClientRect().height));
       return {
@@ -232,7 +234,10 @@ try {
   };
   const checkFrame = async (width, fine) => {
     const box = await measure();
-    assert.equal(box.shellWidth, width);
+    const expected = fine
+      ? await page.evaluate("document.documentElement.clientWidth")
+      : width;
+    assert.equal(box.shellWidth, expected);
     assert.equal(box.overflow, false);
     assert.deepEqual(box.controls, []);
     assert.equal(box.fine, fine);
@@ -244,11 +249,11 @@ try {
   await checkFrame(360, false);
   await screenshot("mypage-empty-360.png");
 
-  await emulate({ width: 1280, fine: true });
+  await emulate({ width: 1440, fine: true });
   await page.go(`${base}/mypage`);
   await text("회원 계정으로 주문한 내역이 없어요.");
-  await checkFrame(560, true);
-  await screenshot("mypage-empty-pc560.png");
+  await checkFrame(1440, true);
+  await screenshot("mypage-empty-pc1440.png");
 
   state.rows = [
     orderRow(),
@@ -299,11 +304,11 @@ try {
   assert.equal(hiddenText.includes("비밀 주소"), false);
   assert.equal(hiddenText.includes("비밀 상품"), false);
 
-  await emulate({ width: 1280, fine: true });
+  await emulate({ width: 1440, fine: true });
   await page.go(`${base}/mypage/orders/${orderNo}`);
   await text("입금 안내");
-  await checkFrame(560, true);
-  await screenshot("mypage-detail-pc560.png");
+  await checkFrame(1440, true);
+  await screenshot("mypage-detail-pc1440.png");
 
   assert.ok(orderReads.length > 0);
   assert.ok(

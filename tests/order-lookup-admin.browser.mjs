@@ -277,8 +277,10 @@ try {
   const measure = () =>
     page.evaluate(`(() => {
       const shell = document.querySelector("[data-app-shell]");
+      const desk = matchMedia("(hover: hover) and (pointer: fine) and (min-width: 1024px)").matches;
       const controls = [...document.querySelectorAll("a,button,input,select,textarea")]
         .filter((node) => node.checkVisibility() && node.type !== "hidden")
+        .filter((node) => !(desk && node.closest("[data-pc-header], footer")))
         .filter((node) => node.getBoundingClientRect().height < 44)
         .map((node) => node.tagName + ":" + Math.round(node.getBoundingClientRect().height));
       return {
@@ -353,7 +355,16 @@ try {
   await page.go(`${base}/admin/orders/${orderId}`);
   await text("TRACK-1234");
   box = await measure();
-  assert.equal(box.shellWidth, 560);
+  assert.equal(
+    box.shellWidth,
+    await page.evaluate("document.documentElement.clientWidth"),
+  );
+  assert.equal(
+    await page.evaluate(
+      "Math.round(document.querySelector('[data-admin-nav]').getBoundingClientRect().width)",
+    ),
+    248,
+  );
   assert.equal(box.overflow, false);
   assert.deepEqual(box.controls, []);
   assert.equal(box.fine, true);
@@ -366,7 +377,10 @@ try {
   await submitLookup();
   await text("완료");
   box = await measure();
-  assert.equal(box.shellWidth, 560);
+  assert.equal(
+    box.shellWidth,
+    await page.evaluate("document.documentElement.clientWidth"),
+  );
   assert.equal(box.overflow, false);
   assert.deepEqual(box.controls, []);
   assert.equal(box.fine, true);

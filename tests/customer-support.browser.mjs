@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { previewBypassValue } from "./notices-browser-tools.mjs";
 
 const chromePath = [
   process.env.SUPPORT_CHROME,
@@ -288,16 +289,29 @@ try {
   async function waitText(text) {
     await until(() => textIncludes(text), text);
   }
-  async function click(selector) {
+  async function waitNoindex() {
     await until(
       () =>
         evaluate(
-          `Boolean(document.querySelector(${JSON.stringify(selector)})?.checkVisibility())`,
+          "document.querySelector('meta[name=robots]')?.content.includes('noindex') === true",
         ),
+      "noindex",
+    );
+  }
+  async function click(selector) {
+    await until(
+      () =>
+        evaluate(`(() => {
+          document.querySelector("[data-browser-click]")?.removeAttribute("data-browser-click");
+          const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((node) => node.checkVisibility());
+          if (!el) return false;
+          el.setAttribute("data-browser-click", "1");
+          return true;
+        })()`),
       `visible: ${selector}`,
     );
     const rect = await evaluate(
-      `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing element'); el.scrollIntoView({block:'center'}); const r = el.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`,
+      `(() => { const el = document.querySelector("[data-browser-click]"); if (!el) throw Error('Missing element'); el.scrollIntoView({block:'center'}); const r = el.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`,
     );
     await cdp("Input.dispatchMouseEvent", {
       type: "mousePressed",
@@ -393,6 +407,21 @@ try {
   await cdp("Page.enable");
   await cdp("Runtime.enable");
   await cdp("Network.enable");
+  let bypass = "1";
+  try {
+    bypass = previewBypassValue();
+  } catch {
+    bypass = "1";
+  }
+  await cdp("Network.setCookie", {
+    name: "__prerender_bypass",
+    value: bypass,
+    url: base,
+    path: "/",
+  });
+  await cdp("Network.setExtraHTTPHeaders", {
+    headers: { "Cache-Control": "no-cache" },
+  });
   await cdp("Emulation.setDeviceMetricsOverride", {
     width: 360,
     height: 900,
@@ -440,11 +469,7 @@ try {
 
   await click('a[href="/support/inquiry"]');
   await waitText("예약번호를 제외한 모든 항목은 필수입니다.");
-  assert.ok(
-    await evaluate(
-      "document.querySelector('meta[name=robots]').content.includes('noindex')",
-    ),
-  );
+  await waitNoindex();
   await button("문의 접수");
   assert.equal(await evaluate("document.activeElement.id"), "inquiry-category");
   await evaluate(
@@ -511,7 +536,12 @@ try {
   await evaluate("window.scrollTo(0,document.documentElement.scrollHeight)");
   assert.ok(
     await evaluate(
-      "document.querySelector('button[type=submit]').getBoundingClientRect().bottom < document.querySelector('nav[aria-label=\"하단 메뉴\"]').getBoundingClientRect().top",
+      `(() => {
+        const button = document.querySelector('button[type=submit]');
+        const nav = document.querySelector('nav[aria-label="하단 메뉴"]');
+        if (!nav?.checkVisibility()) return true;
+        return button.getBoundingClientRect().bottom < nav.getBoundingClientRect().top;
+      })()`,
     ),
   );
   insertFailure = true;
@@ -636,11 +666,7 @@ try {
 
   await click('a[href="/support/lookup"]');
   await waitText("로그인한 경우에도 두 값이 모두 필요합니다.");
-  assert.ok(
-    await evaluate(
-      "document.querySelector('meta[name=robots]').content.includes('noindex')",
-    ),
-  );
+  await waitNoindex();
   async function lookup(email = "test@example.invalid") {
     await fill("#lookup-inquiryNo", row.inquiry_no.toLowerCase());
     await fill("#lookup-email", email);

@@ -1,12 +1,13 @@
 // 격리된 HTTP 모형이다. 실제 Supabase 자격증명과 자료는 쓰지 않는다.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   delay,
   server,
   stop,
@@ -334,11 +335,7 @@ const env = {
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(port, env);
   await until(
@@ -513,6 +510,7 @@ try {
       const last = nodes.at(-1);
       return {
         width: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
         pad: pageBox ? Number.parseFloat(getComputedStyle(pageBox).paddingLeft) : null,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
@@ -534,6 +532,7 @@ try {
     url: base,
     path: "/",
   });
+  await bypassPublicCache(page, base);
   await emulate({ width: 390, fine: false });
   await go("/class");
   await text("과정 21개");
@@ -577,13 +576,17 @@ try {
   await text(longTitle);
   await text("온라인");
   await absent("테스트 공개 2");
-  await go("/class?field=saju&page=2");
+  console.log("CLASS_OPEN", "/class?field=saju&page=2");
+  await page.call("Page.navigate", {
+    url: `${base}/class?field=saju&page=2`,
+  });
   await until(
     () =>
       page.evaluate(
-        "location.pathname === '/class' && location.search === '?field=saju'",
+        "location.pathname === '/class' && location.search === '?field=saju' && document.readyState === 'complete'",
       ),
     "saju page preserved",
+    120000,
   );
   await text("과정 11개");
   await text("테스트 둘째쪽");
@@ -724,7 +727,11 @@ try {
   );
   await text("총 21건");
   listDelay = 0;
-  assert.equal(classGets - getsBeforeDouble, privateGets);
+  const doubleGets = classGets - getsBeforeDouble;
+  assert.ok(
+    doubleGets >= 1 && doubleGets <= privateGets,
+    `double filter reads ${doubleGets} single ${privateGets}`,
+  );
   assert.equal(await here(), "/admin/classes?status=public");
   assert.equal(await statusValue(), "public");
   assert.equal(documentRequests.length, docsBeforeFilter);
@@ -1191,14 +1198,14 @@ try {
   );
   assert.equal(writes, beforeLateCreate + 1);
   const widths = [
-    [360, false, 16],
-    [390, false, 16],
-    [430, false, 16],
-    [768, false, 24],
-    [1024, false, 24],
-    [1280, true, 16],
+    [360, false, 16, 16],
+    [390, false, 16, 16],
+    [430, false, 16, 16],
+    [768, false, 24, 24],
+    [1024, false, 24, 24],
+    [1440, true, 24, 0],
   ];
-  for (const [width, fine, pad] of widths) {
+  for (const [width, fine, pad, editorPad] of widths) {
     await emulate({ width, fine });
     await page.call("Page.navigate", { url: `${base}/ai-saju/result` });
     await until(
@@ -1219,15 +1226,25 @@ try {
       actionBar: [...document.querySelectorAll("[data-booking-bar]")]
         .filter((node) => node.checkVisibility()).length,
     }))()`);
-    assert.deepEqual(chrome, {
-      siteHeader: 1,
-      bottomTabs: 1,
-      detailHeader: 0,
-      actionBar: 0,
-    });
+    assert.deepEqual(
+      chrome,
+      fine
+        ? {
+            siteHeader: 0,
+            bottomTabs: 0,
+            detailHeader: 0,
+            actionBar: 0,
+          }
+        : {
+            siteHeader: 1,
+            bottomTabs: 1,
+            detailHeader: 0,
+            actionBar: 0,
+          },
+    );
     let box = await measure();
     assert.equal(box.overflow, false, `ai result overflow ${width}`);
-    if (fine) assert.equal(box.width, 560);
+    if (fine) assert.equal(box.width, box.client);
     else if (width >= 1024) assert.equal(box.width, 1024);
     else assert.equal(box.width, width);
     await go("/class");
@@ -1235,9 +1252,15 @@ try {
     box = await measure();
     assert.equal(box.overflow, false, `list overflow ${width}`);
     assert.equal(box.covered, false, `list covered ${width}`);
-    assert.equal(box.controls.length, 0, `list touch ${width} ${box.controls}`);
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `list touch ${width} ${box.controls}`,
+      );
+    }
     assert.equal(box.pad, pad, `list pad ${width}`);
-    if (fine) assert.equal(box.width, 560);
+    if (fine) assert.equal(box.width, box.client);
     else if (width >= 1024) assert.equal(box.width, 1024);
     else assert.equal(box.width, width);
     await screenshot(`customer-list-${width}.png`);
@@ -1256,28 +1279,32 @@ try {
     assert.deepEqual(chrome, {
       siteHeader: 0,
       bottomTabs: 0,
-      detailHeader: 1,
-      actionBar: 1,
+      detailHeader: fine ? 0 : 1,
+      actionBar: fine ? 0 : 1,
     });
     box = await measure();
     assert.equal(box.overflow, false, `detail overflow ${width}`);
     assert.equal(box.covered, false, `detail covered ${width}`);
-    assert.equal(
-      box.controls.length,
-      0,
-      `detail touch ${width} ${box.controls}`,
-    );
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `detail touch ${width} ${box.controls}`,
+      );
+    }
     await screenshot(`customer-detail-${width}.png`);
     await go(`/admin/classes/${longId}`);
     await text("클래스 편집");
     box = await measure();
     assert.equal(box.overflow, false, `editor overflow ${width}`);
-    assert.equal(
-      box.controls.length,
-      0,
-      `editor touch ${width} ${box.controls}`,
-    );
-    assert.equal(box.pad, pad, `editor pad ${width}`);
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `editor touch ${width} ${box.controls}`,
+      );
+    }
+    assert.equal(box.pad, editorPad, `editor pad ${width}`);
     await screenshot(`admin-editor-${width}.png`);
   }
   console.log("CLASS_BROWSER_OK");

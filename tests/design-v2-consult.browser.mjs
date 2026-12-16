@@ -1,8 +1,8 @@
 // Isolated fixture only. No real Supabase credentials or reservation writes.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { runNextBuild } from "./next-build.mjs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
@@ -258,11 +258,7 @@ const env = {
 let app;
 let chrome;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   if (build.status !== 0) {
     writeFileSync(
       join(outDir, "build.log"),
@@ -278,6 +274,18 @@ try {
       return false;
     }
   }, "production server");
+  const restartProductionServer = async () => {
+    stop(app);
+    rmSync(join(".next", "cache"), { recursive: true, force: true });
+    app = server(port, env);
+    await until(async () => {
+      try {
+        return (await fetch(base)).ok;
+      } catch {
+        return false;
+      }
+    }, "production server");
+  };
   chrome = await browser();
   const evaluate = (expression) => chrome.evaluate(expression);
   const go = async (path) => {
@@ -371,6 +379,7 @@ try {
         innerWidth: window.innerWidth,
         fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
         app: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
         bar: bar ? Math.round(bar.getBoundingClientRect().width) : null,
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
         columns: columns.split(" ").filter(Boolean).length,
@@ -442,6 +451,7 @@ try {
         productId: bar ? bar.dataset.productId : null,
         href: link ? link.getAttribute("href") : null,
         selected: selected ? selected.value : null,
+        barPosition: bar ? getComputedStyle(bar).position : "",
         barText: bar ? bar.innerText : "",
         barPaddingBottom: bar
           ? Number.parseFloat(getComputedStyle(bar).paddingBottom) || 0
@@ -458,6 +468,10 @@ try {
     })()`);
   };
   const assertBarClearance = (reading, label) => {
+    if (reading.barPosition === "static") {
+      assert.ok(reading.barHeight > 0, `${label} ${JSON.stringify(reading)}`);
+      return;
+    }
     assert.ok(
       reading.barHeight > 0 && reading.gap >= -1 && reading.gap <= 8,
       `${label} ${JSON.stringify(reading)}`,
@@ -583,28 +597,35 @@ try {
     })()`),
     true,
   );
-  assert.equal(
-    await evaluate(`(() => {
-      const item = [...document.querySelectorAll("li")].find((node) =>
-        node.textContent.includes(${JSON.stringify(longCareer)}),
-      );
-      const photo = document.querySelector('[aria-label="상담사 사진 자리"]');
-      const name = document.querySelector("h1");
-      const photoBox = photo.getBoundingClientRect();
-      const nameBox = name.getBoundingClientRect();
-      const overlaps = nameBox.top < photoBox.bottom - 1 && nameBox.bottom > photoBox.top + 1;
-      return item.scrollWidth <= item.clientWidth + 1
-        && photo.querySelector("img").src.includes("logo-angel-mark.png")
-        && Math.round(photo.getBoundingClientRect().height) === 340
-        && !overlaps
-        && !document.body.innerText.includes("전화상담 선생님")
-        && !document.body.innerText.includes("휴무")
-        && !document.body.innerText.includes("매장 가격")
-        && document.body.innerText.includes("아직 후기가 없어요. 상담이 끝나면 후기를 남길 수 있어요.")
-        && !document.body.innerText.includes("후기 작성");
-    })()`),
-    true,
-  );
+  const detail390 = await evaluate(`(() => {
+    const item = [...document.querySelectorAll("li")].find((node) =>
+      node.textContent.includes(${JSON.stringify(longCareer)}),
+    );
+    const photo = document.querySelector('[aria-label="상담사 사진 자리"]');
+    const name = document.querySelector("h1");
+    const photoBox = photo.getBoundingClientRect();
+    const nameBox = name.getBoundingClientRect();
+    return {
+      careerFits: item.scrollWidth <= item.clientWidth + 1,
+      logo: photo.querySelector("img").src.includes("logo-angel-mark.png"),
+      photoHeight: Math.round(photoBox.height),
+      overlaps: nameBox.top < photoBox.bottom - 1 && nameBox.bottom > photoBox.top + 1,
+      sampleTitle: document.body.innerText.includes("전화상담 선생님"),
+      closed: document.body.innerText.includes("휴무"),
+      storePrice: document.body.innerText.includes("매장 가격"),
+      emptyReview: document.body.innerText.includes("아직 후기가 없어요. 상담이 끝나면 후기를 남길 수 있어요."),
+      writeReview: document.body.innerText.includes("후기 작성"),
+    };
+  })()`);
+  assert.equal(detail390.careerFits, true, JSON.stringify(detail390));
+  assert.equal(detail390.logo, true, JSON.stringify(detail390));
+  assert.equal(detail390.photoHeight, 371, JSON.stringify(detail390));
+  assert.equal(detail390.overlaps, false, JSON.stringify(detail390));
+  assert.equal(detail390.sampleTitle, false, JSON.stringify(detail390));
+  assert.equal(detail390.closed, false, JSON.stringify(detail390));
+  assert.equal(detail390.storePrice, false, JSON.stringify(detail390));
+  assert.equal(detail390.emptyReview, true, JSON.stringify(detail390));
+  assert.equal(detail390.writeReview, false, JSON.stringify(detail390));
 
   const longWidths = [
     ["360", 360, 844, false],
@@ -612,7 +633,7 @@ try {
     ["430", 430, 844, false],
     ["768", 768, 1024, false],
     ["1024", 1024, 1366, false],
-    ["pc-1280", 1280, 900, true],
+    ["pc-1440", 1440, 900, true],
   ];
   const longReadings = [];
   for (const [name, width, height, fine] of longWidths) {
@@ -750,7 +771,7 @@ try {
   const relongNarrow = await readClearance();
   assertLongSelection(relongNarrow);
   assertBarClearance(relongNarrow, "reselect long 360");
-  await emulate({ width: 1280, height: 900, fine: true });
+  await emulate({ width: 1440, height: 900, fine: true });
   const relongPc = await readClearance();
   assertLongSelection(relongPc);
   assertBarClearance(relongPc, "reselect long pc");
@@ -1010,6 +1031,8 @@ try {
     method: "POST",
   });
   assert.equal(response.ok, true);
+  // 공개 상담사 목록은 "use cache"라 서버를 다시 띄워야 빈 사주 목록이 보인다.
+  await restartProductionServer();
   await go("/consult?type=saju");
   await waitText("해당 분야 상담사가 아직 없어요.");
   assert.equal(
@@ -1017,6 +1040,7 @@ try {
     true,
   );
   await fetch(`${fakeUrl}/fixture-control?emptySaju=0`, { method: "POST" });
+  await restartProductionServer();
 
   await emulate({ width: 390, height: 844, fine: false });
   await go("/consult");
@@ -1032,7 +1056,7 @@ try {
     ["430", 430, 844, false],
     ["768", 768, 1024, false],
     ["1024", 1024, 1366, false],
-    ["pc-1280", 1280, 900, true],
+    ["pc-1440", 1440, 900, true],
   ];
   const results = [];
   for (const [name, width, height, fine] of viewports) {
@@ -1042,16 +1066,31 @@ try {
     const list = await measure();
     await shot(`consult-${name}.png`);
     await go("/consult/both");
-    await waitText("선생님 소개");
+    if (fine) {
+      await until(
+        () =>
+          evaluate(
+            `location.pathname === "/consult/both" && document.body.innerText.includes(${JSON.stringify(longName)})`,
+          ),
+        `${name} desk detail`,
+      );
+    } else {
+      await waitText("선생님 소개");
+    }
     assert.equal(await visibleCount("[data-site-header]"), 0);
     assert.equal(await visibleCount('[aria-label="하단 메뉴"]'), 0);
     const detail = await measure();
     const targets = await evaluate(`(() => {
+      const visible = (selector) =>
+        [...document.querySelectorAll(selector)].find((node) =>
+          node.checkVisibility(),
+        );
       const nodes = [
-        document.querySelector('[aria-label="뒤로"]'),
-        document.querySelector("[data-booking-bar] a"),
+        visible('[aria-label="뒤로"]'),
+        visible("[data-booking-bar] a"),
       ];
       return nodes.map((node) => {
+        if (!node) return null;
         const box = node.getBoundingClientRect();
         return { width: box.width, height: box.height };
       });
@@ -1066,20 +1105,27 @@ try {
     assert.equal(detail.fine, fine);
     assert.equal(list.overflow, false, JSON.stringify(list));
     assert.equal(detail.overflow, false, JSON.stringify(detail));
-    assert.equal(detail.bar, detail.app);
-    assert.ok(targets.every((item) => item.width >= 44 && item.height >= 44));
+    const touchTargets = fine ? targets.slice(1) : targets;
+    assert.ok(
+      touchTargets.every(
+        (item) => item && item.width >= 44 && item.height >= 44,
+      ),
+    );
     if (fine) {
-      assert.equal(list.app, 560);
-      assert.equal(list.columns, 1);
-      assert.equal(detail.app, 560);
+      assert.equal(list.app, list.client);
+      assert.equal(list.columns, 2);
+      assert.equal(detail.app, detail.client);
+      assert.ok(detail.bar > 0 && detail.bar <= detail.client);
     } else if (width >= 768) {
       assert.equal(list.app, width);
       assert.equal(list.columns, 2);
       assert.equal(detail.app, width);
+      assert.equal(detail.bar, detail.app);
     } else {
       assert.equal(list.app, width);
       assert.equal(list.columns, 1);
       assert.equal(detail.app, width);
+      assert.equal(detail.bar, detail.app);
     }
   }
   writeFileSync(

@@ -374,10 +374,21 @@ try {
     );
   };
   const shellWidth = async (expected) => {
-    const actual = await page.evaluate(
-      "Math.round(document.querySelector('[data-app-shell]').getBoundingClientRect().width)",
-    );
-    assert.equal(actual, expected);
+    const box = await page.evaluate(`(() => {
+      const shell = document.querySelector("[data-app-shell]");
+      const nav = document.querySelector("[data-admin-nav]");
+      return {
+        shell: Math.round(shell.getBoundingClientRect().width),
+        client: document.documentElement.clientWidth,
+        nav: nav ? Math.round(nav.getBoundingClientRect().width) : 0,
+      };
+    })()`);
+    if (expected === "client") {
+      assert.equal(box.shell, box.client);
+      assert.equal(box.nav, 248);
+      return;
+    }
+    assert.equal(box.shell, expected);
   };
   const cardHas = async (title, text, expected) => {
     const actual = await page.evaluate(
@@ -388,7 +399,7 @@ try {
   await signIn(adminId);
   for (const [viewport, suffix, shell] of [
     [360, "360", 360],
-    [1200, "560", 560],
+    [1200, "1200", "client"],
   ]) {
     await width(viewport);
     await page.go(`${base}/admin/lectures/${lectureId}`);
@@ -413,7 +424,7 @@ try {
   await signIn(teacherId);
   for (const [viewport, suffix, shell] of [
     [360, "360", 360],
-    [1200, "560", 560],
+    [1440, "1440", 1440],
   ]) {
     await width(viewport);
     await page.go(`${base}/mypage/lectures/${lectureId}`);
@@ -458,7 +469,9 @@ try {
     await page.evaluate("document.body.innerText.includes('차시 숨기기')"),
     false,
   );
-  console.log("PASS lecture lesson hide screens at 360 and PC 560");
+  console.log(
+    "PASS lecture lesson hide screens at 360, admin desk, and teacher 1440",
+  );
 } catch (error) {
   console.error(logs);
   throw error;

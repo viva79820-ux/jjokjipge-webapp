@@ -5,12 +5,7 @@ import { spawn } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  browser,
-  delay,
-  stop,
-  until,
-} from "./notices-browser-tools.mjs";
+import { browser, delay, stop, until } from "./notices-browser-tools.mjs";
 
 const longTitle = `${"가".repeat(90)}긴제목끝`;
 const longUrl = `https://example.com/${"a".repeat(180)}`;
@@ -449,13 +444,17 @@ try {
   );
   app.stdout.on("data", () => {});
   app.stderr.on("data", () => {});
-  await until(async () => {
-    try {
-      return (await fetch(`${base}/contents`)).ok;
-    } catch {
-      return false;
-    }
-  }, "app", 120000);
+  await until(
+    async () => {
+      try {
+        return (await fetch(`${base}/contents`)).ok;
+      } catch {
+        return false;
+      }
+    },
+    "app",
+    120000,
+  );
   page = await browser();
   await page.call("Network.enable");
   await page.call("Network.setExtraHTTPHeaders", {
@@ -1321,11 +1320,29 @@ try {
       `admin touch ${width} ${measured.small}`,
     );
     const wideTouch = !fine && width >= 768;
-    assert.equal(
-      measured.padding,
-      wideTouch ? "24px" : "16px",
-      `admin pad ${width}`,
-    );
+    if (fine) {
+      const desk = await page.evaluate(`(() => {
+        const content = document.querySelector("[data-admin-content]");
+        const nav = document.querySelector("[data-admin-nav]");
+        const style = getComputedStyle(content);
+        return {
+          paddingLeft: style.paddingLeft,
+          paddingRight: style.paddingRight,
+          maxWidth: style.maxWidth,
+          nav: Math.round(nav.getBoundingClientRect().width),
+        };
+      })()`);
+      assert.equal(desk.paddingLeft, "40px", `admin pad ${width}`);
+      assert.equal(desk.paddingRight, "40px", `admin pad ${width}`);
+      assert.equal(desk.maxWidth, "1200px", `admin content ${width}`);
+      assert.equal(desk.nav, 248, `admin nav ${width}`);
+    } else {
+      assert.equal(
+        measured.padding,
+        wideTouch ? "24px" : "16px",
+        `admin pad ${width}`,
+      );
+    }
     if (width === 360 || width === 768 || width === 1280)
       await screenshot(`admin-editor-${width}.png`);
   }

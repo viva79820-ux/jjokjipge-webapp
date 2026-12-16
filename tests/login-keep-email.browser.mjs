@@ -252,6 +252,7 @@ try {
         const shell = document.querySelector("[data-app-shell]");
         return {
           shell: shell ? Math.round(shell.getBoundingClientRect().width) : 0,
+          client: document.documentElement.clientWidth,
           overflow:
             document.documentElement.scrollWidth > window.innerWidth + 1,
           fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
@@ -322,12 +323,12 @@ try {
     assert.equal(mobile.fine, false);
     assert.equal(mobile.overflow, false);
     await shot("login-failed-360.png");
-    await emulate(1280, true);
+    await emulate(1440, true);
     const desktop = await metrics();
-    assert.equal(desktop.shell, 560);
+    assert.equal(desktop.shell, desktop.client);
     assert.equal(desktop.fine, true);
     assert.equal(desktop.overflow, false);
-    await shot("login-failed-pc560.png");
+    await shot("login-failed-pc1440.png");
     const afterResize = await fields();
     assert.equal(afterResize.email, memberEmail);
     assert.equal(afterResize.password, "");

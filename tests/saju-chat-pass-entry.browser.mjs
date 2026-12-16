@@ -173,7 +173,7 @@ try {
   async function openContext(width, session) {
     const mobile = width === 360;
     const context = await browser.newContext({
-      viewport: { width: mobile ? 360 : 1280, height: 900 },
+      viewport: { width: mobile ? 360 : 1440, height: 900 },
       isMobile: mobile,
       hasTouch: mobile,
       deviceScaleFactor: 1,
@@ -212,12 +212,13 @@ try {
     const frame = await page.evaluate(() => ({
       width: document.querySelector("[data-app-shell]").getBoundingClientRect()
         .width,
+      client: document.documentElement.clientWidth,
       overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
       finePointer: matchMedia("(hover: hover) and (pointer: fine)").matches,
     }));
     assert.equal(frame.overflow, false);
-    assert.equal(frame.finePointer, width === 560);
-    assert.equal(Math.round(frame.width), width);
+    assert.equal(frame.finePointer, width !== 360);
+    assert.equal(Math.round(frame.width), width === 360 ? width : frame.client);
   }
 
   async function openOrder(page, width, label) {
@@ -226,7 +227,11 @@ try {
     await dialog.waitFor();
     const select = dialog.getByLabel("대화할 상담사");
     assert.equal(await select.inputValue(), recentCharacter);
-    await dialog.getByText(sharedPassNote, { exact: true }).waitFor();
+    await dialog
+      .locator("p")
+      .filter({ hasText: sharedPassNote })
+      .locator("visible=true")
+      .waitFor();
     assert.equal(await dialog.getByText("0000-0000-0000").count(), 0);
     await select.selectOption("mago");
     assert.equal(await select.inputValue(), "mago");
@@ -243,11 +248,13 @@ try {
     return dialog;
   }
 
-  for (const width of [360, 560]) {
+  for (const width of [360, 1440]) {
     const context = await openContext(width, member);
     const page = await context.newPage();
     await page.goto(`${base}/ai-saju/chat`);
-    const banner = page.locator("[data-chat-pass-entry]");
+    const banner = page
+      .locator("[data-chat-pass-entry]")
+      .locator("visible=true");
     await banner.getByText("남은 질문 7개").waitFor();
     await banner.getByRole("button", { name: "상담권 구매" }).waitFor();
     if (width === 360) {
@@ -262,7 +269,7 @@ try {
     await checkFrame(page, width);
     await page.screenshot({ path: resolve(shots, `${width}-chat-member.png`) });
     const dialog = await openOrder(page, width, "chat");
-    if (width === 560) {
+    if (width !== 360) {
       await Promise.all([
         page.waitForURL(/\/ai-saju\/chat\/orders\/[0-9a-f-]{36}$/),
         dialog.getByRole("button", { name: "무통장입금 주문하기" }).click(),
@@ -287,11 +294,13 @@ try {
     console.log(`${width}px 회원 내 정보·대화 탭 상담권 창 확인`);
   }
 
-  for (const width of [360, 560]) {
+  for (const width of [360, 1440]) {
     const context = await openContext(width, null);
     const page = await context.newPage();
     await page.goto(`${base}/ai-saju/chat`);
-    const banner = page.locator("[data-chat-pass-entry]");
+    const banner = page
+      .locator("[data-chat-pass-entry]")
+      .locator("visible=true");
     await banner
       .getByText("로그인하면 상담권으로 이어서 물어볼 수 있어요")
       .waitFor();

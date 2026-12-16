@@ -538,13 +538,20 @@ try {
     page.evaluate("document.documentElement.scrollWidth<=window.innerWidth+1");
   const aboveTabs = async () =>
     page.evaluate(`(() => {
-      const nav = document.querySelector('[aria-label="하단 메뉴"]');
-      const bar = document.querySelector("[data-booking-bar]");
-      const limit = nav || bar;
+      const visible = (node) => node.checkVisibility();
+      const fixed = (node) => {
+        if (!node) return null;
+        const position = getComputedStyle(node).position;
+        return position === "fixed" || position === "sticky" ? node : null;
+      };
+      const nav = [...document.querySelectorAll('[aria-label="하단 메뉴"]')].find(visible);
+      const bar = [...document.querySelectorAll("[data-booking-bar]")].find(visible);
+      const limit = fixed(nav) || fixed(bar);
       window.scrollTo(0, document.documentElement.scrollHeight);
-      const nodes = Array.from(document.querySelectorAll("main h1, main h3, main p, main a, main button"));
+      const nodes = [...document.querySelectorAll("main h1, main h3, main p, main a, main button")].filter(visible);
       const last = nodes.at(-1);
-      if (!limit || !last) return false;
+      if (!last) return false;
+      if (!limit) return true;
       return last.getBoundingClientRect().bottom <= limit.getBoundingClientRect().top + 1;
     })()`);
   const session = {

@@ -4,12 +4,7 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  browser,
-  delay,
-  stop,
-  until,
-} from "./notices-browser-tools.mjs";
+import { browser, delay, stop, until } from "./notices-browser-tools.mjs";
 
 const outDir = join("tmp", "design-v2-stores");
 mkdirSync(outDir, { recursive: true });
@@ -308,13 +303,17 @@ try {
   );
   app.stdout.on("data", () => {});
   app.stderr.on("data", () => {});
-  await until(async () => {
-    try {
-      return (await fetch(base)).ok;
-    } catch {
-      return false;
-    }
-  }, "dev server", 120000);
+  await until(
+    async () => {
+      try {
+        return (await fetch(base)).ok;
+      } catch {
+        return false;
+      }
+    },
+    "dev server",
+    120000,
+  );
   chrome = await browser();
   const evaluate = (expression) => chrome.evaluate(expression);
   const go = async (path) => {
@@ -421,15 +420,13 @@ try {
     "store-joint-db",
   ]);
   assert.equal(
-    await evaluate(`document.querySelector("[data-store-gallery]") === null`),
-    true,
-  );
-  assert.equal(
-    await evaluate(`document.querySelector("[data-price-key]") === null`),
-    true,
-  );
-  assert.equal(
-    await evaluate(`document.querySelector("[data-selected-store]") === null`),
+    await evaluate(`(() => {
+      const hidden = (selector) => {
+        const node = document.querySelector(selector);
+        return !(node instanceof HTMLElement && node.checkVisibility());
+      };
+      return hidden("[data-store-gallery]") && hidden("[data-price-key]") && hidden("[data-selected-store]");
+    })()`),
     true,
   );
   assert.equal(
@@ -440,7 +437,7 @@ try {
   );
   assert.equal(
     await evaluate(`(() => {
-      const buttons = [...document.querySelectorAll("[data-store-select]")];
+      const buttons = [...document.querySelectorAll("[data-store-select]")].filter((node) => node.checkVisibility());
       return buttons.length > 0 && buttons.every((node) => node.getAttribute("aria-expanded") === "false" && node.getAttribute("aria-controls") === "store-detail" && node.querySelector("a") === null && node.closest("a") === null);
     })()`),
     true,
@@ -652,7 +649,8 @@ try {
       const link = ${card("store-joint")}.querySelector('a[href^="tel:"]');
       link.addEventListener("click", (event) => event.preventDefault(), { once: true });
       link.click();
-      return location.search + "|" + (document.querySelector("[data-selected-store]") === null);
+      const selected = [...document.querySelectorAll("[data-selected-store]")].some((node) => node.checkVisibility());
+      return location.search + "|" + !selected;
     })()`),
     "|true",
   );
@@ -661,7 +659,7 @@ try {
       const link = ${card("store-third")}.querySelector('a[href*="map.naver.com"]');
       link.addEventListener("click", (event) => event.preventDefault(), { once: true });
       link.click();
-      return document.querySelector("[data-selected-store]") === null;
+      return ![...document.querySelectorAll("[data-selected-store]")].some((node) => node.checkVisibility());
     })()`),
     true,
   );
@@ -707,7 +705,7 @@ try {
   await until(
     () =>
       evaluate(
-        `(() => { const card = ${card("store-long")}; const placeholder = card.querySelector('[aria-label="매장 사진 자리"]'); const visible = [...card.querySelectorAll("[data-store-photo]")].some((node) => node.checkVisibility()); return !!placeholder && placeholder.checkVisibility() && !visible; })()`
+        `(() => { const card = ${card("store-long")}; const placeholder = card.querySelector('[aria-label="매장 사진 자리"]'); const visible = [...card.querySelectorAll("[data-store-photo]")].some((node) => node.checkVisibility()); return !!placeholder && placeholder.checkVisibility() && !visible; })()`,
       ),
     "broken photo",
   );
@@ -724,7 +722,7 @@ try {
   assert.ok(stayed > 200, `scroll jumped ${stayed}`);
   assert.equal(
     await evaluate(
-      `[...document.querySelectorAll("[data-store-select]")].filter((node) => node.getAttribute("aria-expanded") === "true").length`,
+      `[...document.querySelectorAll("[data-store-select]")].filter((node) => node.checkVisibility() && node.getAttribute("aria-expanded") === "true").length`,
     ),
     1,
   );
@@ -888,7 +886,7 @@ try {
       naming: !!section.querySelector('[data-price-key="naming"]'),
       guide: section.innerText.includes("매장을 선택하면 사진과 참고 가격을 볼 수 있어요"),
       ids: document.querySelectorAll("#store-prices").length,
-      selected: document.querySelector("[data-selected-store]") === null,
+      selected: ![...document.querySelectorAll("[data-selected-store]")].some((node) => node.checkVisibility()),
     };
   })()`);
   assert.equal(anchor.naming, false);
@@ -1240,7 +1238,11 @@ try {
     await until(
       () =>
         evaluate(
-          `document.body.innerText.includes("매장을 선택하면 사진과 참고 가격을 볼 수 있어요") && document.querySelector("[data-store-gallery]") === null`,
+          `(() => {
+            const gallery = document.querySelector("[data-store-gallery]");
+            const visible = gallery instanceof HTMLElement && gallery.checkVisibility();
+            return document.body.innerText.includes("매장을 선택하면 사진과 참고 가격을 볼 수 있어요") && visible === ${fine};
+          })()`,
         ),
       name,
     );
@@ -1325,11 +1327,7 @@ try {
       assert.equal(measured.maxWidth, "1200px", name);
       assert.equal(measured.paddingLeft, 40, name);
       assert.equal(measured.paddingRight, 40, name);
-      assert.equal(
-        measured.content,
-        Math.min(1200, measured.inner - 80),
-        name,
-      );
+      assert.equal(measured.content, Math.min(1200, measured.inner - 80), name);
       assert.equal(measured.columns, 1, name);
       assert.equal(measured.title, "32px", name);
     } else {

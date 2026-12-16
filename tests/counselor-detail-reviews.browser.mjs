@@ -1,11 +1,12 @@
 // Isolated HTTP fixture only. No real Supabase rows or credentials.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { spawnSync } from "node:child_process";
+import { runNextBuild } from "./next-build.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   delay,
   server,
   stop,
@@ -195,11 +196,7 @@ assert.equal(env.NEXT_PUBLIC_SUPABASE_URL.includes("supabase.co"), false);
 let app;
 let page;
 try {
-  const build = spawnSync(
-    process.execPath,
-    ["node_modules/next/dist/bin/next", "build"],
-    { env, encoding: "utf8", windowsHide: true },
-  );
+  const build = await runNextBuild(env);
   assert.equal(build.status, 0, build.stdout + build.stderr);
   app = server(appPort, env);
   await until(async () => {
@@ -210,6 +207,7 @@ try {
     }
   }, "counselor detail app");
   page = await browser();
+  await bypassPublicCache(page, base);
   const go = async (path) => {
     await page.go(`${base}${path}`);
   };
@@ -271,6 +269,7 @@ try {
       return {
         overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
         shellWidth: shell ? Math.round(shell.getBoundingClientRect().width) : 0,
+        client: document.documentElement.clientWidth,
         cards: document.querySelectorAll("[data-review-card]").length,
         more: more ? more.getAttribute("href") : "",
         empty: text.includes(${JSON.stringify(emptyMessage)}),
@@ -292,13 +291,13 @@ try {
     assert.equal(view.placeholder, false);
     assert.equal(view.hidden, false);
     assert.equal(view.other, false);
-    assert.equal(view.shellWidth, fine ? 560 : width);
+    assert.equal(view.shellWidth, fine ? view.client : width);
     return view;
   };
 
   for (const [name, width, height, fine] of [
     ["360", 360, 844, false],
-    ["pc560", 1280, 900, true],
+    ["pc1440", 1440, 900, true],
   ]) {
     await emulate({ width, height, fine });
     await setMode("none");
