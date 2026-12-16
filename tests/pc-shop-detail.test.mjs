@@ -84,3 +84,20 @@ test("상품 상세만 desk에서 사진 5열과 정보 7열로 넓힌다", () =
     false,
   );
 });
+
+test("천사샵 로딩 화면은 목록과 같은 넓은 본문을 쓴다", () => {
+  const loading = read("app/(site)/shop/loading.tsx");
+  const page = read("app/(site)/shop/page.tsx");
+  const shell =
+    "space-y-7 wrap-anywhere desk:mx-auto desk:box-content desk:max-w-[1200px] desk:space-y-6! desk:px-10 desk:pt-10 desk:pb-16";
+
+  assert.match(loading, /data-pc-wide/);
+  assert.equal(loading.includes("desk:w-full"), false);
+  assert.match(loading, /desk:-mx-6 desk:-my-6 desk:w-\[calc\(100%\+3rem\)\]/);
+  assert.ok(loading.includes(shell));
+  assert.ok(page.includes(shell));
+  assert.match(loading, /<ShopListHeading \/>/);
+  assert.match(loading, /<ShopCategoryLinks category="" \/>/);
+  assert.match(loading, /<ShopProductSkeleton \/>/);
+  assert.equal(loading.includes("desk:col-span-5"), false);
+});
