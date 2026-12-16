@@ -12,7 +12,8 @@ set local statement_timeout = '10s';
 -- 결과지 주문과 대화방의 생년월일은 복사하지 않는다.
 -- 이름, 휴대폰 번호, 사주 명식은 두지 않는다.
 -- 시각을 모르면 birth_hour와 birth_minute이 둘 다 null이다.
--- 연도 범위는 입력 폼의 1930년부터 서울 시간 기준 올해까지다.
+-- 연도 CHECK는 1930년부터 2100년까지다. 시간에 따라 바뀌는 함수는 쓰지 않는다.
+-- 올해 이하 검사는 다음 단계 서버 액션과 입력 폼이 한다.
 -- 음력 윤달의 실제 존재, 음력 없는 날, 서머타임에 없던 시각은
 -- 앱의 calculateSaju가 막는다. 그 달력 계산은 이 제약에 넣지 않는다.
 -- 저장 동의는 이 행의 consent_at, consent_version이다.
@@ -91,13 +92,7 @@ create table public.member_saju_profiles (
     check (calendar in ('solar', 'lunar')),
   birth_year smallint not null
     constraint member_saju_profiles_birth_year_check
-    check (
-      birth_year between 1930 and (
-        extract(
-          year from pg_catalog.timezone('Asia/Seoul', pg_catalog.now())
-        )
-      )::integer
-    ),
+    check (birth_year between 1930 and 2100),
   birth_month smallint not null
     constraint member_saju_profiles_birth_month_check
     check (birth_month between 1 and 12),
@@ -652,11 +647,7 @@ select pg_temp.expect_check(
 select pg_temp.expect_check(
   $sql$
     update public.member_saju_profiles
-    set birth_year = (
-      extract(
-        year from pg_catalog.timezone('Asia/Seoul', pg_catalog.now())
-      )::integer + 1
-    )
+    set birth_year = 2101
     where user_id = 'b16a0000-0000-4000-8000-0000000000a2'
   $sql$,
   'member_saju_profiles_birth_year_check'

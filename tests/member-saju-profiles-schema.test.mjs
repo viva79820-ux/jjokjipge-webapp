@@ -61,7 +61,7 @@ test("회원 사주 정보는 입력 칸과 동의 시각만 가진다", () => {
   assert.match(migration, /calendar in \('solar', 'lunar'\)/);
   assert.match(
     migration,
-    /birth_year between 1930 and \(\s+extract\(\s+year from pg_catalog\.timezone\('Asia\/Seoul', pg_catalog\.now\(\)\)/,
+    /birth_year between 1930 and 2100/,
   );
   assert.match(migration, /birth_month between 1 and 12/);
   assert.match(migration, /calendar = 'lunar'\s+and birth_day between 1 and 30/);
@@ -181,6 +181,7 @@ test("롤백 검사는 마이그레이션을 실행한 뒤 예외로 되돌린�
   assert.match(rollback, /message = 'MEMBER_SAJU_PROFILES_ROLLBACK_OK'/);
   assert.match(rollback, /member_saju_profiles_gender_check/);
   assert.match(rollback, /member_saju_profiles_birth_year_check/);
+  assert.match(rollback, /set birth_year = 2101/);
   assert.match(rollback, /member_saju_profiles_birth_day_check/);
   assert.match(rollback, /member_saju_profiles_leap_month_check/);
   assert.match(rollback, /member_saju_profiles_birth_time_check/);
