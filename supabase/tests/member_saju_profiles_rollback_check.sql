@@ -142,7 +142,9 @@ create table public.member_saju_profiles (
         and birth_minute is null
       )
       or (
-        birth_hour between 0 and 23
+        birth_hour is not null
+        and birth_minute is not null
+        and birth_hour between 0 and 23
         and birth_minute between 0 and 59
       )
     )

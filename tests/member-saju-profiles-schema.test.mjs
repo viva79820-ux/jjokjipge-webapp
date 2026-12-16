@@ -73,6 +73,10 @@ test("회원 사주 정보는 입력 칸과 동의 시각만 가진다", () => {
     migration,
     /birth_hour is null\s+and birth_minute is null/,
   );
+  assert.match(
+    migration,
+    /birth_hour is not null\s+and birth_minute is not null/,
+  );
   assert.match(migration, /birth_hour between 0 and 23/);
   assert.match(migration, /birth_minute between 0 and 59/);
   assert.match(
