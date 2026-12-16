@@ -27,14 +27,21 @@ export function ShopProductSkeleton() {
 
 export function ShopDetailSkeleton() {
   return (
-    <div role="status" className="space-y-7" data-shop-detail-skeleton="">
+    <div
+      role="status"
+      className="space-y-7 desk:grid desk:grid-cols-12 desk:items-start desk:gap-x-10 desk:gap-y-5 desk:space-y-0!"
+      data-shop-detail-skeleton=""
+    >
       <p className="sr-only">상품을 불러오고 있습니다.</p>
-      <div aria-hidden="true" className="h-11" />
+      <div aria-hidden="true" className="h-11 desk:hidden" />
       <div
         aria-hidden="true"
-        className="aspect-square w-full rounded-card bg-surface-muted"
+        className="aspect-square w-full rounded-card bg-surface-muted desk:sticky desk:top-24 desk:col-span-5 desk:self-start"
       />
-      <div aria-hidden="true" className="space-y-3">
+      <div
+        aria-hidden="true"
+        className="space-y-3 desk:col-span-7 desk:min-w-0"
+      >
         <div className="h-8 w-4/5 rounded-full bg-surface-muted" />
         <div className="h-8 w-3/5 rounded-full bg-surface-muted" />
       </div>
