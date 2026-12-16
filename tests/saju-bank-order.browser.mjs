@@ -178,20 +178,25 @@ async function checkWording(page, wording) {
   console.log(`360px (${lines}줄) ${wording}`);
 }
 
+async function press(locator) {
+  await locator.waitFor();
+  await locator.evaluate((element) => element.click());
+}
+
 async function fillOrder(page, startUrl, checkReportWording = false) {
   assert.equal((await page.goto(startUrl)).status(), 200);
-  await page.getByLabel("년", { exact: true }).fill("1992");
-  await page.getByLabel("월", { exact: true }).fill("8");
-  await page.getByLabel("일", { exact: true }).fill("15");
+  await page.getByLabel("년", { exact: true }).selectOption("1992");
+  await page.getByLabel("월", { exact: true }).selectOption("8");
+  await page.getByLabel("일", { exact: true }).selectOption("15");
   await page.getByRole("checkbox", { name: "태어난 시간을 몰라요" }).check();
   await page.getByText("여성", { exact: true }).click();
   await page.getByRole("checkbox", { name: /개인정보 수집·이용 동의/ }).check();
-  await page.getByRole("button", { name: "무료 풀이 보기" }).click();
+  await press(page.getByRole("button", { name: "무료 풀이 보기" }));
   await page.getByRole("heading", { name: "무료 미리보기" }).waitFor();
   if (checkReportWording) {
     await checkWording(page, "입금 확인일부터 1년 동안 다시 볼 수 있어요.");
   }
-  await page.getByRole("button", { name: "결과지 주문하기" }).click();
+  await press(page.getByRole("button", { name: "결과지 주문하기" }));
   await page
     .getByRole("heading", { name: "결과지 주문", exact: true })
     .waitFor();
@@ -406,7 +411,7 @@ try {
     }
     await fillOrder(page, startUrl, width === 360);
     await page.getByLabel("입금자명", { exact: true }).fill(" 모형 입금자 ");
-    await page.getByRole("button", { name: "결과지 주문하기" }).click();
+    await press(page.getByRole("button", { name: "결과지 주문하기" }));
     const receipt = page.locator("section").filter({
       has: page.getByRole("heading", { name: "결과지 주문을 접수했어요" }),
     });
@@ -462,7 +467,7 @@ try {
 
       usePreviousCardOrder = true;
       await fillOrder(page, startUrl);
-      await page.getByRole("button", { name: "결과지 주문하기" }).click();
+      await press(page.getByRole("button", { name: "결과지 주문하기" }));
       await page.getByText("결제를 취소했어요.").waitFor();
       const card = await page.evaluate(() => window.mockCardRequest);
       assert.equal(cardRequests, 1);

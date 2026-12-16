@@ -389,7 +389,20 @@ try {
       true,
     );
     await text("한정판매");
-    assert.equal(await shellWidth(), viewport.fine ? 560 : viewport.shell);
+    assert.equal(
+      await shellWidth(),
+      viewport.fine
+        ? await page.evaluate("document.documentElement.clientWidth")
+        : viewport.shell,
+    );
+    if (viewport.fine) {
+      assert.equal(
+        await page.evaluate(
+          "Math.round(document.querySelector('[data-admin-nav]').getBoundingClientRect().width)",
+        ),
+        248,
+      );
+    }
     await screenshot(`v2-admin-editor-${viewport.name}.png`);
   }
   console.log("SHOP_PRICE_SHIPPING_SHOTS", shotDir);

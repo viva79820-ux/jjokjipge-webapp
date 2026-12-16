@@ -30,7 +30,7 @@ async function verifyInput(context) {
 
     await page.goto(`${origin}/ai-saju/start/newyear`, { waitUntil: "commit" });
     const form = page.locator("form").filter({
-      has: page.getByRole("textbox", { name: "년", exact: true }),
+      has: page.getByRole("combobox", { name: "년", exact: true }),
     });
     const lunar = form.locator('label:has(input[value="lunar"])');
     const female = form.locator('label:has(input[value="female"])');
@@ -41,22 +41,28 @@ async function verifyInput(context) {
       name: /개인정보 수집·이용 동의/,
     });
     const leapMonth = form.getByRole("checkbox", { name: "윤달", exact: true });
-    const hour = form.getByRole("textbox", { name: "시", exact: true });
-    const minute = form.getByRole("textbox", { name: "분", exact: true });
+    const hour = form.getByRole("combobox", { name: "시", exact: true });
+    const minute = form.getByRole("combobox", { name: "분", exact: true });
 
     await lunar.click();
     await female.click();
     await timeUnknown.check();
     await consent.check();
-    await form.getByRole("textbox", { name: "년", exact: true }).fill("2023");
-    await form.getByRole("textbox", { name: "월", exact: true }).fill("2");
-    await form.getByRole("textbox", { name: "일", exact: true }).fill("1");
+    await form
+      .getByRole("combobox", { name: "년", exact: true })
+      .selectOption("2023");
+    await form
+      .getByRole("combobox", { name: "월", exact: true })
+      .selectOption("2");
     assert.equal(await lunar.locator("input").isChecked(), true);
     assert.equal(await leapMonth.count(), 0);
     assert.equal(await hour.isEnabled(), true);
 
     releaseScripts();
     await leapMonth.waitFor();
+    await form
+      .getByRole("combobox", { name: "일", exact: true })
+      .selectOption("1");
     assert.equal(await lunar.locator("input").isChecked(), true);
     assert.equal(await female.locator("input").isChecked(), true);
     assert.match(await lunar.getAttribute("class"), /\bbg-brand\b/);
@@ -71,7 +77,9 @@ async function verifyInput(context) {
       (request) =>
         request.method() === "POST" && !!request.headers()["next-action"],
     );
-    await form.getByRole("button", { name: "무료 풀이 보기" }).click();
+    await form
+      .getByRole("button", { name: "무료 풀이 보기" })
+      .evaluate((element) => element.click());
     const request = await actionRequest;
     const data = await new Response(request.postDataBuffer(), {
       headers: { "content-type": request.headers()["content-type"] },
@@ -96,6 +104,30 @@ async function verifyInput(context) {
       .getByRole("heading", { name: "무료 미리보기", exact: true })
       .waitFor();
     assert.deepEqual(pageErrors, []);
+  } catch (error) {
+    const snapshot = await page
+      .evaluate(() => {
+        const form = document.querySelector("form");
+        const invalid = form
+          ? [...form.querySelectorAll("input, select, textarea")]
+              .filter((node) => !node.checkValidity())
+              .map((node) => ({
+                name:
+                  node.getAttribute("name") || node.getAttribute("aria-label"),
+                validation: node.validationMessage,
+              }))
+          : [];
+        return {
+          alerts: [...document.querySelectorAll("[role=alert]")].map((node) =>
+            node.textContent.trim(),
+          ),
+          invalid,
+          values: form ? Object.fromEntries(new FormData(form)) : null,
+        };
+      })
+      .catch(() => null);
+    console.error("HYDRATION_DEBUG", JSON.stringify({ pageErrors, snapshot }));
+    throw error;
   } finally {
     releaseScripts();
     await page.close();

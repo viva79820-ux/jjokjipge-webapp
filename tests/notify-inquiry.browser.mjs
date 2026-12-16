@@ -358,9 +358,18 @@ try {
   );
   await shot("admin-inquiry-mail-failed-360.png");
   await emulate(1280, false);
-  await until(() => evaluate(failureVisible), "mail failure at 560");
+  await until(() => evaluate(failureVisible), "mail failure at 1280");
   box = await metrics();
-  assert.equal(box.shell, 560);
+  assert.equal(
+    box.shell,
+    await evaluate("document.documentElement.clientWidth"),
+  );
+  assert.equal(
+    await evaluate(
+      "Math.round(document.querySelector('[data-admin-nav]').getBoundingClientRect().width)",
+    ),
+    248,
+  );
   assert.equal(box.overflow, false);
   assert.match(
     box.text,
