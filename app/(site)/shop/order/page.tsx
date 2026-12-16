@@ -7,5 +7,14 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
-  return <OrderCheckout />;
+  return (
+    <div
+      data-pc-wide
+      className="desk:-mx-6 desk:-my-6 desk:w-[calc(100%+3rem)]"
+    >
+      <div className="desk:mx-auto desk:box-content desk:max-w-[1200px] desk:px-10 desk:pt-6 desk:pb-16">
+        <OrderCheckout />
+      </div>
+    </div>
+  );
 }
