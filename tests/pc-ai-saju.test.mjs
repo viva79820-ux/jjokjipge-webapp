@@ -11,6 +11,7 @@ const layout = read("../app/(site)/ai-saju/layout.tsx");
 const home = read("../app/(site)/ai-saju/page.tsx");
 const products = read("../components/ai-saju/home/product-card.tsx");
 const directory = read("../components/ai-saju/home/counselor-directory.tsx");
+const me = read("../app/(site)/ai-saju/me/page.tsx");
 const chat = read("../app/(site)/ai-saju/chat/page.tsx");
 const room = read("../components/ai-saju/chat/chat-room.tsx");
 
@@ -75,6 +76,20 @@ test("AI 사주 홈은 넓은 화면에서 상품·잠긴 항목 2열, 상담사
     wide,
     /\[data-ai-counselor-grid\][\s\S]*repeat\(5, minmax\(0, 1fr\)\)/,
   );
+});
+
+test("결과지 안내는 결과지 화면과 같은 넓은 본문 폭이다", () => {
+  assert.match(me, /data-ai-saju-panel="me"/);
+  assert.match(me, /data-pc-wide/);
+  assert.match(me, /px-4 py-5/);
+  assert.match(me, /@3xl\/app:px-6/);
+  assert.equal(me.includes("pc:px-"), false);
+  assert.match(me, /desk:mx-auto/);
+  assert.match(me, /desk:box-content/);
+  assert.match(me, /desk:max-w-\[1200px\]/);
+  assert.match(me, /desk:px-10/);
+  assert.match(me, /desk:pt-10/);
+  assert.match(me, /desk:pb-16/);
 });
 
 test("대화 목록은 1024에서 안내가 위, 1280에서 3열과 오른쪽 칸이다", () => {

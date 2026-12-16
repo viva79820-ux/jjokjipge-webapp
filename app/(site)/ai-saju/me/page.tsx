@@ -31,7 +31,8 @@ export default function AiSajuMePage() {
   return (
     <div
       data-ai-saju-panel="me"
-      className="flex flex-col px-4 py-5 @3xl/app:px-6"
+      data-pc-wide
+      className="flex flex-col px-4 py-5 @3xl/app:px-6 desk:mx-auto desk:box-content desk:max-w-[1200px] desk:px-10 desk:pt-10 desk:pb-16"
     >
       <Suspense
         fallback={
