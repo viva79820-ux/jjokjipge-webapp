@@ -330,7 +330,9 @@ try {
 
   await emulate(390, false);
   await fill("name", "바꾼이름");
-  await clickSubmit();
+  await evaluate(
+    `document.querySelector('#member-profile button[type="submit"]').click()`,
+  );
   await until(
     async () => (await textOf()).includes("회원정보를 저장했어요."),
     "저장",
@@ -364,7 +366,9 @@ try {
   await shot("withdraw-1440.png");
 
   await emulate(390, false);
-  await clickSubmit();
+  await evaluate(
+    `([...document.querySelectorAll("button")].find((item) => item.checkVisibility() && item.textContent.trim() === "탈퇴하기")).click()`,
+  );
   await until(
     async () => (await textOf()).includes("탈퇴가 완료되었어요."),
     "탈퇴 완료",
@@ -399,5 +403,14 @@ try {
   stop(chrome);
   stop(app);
   mock.server.close();
-  rmSync(profile, { recursive: true, force: true });
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      rmSync(profile, { recursive: true, force: true });
+      break;
+    } catch (error) {
+      const locked = error?.code === "EPERM" || error?.code === "EBUSY";
+      if (!locked || attempt === 7) break;
+      await delay(250);
+    }
+  }
 }

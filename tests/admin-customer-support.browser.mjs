@@ -332,7 +332,10 @@ try {
     path: "/",
   });
   await go("/admin");
-  await text("미답변 문의 1건");
+  await until(
+    () => evaluate(`/미답변 문의\\s*1건/.test(document.body.innerText)`),
+    "미답변 문의 1건",
+  );
   await go("/admin/support/faqs/new");
   await text("FAQ 등록");
   await fill("[name=question]", "테스트 FAQ");
@@ -496,7 +499,10 @@ try {
   await confirm();
   assert.equal(inquiry.answer, "테스트 답변 수정");
   await go("/admin");
-  await text("미답변 문의 0건");
+  await until(
+    () => evaluate(`/미답변 문의\\s*0건/.test(document.body.innerText)`),
+    "미답변 문의 0건",
+  );
   await go("/support/lookup");
   await fill("#lookup-inquiryNo", inquiry.inquiry_no);
   await fill("#lookup-email", inquiry.customer_email);

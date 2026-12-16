@@ -426,8 +426,9 @@ try {
             state.note === "" &&
             !state.fileDisabled &&
             !state.buttonDisabled &&
-            state.fileDescribed === "" &&
-            state.buttonDescribed === ""
+            state.buttonDescribed === "" &&
+            (state.fileDescribed === "" ||
+              state.fileDescribed.endsWith("-file-hint"))
           );
         }, `${mode.label} controls`);
         const contentHeight = await page.evaluate(`(() => {

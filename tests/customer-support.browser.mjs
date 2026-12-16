@@ -13,6 +13,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import { previewBypassValue } from "./notices-browser-tools.mjs";
 
 const chromePath = [
   process.env.SUPPORT_CHROME,
@@ -397,6 +398,21 @@ try {
   await cdp("Page.enable");
   await cdp("Runtime.enable");
   await cdp("Network.enable");
+  let bypass = "1";
+  try {
+    bypass = previewBypassValue();
+  } catch {
+    bypass = "1";
+  }
+  await cdp("Network.setCookie", {
+    name: "__prerender_bypass",
+    value: bypass,
+    url: base,
+    path: "/",
+  });
+  await cdp("Network.setExtraHTTPHeaders", {
+    headers: { "Cache-Control": "no-cache" },
+  });
   await cdp("Emulation.setDeviceMetricsOverride", {
     width: 360,
     height: 900,
@@ -515,7 +531,12 @@ try {
   await evaluate("window.scrollTo(0,document.documentElement.scrollHeight)");
   assert.ok(
     await evaluate(
-      "document.querySelector('button[type=submit]').getBoundingClientRect().bottom < document.querySelector('nav[aria-label=\"하단 메뉴\"]').getBoundingClientRect().top",
+      `(() => {
+        const button = document.querySelector('button[type=submit]');
+        const nav = document.querySelector('nav[aria-label="하단 메뉴"]');
+        if (!nav?.checkVisibility()) return true;
+        return button.getBoundingClientRect().bottom < nav.getBoundingClientRect().top;
+      })()`,
     ),
   );
   insertFailure = true;

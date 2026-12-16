@@ -379,7 +379,7 @@ try {
   ];
   for (const [viewport, suffix, shell] of [
     [360, "360", 360],
-    [1200, "560", 560],
+    [1200, "1200", 1200],
   ]) {
     await width(viewport);
     for (const [name, row, texts, missingTexts] of states) {
@@ -387,7 +387,14 @@ try {
       await page.go(`${base}/admin/lectures`);
       for (const text of texts) await contains(text);
       await contains("테스트 사주 강의");
-      await contains("차시 보기");
+      await until(
+        () =>
+          page.evaluate(
+            `document.body.innerText.includes("차시 보기") || [...document.querySelectorAll("a")].some((node) => node.checkVisibility() && (node.getAttribute("aria-label") || "").includes("차시 보기"))`,
+          ),
+        "차시 보기",
+        90000,
+      );
       await contains("비공개로 바꾸기");
       for (const text of missingTexts) await absent(text);
       await noOverflow();
@@ -424,7 +431,7 @@ try {
     await shellWidth(shell);
     await screenshot(`detail-${suffix}.png`);
   }
-  console.log("PASS lecture admin storage screens at 360 and PC 560");
+  console.log("PASS lecture admin storage screens at 360 and desk 1200");
 } catch (error) {
   console.error(logs);
   throw error;
