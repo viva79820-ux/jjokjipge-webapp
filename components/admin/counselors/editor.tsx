@@ -428,33 +428,60 @@ export function CounselorEditor({
   const control =
     "mt-1 w-full min-w-0 min-h-11 rounded-input border border-border bg-surface p-3";
   const approval = original?.approval_status;
+  const crumbName = name.trim() || (initial ? "이름 없음" : "상담사 등록");
+  function leaveForProducts(event: { preventDefault(): void }) {
+    if (busy || uncertain || done) {
+      event.preventDefault();
+      return;
+    }
+    if (!draftChanged()) return;
+    event.preventDefault();
+    setModal("products");
+  }
+  const productsLinkClass =
+    "min-h-11 cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-3 text-sm font-semibold text-brand";
   return (
     <div className="space-y-4 wrap-anywhere">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 desk:hidden">
         <Button href={back} variant="secondary">
           목록으로 돌아가기
         </Button>
         {original && (
           <Link
             href={productsHref}
-            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full border border-brand bg-surface px-3 text-sm font-semibold text-brand"
-            onClick={(event) => {
-              if (busy || uncertain || done) {
-                event.preventDefault();
-                return;
-              }
-              if (!draftChanged()) return;
-              event.preventDefault();
-              setModal("products");
-            }}
+            className={`inline-flex ${productsLinkClass}`}
+            onClick={leaveForProducts}
           >
             상품 관리
           </Link>
         )}
       </div>
-      <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
-        {initial ? "상담사 편집" : "상담사 등록"}
-      </h1>
+      <div className="desk:mt-0!">
+        <p
+          data-counselor-crumb
+          className="hidden text-caption text-muted desk:block"
+        >
+          <Link href={back} className="cursor-pointer text-muted">
+            상담사 관리
+          </Link>
+          {" › "}
+          {crumbName}
+        </p>
+        <div className="desk:mt-1 desk:flex desk:items-start desk:justify-between desk:gap-3">
+          <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
+            {initial ? "상담사 편집" : "상담사 등록"}
+          </h1>
+          {original && (
+            <Link
+              href={productsHref}
+              className={`hidden desk:inline-flex desk:shrink-0 ${productsLinkClass}`}
+              onClick={leaveForProducts}
+            >
+              상품 관리
+            </Link>
+          )}
+        </div>
+      </div>
       <p className="text-sm text-muted">
         비공개 상담사 사진도 주소를 알면 누구나 볼 수 있습니다. 공개할 수 있는
         사진만 올려 주세요.
@@ -692,22 +719,22 @@ export function CounselorEditor({
             >
               <section
                 aria-labelledby={`${prefix}-image-heading`}
-                className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4 desk:rounded-none desk:border-0 desk:bg-transparent desk:p-0!"
+                className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4 desk:grid desk:grid-cols-2 desk:gap-x-2 desk:gap-y-3.5 desk:space-y-0! desk:rounded-none desk:border-0 desk:bg-transparent desk:p-0!"
               >
                 <h2
                   id={`${prefix}-image-heading`}
-                  className="text-lg font-bold"
+                  className="text-lg font-bold desk:col-span-2 desk:row-start-1"
                 >
                   사진
                 </h2>
                 <label
-                  className="block desk:text-label desk:font-bold"
+                  className="block desk:col-start-1 desk:row-start-3 desk:flex desk:h-10 desk:min-h-10 desk:w-full desk:cursor-pointer desk:items-center desk:justify-center desk:rounded-full desk:border desk:border-brand desk:bg-surface desk:px-3 desk:text-label desk:font-bold desk:text-brand"
                   htmlFor={`${prefix}-image_path`}
                 >
                   사진 선택
                   <input
                     id={`${prefix}-image_path`}
-                    className={control}
+                    className={`${control} desk:sr-only desk:h-px! desk:max-h-px desk:min-h-0! desk:p-0!`}
                     type="file"
                     disabled={hasUpload}
                     accept="image/jpeg,image/png,image/webp"
@@ -735,36 +762,53 @@ export function CounselorEditor({
                     }}
                   />
                 </label>
-                {imageSrc && (
-                  <div className="space-y-2">
-                    <Image
-                      unoptimized
-                      width={1200}
-                      height={1200}
-                      src={imageSrc}
-                      alt={
-                        name.trim()
-                          ? `${name.trim()} 사진 미리보기`
-                          : "선택한 사진 미리보기"
-                      }
-                      className="h-auto max-h-80 w-auto max-w-full object-contain"
-                      data-counselor-image-preview
-                    />
-                    <a
-                      href={imageSrc}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 cursor-pointer items-center text-brand underline"
-                    >
-                      사진 크게 보기
-                    </a>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
+                <div
+                  data-counselor-photo-frame
+                  className={`${imageSrc ? "space-y-2" : "hidden"} desk:relative desk:col-span-2 desk:row-start-2 desk:block desk:aspect-[4/5] desk:w-full desk:space-y-0 desk:overflow-hidden desk:rounded-input desk:bg-brand-soft`}
+                >
+                  {imageSrc && (
+                    <>
+                      <Image
+                        unoptimized
+                        width={1200}
+                        height={1200}
+                        src={imageSrc}
+                        alt={
+                          name.trim()
+                            ? `${name.trim()} 사진 미리보기`
+                            : "선택한 사진 미리보기"
+                        }
+                        className="h-auto max-h-80 w-auto max-w-full object-contain desk:hidden"
+                        data-counselor-image-preview
+                      />
+                      <Image
+                        unoptimized
+                        fill
+                        src={imageSrc}
+                        alt={
+                          name.trim()
+                            ? `${name.trim()} 사진 미리보기`
+                            : "선택한 사진 미리보기"
+                        }
+                        className="hidden object-cover desk:block"
+                      />
+                      <a
+                        href={imageSrc}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-11 cursor-pointer items-center text-brand underline desk:hidden"
+                      >
+                        사진 크게 보기
+                      </a>
+                    </>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2 desk:contents">
                   {file && (
                     <Button
                       type="button"
                       variant="secondary"
+                      className="desk:col-span-2 desk:row-start-5 desk:h-10 desk:min-h-10"
                       onClick={() => {
                         setFile(null);
                         uploaded.current = null;
@@ -779,6 +823,7 @@ export function CounselorEditor({
                       type="button"
                       variant="secondary"
                       disabled={hasUpload}
+                      className="desk:col-start-2 desk:row-start-3 desk:h-10 desk:min-h-10 desk:w-full desk:border-border desk:font-semibold desk:text-foreground"
                       onClick={() => {
                         setFile(null);
                         setPath("");
@@ -789,27 +834,48 @@ export function CounselorEditor({
                       사진 제거
                     </Button>
                   )}
+                  {!file && !path && (
+                    <button
+                      type="button"
+                      disabled
+                      className="hidden desk:col-start-2 desk:row-start-3 desk:inline-flex desk:h-10 desk:min-h-10 desk:w-full desk:cursor-pointer desk:items-center desk:justify-center desk:rounded-full desk:border desk:border-border desk:bg-surface desk:px-3 desk:text-label desk:font-semibold desk:text-foreground"
+                    >
+                      사진 제거
+                    </button>
+                  )}
                 </div>
-                <p role="alert" className="text-error">
+                {imageSrc && (
+                  <a
+                    href={imageSrc}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hidden cursor-pointer items-center text-brand underline desk:col-span-2 desk:row-start-4 desk:inline-flex desk:h-10 desk:min-h-10"
+                  >
+                    사진 크게 보기
+                  </a>
+                )}
+                <p role="alert" className="text-error desk:col-span-2">
                   {errors.image_path}
                 </p>
               </section>
-              <div>
-                <label
-                  htmlFor={`${prefix}-sort_order`}
-                  className="desk:text-label desk:font-bold"
-                >
-                  표시 순서
-                </label>
-                <input
-                  id={`${prefix}-sort_order`}
-                  name="sort_order"
-                  inputMode="numeric"
-                  value={sortOrder}
-                  onChange={(event) => setSortOrder(event.target.value)}
-                  className={control}
-                  aria-invalid={Boolean(errors.sort_order)}
-                />
+              <div data-counselor-sort>
+                <div className="desk:flex desk:items-center desk:justify-between desk:gap-3">
+                  <label
+                    htmlFor={`${prefix}-sort_order`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    표시 순서
+                  </label>
+                  <input
+                    id={`${prefix}-sort_order`}
+                    name="sort_order"
+                    inputMode="numeric"
+                    value={sortOrder}
+                    onChange={(event) => setSortOrder(event.target.value)}
+                    className={`${control} desk:mt-0 desk:h-10 desk:min-h-10 desk:w-[72px] desk:shrink-0 desk:px-2.5 desk:py-0 desk:text-body`}
+                    aria-invalid={Boolean(errors.sort_order)}
+                  />
+                </div>
                 <p className="text-sm text-muted">
                   0부터 9999까지의 정수입니다.
                 </p>
@@ -1063,6 +1129,7 @@ function ItemList({
             <Button
               type="button"
               variant="secondary"
+              className="desk:h-8 desk:min-h-8"
               onClick={() =>
                 onChange(items.filter((_, current) => current !== index))
               }
