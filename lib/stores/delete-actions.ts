@@ -1,5 +1,5 @@
 import "server-only";
-import { updateTag } from "next/cache";
+import { revalidateTag, updateTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { versionValid } from "@/lib/admin/support-rules";
 import { createClient } from "@/lib/supabase/server";
@@ -189,6 +189,8 @@ function cleanupRetryAction(source: DeleteSource) {
           message: cleanup.message,
           retryCleanup: cleanupRetryAction(source),
         };
+      updateTag("stores");
+      updateTag("counselors");
       return { state: "deleted", message: cleanup.message };
     } catch {
       return {
@@ -205,15 +207,19 @@ async function finishDeleted(
   db: StoreClient,
   source: DeleteSource,
 ): Promise<StoreDeleteResult> {
-  updateTag("stores");
-  updateTag("counselors");
   const cleanup = await cleanupDeletedPhoto(db, source);
-  if (!cleanup.done)
+  if (!cleanup.done) {
+    // updateTag는 이 화면을 다시 그린다. 행이 없으면 notFound가 사진 정리 재시도를 지운다.
+    revalidateTag("stores", "max");
+    revalidateTag("counselors", "max");
     return {
       state: "cleanup_pending",
       message: cleanup.message,
       retryCleanup: cleanupRetryAction(source),
     };
+  }
+  updateTag("stores");
+  updateTag("counselors");
   return { state: "deleted", message: cleanup.message };
 }
 

@@ -233,6 +233,7 @@ function deleteHarness({
   const removed = [];
   const paths = [];
   const tags = [];
+  const revalidated = [];
   const events = [];
   const queries = [];
   let deleteCount = 0;
@@ -342,6 +343,7 @@ function deleteHarness({
     "next/cache": {
       revalidatePath: (path) => paths.push(path),
       updateTag: (tag) => tags.push(tag),
+      revalidateTag: (tag, profile) => revalidated.push([tag, profile]),
     },
     "@/lib/admin/auth": {
       requireAdmin: async () =>
@@ -361,6 +363,7 @@ function deleteHarness({
     removed,
     paths,
     tags,
+    revalidated,
     events,
     queries,
     getCurrent: () => saved,
@@ -943,11 +946,17 @@ test("shared photos stay, cleanup retries do not repeat DELETE, and lost respons
   assert.equal(pendingResult.state, "cleanup_pending");
   assert.equal(pending.deleteCount(), 1);
   assert.equal(pending.removed.length, 1);
+  assert.deepEqual(pending.tags, []);
+  assert.deepEqual(pending.revalidated, [
+    ["stores", "max"],
+    ["counselors", "max"],
+  ]);
   pending.setRemoveError(null);
   const retried = await pendingResult.retryCleanup();
   assert.equal(retried.state, "deleted");
   assert.equal(pending.deleteCount(), 1);
   assert.equal(pending.removed.length, 2);
+  assert.deepEqual(pending.tags, ["stores", "counselors"]);
 
   const lost = deleteHarness({ throwAfterDelete: true });
   const lostPlan = await lost.prepareStoreDelete(deletePrepare());
@@ -1058,6 +1067,15 @@ test("customer and admin store sources stay inside the existing schema", () => {
     deletion,
     /export async function prepareStoreDelete\([\s\S]*?const admin = await requireAdmin\(\)/,
   );
+  const finishAt = deletion.indexOf("async function finishDeleted");
+  const reconcileAt = deletion.indexOf("function reconcileDeleteAction");
+  const finishBody = deletion.slice(finishAt, reconcileAt);
+  assert.ok(
+    finishBody.indexOf("cleanupDeletedPhoto") <
+      finishBody.indexOf("updateTag("),
+  );
+  assert.equal(finishBody.includes('revalidateTag("stores", "max")'), true);
+  assert.equal(finishBody.includes('revalidateTag("counselors", "max")'), true);
   const adminPages = readFileSync(
     new URL("../components/admin/stores/pages.tsx", import.meta.url),
     "utf8",
@@ -1127,6 +1145,7 @@ test("prepared store deletion clears cache tags only after the row is deleted", 
   const result = await plan.execute(deleteRequest());
   assert.equal(result.state, "deleted");
   assert.deepEqual(ready.tags, ["stores", "counselors"]);
+  assert.deepEqual(ready.revalidated, []);
   const blocked = deleteHarness({ current: { ...row, is_active: true } });
   assert.equal(
     (await blocked.prepareStoreDelete(deletePrepare())).state,
