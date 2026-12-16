@@ -363,7 +363,16 @@ try {
   await shot("admin-reservation-360.png");
   await emulate(1280, false);
   box = await metrics();
-  assert.equal(box.shell, 560);
+  assert.equal(
+    box.shell,
+    await evaluate("document.documentElement.clientWidth"),
+  );
+  assert.equal(
+    await evaluate(
+      "Math.round(document.querySelector('[data-admin-nav]').getBoundingClientRect().width)",
+    ),
+    248,
+  );
   assert.equal(box.overflow, false);
   await shot("admin-reservation-pc560.png");
   await emulate(360, true);
@@ -397,7 +406,16 @@ try {
   await shot("admin-reservation-mail-failed-360.png");
   await emulate(1280, false);
   box = await metrics();
-  assert.equal(box.shell, 560);
+  assert.equal(
+    box.shell,
+    await evaluate("document.documentElement.clientWidth"),
+  );
+  assert.equal(
+    await evaluate(
+      "Math.round(document.querySelector('[data-admin-nav]').getBoundingClientRect().width)",
+    ),
+    248,
+  );
   assert.equal(box.overflow, false);
   await shot("admin-reservation-mail-failed-pc560.png");
   await go(`http://127.0.0.1:${fixture.address().port}/mail-preview`);

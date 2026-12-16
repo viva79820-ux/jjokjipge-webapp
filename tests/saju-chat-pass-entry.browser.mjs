@@ -227,7 +227,11 @@ try {
     await dialog.waitFor();
     const select = dialog.getByLabel("대화할 상담사");
     assert.equal(await select.inputValue(), recentCharacter);
-    await dialog.getByText(sharedPassNote, { exact: true }).waitFor();
+    await dialog
+      .locator("p")
+      .filter({ hasText: sharedPassNote })
+      .locator("visible=true")
+      .waitFor();
     assert.equal(await dialog.getByText("0000-0000-0000").count(), 0);
     await select.selectOption("mago");
     assert.equal(await select.inputValue(), "mago");
@@ -248,7 +252,9 @@ try {
     const context = await openContext(width, member);
     const page = await context.newPage();
     await page.goto(`${base}/ai-saju/chat`);
-    const banner = page.locator("[data-chat-pass-entry]");
+    const banner = page
+      .locator("[data-chat-pass-entry]")
+      .locator("visible=true");
     await banner.getByText("남은 질문 7개").waitFor();
     await banner.getByRole("button", { name: "상담권 구매" }).waitFor();
     if (width === 360) {
@@ -292,7 +298,9 @@ try {
     const context = await openContext(width, null);
     const page = await context.newPage();
     await page.goto(`${base}/ai-saju/chat`);
-    const banner = page.locator("[data-chat-pass-entry]");
+    const banner = page
+      .locator("[data-chat-pass-entry]")
+      .locator("visible=true");
     await banner
       .getByText("로그인하면 상담권으로 이어서 물어볼 수 있어요")
       .waitFor();

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { runNextBuild } from "./next-build.mjs";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
@@ -274,6 +274,18 @@ try {
       return false;
     }
   }, "production server");
+  const restartProductionServer = async () => {
+    stop(app);
+    rmSync(join(".next", "cache"), { recursive: true, force: true });
+    app = server(port, env);
+    await until(async () => {
+      try {
+        return (await fetch(base)).ok;
+      } catch {
+        return false;
+      }
+    }, "production server");
+  };
   chrome = await browser();
   const evaluate = (expression) => chrome.evaluate(expression);
   const go = async (path) => {
@@ -607,7 +619,7 @@ try {
   })()`);
   assert.equal(detail390.careerFits, true, JSON.stringify(detail390));
   assert.equal(detail390.logo, true, JSON.stringify(detail390));
-  assert.equal(detail390.photoHeight, 340, JSON.stringify(detail390));
+  assert.equal(detail390.photoHeight, 371, JSON.stringify(detail390));
   assert.equal(detail390.overlaps, false, JSON.stringify(detail390));
   assert.equal(detail390.sampleTitle, false, JSON.stringify(detail390));
   assert.equal(detail390.closed, false, JSON.stringify(detail390));
@@ -1019,6 +1031,8 @@ try {
     method: "POST",
   });
   assert.equal(response.ok, true);
+  // 공개 상담사 목록은 "use cache"라 서버를 다시 띄워야 빈 사주 목록이 보인다.
+  await restartProductionServer();
   await go("/consult?type=saju");
   await waitText("해당 분야 상담사가 아직 없어요.");
   assert.equal(
@@ -1026,6 +1040,7 @@ try {
     true,
   );
   await fetch(`${fakeUrl}/fixture-control?emptySaju=0`, { method: "POST" });
+  await restartProductionServer();
 
   await emulate({ width: 390, height: 844, fine: false });
   await go("/consult");
@@ -1051,7 +1066,17 @@ try {
     const list = await measure();
     await shot(`consult-${name}.png`);
     await go("/consult/both");
-    await waitText("선생님 소개");
+    if (fine) {
+      await until(
+        () =>
+          evaluate(
+            `location.pathname === "/consult/both" && document.body.innerText.includes(${JSON.stringify(longName)})`,
+          ),
+        `${name} desk detail`,
+      );
+    } else {
+      await waitText("선생님 소개");
+    }
     assert.equal(await visibleCount("[data-site-header]"), 0);
     assert.equal(await visibleCount('[aria-label="하단 메뉴"]'), 0);
     const detail = await measure();

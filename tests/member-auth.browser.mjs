@@ -312,6 +312,10 @@ try {
       let node = card?.nextElementSibling ?? null;
       const reservationsSection = reservations?.closest("section") ?? null;
       while (node && node !== reservationsSection) {
+        if (reservationsSection && node.contains(reservationsSection)) {
+          node = node.firstElementChild;
+          continue;
+        }
         between.push(node.innerText.trim());
         node = node.nextElementSibling;
       }
@@ -446,7 +450,11 @@ try {
           assert.equal(metrics.bookings, 0, `${name} ${width} booking`);
         } else {
           assert.equal(metrics.bookings, 1, `${name} ${width} booking`);
-          assert.equal(metrics.detailHeaders, 0, `${name} ${width} detail header`);
+          assert.equal(
+            metrics.detailHeaders,
+            0,
+            `${name} ${width} detail header`,
+          );
           assert.ok(metrics.booking > 0, `${name} ${width} booking width`);
           assert.ok(
             metrics.booking <= metrics.client,
@@ -507,7 +515,11 @@ try {
             ),
           };
         })()`);
-        assert.equal(deskEnd.hasTarget, true, `${name} ${width} 스크롤 끝 요소`);
+        assert.equal(
+          deskEnd.hasTarget,
+          true,
+          `${name} ${width} 스크롤 끝 요소`,
+        );
         assert.equal(deskEnd.visibleBar, false, `${name} ${width} 하단 탭`);
         assert.equal(deskEnd.scrollY, deskEnd.maxScroll, `${name} ${width} 끝`);
         await shot(`${name}-${width}-end.png`);

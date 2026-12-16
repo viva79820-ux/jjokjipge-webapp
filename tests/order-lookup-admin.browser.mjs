@@ -355,7 +355,16 @@ try {
   await page.go(`${base}/admin/orders/${orderId}`);
   await text("TRACK-1234");
   box = await measure();
-  assert.equal(box.shellWidth, 560);
+  assert.equal(
+    box.shellWidth,
+    await page.evaluate("document.documentElement.clientWidth"),
+  );
+  assert.equal(
+    await page.evaluate(
+      "Math.round(document.querySelector('[data-admin-nav]').getBoundingClientRect().width)",
+    ),
+    248,
+  );
   assert.equal(box.overflow, false);
   assert.deepEqual(box.controls, []);
   assert.equal(box.fine, true);
