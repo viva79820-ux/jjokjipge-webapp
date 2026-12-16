@@ -77,26 +77,30 @@ export async function StoreAdminListPage({
       >
         매장 등록
       </Button>
-      <form action="/admin/stores" className="flex flex-wrap items-end gap-2">
-        <label>
+      <form
+        action="/admin/stores"
+        data-admin-filter-bar
+        className="flex flex-wrap items-end gap-2 desk:flex-nowrap desk:gap-3 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4"
+      >
+        <label className="desk:flex desk:min-w-0 desk:flex-1 desk:flex-col desk:gap-1 desk:text-caption desk:font-bold">
           공개 상태
           <select
             name="status"
             defaultValue={parsed.status}
-            className="mt-1 block min-h-11 cursor-pointer rounded-input border border-border bg-surface p-2"
+            className="mt-1 block min-h-11 cursor-pointer rounded-input border border-border bg-surface p-2 desk:mt-0 desk:w-full desk:text-label desk:font-normal"
           >
             <option value="">전체</option>
             <option value="public">공개</option>
             <option value="private">비공개</option>
           </select>
         </label>
-        <Button type="submit" className="cursor-pointer">
+        <Button type="submit" className="cursor-pointer desk:shrink-0">
           필터 적용
         </Button>
         <Button
           href="/admin/stores"
           variant="secondary"
-          className="cursor-pointer"
+          className="cursor-pointer desk:shrink-0"
         >
           초기화
         </Button>
@@ -109,7 +113,62 @@ export async function StoreAdminListPage({
             : "등록된 매장이 없습니다."}
         </p>
       )}
-      <ul className="space-y-2">
+      {result.data.length > 0 && (
+        <div
+          data-admin-table
+          className="hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+        >
+          <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+            <thead>
+              <tr className="bg-background text-caption font-bold text-muted">
+                <th scope="col" className="px-5 py-3 font-bold">
+                  이름
+                </th>
+                <th scope="col" className="px-5 py-3 font-bold">
+                  주소
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  공개
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  정렬
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.data.map((store) => {
+                const editHref = `/admin/stores/${store.id}?returnTo=${encodeURIComponent(back)}`;
+                return (
+                  <tr
+                    key={store.id}
+                    data-store-id={store.id}
+                    className="relative border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      <Link
+                        href={editHref}
+                        aria-label={`${store.name} 편집`}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                      />
+                      {store.name}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle wrap-anywhere">
+                      {store.address?.trim() ? store.address : "주소 없음"}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      <Badge>{store.is_active ? "공개" : "비공개"}</Badge>
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      정렬 {store.sort_order}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <ul className="space-y-2 desk:hidden">
         {result.data.map((store) => (
           <li
             key={store.id}

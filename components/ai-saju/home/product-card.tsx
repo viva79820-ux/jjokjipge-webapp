@@ -50,7 +50,7 @@ function StartLink({ slug, className }: { slug: string; className: string }) {
   return (
     <Link
       href={`/ai-saju/start/${slug}`}
-      className={`inline-flex h-13 cursor-pointer items-center justify-center rounded-full bg-brand px-5 text-body font-bold text-on-brand ${focus} ${className}`}
+      className={`inline-flex h-13 cursor-pointer items-center justify-center rounded-full bg-brand px-5 text-body font-bold text-on-brand desk:h-12 ${focus} ${className}`}
     >
       무료 미리보기 시작
     </Link>
@@ -132,12 +132,22 @@ export async function ProductCard({
           aria-label={`${characterName} 소개`}
           className={`inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer rounded-full ${focus}`}
         >
-          <CharacterAvatar
-            characterKey={product.characterKey}
-            characterName={characterName}
-            size={64}
-            sizes={productAvatarSizes}
-          />
+          <span className="inline-flex desk:hidden">
+            <CharacterAvatar
+              characterKey={product.characterKey}
+              characterName={characterName}
+              size={64}
+              sizes={productAvatarSizes}
+            />
+          </span>
+          <span className="hidden desk:inline-flex">
+            <CharacterAvatar
+              characterKey={product.characterKey}
+              characterName={characterName}
+              size={72}
+              sizes={productAvatarSizes}
+            />
+          </span>
         </Link>
         <div className="flex min-w-0 flex-col gap-0.5">
           <h3 className="text-title font-extrabold">{product.displayName}</h3>

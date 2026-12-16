@@ -9,7 +9,7 @@ export function Badge({
 }: {
   children: ReactNode;
   icon?: LucideIcon;
-  tone?: "soft" | "halo" | "brand";
+  tone?: "soft" | "halo" | "brand" | "wait" | "confirmed" | "quiet" | "done";
   className?: string;
 }) {
   const toneClass =
@@ -17,7 +17,15 @@ export function Badge({
       ? "h-6.5 bg-halo px-2.5 text-fine font-extrabold text-foreground"
       : tone === "brand"
         ? "h-6 bg-brand-soft px-2 text-fine font-bold text-brand"
-        : "bg-brand-soft px-2 py-1 text-fine font-semibold text-brand-deep";
+        : tone === "wait"
+          ? "bg-halo px-2 py-1 text-fine font-bold text-foreground"
+          : tone === "confirmed"
+            ? "bg-brand px-2 py-1 text-fine font-bold text-on-brand"
+            : tone === "quiet"
+              ? "bg-background px-2 py-1 text-fine font-bold text-muted"
+              : tone === "done"
+                ? "bg-brand-soft px-2 py-1 text-fine font-bold text-brand-deep"
+                : "bg-brand-soft px-2 py-1 text-fine font-semibold text-brand-deep";
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full ${toneClass} ${className}`}

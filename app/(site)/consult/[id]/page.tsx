@@ -101,21 +101,23 @@ async function CounselorContent({ params }: Props) {
             className="mx-auto aspect-[20/19] w-full @3xl/app:w-[min(100%,calc((100dvh-128px)*20/19))] desk:mx-0 desk:aspect-auto! desk:h-[340px]! desk:w-[280px]! desk:max-w-none! desk:shrink-0 desk:rounded-input"
           />
           <section className="relative z-10 -mt-4 mx-4 flex flex-col gap-2 rounded-card border border-border bg-surface px-4.5 pt-8 pb-4.5 @3xl/app:mx-6 desk:static desk:z-auto desk:m-0! desk:min-w-0 desk:flex-1 desk:gap-3 desk:rounded-none desk:border-0! desk:bg-transparent! desk:p-0!">
-            <h1 className="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-display font-extrabold wrap-anywhere desk:gap-2 desk:text-[32px] desk:leading-10">
-              <CounselorName
-                name={counselor.name}
-                honorificClassName="text-subtitle font-semibold text-muted desk:text-base desk:leading-5 desk:font-normal"
-              />
-              <RepresentativeBadge
+            <div className="contents desk:flex desk:w-full desk:flex-wrap desk:items-center desk:gap-x-2 desk:gap-y-3">
+              <h1 className="m-0 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-display font-extrabold wrap-anywhere desk:w-auto desk:max-w-full desk:gap-2 desk:text-[32px] desk:leading-10">
+                <CounselorName
+                  name={counselor.name}
+                  honorificClassName="text-subtitle font-semibold text-muted desk:text-base desk:leading-5 desk:font-normal"
+                />
+                <RepresentativeBadge
+                  counselorId={counselor.id}
+                  tone="brand"
+                  className="desk:h-auto desk:px-2.5 desk:py-0.5 desk:text-caption desk:font-bold"
+                />
+              </h1>
+              <CounselorDirectCall
                 counselorId={counselor.id}
-                tone="brand"
-                className="desk:h-auto desk:px-2.5 desk:py-0.5 desk:text-caption desk:font-bold"
+                name={counselor.name}
               />
-            </h1>
-            <CounselorDirectCall
-              counselorId={counselor.id}
-              name={counselor.name}
-            />
+            </div>
             {chips.length > 0 && (
               <div className="flex min-w-0 max-w-full flex-wrap gap-1 desk:gap-1.5 desk:[&>span]:px-2.5 desk:[&>span]:py-1 desk:[&>span]:text-caption">
                 {chips.map((tag, index) => (

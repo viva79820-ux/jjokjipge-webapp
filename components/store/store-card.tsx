@@ -21,11 +21,13 @@ export function StoreCard({
   store,
   staff,
   selected,
+  deskPreview = false,
   onSelect,
 }: {
   store: Store;
   staff: { id: string; name: string }[];
   selected: boolean;
+  deskPreview?: boolean;
   onSelect: (id: string) => void;
 }) {
   const plan = storePhotoPlan(store.name, store.imageUrl);
@@ -35,7 +37,7 @@ export function StoreCard({
       data-store-slug={store.id}
       data-photo-source={plan.source}
       data-selected={selected ? "true" : "false"}
-      className={`min-w-0 overflow-hidden rounded-card border bg-surface desk:p-4 ${selected ? "border-brand desk:border-2" : "border-border"}`}
+      className={`min-w-0 overflow-hidden rounded-card border bg-surface desk:p-4 ${selected ? "border-brand desk:border-2" : deskPreview ? "border-border desk:border-2 desk:border-brand" : "border-border"}`}
     >
       <div className="desk:hidden">
         <StoreExteriors plan={plan} />
@@ -92,19 +94,46 @@ export function StoreCard({
           </div>
         )}
         <div className="flex flex-col gap-2.5 desk:col-span-2 desk:grid desk:grid-cols-3 desk:gap-2">
-          <button
-            type="button"
-            data-store-select={store.id}
-            aria-expanded={selected}
-            aria-controls="store-detail"
-            aria-label={
-              selected ? `${store.name} 선택됨` : `${store.name} 선택`
-            }
-            onClick={() => onSelect(store.id)}
-            className={`${control} w-full desk:whitespace-normal! desk:px-2 ${selected ? "bg-brand text-on-brand" : "border border-brand bg-surface text-brand"}`}
-          >
-            {selected ? "선택됨" : "이 매장 보기"}
-          </button>
+          {deskPreview && !selected ? (
+            <>
+              <button
+                type="button"
+                data-store-select={store.id}
+                aria-expanded={false}
+                aria-controls="store-detail"
+                aria-label={`${store.name} 선택`}
+                onClick={() => onSelect(store.id)}
+                className={`${control} w-full border border-brand bg-surface text-brand desk:hidden desk:px-2 desk:whitespace-normal!`}
+              >
+                이 매장 보기
+              </button>
+              <button
+                type="button"
+                data-store-select={store.id}
+                aria-expanded={true}
+                aria-controls="store-detail"
+                aria-label={`${store.name} 선택됨`}
+                onClick={() => onSelect(store.id)}
+                className={`${control.replace("inline-flex", "hidden desk:inline-flex")} w-full bg-brand text-on-brand desk:px-2 desk:whitespace-normal!`}
+              >
+                선택됨
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              data-store-select={store.id}
+              aria-expanded={selected}
+              aria-controls="store-detail"
+              aria-label={
+                selected ? `${store.name} 선택됨` : `${store.name} 선택`
+              }
+              onClick={() => onSelect(store.id)}
+              className={`${control} w-full desk:whitespace-normal! desk:px-2 ${selected ? "bg-brand text-on-brand" : "border border-brand bg-surface text-brand"}`}
+            >
+              {selected ? "선택됨" : "이 매장 보기"}
+            </button>
+          )}
           <div
             className={`grid gap-2 desk:contents ${mapUrl ? "grid-cols-2" : "grid-cols-1"}`}
           >

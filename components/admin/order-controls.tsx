@@ -119,25 +119,38 @@ export function OrderControls({
       ) : (
         <div className="flex flex-wrap gap-2">
           {status === "pending_payment" && (
-            <Button disabled={pending} onClick={() => open("confirm")}>
+            <Button
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("confirm")}
+            >
               {labels.confirm}
             </Button>
           )}
           {status === "payment_confirmed" && requiresShipping && (
-            <Button disabled={pending} onClick={() => open("ship")}>
+            <Button
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("ship")}
+            >
               {labels.ship}
             </Button>
           )}
           {(requiresShipping
             ? status === "shipping"
             : status === "payment_confirmed") && (
-            <Button disabled={pending} onClick={() => open("complete")}>
+            <Button
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("complete")}
+            >
               {labels.complete}
             </Button>
           )}
           <Button
             variant="secondary"
             disabled={pending}
+            className="desk:h-12 desk:min-h-12"
             onClick={() => open("cancel")}
           >
             {labels.cancel}

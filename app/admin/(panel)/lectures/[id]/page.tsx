@@ -65,7 +65,7 @@ async function LectureDetail({
       <Button href="/admin/lectures" variant="secondary">
         강의 목록
       </Button>
-      <h1 className="mt-4 text-title font-bold wrap-anywhere">
+      <h1 className="mt-4 text-title font-bold wrap-anywhere desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {lecture.title}
       </h1>
       <p className="mt-2 text-caption wrap-anywhere text-muted">

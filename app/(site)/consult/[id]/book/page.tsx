@@ -121,7 +121,7 @@ async function BookingContent({ params, searchParams }: Props) {
   return (
     <div
       data-pc-wide
-      className={`min-w-0 space-y-7 px-4 pt-3 @3xl/app:space-y-9 @3xl/app:px-6 ${pcWideFrame} desk:space-y-5! desk:pt-6! desk:pb-16`}
+      className={`min-w-0 space-y-7 px-4 pt-3 @3xl/app:space-y-9 @3xl/app:px-6 ${pcWideFrame} desk:space-y-5! desk:pt-10! desk:pb-16`}
     >
       <header className="min-w-0">
         <Link

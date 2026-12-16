@@ -54,6 +54,8 @@ test("AI 사주 홈은 넓은 화면에서 상품·잠긴 항목 2열, 상담사
   assert.match(products, /pc:hidden/);
   assert.match(products, /pc:flex/);
   assert.match(products, /desk:grid-cols-2/);
+  assert.match(products, /size=\{72\}/);
+  assert.match(products, /desk:h-12/);
   assert.match(directory, /@3xl\/app:grid-cols-2/);
   assert.match(directory, /desk:grid-cols-4/);
   assert.match(directory, /desk:min-\[1280px\]:grid-cols-5/);
@@ -114,6 +116,14 @@ test("대화방 고정 열은 720px이고 높이는 헤더 72와 탭 52를 뺀�
   assert.match(room, /desk:top-\[calc\(72px\+52px\)\]/);
   assert.match(room, /desk:h-\[calc\(100dvh-72px-52px\)\]/);
   assert.match(room, /desk:max-w-\[720px\]/);
+  assert.match(room, /desk:max-w-none!/);
+  assert.match(room, /desk:left-0!/);
+  assert.match(chat, /desk:min-\[1280px\]:mt-\[76px\]/);
+  assert.match(
+    read("../components/ai-saju/chat/chat-pass-purchase-entry.tsx"),
+    /desk:h-11 desk:w-full/,
+  );
+  assert.match(chat, /text-pretty/);
   assert.match(room, /visualViewport/);
   assert.match(room, /viewport\?\.offsetTop \?\? 0/);
   assert.match(room, /scrolling\.scrollTop = 0/);

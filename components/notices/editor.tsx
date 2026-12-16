@@ -331,7 +331,7 @@ export function NoticeEditor({
       <Button href={back} variant="secondary">
         목록으로 돌아가기
       </Button>
-      <h1 className="text-xl font-bold">
+      <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {initial ? "공지 편집" : "공지 등록"}
       </h1>
       <p className="text-sm text-muted">
@@ -358,196 +358,229 @@ export function NoticeEditor({
           disabled={!draftId || busy || done || uncertain}
           className="min-w-0 space-y-4"
         >
-          {(
-            [
-              ["title", "제목", 100],
-              ["body", "본문", 5000],
-            ] as const
-          ).map(([k, label, max]) => (
-            <div key={k}>
-              <label htmlFor={`${prefix}-${k}`}>{label}</label>
-              {k === "body" ? (
-                <textarea
-                  id={`${prefix}-${k}`}
-                  name={k}
-                  rows={10}
-                  maxLength={max}
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  className={control}
-                  aria-invalid={!!errors[k]}
-                  aria-describedby={`${prefix}-${k}-error`}
-                />
-              ) : (
-                <input
-                  id={`${prefix}-${k}`}
-                  name={k}
-                  maxLength={max}
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className={control}
-                  aria-invalid={!!errors[k]}
-                  aria-describedby={`${prefix}-${k}-error`}
-                />
-              )}
-              <p
-                id={`${prefix}-${k}-error`}
-                role="alert"
-                className="text-error"
+          <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+            <div
+              data-editor-body
+              className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
+            >
+              {(
+                [
+                  ["title", "제목", 100],
+                  ["body", "본문", 5000],
+                ] as const
+              ).map(([k, label, max]) => (
+                <div key={k}>
+                  <label
+                    htmlFor={`${prefix}-${k}`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    {label}
+                  </label>
+                  {k === "body" ? (
+                    <textarea
+                      id={`${prefix}-${k}`}
+                      name={k}
+                      rows={10}
+                      maxLength={max}
+                      value={body}
+                      onChange={(e) => setBody(e.target.value)}
+                      className={control}
+                      aria-invalid={!!errors[k]}
+                      aria-describedby={`${prefix}-${k}-error`}
+                    />
+                  ) : (
+                    <input
+                      id={`${prefix}-${k}`}
+                      name={k}
+                      maxLength={max}
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className={control}
+                      aria-invalid={!!errors[k]}
+                      aria-describedby={`${prefix}-${k}-error`}
+                    />
+                  )}
+                  <p
+                    id={`${prefix}-${k}-error`}
+                    role="alert"
+                    className="text-error"
+                  >
+                    {errors[k]}
+                  </p>
+                  {k === "body" && (
+                    <p className="text-right text-sm text-muted">
+                      {body.length} / 5000자
+                    </p>
+                  )}
+                </div>
+              ))}
+              <section
+                aria-labelledby={`${prefix}-image-heading`}
+                className="space-y-4 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
               >
-                {errors[k]}
-              </p>
-              {k === "body" && (
-                <p className="text-right text-sm text-muted">
-                  {body.length} / 5000자
+                <h2
+                  id={`${prefix}-image-heading`}
+                  className="text-lg font-bold"
+                >
+                  첨부 이미지
+                </h2>
+                <label className="block desk:text-label desk:font-bold">
+                  파일 선택
+                  <input
+                    className={control}
+                    type="file"
+                    disabled={hasUpload}
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={async (e) => {
+                      const selected = e.target.files?.[0];
+                      if (!selected) return;
+                      setBusy(true);
+                      try {
+                        await inspectImage(selected);
+                        setPreview("");
+                        setFile(selected);
+                        uploaded.current = null;
+                        setMessage("");
+                      } catch (err) {
+                        setMessage(
+                          err instanceof Error
+                            ? err.message
+                            : "이미지를 확인해 주세요.",
+                        );
+                        e.target.value = "";
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+                {imageSrc && (
+                  <div className="space-y-2">
+                    <Image
+                      unoptimized
+                      width={1200}
+                      height={1200}
+                      src={imageSrc}
+                      alt={alt || "선택 이미지 미리보기"}
+                      className="max-h-80 h-auto w-auto max-w-full object-contain"
+                      data-notice-image-preview
+                    />
+                    <a
+                      href={imageSrc}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 cursor-pointer items-center text-brand underline"
+                    >
+                      이미지 크게 보기
+                    </a>
+                  </div>
+                )}
+                <div>
+                  <label
+                    htmlFor={`${prefix}-image_alt`}
+                    className="desk:text-label desk:font-bold"
+                  >
+                    이미지 설명
+                  </label>
+                  <input
+                    id={`${prefix}-image_alt`}
+                    name="image_alt"
+                    maxLength={200}
+                    value={alt}
+                    onChange={(e) => setAlt(e.target.value)}
+                    className={control}
+                    aria-invalid={!!errors.image_alt}
+                    aria-describedby={`${prefix}-image_alt-error`}
+                  />
+                  <p
+                    id={`${prefix}-image_alt-error`}
+                    role="alert"
+                    className="text-error"
+                  >
+                    {errors.image_alt}
+                  </p>
+                </div>
+                {imageSrc && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={hasUpload}
+                    onClick={() => {
+                      setFile(null);
+                      setPath("");
+                    }}
+                  >
+                    첨부 제거
+                  </Button>
+                )}
+              </section>
+            </div>
+            <aside
+              data-editor-settings
+              className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
+            >
+              <div className="space-y-2 border-t border-border pt-4 desk:border-t-0 desk:pt-0">
+                <label className="flex min-h-11 items-center gap-2 desk:text-label desk:font-bold">
+                  <input
+                    type="checkbox"
+                    checked={pin}
+                    onChange={(e) => setPin(e.target.checked)}
+                  />
+                  상단 고정
+                </label>
+                <label className="flex min-h-11 items-center gap-2 desk:text-label desk:font-bold">
+                  <input
+                    type="checkbox"
+                    checked={pub}
+                    onChange={(e) => setPub(e.target.checked)}
+                  />
+                  공개
+                </label>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold">
+                  <input
+                    type="checkbox"
+                    checked={popup}
+                    onChange={(e) => setPopup(e.target.checked)}
+                    aria-describedby={`${prefix}-popup-help`}
+                  />
+                  홈 팝업으로 표시
+                </label>
+                <p id={`${prefix}-popup-help`} className="text-sm text-muted">
+                  공개된 팝업 대상 중 가장 최근에 공개한 공지 1건이 홈에
+                  표시됩니다.
                 </p>
-              )}
-            </div>
-          ))}
-          <section
-            aria-labelledby={`${prefix}-image-heading`}
-            className="space-y-4 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
-          >
-            <h2 id={`${prefix}-image-heading`} className="text-lg font-bold">
-              첨부 이미지
-            </h2>
-            <label className="block">
-              파일 선택
-              <input
-                className={control}
-                type="file"
-                disabled={hasUpload}
-                accept="image/jpeg,image/png,image/webp"
-                onChange={async (e) => {
-                  const selected = e.target.files?.[0];
-                  if (!selected) return;
-                  setBusy(true);
-                  try {
-                    await inspectImage(selected);
-                    setPreview("");
-                    setFile(selected);
-                    uploaded.current = null;
-                    setMessage("");
-                  } catch (err) {
-                    setMessage(
-                      err instanceof Error
-                        ? err.message
-                        : "이미지를 확인해 주세요.",
-                    );
-                    e.target.value = "";
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              />
-            </label>
-            {imageSrc && (
-              <div className="space-y-2">
-                <Image
-                  unoptimized
-                  width={1200}
-                  height={1200}
-                  src={imageSrc}
-                  alt={alt || "선택 이미지 미리보기"}
-                  className="max-h-80 h-auto w-auto max-w-full object-contain"
-                  data-notice-image-preview
-                />
-                <a
-                  href={imageSrc}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-11 cursor-pointer items-center text-brand underline"
-                >
-                  이미지 크게 보기
-                </a>
               </div>
-            )}
-            <div>
-              <label htmlFor={`${prefix}-image_alt`}>이미지 설명</label>
-              <input
-                id={`${prefix}-image_alt`}
-                name="image_alt"
-                maxLength={200}
-                value={alt}
-                onChange={(e) => setAlt(e.target.value)}
-                className={control}
-                aria-invalid={!!errors.image_alt}
-                aria-describedby={`${prefix}-image_alt-error`}
-              />
-              <p
-                id={`${prefix}-image_alt-error`}
-                role="alert"
-                className="text-error"
-              >
-                {errors.image_alt}
-              </p>
-            </div>
-            {imageSrc && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={hasUpload}
-                onClick={() => {
-                  setFile(null);
-                  setPath("");
-                }}
-              >
-                첨부 제거
-              </Button>
-            )}
-          </section>
-          <div className="space-y-2 border-t border-border pt-4">
-            <label className="flex min-h-11 items-center gap-2">
-              <input
-                type="checkbox"
-                checked={pin}
-                onChange={(e) => setPin(e.target.checked)}
-              />
-              상단 고정
-            </label>
-            <label className="flex min-h-11 items-center gap-2">
-              <input
-                type="checkbox"
-                checked={pub}
-                onChange={(e) => setPub(e.target.checked)}
-              />
-              공개
-            </label>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2">
-              <input
-                type="checkbox"
-                checked={popup}
-                onChange={(e) => setPopup(e.target.checked)}
-                aria-describedby={`${prefix}-popup-help`}
-              />
-              홈 팝업으로 표시
-            </label>
-            <p id={`${prefix}-popup-help`} className="text-sm text-muted">
-              공개된 팝업 대상 중 가장 최근에 공개한 공지 1건이 홈에 표시됩니다.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">저장 전 확인</Button>
-            {initial && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setModal("delete")}
-              >
-                공지 삭제
-              </Button>
-            )}
-            {conflict && (
-              <div ref={reloadRef}>
+              <div className="flex flex-wrap gap-2">
                 <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setModal("reload")}
+                  type="submit"
+                  className="desk:h-[52px] desk:min-h-[52px] desk:w-full desk:text-[16px] desk:leading-6"
                 >
-                  최신 내용 다시 불러오기
+                  저장 전 확인
                 </Button>
+                {initial && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="desk:h-12 desk:min-h-12"
+                    onClick={() => setModal("delete")}
+                  >
+                    공지 삭제
+                  </Button>
+                )}
+                {conflict && (
+                  <div ref={reloadRef}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="desk:h-12 desk:min-h-12"
+                      onClick={() => setModal("reload")}
+                    >
+                      최신 내용 다시 불러오기
+                    </Button>
+                  </div>
+                )}
               </div>
-            )}
+            </aside>
           </div>
         </fieldset>
       </form>

@@ -84,7 +84,10 @@ export function ChatPassPurchaseEntry({
       ) : (
         <>
           <p className="text-label">{guestCopy}</p>
-          <Button href={loginHref} className="self-start">
+          <Button
+            href={loginHref}
+            className="self-start desk:h-11 desk:w-full desk:self-stretch"
+          >
             로그인
           </Button>
         </>

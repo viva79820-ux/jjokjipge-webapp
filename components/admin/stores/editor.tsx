@@ -696,7 +696,7 @@ export function StoreEditor({
       >
         목록으로 돌아가기
       </Link>
-      <h1 className="text-xl font-bold">
+      <h1 className="text-xl font-bold desk:text-[28px] desk:leading-9 desk:font-extrabold">
         {initial ? "매장 편집" : "매장 등록"}
       </h1>
       <div className="space-y-1 text-sm text-muted">
@@ -742,233 +742,303 @@ export function StoreEditor({
           }
           className="min-w-0 space-y-4"
         >
-          <div>
-            <label htmlFor={`${prefix}-name`}>매장명</label>
-            <input
-              id={`${prefix}-name`}
-              name="name"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.name)}
-              aria-describedby={`${prefix}-name-error`}
-            />
-            <p id={`${prefix}-name-error`} role="alert" className="text-error">
-              {errors.name}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-description`}>소개</label>
-            <textarea
-              id={`${prefix}-description`}
-              name="description"
-              value={description}
-              rows={6}
-              onChange={(event) => setDescription(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.description)}
-              aria-describedby={`${prefix}-description-error`}
-            />
-            <p className="text-sm text-muted">줄바꿈은 그대로 저장됩니다.</p>
-            <p
-              id={`${prefix}-description-error`}
-              role="alert"
-              className="text-error"
+          <div className="space-y-4 desk:grid desk:min-w-0 desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
+            <div
+              data-editor-body
+              className="space-y-4 desk:col-span-8 desk:flex desk:min-w-0 desk:flex-col desk:gap-4 desk:space-y-0!"
             >
-              {errors.description}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-address`}>주소</label>
-            <input
-              id={`${prefix}-address`}
-              name="address"
-              value={address}
-              onChange={(event) => setAddress(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.address)}
-              aria-describedby={`${prefix}-address-error`}
-            />
-            <p
-              id={`${prefix}-address-error`}
-              role="alert"
-              className="text-error"
-            >
-              {errors.address}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-hours`}>영업시간 안내</label>
-            <textarea
-              id={`${prefix}-hours`}
-              name="hours"
-              value={hours}
-              rows={4}
-              onChange={(event) => setHours(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.hours)}
-              aria-describedby={`${prefix}-hours-error`}
-            />
-            <p className="text-sm text-muted">줄바꿈은 그대로 저장됩니다.</p>
-            <p id={`${prefix}-hours-error`} role="alert" className="text-error">
-              {errors.hours}
-            </p>
-          </div>
-          <div>
-            <label htmlFor={`${prefix}-phone`}>전화번호</label>
-            <input
-              id={`${prefix}-phone`}
-              name="phone"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.phone)}
-              aria-describedby={`${prefix}-phone-error`}
-            />
-            <p id={`${prefix}-phone-error`} role="alert" className="text-error">
-              {errors.phone}
-            </p>
-          </div>
-          <section
-            aria-labelledby={`${prefix}-image-heading`}
-            className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
-          >
-            <h2 id={`${prefix}-image-heading`} className="text-lg font-bold">
-              사진
-            </h2>
-            <p className="text-sm text-muted">
-              JPEG, PNG, WebP 1장. 빈 파일은 올릴 수 없고 5MiB까지입니다.
-            </p>
-            <label className="block" htmlFor={`${prefix}-image_path`}>
-              사진 선택
-              <input
-                ref={fileRef}
-                id={`${prefix}-image_path`}
-                className={control}
-                type="file"
-                disabled={hasUpload}
-                accept="image/jpeg,image/png,image/webp"
-                onChange={async (event) => {
-                  const selected = event.target.files?.[0];
-                  if (!selected) return;
-                  setBusy(true);
-                  try {
-                    await inspectImage(selected);
-                    setPreview("");
-                    setFile(selected);
-                    uploaded.current = null;
-                    setHasUpload(false);
-                    setMessage("");
-                  } catch (error) {
-                    setMessage(
-                      error instanceof Error
-                        ? error.message
-                        : "사진을 확인해 주세요.",
-                    );
-                    event.target.value = "";
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              />
-            </label>
-            {imageSrc && (
-              <div className="space-y-2">
-                <Image
-                  unoptimized
-                  width={1200}
-                  height={675}
-                  src={imageSrc}
-                  alt={
-                    name.trim()
-                      ? `${name.trim()} 사진 미리보기`
-                      : "선택한 사진 미리보기"
-                  }
-                  className="aspect-video h-auto max-h-80 w-full max-w-full object-cover"
-                  data-store-image-preview
+              <div>
+                <label
+                  htmlFor={`${prefix}-name`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  매장명
+                </label>
+                <input
+                  id={`${prefix}-name`}
+                  name="name"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.name)}
+                  aria-describedby={`${prefix}-name-error`}
                 />
+                <p
+                  id={`${prefix}-name-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.name}
+                </p>
               </div>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {file && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => {
-                    setFile(null);
-                    uploaded.current = null;
-                    setHasUpload(false);
-                    clearFileInput();
-                  }}
+              <div>
+                <label
+                  htmlFor={`${prefix}-description`}
+                  className="desk:text-label desk:font-bold"
                 >
-                  선택한 파일 취소
-                </Button>
-              )}
-              {(file || path) && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={hasUpload}
-                  onClick={() => {
-                    setFile(null);
-                    setPath("");
-                    uploaded.current = null;
-                    setHasUpload(false);
-                    clearFileInput();
-                  }}
+                  소개
+                </label>
+                <textarea
+                  id={`${prefix}-description`}
+                  name="description"
+                  value={description}
+                  rows={6}
+                  onChange={(event) => setDescription(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.description)}
+                  aria-describedby={`${prefix}-description-error`}
+                />
+                <p className="text-sm text-muted">
+                  줄바꿈은 그대로 저장됩니다.
+                </p>
+                <p
+                  id={`${prefix}-description-error`}
+                  role="alert"
+                  className="text-error"
                 >
-                  사진 제거
-                </Button>
-              )}
+                  {errors.description}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-address`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  주소
+                </label>
+                <input
+                  id={`${prefix}-address`}
+                  name="address"
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.address)}
+                  aria-describedby={`${prefix}-address-error`}
+                />
+                <p
+                  id={`${prefix}-address-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.address}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-hours`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  영업시간 안내
+                </label>
+                <textarea
+                  id={`${prefix}-hours`}
+                  name="hours"
+                  value={hours}
+                  rows={4}
+                  onChange={(event) => setHours(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.hours)}
+                  aria-describedby={`${prefix}-hours-error`}
+                />
+                <p className="text-sm text-muted">
+                  줄바꿈은 그대로 저장됩니다.
+                </p>
+                <p
+                  id={`${prefix}-hours-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.hours}
+                </p>
+              </div>
+              <div>
+                <label
+                  htmlFor={`${prefix}-phone`}
+                  className="desk:text-label desk:font-bold"
+                >
+                  전화번호
+                </label>
+                <input
+                  id={`${prefix}-phone`}
+                  name="phone"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.phone)}
+                  aria-describedby={`${prefix}-phone-error`}
+                />
+                <p
+                  id={`${prefix}-phone-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.phone}
+                </p>
+              </div>
+              <section
+                aria-labelledby={`${prefix}-image-heading`}
+                className="space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
+              >
+                <h2
+                  id={`${prefix}-image-heading`}
+                  className="text-lg font-bold"
+                >
+                  사진
+                </h2>
+                <p className="text-sm text-muted">
+                  JPEG, PNG, WebP 1장. 빈 파일은 올릴 수 없고 5MiB까지입니다.
+                </p>
+                <label
+                  className="block desk:text-label desk:font-bold"
+                  htmlFor={`${prefix}-image_path`}
+                >
+                  사진 선택
+                  <input
+                    ref={fileRef}
+                    id={`${prefix}-image_path`}
+                    className={control}
+                    type="file"
+                    disabled={hasUpload}
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={async (event) => {
+                      const selected = event.target.files?.[0];
+                      if (!selected) return;
+                      setBusy(true);
+                      try {
+                        await inspectImage(selected);
+                        setPreview("");
+                        setFile(selected);
+                        uploaded.current = null;
+                        setHasUpload(false);
+                        setMessage("");
+                      } catch (error) {
+                        setMessage(
+                          error instanceof Error
+                            ? error.message
+                            : "사진을 확인해 주세요.",
+                        );
+                        event.target.value = "";
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  />
+                </label>
+                {imageSrc && (
+                  <div className="space-y-2">
+                    <Image
+                      unoptimized
+                      width={1200}
+                      height={675}
+                      src={imageSrc}
+                      alt={
+                        name.trim()
+                          ? `${name.trim()} 사진 미리보기`
+                          : "선택한 사진 미리보기"
+                      }
+                      className="aspect-video h-auto max-h-80 w-full max-w-full object-cover"
+                      data-store-image-preview
+                    />
+                  </div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {file && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => {
+                        setFile(null);
+                        uploaded.current = null;
+                        setHasUpload(false);
+                        clearFileInput();
+                      }}
+                    >
+                      선택한 파일 취소
+                    </Button>
+                  )}
+                  {(file || path) && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={hasUpload}
+                      onClick={() => {
+                        setFile(null);
+                        setPath("");
+                        uploaded.current = null;
+                        setHasUpload(false);
+                        clearFileInput();
+                      }}
+                    >
+                      사진 제거
+                    </Button>
+                  )}
+                </div>
+                <p role="alert" className="text-error">
+                  {errors.image_path}
+                </p>
+              </section>
             </div>
-            <p role="alert" className="text-error">
-              {errors.image_path}
-            </p>
-          </section>
-          <div>
-            <label htmlFor={`${prefix}-sort_order`}>정렬 순서</label>
-            <input
-              id={`${prefix}-sort_order`}
-              name="sort_order"
-              inputMode="numeric"
-              value={sortOrder}
-              onChange={(event) => setSortOrder(event.target.value)}
-              className={control}
-              aria-invalid={Boolean(errors.sort_order)}
-              aria-describedby={`${prefix}-sort_order-error`}
-            />
-            <p className="text-sm text-muted">
-              작은 수가 앞에 옵니다. 새 매장의 처음 값은 0입니다.
-            </p>
-            <p
-              id={`${prefix}-sort_order-error`}
-              role="alert"
-              className="text-error"
+            <aside
+              data-editor-settings
+              className="space-y-4 desk:sticky desk:top-6 desk:col-span-4 desk:flex desk:h-fit desk:min-w-0 desk:flex-col desk:gap-3.5 desk:space-y-0! desk:self-start desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-5"
             >
-              {errors.sort_order}
-            </p>
-          </div>
-          <label className="flex min-h-11 cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={active}
-              onChange={(event) => setActive(event.target.checked)}
-            />
-            공개
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="submit">저장 전 확인</Button>
-            {conflict && (
-              <div ref={reloadRef}>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setModal("reload")}
+              <div>
+                <label
+                  htmlFor={`${prefix}-sort_order`}
+                  className="desk:text-label desk:font-bold"
                 >
-                  최신 내용 다시 불러오기
-                </Button>
+                  정렬 순서
+                </label>
+                <input
+                  id={`${prefix}-sort_order`}
+                  name="sort_order"
+                  inputMode="numeric"
+                  value={sortOrder}
+                  onChange={(event) => setSortOrder(event.target.value)}
+                  className={control}
+                  aria-invalid={Boolean(errors.sort_order)}
+                  aria-describedby={`${prefix}-sort_order-error`}
+                />
+                <p className="text-sm text-muted">
+                  작은 수가 앞에 옵니다. 새 매장의 처음 값은 0입니다.
+                </p>
+                <p
+                  id={`${prefix}-sort_order-error`}
+                  role="alert"
+                  className="text-error"
+                >
+                  {errors.sort_order}
+                </p>
               </div>
-            )}
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 desk:text-label desk:font-bold">
+                <input
+                  type="checkbox"
+                  checked={active}
+                  onChange={(event) => setActive(event.target.checked)}
+                />
+                공개
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="submit"
+                  className="desk:h-[52px] desk:min-h-[52px] desk:w-full desk:text-[16px] desk:leading-6"
+                >
+                  저장 전 확인
+                </Button>
+                {conflict && (
+                  <div ref={reloadRef}>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="desk:h-12 desk:min-h-12"
+                      onClick={() => setModal("reload")}
+                    >
+                      최신 내용 다시 불러오기
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </aside>
           </div>
         </fieldset>
       </form>

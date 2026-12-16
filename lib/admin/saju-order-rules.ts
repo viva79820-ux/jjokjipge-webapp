@@ -94,6 +94,14 @@ export function sajuPaymentStatusLabel(
   return sajuLabel(sajuPaymentStatusLabels, row.payment_status);
 }
 
+export function sajuStatusBadgeTone(label: string) {
+  if (label === "입금 대기" || label === "대기") return "wait" as const;
+  if (label === "입금 확인") return "confirmed" as const;
+  if (label === "입금 기한 지남" || label === "취소") return "quiet" as const;
+  if (label === "완료") return "done" as const;
+  return "soft" as const;
+}
+
 export function sajuOrderLookup(value: string) {
   const compact = value.trim().replaceAll(" ", "");
   if (!compact) return null;

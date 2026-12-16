@@ -40,7 +40,15 @@ export async function NoticeListPage({
   const back = listUrl(admin, f.page, f.status);
   return (
     <div className="space-y-4 wrap-anywhere">
-      <h1 className="text-xl font-bold">공지사항</h1>
+      <h1
+        className={
+          admin
+            ? "text-xl font-bold"
+            : "text-xl font-bold desk:text-[32px] desk:leading-10 desk:font-extrabold"
+        }
+      >
+        공지사항
+      </h1>
       {admin && <NoticeRefresh />}
       {f.saved && (
         <p role="status" className="text-brand">
@@ -54,21 +62,27 @@ export async function NoticeListPage({
           >
             공지 등록
           </Button>
-          <form action="/admin/notices" className="flex flex-wrap gap-2">
-            <label>
+          <form
+            action="/admin/notices"
+            data-admin-filter-bar
+            className="flex flex-wrap gap-2 desk:flex-nowrap desk:items-end desk:gap-3 desk:rounded-card desk:border desk:border-border desk:bg-surface desk:px-5 desk:py-4"
+          >
+            <label className="desk:flex desk:min-w-0 desk:flex-1 desk:flex-col desk:gap-1 desk:text-caption desk:font-bold">
               공개 상태
               <select
                 name="status"
                 defaultValue={f.status}
-                className="ml-2 min-h-11 rounded-input border border-border bg-surface p-2"
+                className="ml-2 min-h-11 rounded-input border border-border bg-surface p-2 desk:mt-0 desk:ml-0 desk:block desk:w-full desk:cursor-pointer desk:text-label desk:font-normal"
               >
                 <option value="">전체</option>
                 <option value="public">공개</option>
                 <option value="private">비공개</option>
               </select>
             </label>
-            <Button type="submit">필터 적용</Button>
-            <Button href="/admin/notices" variant="secondary">
+            <Button type="submit" className="desk:shrink-0">
+              필터 적용
+            </Button>
+            <Button href="/admin/notices" variant="secondary" className="desk:shrink-0">
               초기화
             </Button>
           </form>
@@ -76,10 +90,74 @@ export async function NoticeListPage({
       )}
       <p className="text-sm text-muted">총 {result.count}건</p>
       {!result.data.length && <p role="status">등록된 공지사항이 없습니다.</p>}
+      {admin && result.data.length > 0 && (
+        <div
+          data-admin-table
+          className="hidden w-full min-w-0 max-[1279px]:overflow-x-auto rounded-card border border-border bg-surface desk:block"
+        >
+          <table className="w-full min-w-[880px] border-collapse text-left min-[1280px]:min-w-0 min-[1280px]:table-fixed">
+            <thead>
+              <tr className="bg-background text-caption font-bold text-muted">
+                <th scope="col" className="px-5 py-3 font-bold">
+                  제목
+                </th>
+                <th scope="col" className="w-20 px-5 py-3 font-bold">
+                  고정
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  팝업
+                </th>
+                <th scope="col" className="w-24 px-5 py-3 font-bold">
+                  공개
+                </th>
+                <th scope="col" className="w-40 px-5 py-3 font-bold">
+                  공개 시각
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.data.map((n) => {
+                const href = `/admin/notices/${n.id}?returnTo=${encodeURIComponent(back)}`;
+                return (
+                  <tr
+                    key={n.id}
+                    className="relative border-t border-border text-label"
+                  >
+                    <td className="px-5 py-3.5 align-middle font-semibold wrap-anywhere">
+                      <Link
+                        href={href}
+                        aria-label={`${n.title} 편집`}
+                        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+                      />
+                      {n.title}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {n.is_pinned ? "고정" : ""}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {n.is_popup ? "팝업 대상" : ""}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {n.is_published ? "공개" : "비공개"}
+                    </td>
+                    <td className="px-5 py-3.5 align-middle">
+                      {n.published_at ? formatTime(n.published_at) : "공개 전"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       {result.data.map((n) => (
         <article
           key={n.id}
-          className="space-y-2 rounded-card border border-border bg-surface p-4"
+          className={
+            admin
+              ? "space-y-2 rounded-card border border-border bg-surface p-4 desk:hidden"
+              : "space-y-2 rounded-card border border-border bg-surface p-4"
+          }
         >
           <Link
             className="flex min-h-11 items-center font-bold text-brand"
@@ -137,7 +215,9 @@ export async function NoticeDetailPage({
   return (
     <>
       <header className="space-y-3 border-b border-border pb-4 @3xl/app:pb-6">
-        <h1 className="text-2xl leading-tight font-extrabold">{row.title}</h1>
+        <h1 className="text-2xl leading-tight font-extrabold desk:text-[32px] desk:leading-10">
+          {row.title}
+        </h1>
         <div className="flex flex-wrap items-center gap-2">
           {row.is_pinned && <Badge>고정</Badge>}
           <p className="text-sm text-muted">

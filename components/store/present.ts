@@ -136,6 +136,73 @@ export function resolveStoreLocation<T extends { id: string }>(
   return resolveStoreSelection(stores, values);
 }
 
+// 주소에 매장이 없을 때만 목록 첫 매장. 잘못된 주소는 첫 매장으로 대체하지 않는다.
+export function defaultDeskStore<T extends { id: string }>(
+  stores: readonly T[],
+  values: readonly string[],
+  hash: string,
+) {
+  const selection = resolveStoreLocation(stores, values, hash);
+  if (selection.store || selection.invalid) return null;
+  return stores[0] ?? null;
+}
+
+export type StorePriceColumnLine<T> =
+  | { readonly type: "heading"; readonly title: string }
+  | { readonly type: "item"; readonly item: T };
+
+export function splitStorePriceColumns<T>(
+  groups: readonly {
+    readonly title: string;
+    readonly items: readonly T[];
+  }[],
+): [StorePriceColumnLine<T>[], StorePriceColumnLine<T>[]] {
+  const units: StorePriceColumnLine<T>[] = [];
+  for (const group of groups) {
+    if (group.items.length === 0) continue;
+    units.push({ type: "heading", title: group.title });
+    for (const item of group.items) units.push({ type: "item", item });
+  }
+
+  const at = (index: number) => {
+    const left = units.slice(0, index);
+    const rest = units.slice(index);
+    let continued = "";
+    if (rest[0]?.type === "item") {
+      for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+        const line = units[cursor];
+        if (line.type === "heading") {
+          continued = line.title;
+          break;
+        }
+      }
+    }
+    const right: StorePriceColumnLine<T>[] = continued
+      ? [{ type: "heading", title: `${continued}(이어서)` }, ...rest]
+      : rest;
+    return [left, right] as [
+      StorePriceColumnLine<T>[],
+      StorePriceColumnLine<T>[],
+    ];
+  };
+
+  const endsWithHeading = (lines: readonly StorePriceColumnLine<T>[]) =>
+    lines.length > 0 && lines[lines.length - 1].type === "heading";
+
+  let bestIndex = units.length;
+  let bestDiff = units.length;
+  for (let index = 0; index <= units.length; index += 1) {
+    const [left, right] = at(index);
+    if (endsWithHeading(left) || endsWithHeading(right)) continue;
+    const diff = Math.abs(left.length - right.length);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestIndex = index;
+    }
+  }
+  return at(bestIndex);
+}
+
 export function storeSelectionHref(currentHref: string, id: string) {
   const url = new URL(currentHref);
   url.searchParams.set(storeQueryKey, id);
