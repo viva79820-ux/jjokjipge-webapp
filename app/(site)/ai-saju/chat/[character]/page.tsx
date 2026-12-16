@@ -59,7 +59,10 @@ export default function Page(props: {
   return (
     <Suspense
       fallback={
-        <p className="px-4 py-5 text-body text-muted">
+        <p
+          data-pc-wide=""
+          className="px-4 py-5 text-body text-muted desk:mx-auto desk:box-border desk:w-full desk:max-w-[720px] desk:self-center desk:px-0!"
+        >
           대화를 준비하고 있어요.
         </p>
       }

@@ -11,7 +11,10 @@ const layout = read("../app/(site)/ai-saju/layout.tsx");
 const home = read("../app/(site)/ai-saju/page.tsx");
 const products = read("../components/ai-saju/home/product-card.tsx");
 const directory = read("../components/ai-saju/home/counselor-directory.tsx");
+const me = read("../app/(site)/ai-saju/me/page.tsx");
 const chat = read("../app/(site)/ai-saju/chat/page.tsx");
+const roomPage = read("../app/(site)/ai-saju/chat/[character]/page.tsx");
+const historyPage = read("../app/(site)/ai-saju/chat/history/page.tsx");
 const room = read("../components/ai-saju/chat/chat-room.tsx");
 
 const desk = css.slice(css.indexOf("하단 고정 탭을 헤더 아래"));
@@ -77,6 +80,20 @@ test("AI 사주 홈은 넓은 화면에서 상품·잠긴 항목 2열, 상담사
   );
 });
 
+test("결과지 안내는 결과지 화면과 같은 넓은 본문 폭이다", () => {
+  assert.match(me, /data-ai-saju-panel="me"/);
+  assert.match(me, /data-pc-wide/);
+  assert.match(me, /px-4 py-5/);
+  assert.match(me, /@3xl\/app:px-6/);
+  assert.equal(me.includes("pc:px-"), false);
+  assert.match(me, /desk:mx-auto/);
+  assert.match(me, /desk:box-content/);
+  assert.match(me, /desk:max-w-\[1200px\]/);
+  assert.match(me, /desk:px-10/);
+  assert.match(me, /desk:pt-10/);
+  assert.match(me, /desk:pb-16/);
+});
+
 test("대화 목록은 1024에서 안내가 위, 1280에서 3열과 오른쪽 칸이다", () => {
   assert.match(chat, /data-pc-wide/);
   assert.match(chat, /px-4 py-5/);
@@ -105,6 +122,30 @@ test("대화 목록은 1024에서 안내가 위, 1280에서 3열과 오른쪽 �
     desk,
     /\[data-ai-chat-grid\][\s\S]*repeat\(2, minmax\(0, 1fr\)\)/,
   );
+});
+
+test("대화 준비 화면은 다 그려진 열과 같은 넓은 표시를 쓴다", () => {
+  const roomFallback = roomPage.slice(
+    roomPage.indexOf("fallback="),
+    roomPage.indexOf("</Suspense>"),
+  );
+  assert.match(roomFallback, /data-pc-wide=""/);
+  assert.match(roomFallback, /px-4 py-5 text-body text-muted/);
+  assert.match(roomFallback, /desk:max-w-\[720px\]/);
+  assert.match(roomFallback, /desk:px-0!/);
+  assert.match(roomFallback, /대화를 준비하고 있어요/);
+  assert.equal(roomFallback.includes("pc:"), false);
+});
+
+test("이전 대화 준비 화면은 목록과 같이 넓은 표시를 쓰지 않는다", () => {
+  const historyFallback = historyPage.slice(
+    historyPage.indexOf("fallback="),
+    historyPage.indexOf("</Suspense>"),
+  );
+  assert.match(historyFallback, /className="px-4 py-5 text-body text-muted"/);
+  assert.match(historyFallback, /이전 대화를 준비하고 있어요/);
+  assert.equal(historyFallback.includes("data-pc-wide"), false);
+  assert.equal(historyFallback.includes("desk:"), false);
 });
 
 test("대화방 고정 열은 720px이고 높이는 헤더 72와 탭 52를 뺀다", () => {
