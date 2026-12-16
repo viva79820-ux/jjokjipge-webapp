@@ -99,14 +99,18 @@ function SalePrice({
   price,
   compareAt,
   deskLarge = false,
+  className = "",
 }: {
   price: number;
   compareAt: number | null;
   deskLarge?: boolean;
+  className?: string;
 }) {
   const previous = visibleCompareAtPrice(compareAt, price);
   return (
-    <p className="flex flex-wrap items-baseline gap-2">
+    <p
+      className={`flex flex-wrap items-baseline gap-2${className ? ` ${className}` : ""}`}
+    >
       {previous !== null ? (
         <s className="text-caption font-semibold text-muted">
           <span className="sr-only">할인 전 가격 </span>
@@ -409,57 +413,93 @@ export async function ProductDetailPage({
   await connection();
   const row = await publicProductDetail((await params).id);
   if (!row) notFound();
+  const category = shopCategoryLabel(row.name);
   return (
-    <article className="space-y-7 wrap-anywhere">
-      <Button href="/shop" variant="secondary">
+    <article className="space-y-7 wrap-anywhere desk:grid desk:grid-cols-12 desk:items-start desk:gap-x-10 desk:gap-y-5 desk:space-y-0!">
+      <Button href="/shop" variant="secondary" className="desk:hidden">
         상품 목록
       </Button>
-      <ProductPhoto
-        src={publicImageUrl(row.image_path)}
-        alt={row.image_alt || `${row.name} 사진`}
-        missing={!row.image_path}
-        sizes={productDetailPhotoSizes}
-        eager
-      />
-      <header className="space-y-3">
-        {shopCategoryLabel(row.name) ? (
-          <Badge>{shopCategoryLabel(row.name)}</Badge>
-        ) : null}
-        <h1 className="text-display font-extrabold wrap-anywhere">
+      <nav
+        aria-label="현재 위치"
+        className="hidden text-label text-muted desk:col-span-12 desk:flex! desk:min-w-0 desk:items-center desk:gap-2"
+      >
+        <Link
+          href="/shop"
+          className="cursor-pointer text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          천사샵
+        </Link>
+        <span aria-hidden="true">›</span>
+        <span className="min-w-0 font-semibold wrap-anywhere text-foreground">
           {row.name}
-        </h1>
-        <p className="text-body wrap-anywhere whitespace-pre-wrap break-all text-muted">
-          {row.description}
-        </p>
-        <SalePrice price={row.price} compareAt={row.compare_at_price} />
-        {row.requires_shipping === false && (
-          <p className="text-body text-muted">
-            상담사가 직접 봐 드리는 상품이에요. AI 사주와는 달라요.
+        </span>
+      </nav>
+      <div className="desk:sticky desk:top-24 desk:col-span-5 desk:self-start desk:overflow-hidden desk:rounded-card desk:border desk:border-border">
+        <ProductPhoto
+          src={publicImageUrl(row.image_path)}
+          alt={row.image_alt || `${row.name} 사진`}
+          missing={!row.image_path}
+          sizes={productDetailPhotoSizes}
+          eager
+          className="desk:rounded-none"
+        />
+      </div>
+      <div className="space-y-7 desk:col-span-7 desk:flex desk:min-w-0 desk:flex-col desk:gap-6 desk:space-y-0!">
+        <header className="space-y-3 desk:contents desk:space-y-0!">
+          <div className="space-y-3 desk:order-1 desk:flex desk:flex-col desk:gap-2.5 desk:space-y-0!">
+            {category ? <Badge>{category}</Badge> : null}
+            <h1 className="text-display font-extrabold wrap-anywhere desk:text-[32px] desk:leading-10">
+              {row.name}
+            </h1>
+          </div>
+          <p className="text-body wrap-anywhere whitespace-pre-wrap break-all text-muted desk:order-5 desk:text-[17px] desk:leading-[26px]">
+            {row.description}
+          </p>
+          <SalePrice
+            price={row.price}
+            compareAt={row.compare_at_price}
+            deskLarge
+            className="desk:order-2"
+          />
+          {row.requires_shipping === false && (
+            <p className="text-body text-muted desk:order-3">
+              상담사가 직접 봐 드리는 상품이에요. AI 사주와는 달라요.
+            </p>
+          )}
+          <p className="text-caption font-semibold text-muted desk:order-3">
+            {row.requires_shipping
+              ? `배송비 ${formatWon(row.shipping_fee)}`
+              : noShippingProductLabel}
+          </p>
+          <div className="flex flex-wrap gap-2 desk:order-4">
+            <Badge>{row.is_sold_out ? "품절" : "판매 가능"}</Badge>
+            {row.is_limited ? <Badge>한정판매</Badge> : null}
+          </div>
+          {!row.requires_shipping && (
+            <div className="desk:order-7">
+              <ShopPolicyNotice requiresShipping={false} />
+            </div>
+          )}
+        </header>
+        {row.is_sold_out && (
+          <p className="text-body text-muted desk:order-6">
+            {cartMessages.soldOutNote}
           </p>
         )}
-        <p className="text-caption font-semibold text-muted">
-          {row.requires_shipping
-            ? `배송비 ${formatWon(row.shipping_fee)}`
-            : noShippingProductLabel}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Badge>{row.is_sold_out ? "품절" : "판매 가능"}</Badge>
-          {row.is_limited ? <Badge>한정판매</Badge> : null}
+        <div className="desk:order-6">
+          <ProductCartActions productId={row.id} soldOut={row.is_sold_out} />
         </div>
-        {!row.requires_shipping && (
-          <ShopPolicyNotice requiresShipping={false} />
+        {row.requires_shipping && (
+          <div className="desk:order-7">
+            <ShopPolicyNotice />
+          </div>
         )}
-      </header>
-      {row.is_sold_out && (
-        <p className="text-body text-muted">{cartMessages.soldOutNote}</p>
-      )}
-      <ProductCartActions productId={row.id} soldOut={row.is_sold_out} />
-      {row.requires_shipping && <ShopPolicyNotice />}
-      <p className="text-body text-muted">
-        {row.requires_shipping
-          ? cartMessages.checkout
-          : "장바구니에서 무통장입금으로 주문할 수 있습니다."}
-      </p>
+        <p className="text-body text-muted desk:order-8">
+          {row.requires_shipping
+            ? cartMessages.checkout
+            : "장바구니에서 무통장입금으로 주문할 수 있습니다."}
+        </p>
+      </div>
     </article>
   );
 }
