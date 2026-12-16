@@ -12,6 +12,15 @@ function json(res, value, status = 200) {
   });
   res.end(body);
 }
+function counted(res, req, rows) {
+  const list = Array.isArray(rows) ? rows : [];
+  res.writeHead(200, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "private, no-store",
+    "content-range": `*/${list.length}`,
+  });
+  res.end(req.method === "HEAD" ? "" : JSON.stringify(list));
+}
 function fail(res, status, code) {
   json(res, { code, error_code: code, msg: "rejected" }, status);
 }
@@ -201,8 +210,8 @@ export function startAuthMock() {
         const requestedUser = url.searchParams
           .get("user_id")
           ?.replace(/^eq\./, "");
-        if (!user || requestedUser !== user.id) return json(res, []);
-        return json(res, [
+        if (!user || requestedUser !== user.id) return counted(res, req, []);
+        return counted(res, req, [
           {
             id: "33333333-3333-4333-8333-333333333331",
             reservation_no: "R-20261125-0001",
@@ -232,7 +241,7 @@ export function startAuthMock() {
         number === "eq.R-20261113-0001" &&
         email === "guest-test@example.invalid"
       ) {
-        return json(res, [
+        return counted(res, req, [
           {
             reservation_no: "R-20261113-0001",
             status: "confirmed",
@@ -247,7 +256,7 @@ export function startAuthMock() {
           },
         ]);
       }
-      return json(res, []);
+      return counted(res, req, []);
     }
 
     if (url.pathname === "/rest/v1/counselors") {
@@ -363,8 +372,8 @@ export function startAuthMock() {
       if (apiKey !== publicKey) return fail(res, 401, "no_authorization");
       const user = userFromRequest(req);
       const requested = url.searchParams.get("user_id")?.replace(/^eq\./, "");
-      if (!user || requested !== user.id) return json(res, []);
-      return json(res, user.inquiries ?? []);
+      if (!user || requested !== user.id) return counted(res, req, []);
+      return counted(res, req, user.inquiries ?? []);
     }
 
     if (url.pathname === "/rest/v1/orders") {

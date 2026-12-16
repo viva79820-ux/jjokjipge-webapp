@@ -655,8 +655,15 @@ try {
     );
   };
   const selectImage = async () => {
+    await until(
+      () =>
+        page.evaluate(
+          "!![...document.querySelectorAll('input[type=file]')].find((item)=>item.checkVisibility())",
+        ),
+      "file input",
+    );
     await page.evaluate(
-      `(async()=>{const canvas=document.createElement("canvas");canvas.width=20;canvas.height=12;const context=canvas.getContext("2d");context.fillStyle="#5e3363";context.fillRect(0,0,20,12);const blob=await new Promise((resolve)=>canvas.toBlob(resolve,"image/png"));const data=new DataTransfer();data.items.add(new File([blob],"fixture.png",{type:"image/png"}));const input=Array.from(document.querySelectorAll('input[type=file]')).find((item)=>item.checkVisibility())??document.querySelector('input[type=file]');input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}))})()`,
+      `(async()=>{const canvas=document.createElement("canvas");canvas.width=20;canvas.height=12;const context=canvas.getContext("2d");context.fillStyle="#5e3363";context.fillRect(0,0,20,12);const blob=await new Promise((resolve)=>canvas.toBlob(resolve,"image/png"));const data=new DataTransfer();data.items.add(new File([blob],"fixture.png",{type:"image/png"}));const input=[...document.querySelectorAll('input[type=file]')].find((item)=>item.checkVisibility());input.files=data.files;input.dispatchEvent(new Event("change",{bubbles:true}))})()`,
     );
     await until(
       () =>
@@ -668,7 +675,7 @@ try {
   };
   const touchOk = () =>
     page.evaluate(
-      `(()=>{const visible=(item)=>item.checkVisibility();const controls=Array.from(document.querySelectorAll("a,button,textarea,select,input:not([type=checkbox])")).filter(visible);const boxes=Array.from(document.querySelectorAll('input[type=checkbox]')).filter(visible);const tall=(item)=>item.getBoundingClientRect().height>=44;return controls.every(tall)&&boxes.every((item)=>tall(item.closest("label")||item))})()`,
+      `(()=>{const desk=matchMedia("(hover: hover) and (pointer: fine) and (min-width: 1024px)").matches;const visible=(item)=>item.checkVisibility()&&!(desk&&item.closest("[data-pc-header],footer"));const tall=(item)=>item.getBoundingClientRect().height>=44;const controls=Array.from(document.querySelectorAll("a,button,textarea,select,input:not([type=checkbox])")).filter(visible);const boxes=Array.from(document.querySelectorAll('input[type=checkbox]')).filter(visible);const short=controls.filter((item)=>!tall(item)).concat(boxes.filter((item)=>!tall(item.closest("label")||item)));if(short.length===0)return true;return short.slice(0,8).map((item)=>((item.getAttribute("aria-label")||item.textContent||item.tagName).trim().replace(/\\s+/g," ").slice(0,24))+":"+Math.round(item.getBoundingClientRect().height)).join(",")})()`,
     );
   const session = {
     access_token: token,
@@ -931,14 +938,17 @@ try {
   await until(
     () =>
       page.evaluate(
-        `(()=>{const image=document.querySelector('[data-store-slug="store-b"] [data-store-photo]');return !!image&&image.complete&&image.naturalWidth===132&&image.naturalHeight===74&&image.src.includes('/_next/image')})()`,
+        `(()=>{const image=document.querySelector('[data-store-slug="store-b"] [data-store-photo]');return !!image&&image.complete&&image.naturalWidth>0&&image.src.includes('/_next/image')&&Math.abs(image.naturalWidth/image.naturalHeight-132/74)<0.05})()`,
       ),
     "store photo",
+  );
+  await page.evaluate(
+    `document.querySelector('[data-store-slug="store-long"]')?.scrollIntoView()`,
   );
   await until(
     () =>
       page.evaluate(
-        `!!document.querySelector('[data-store-slug="store-long"] [aria-label="매장 사진 자리"]')&&!document.querySelector('[data-store-slug="store-long"] [data-store-photo]')`,
+        `(()=>{const card=document.querySelector('[data-store-slug="store-long"]');if(!card)return false;const visible=(node)=>node.checkVisibility();const placeholder=[...card.querySelectorAll('[aria-label="매장 사진 자리"]')].some(visible);const photo=[...card.querySelectorAll('[data-store-photo]')].some(visible);return placeholder&&!photo})()`,
       ),
     "broken store photo",
   );

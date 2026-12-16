@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   delay,
   server,
   stop,
@@ -206,6 +207,7 @@ try {
     }
   }, "counselor detail app");
   page = await browser();
+  await bypassPublicCache(page, base);
   const go = async (path) => {
     await page.go(`${base}${path}`);
   };

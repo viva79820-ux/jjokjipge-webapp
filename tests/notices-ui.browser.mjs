@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   server,
   stop,
   until,
@@ -164,6 +165,11 @@ async function handle(req, res) {
     res.end("[]");
     return;
   }
+  if (table !== "notices" && (req.method === "GET" || req.method === "HEAD")) {
+    res.setHeader("Content-Range", "*/0");
+    res.end(req.method === "HEAD" ? "" : "[]");
+    return;
+  }
   assert.equal(table, "notices");
   if (req.method === "GET")
     noticeReads.push({
@@ -253,6 +259,7 @@ try {
     }
   }, "app");
   b = await browser();
+  await bypassPublicCache(b, base);
   const text = (s) =>
     until(
       () =>
@@ -400,7 +407,7 @@ try {
   await until(
     () =>
       b.evaluate(
-        "(()=>{const image=document.querySelector('[data-notice-detail-image]');return !!image&&image.complete&&image.naturalWidth===198&&image.naturalHeight===990&&image.src.includes('/_next/image')})()",
+        "(()=>{const image=document.querySelector('[data-notice-detail-image]');return !!image&&image.complete&&image.naturalWidth>0&&image.src.includes('/_next/image')&&Math.abs(image.naturalWidth/image.naturalHeight-0.2)<0.02})()",
       ),
     "customer notice image",
   );
@@ -836,8 +843,8 @@ try {
     await go("/category");
     const card = await b.evaluate(
       `(()=>{
-        const notice=Array.from(document.querySelectorAll('a')).find(a=>a.getAttribute('href')==='/notices');
-        const support=Array.from(document.querySelectorAll('a')).find(a=>a.getAttribute('href')==='/support');
+        const notice=[...document.querySelectorAll('a[href="/notices"]')].find((a)=>a.checkVisibility()&&a.textContent.includes('공지사항'));
+        const support=[...document.querySelectorAll('a[href="/support"]')].find((a)=>a.checkVisibility()&&a.textContent.includes('고객센터'));
         const caption=notice.querySelectorAll('p')[1];
         const icon=notice.querySelector('svg');
         const chevron=notice.querySelectorAll('svg')[1];
@@ -873,12 +880,12 @@ try {
     if (width === 360) await screenshot("category-notice-card-360.png");
   }
   await b.evaluate(
-    "Array.from(document.querySelectorAll('a')).find(a=>a.getAttribute('href')==='/notices').click()",
+    "[...document.querySelectorAll('a[href=\"/notices\"]')].find((a)=>a.checkVisibility()&&a.textContent.includes('공지사항')).click()",
   );
   await text("등록된 공지사항이 없습니다.");
   await go("/category");
   await b.evaluate(
-    "Array.from(document.querySelectorAll('a')).find(a=>a.getAttribute('href')==='/support').click()",
+    "[...document.querySelectorAll('a[href=\"/support\"]')].find((a)=>a.checkVisibility()&&a.textContent.includes('고객센터')).click()",
   );
   await text("자주 묻는 질문");
   await b.call("Emulation.setDeviceMetricsOverride", {

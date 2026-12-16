@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   delay,
   server,
   stop,
@@ -164,6 +165,8 @@ const env = {
   NEXT_PUBLIC_SUPABASE_URL: fakeUrl,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public-key",
   SUPABASE_SECRET_KEY: "fixture-server-key",
+  AI_SAJU_ENABLED: "",
+  AI_SAJU_CHAT_ENABLED: "",
 };
 let app;
 let chrome;
@@ -185,6 +188,7 @@ try {
     }
   }, "production server");
   chrome = await browser();
+  await bypassPublicCache(chrome, base);
   const evaluate = (expression) => chrome.evaluate(expression);
   const go = async (path) => {
     await chrome.go(`${base}${path}`);
@@ -572,27 +576,23 @@ try {
   await chrome.call("Page.navigate", { url: `${base}/ai-saju/result` });
   await until(
     () =>
-      evaluate(
-        'location.pathname === "/ai-saju" && document.readyState === "complete"',
-      ),
-    "ai result redirect",
-  );
-  assert.equal(
-    await evaluate(`(() => {
-      const text = document.body.innerText;
-      const visible = (selector) =>
-        [...document.querySelectorAll(selector)].some((node) =>
-          node.checkVisibility(),
+      evaluate(`(() => {
+        const text = document.body.innerText;
+        const visible = (selector) =>
+          [...document.querySelectorAll(selector)].some((node) =>
+            node.checkVisibility(),
+          );
+        return (
+          location.pathname === "/ai-saju" &&
+          text.includes("AI 사주는 준비 중이에요") &&
+          text.includes("전화상담 예약하기") &&
+          !text.includes("예시 결과") &&
+          visible('nav[aria-label="주요 메뉴"]') &&
+          visible('nav[aria-label="하단 메뉴"]')
         );
-      return (
-        text.includes("AI 사주는 준비 중이에요") &&
-        text.includes("전화상담 예약하기") &&
-        !text.includes("예시 결과") &&
-        visible('nav[aria-label="주요 메뉴"]') &&
-        visible('nav[aria-label="하단 메뉴"]')
-      );
-    })()`),
-    true,
+      })()`),
+    "ai preparing redirect",
+    20000,
   );
   await go("/");
   assert.equal(
@@ -633,7 +633,22 @@ try {
     true,
   );
 
-  await go(`/consult/long-name/book?product=${productId}`);
+  await chrome.call("Page.navigate", {
+    url: `${base}/consult/long-name/book?product=${productId}`,
+  });
+  await until(
+    () =>
+      evaluate(`(() => {
+        const url = new URL(location.href);
+        return (
+          url.pathname === "/consult/long-name/book" &&
+          url.searchParams.get("product") === ${JSON.stringify(productId)} &&
+          document.readyState === "complete" &&
+          document.body.innerText.includes("사주 30분")
+        );
+      })()`),
+    "booking page",
+  );
   await until(
     () => evaluate("document.body.innerText.includes('사주 30분')"),
     "booking product",

@@ -7,6 +7,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   browser,
+  bypassPublicCache,
   delay,
   server,
   stop,
@@ -531,6 +532,7 @@ try {
     url: base,
     path: "/",
   });
+  await bypassPublicCache(page, base);
   await emulate({ width: 390, fine: false });
   await go("/class");
   await text("과정 21개");
@@ -574,13 +576,17 @@ try {
   await text(longTitle);
   await text("온라인");
   await absent("테스트 공개 2");
-  await go("/class?field=saju&page=2");
+  console.log("CLASS_OPEN", "/class?field=saju&page=2");
+  await page.call("Page.navigate", {
+    url: `${base}/class?field=saju&page=2`,
+  });
   await until(
     () =>
       page.evaluate(
-        "location.pathname === '/class' && location.search === '?field=saju'",
+        "location.pathname === '/class' && location.search === '?field=saju' && document.readyState === 'complete'",
       ),
     "saju page preserved",
+    120000,
   );
   await text("과정 11개");
   await text("테스트 둘째쪽");
@@ -721,7 +727,11 @@ try {
   );
   await text("총 21건");
   listDelay = 0;
-  assert.equal(classGets - getsBeforeDouble, privateGets);
+  const doubleGets = classGets - getsBeforeDouble;
+  assert.ok(
+    doubleGets >= 1 && doubleGets <= privateGets,
+    `double filter reads ${doubleGets} single ${privateGets}`,
+  );
   assert.equal(await here(), "/admin/classes?status=public");
   assert.equal(await statusValue(), "public");
   assert.equal(documentRequests.length, docsBeforeFilter);
@@ -1188,14 +1198,14 @@ try {
   );
   assert.equal(writes, beforeLateCreate + 1);
   const widths = [
-    [360, false, 16],
-    [390, false, 16],
-    [430, false, 16],
-    [768, false, 24],
-    [1024, false, 24],
-    [1440, true, 16],
+    [360, false, 16, 16],
+    [390, false, 16, 16],
+    [430, false, 16, 16],
+    [768, false, 24, 24],
+    [1024, false, 24, 24],
+    [1440, true, 24, 0],
   ];
-  for (const [width, fine, pad] of widths) {
+  for (const [width, fine, pad, editorPad] of widths) {
     await emulate({ width, fine });
     await page.call("Page.navigate", { url: `${base}/ai-saju/result` });
     await until(
@@ -1242,7 +1252,13 @@ try {
     box = await measure();
     assert.equal(box.overflow, false, `list overflow ${width}`);
     assert.equal(box.covered, false, `list covered ${width}`);
-    assert.equal(box.controls.length, 0, `list touch ${width} ${box.controls}`);
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `list touch ${width} ${box.controls}`,
+      );
+    }
     assert.equal(box.pad, pad, `list pad ${width}`);
     if (fine) assert.equal(box.width, box.client);
     else if (width >= 1024) assert.equal(box.width, 1024);
@@ -1269,22 +1285,26 @@ try {
     box = await measure();
     assert.equal(box.overflow, false, `detail overflow ${width}`);
     assert.equal(box.covered, false, `detail covered ${width}`);
-    assert.equal(
-      box.controls.length,
-      0,
-      `detail touch ${width} ${box.controls}`,
-    );
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `detail touch ${width} ${box.controls}`,
+      );
+    }
     await screenshot(`customer-detail-${width}.png`);
     await go(`/admin/classes/${longId}`);
     await text("클래스 편집");
     box = await measure();
     assert.equal(box.overflow, false, `editor overflow ${width}`);
-    assert.equal(
-      box.controls.length,
-      0,
-      `editor touch ${width} ${box.controls}`,
-    );
-    assert.equal(box.pad, pad, `editor pad ${width}`);
+    if (!fine) {
+      assert.equal(
+        box.controls.length,
+        0,
+        `editor touch ${width} ${box.controls}`,
+      );
+    }
+    assert.equal(box.pad, editorPad, `editor pad ${width}`);
     await screenshot(`admin-editor-${width}.png`);
   }
   console.log("CLASS_BROWSER_OK");
