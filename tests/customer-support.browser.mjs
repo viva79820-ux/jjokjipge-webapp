@@ -289,6 +289,15 @@ try {
   async function waitText(text) {
     await until(() => textIncludes(text), text);
   }
+  async function waitNoindex() {
+    await until(
+      () =>
+        evaluate(
+          "document.querySelector('meta[name=robots]')?.content.includes('noindex') === true",
+        ),
+      "noindex",
+    );
+  }
   async function click(selector) {
     await until(
       () =>
@@ -460,11 +469,7 @@ try {
 
   await click('a[href="/support/inquiry"]');
   await waitText("예약번호를 제외한 모든 항목은 필수입니다.");
-  assert.ok(
-    await evaluate(
-      "document.querySelector('meta[name=robots]').content.includes('noindex')",
-    ),
-  );
+  await waitNoindex();
   await button("문의 접수");
   assert.equal(await evaluate("document.activeElement.id"), "inquiry-category");
   await evaluate(
@@ -661,11 +666,7 @@ try {
 
   await click('a[href="/support/lookup"]');
   await waitText("로그인한 경우에도 두 값이 모두 필요합니다.");
-  assert.ok(
-    await evaluate(
-      "document.querySelector('meta[name=robots]').content.includes('noindex')",
-    ),
-  );
+  await waitNoindex();
   async function lookup(email = "test@example.invalid") {
     await fill("#lookup-inquiryNo", row.inquiry_no.toLowerCase());
     await fill("#lookup-email", email);

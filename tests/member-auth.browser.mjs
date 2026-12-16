@@ -1092,7 +1092,7 @@ try {
   await click("a", "관리자 페이지");
   await until(() => evaluate('location.pathname === "/admin"'), "admin page");
   await until(async () => {
-    const text = await textOf();
+    const text = (await textOf()).replace(/\s+/g, " ");
     return (
       text.includes("쪽집게천사 운세통 관리자") &&
       !text.includes("관리자 권한이 없어요.")
