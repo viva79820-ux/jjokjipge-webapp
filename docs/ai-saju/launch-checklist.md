@@ -4,9 +4,9 @@
 
 2026-12-09 갱신 — 시작 시점 `origin/main` `f092d1743978e15f42313bf37128b26085d31697` 기준으로 상품·상담사·질문권·고지와 12/30·1/1 절차를 정리했다.
 
-가오픈 검수(계약서 제10조 ①)는 여섯 단계가 동작하는 것이다. 상품 선택 → 정보 입력 → 사주·오행 무료 미리보기 → 테스트 결제(포트원 테스트 모드, 실제 청구 없음) → 결과지 생성 → 이름·연락처로 다시 보기. 적중 여부와 매출은 검수 기준이 아니다.
+가오픈 검수(계약서 제10조 ①)는 여섯 단계가 동작하는 것이다. 상품 선택 → 정보 입력 → 사주·오행 무료 미리보기 → 테스트 결제(NHN KCP, `KCP_ENV=test`, 실제 청구 없음) → 결과지 생성 → 이름·연락처로 다시 보기. 적중 여부와 매출은 검수 기준이 아니다.
 
-공개 스위치를 전환하기 전에 포트원 테스트 결제와 결과지·대화 답변을 검수하고, 아래 방침·약관 고지 절차를 확인한다. 기존 검수 주문은 운영에서만 만들기로 했다. 미리보기도 운영과 같은 데이터베이스를 쓰므로, 고객에게 공개되기 전에 주문 검수를 진행할 환경과 방법을 먼저 정한다. 검수를 끝내지 못하면 공개를 보류한다. 공개 뒤에는 `https://angelsaju.com`에서 화면을 다시 확인한다.
+공개 스위치를 전환하기 전에 KCP 테스트 결제와 결과지·대화 답변을 검수하고, 아래 방침·약관 고지 절차를 확인한다. 기존 검수 주문은 운영에서만 만들기로 했다. 미리보기도 운영과 같은 데이터베이스를 쓰므로, 고객에게 공개되기 전에 주문 검수를 진행할 환경과 방법을 먼저 정한다. 검수를 끝내지 못하면 공개를 보류한다. 공개 뒤에는 `https://angelsaju.com`에서 화면을 다시 확인한다.
 
 Vercel 미리보기는 Vercel 로그인이 필요하고 운영 DB를 쓴다(12/9 확인 기록 및 `AGENTS.md` 12절). 화면만 볼 때는 대화 전송과 주문·결제를 하지 않는다.
 
@@ -66,7 +66,7 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 2. 운영 관리자 AI 사용량(`/admin/ai-usage`) 화면의 월 한도는 $10.00이다. Vercel의 `AI_MONTHLY_LIMIT_USD` 칸, OpenAI 잔액, 키 월 지출 한도는 보지 않았다.
 3. 운영 정기 파기는 2026-12-07 04:00:26 KST 성공 로그를 확인했다. 삭제 건수는 적지 않는다.
 4. 운영 배포 `5d0b5db4f2efee9f1a6891cea99326945f66c3cb`(`5d0b5db`)는 Ready다. 미리보기에서 쿼리 없는 결제 복귀 화면(`/ai-saju/pay/return`)의 공통 헤더가 숨는 것까지 확인했다. 실제 주문을 거치는 3절 여섯 단계 검수는 하지 않았다.
-5. 포트원용 환경변수 4개(`NEXT_PUBLIC_PORTONE_STORE_ID`, `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`, `PORTONE_API_SECRET`, `PORTONE_WEBHOOK_SECRET`)는 Production과 Preview에 등록되어 있다. 비밀값 길이, 포트원 테스트 채널·웹훅 설정, 실제 테스트 결제는 `[확인 필요]`다.
+5. 2026-12-07 기록: 그날 확인한 결제 환경변수는 포트원 4개였다. 새 카드 결제는 그 변수를 쓰지 않는다. KCP 변수 5개의 등록 여부는 `[확인 필요]`다.
 
 ## 1. 공개 전 확인
 
@@ -87,10 +87,11 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 | `GEMINI_MODEL`                         | 칸 유무만 기록                                                                                                          | `[확인 필요]`                              |
 | `GEMINI_THINKING_LEVEL`                | 칸 유무만 기록                                                                                                          | `[확인 필요]`                              |
 | `AI_MONTHLY_LIMIT_USD`                 | 칸 유무만 기록. 비면 코드 기본 50. OpenAI 키 월 한도와 별개다                                                           | `[확인 필요]`                              |
-| `NEXT_PUBLIC_PORTONE_STORE_ID`         | Production·Preview 모두 칸이 있음                                                                                       | 둘 다 넣음                                 |
-| `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`      | Production·Preview 모두 칸이 있음                                                                                       | 둘 다 넣음                                 |
-| `PORTONE_API_SECRET`                   | Production·Preview 모두 칸이 있음                                                                                       | 둘 다 넣음                                 |
-| `PORTONE_WEBHOOK_SECRET`               | Production·Preview 모두 칸이 있음                                                                                       | 둘 다 넣음                                 |
+| `KCP_ENV`                              | `test` 또는 `live`. 없으면 카드 선택이 없고 무통장만 보임                                                               | 2026-12-04에는 없었음                      |
+| `KCP_SITE_CD`                          | 칸이 있음. 테스트는 `T0000`. 값은 적지 않음                                                                             | 2026-12-04에는 없었음                      |
+| `KCP_CERT_INFO`                        | 서비스 인증서 칸이 있음. 값은 적지 않음                                                                                 | 2026-12-04에는 없었음                      |
+| `KCP_PRIVATE_KEY`                      | 개인키 칸이 있음. 값은 적지 않음                                                                                        | 2026-12-04에는 없었음                      |
+| `KCP_PRIVATE_KEY_PASSWORD`             | 개인키 비밀번호 칸이 있음. 값은 적지 않음                                                                               | 2026-12-04에는 없었음                      |
 | `CRON_SECRET`                          | Production에 칸이 있음. 6단계와는 별개이고, 매일 파기 cron이 401이 되지 않게 하는 값이다                                | `[확인 필요]`                              |
 | `NEXT_PUBLIC_SUPABASE_URL`             | Production·Preview 모두 칸이 있음                                                                                       | `[확인 필요]`                              |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production·Preview 모두 칸이 있음                                                                                       | `[확인 필요]`                              |
@@ -98,17 +99,17 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 
 `SAJU_ACCESS_SECRET` 행의 2026-12-04 기록은 그날 기준이다. Production 등록은 2026-12-07에 확인했고, 값·길이·다시 보기는 아직 `[확인 필요]`다.
 
-근거: `lib/ai-saju/feature.ts`, `lib/ai-saju/access.ts`, `lib/ai/index.ts`, `lib/ai-saju/usage-log.ts`, `lib/payments/portone.ts`, `lib/payments/portone-client.ts`, `app/api/portone/webhook/route.ts`, `app/api/cron/saju-retention/route.ts`, `lib/supabase/admin.ts`, `docs/ai-saju/operations.md`
+근거: `lib/ai-saju/feature.ts`, `lib/ai-saju/access.ts`, `lib/ai/index.ts`, `lib/ai-saju/usage-log.ts`, `lib/payments/kcp.ts`, `app/api/kcp/return/route.ts`, `app/api/cron/saju-retention/route.ts`, `lib/supabase/admin.ts`, `docs/ai-saju/operations.md`
 
-### 포트원 테스트 채널·웹훅
+### KCP 테스트 환경
 
-포트원 콘솔(admin.portone.io)에서 아래가 그대로인지 본다. 값은 적지 않는다.
+새 카드 결제는 NHN KCP 직접 연동이다. 개발 기준은 LITE PAY이고, 계약 방식이 표준결제로 정해지면 결제창을 여는 부분만 바뀐다. 웹훅은 없다. 값은 적지 않는다.
 
-1. 테스트 채널 이름은 `angelsaju-test`. 결제대행사는 토스페이먼츠, 결제 모듈은 V2, PG Provider는 `tosspayments`다.
-2. 웹훅은 결제알림(Webhook) 관리 → V2 테스트다. 주소는 `https://angelsaju.com/api/portone/webhook`, Content Type은 `application/json`, 처리 이벤트는 `Transaction.Paid`다.
-3. V2 API Secret 이름은 `angelsaju-server`다. 웹훅 시크릿과 다른 값이다.
+1. `KCP_ENV`는 `test` 또는 `live`다. 없으면 손님에게 카드 선택이 나오지 않고 무통장만 보인다.
+2. 테스트 사이트코드는 `T0000`, 테스트 서버는 `stg-spl.kcp.co.kr`이다.
+3. 운영 전환은 계약 후 받은 사이트코드·인증서·개인키로 환경 변수를 바꾸고 `KCP_ENV=live`로 둔다.
 
-2026-12-04에 이 구성으로 넣었다는 기록이 있다. 이 문서를 쓸 때 콘솔은 다시 열지 않았다. 12/30에 주소와 이벤트가 그대로인지만 확인한다 (`docs/ai-saju/portone.md` 테스트 모드, `docs/ai-saju/operations.md` 6절).
+흐름은 주문 만들기 → `startSajuKcpCheckout` 또는 `startSajuChatKcpCheckout` → KCP 결제창 → `POST /api/kcp/return` → 승인·금액 대조·저장이다. 결과지는 `/ai-saju/pay/return`, 상담권은 `/ai-saju/chat/pay/return`이다. 금액이 다르거나 저장에 실패하면 자동 전액 취소한다 (`docs/ai-saju/operations.md` 6절).
 
 ### OpenAI 크레딧·한도
 
@@ -158,7 +159,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 ## 2. 공개 결정 뒤 운영 전환 순서
 
-1. 3절의 포트원 테스트 결제와 결과지·대화 답변 검수 결과, 방침·약관 고지 판단과 필요한 고지 이행 여부를 확인한다. 공개가 승인된 뒤 Vercel Production의 `AI_SAJU_ENABLED`와 `AI_SAJU_CHAT_ENABLED`를 모두 `1`로 바꾼다. 두 값이 정확히 `1`일 때만 대화방이 열린다 (`lib/ai-saju/feature.ts`).
+1. 3절의 KCP 테스트 결제와 결과지·대화 답변 검수 결과, 방침·약관 고지 판단과 필요한 고지 이행 여부를 확인한다. 공개가 승인된 뒤 Vercel Production의 `AI_SAJU_ENABLED`와 `AI_SAJU_CHAT_ENABLED`를 모두 `1`로 바꾼다. 두 값이 정확히 `1`일 때만 대화방이 열린다 (`lib/ai-saju/feature.ts`).
 2. 1절에서 크레딧과 키 월 한도를 확인하고, 검수에서 통과한 공개용 AI 제공자 설정을 적용한다 (`lib/ai/index.ts`, `docs/ai-saju/operations.md` 5절).
 3. 그 Production 배포를 빌드 캐시 없이 다시 배포한다. `NEXT_PUBLIC_` 값은 빌드에 들어가므로 캐시가 있으면 결제창 설정이 빠질 수 있다 (`docs/ai-saju/operations.md` 3절).
 4. `https://angelsaju.com/ai-saju`의 제목 "내 사주, 무료로 먼저 보기"와 `/ai-saju/chat`의 제목 "대화", 버튼 "대화하기"를 확인한다. `/ai-saju/chat/mago`, `/ai-saju/chat/seonnyeo`, `/ai-saju/chat/todak`, `/ai-saju/chat/cheongnam`, `/ai-saju/chat/dosa`, `/ai-saju/chat/dasibom`에서 대화방이 열리는지 확인한다. "AI 사주는 준비 중이에요"나 "대화 · 준비 중"이 보이면 해당 스위치가 적용된 배포인지 확인한다.
@@ -169,7 +170,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 **검수 이력**
 
-- 2026-12-04 미리보기: 포트원 테스트 결제 1건이 결과지 생성과 다시 보기까지 통과했다.
+- 2026-12-04 미리보기: 포트원 테스트 결제 1건이 결과지 생성과 다시 보기까지 통과했다. 그 결제는 옛 기록이다. 새 검수 결제는 KCP다.
 - 2026-12-07 배포 확인: 운영 배포 `5d0b5db`가 Ready였고, 미리보기에서 쿼리 없는 결제 복귀 화면의 공통 헤더가 숨는 것을 확인했다.
 - 2026-12-08 로컬 모형: 360px에서 신년 종합운과 연애·결혼 사주 모두 결제 완료 모형 주문으로 결과지를 생성하고 새 브라우저 세션에서 다시 열었다. 재조회 후에도 결과지는 상품별 1건이었다.
 - 기존 2026-12-31 운영 검수 항목(`https://angelsaju.com`): 아래 6단계 검수는 **확인 대기**다.
@@ -188,7 +189,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 세 상품의 공통 입력은 양력 1990년 5월 13일, 태어난 시간 모름, 성별은 여성 또는 남성 중 하나다. "(필수) 개인정보 수집·이용 동의"를 켠다. 휴대폰은 `010`으로 시작하는 11자리다. 실제 손님 번호는 쓰지 않는다. 상품마다 번호를 다르게 하면 다시 보기가 1건으로 바로 열린다 (`lib/ai-saju/order-rules.ts`, `components/ai-saju/start/input-step.tsx`).
 
-테스트 결제창에 넣을 카드 번호는 이 저장소에 없다. 실제 카드를 넣지 않고, 창의 테스트 안내를 따른다. 그 번호는 `[확인 필요]`다 (`docs/ai-saju/portone.md`).
+테스트 결제창에 넣을 카드 번호는 이 저장소에 없다. 실제 카드를 넣지 않고, KCP 테스트 창의 안내를 따른다. 그 번호는 `[확인 필요]`다. 테스트 사이트코드는 `T0000`이다.
 
 캡처는 로컬에만 둔다. 정통 종합사주의 단계별 파일은 상품 접두사를 `traditional-`로 쓴다. `screenshots/`는 커밋하지 않는다.
 
@@ -197,7 +198,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 | 1. 상품 선택     | `/ai-saju`에서 해당 상품 카드의 "무료 미리보기 시작"을 누른다                                                                                               | 홈 제목 "내 사주, 무료로 먼저 보기". 카드에 캐릭터 이름과 "AI" 배지. 시작 주소가 위 표와 같다                                                                                                                            | `/admin/saju-products` 배지가 "노출". 표 `saju_products.is_visible`이 참. 이 단계에서는 주문을 만들지 않는다                                            | `newyear-01-home.png`, `love-01-home.png`       |
 | 2. 정보 입력     | 시작 화면 "1 정보 입력"에 위 가짜 값을 넣고 "무료 풀이 보기"를 누른다                                                                                       | 단계 표시 "1 정보 입력". 동의 문장 "(필수) 개인정보 수집·이용 동의"                                                                                                                                                      | 저장하지 않는다. `saju_orders`에 이 입력만으로 행이 생기면 실패                                                                                         | `newyear-02-input.png`, `love-02-input.png`     |
 | 3. 무료 미리보기 | 나온 사주·오행을 본다. 결제 전에는 저장되지 않는다                                                                                                          | 제목 "내 사주 한눈에 보기", "사주 네 기둥", "오행", 캐릭터 이름과 "AI". 버튼 "결과지 · 테스트 결제로 이동"과 "실제 청구 없음"                                                                                            | 아직 `saju_orders` 행이 없다                                                                                                                            | `newyear-03-preview.png`, `love-03-preview.png` |
-| 4. 테스트 결제   | "3 결제"에서 이름·휴대폰을 넣고 청약철회 확인을 켠 뒤 "테스트 결제하기"를 누른다. 포트원 테스트 창을 끝낸다. 창이 돌아온 뒤 대기면 "다시 확인하기"를 누른다 | 배지 "테스트 결제", "실제로 청구되지 않아요." 또는 "포트원 테스트 모드 · 실제 청구 없음". 끝나면 "테스트 결제 완료 · 실제 청구 없음". 주문번호는 `A-`와 날짜 8자리                                                       | `/admin/saju-orders`에서 그 주문. 결제 상태 "완료"(`payment_status` `paid`), 결제 수단 "포트원 테스트"(`payment_method` `portone_test`). 실제 청구 없음 | `newyear-04-pay.png`, `love-04-pay.png`         |
+| 4. 테스트 결제   | "3 결제"에서 이름·휴대폰을 넣고 청약철회 확인을 켠 뒤 카드를 고른다. KCP 결제창을 끝낸다. 복귀 주소는 `/ai-saju/pay/return`이다 | `KCP_ENV=test`일 때 테스트 결제이며 실제 청구가 없다는 안내. 주문번호는 `A-`와 날짜 8자리. `KCP_ENV`가 없으면 카드가 없고 무통장만 보인다 | `/admin/saju-orders`에서 그 주문. 결제 상태 "완료"(`payment_status` `paid`), 결제 수단 `kcp_test`. 실제 청구 없음 | `newyear-04-pay.png`, `love-04-pay.png`         |
 | 5. 결과지        | 결제 확인 뒤 결과지 화면이 열릴 때까지 본다. 만드는 중이면 "결과지를 만들고 있어요"가 잠깐 보일 수 있다. 적중 여부와 매출은 보지 않는다                     | 큰 제목이 위 표와 같다. 아래에 "본 결과는 참고용이며 전화상담을 대체하지 않습니다." `AI_PROVIDER`가 `mock`이면 본문에 `[mock]`이 있는 것이 정상이다. `openai`이면 `[mock]`이 없어야 하고, 문장 적중은 실패 사유가 아니다 | 주문 상세 `/admin/saju-orders/[id]`. 결과지 상태 "완료"(`report_status` `ready`). `saju_reports` 1건. 제공·모델은 `mock` 또는 `openai`와 `OPENAI_MODEL` | `newyear-05-report.png`, `love-05-report.png`   |
 | 6. 다시 보기     | 시크릿 창에서 `/ai-saju/me`를 연다. 방금 넣은 이름과 휴대폰을 넣고 "결과지 찾기"를 누른다                                                                   | 제목 "결과지 다시 보기". 1건이면 목록 없이 그 결과지로 이동하고, 5단계와 같은 큰 제목이 보인다                                                                                                                           | 같은 주문. `payment_status` `paid`, `report_status` `ready`, `saju_reports` 1건. 이름만으로는 관리자 검색이 안 된다. 주문번호 또는 휴대폰으로 찾는다    | `newyear-06-lookup.png`, `love-06-lookup.png`   |
 
@@ -211,7 +212,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 ### 상담권 테스트 결제·질문 차감·복구
 
-1. 테스트 회원으로 대화방에 로그인해 첫 무료 답을 받은 뒤 "상담권 9,900원"을 눌러 포트원 테스트 결제를 완료한다. 실제 청구 없이 상담권이 발급되고 남은 질문이 10개인지 확인한다.
+1. 테스트 회원으로 대화방에 로그인해 첫 무료 답을 받은 뒤 "상담권 9,900원"을 눌러 KCP 테스트 결제를 완료한다. 복귀 주소는 `/ai-saju/chat/pay/return`이다. 실제 청구 없이 상담권이 발급되고 남은 질문이 10개인지 확인한다.
 2. 유료 질문 한 건을 보낸다. 답변이 표시되고 남은 질문이 9개인지 확인한다. 화면을 다시 열어 잔여 횟수가 유지되는지 본다.
 3. 운영 DB를 쓰지 않는 검수 환경에서 차감 뒤 AI 응답이 실패하는 경우를 확인한다. 실패 표시 뒤 남은 질문이 9개로 복구되는지 보고, 정상 질문을 다시 보내 답변이 표시되면 8개인지 확인한다. 운영 설정을 바꿔 실패를 유도하지 않는다.
 
@@ -247,6 +248,6 @@ Gemini 무료 등급은 공개용 제공자로 쓰지 않는다. 손님 정보�
 ## 5. 검수 뒤 정리
 
 - `[테스트]신년`, `[테스트]연애`, `[테스트]정통` 주문은 지우지 않는다. 이름으로 구분한다. 결제 상태를 취소·환불로 바꾸지 않는다 (`lib/ai-saju/order-rules.ts`의 이름 규칙, 관리자 목록은 `app/admin/(panel)/saju-orders/page.tsx`).
-- 테스트 결제는 실제 청구가 없다. 화면 문구는 "테스트 결제 완료 · 실제 청구 없음"이다 (`components/ai-saju/pay/payment-waiting.tsx`, `docs/ai-saju/portone.md` 테스트 모드).
+- 테스트 결제는 실제 청구가 없다. `kcp_test`일 때 그 안내를 보여 준다 (`components/ai-saju/pay/payment-waiting.tsx`, `docs/ai-saju/operations.md` 6절).
 - 검수를 통과한 뒤에도 공개를 유지할지는 대표님 지시에 따른다. 가리려면 4절대로 `AI_SAJU_ENABLED`를 비우고 다시 배포한다.
 - 결제·AI 답변 검수와 방침·약관 고지 판단 결과를 기록한다. 새 시행일, 실제 게시·발송, 공개 승인 상태는 각각 확인된 근거가 생긴 뒤 기록한다. 공개 결정 전까지 운영 스위치는 꺼 둔다.
