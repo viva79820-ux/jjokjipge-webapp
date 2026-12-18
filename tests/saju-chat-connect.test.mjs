@@ -167,13 +167,6 @@ const { ChatRoomClient } = load(
         return harness.kcpCheckoutResult;
       },
     },
-    "@/lib/payments/portone-client": {
-      requestSajuChatPassPayment(input) {
-        return new Promise((respond) => {
-          harness.paymentWindows.push({ input, respond });
-        });
-      },
-    },
   },
 );
 
@@ -635,14 +628,8 @@ test("방을 다시 열어도 작성한 질문은 남고 새로 눌러야 전송
   await view.unmount();
 });
 
-test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는 ID로 복귀한다", async () => {
+test("옛 포트원 상담권 버튼은 결제창을 열지 않는다", async () => {
   const view = await mount(room({ state: "free_used" }), "portone_test");
-  const navigations = [];
-  const originalLocation = window.location;
-  window.location = {
-    origin: "https://example.test",
-    assign: (url) => navigations.push(url.toString()),
-  };
   try {
     const buttons = [];
     walk(view.container, (node) => {
@@ -654,52 +641,12 @@ test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는
       }
     });
     assert.equal(buttons.length, 2);
-    await view.act(async () => {
-      for (const button of buttons) {
-        button.dispatchEvent({ type: "click", bubbles: true });
-      }
-    });
-    assert.equal(harness.checkoutRequests.length, 1);
-    assert.equal(harness.paymentWindows.length, 1);
-    assert.ok(buttons.every((button) => button.disabled));
-
-    const [first] = harness.paymentWindows;
-    const redirectUrl =
-      "https://example.test/ai-saju/chat/pay/return?character=mago";
-    assert.deepEqual(first.input, {
-      paymentId: `mock-${harness.checkoutRequests[0]}`,
-      orderName: "AI 사주 대화 상담권",
-      amount: 9876,
-      redirectUrl,
-    });
-    await view.act(async () =>
-      first.respond({ ok: false, reason: "cancelled" }),
-    );
-    assert.match(view.text(), /결제를 취소했어요/);
-    assert.ok(buttons.every((button) => !button.disabled));
-
-    await view.click(buttons[1]);
-    const second = harness.paymentWindows[1];
-    assert.deepEqual(second.input, first.input);
-    assert.equal(harness.checkoutRequests[1], harness.checkoutRequests[0]);
-    await view.act(async () =>
-      second.respond({ ok: true, paymentId: "other" }),
-    );
-    assert.deepEqual(navigations, []);
-    assert.match(view.text(), /결제 정보를 확인하지 못했어요/);
-
     await view.click(buttons[0]);
-    await view.act(async () =>
-      harness.paymentWindows[2].respond({
-        ok: true,
-        paymentId: first.input.paymentId,
-      }),
-    );
-    assert.deepEqual(navigations, [
-      `${redirectUrl}&paymentId=${first.input.paymentId}`,
-    ]);
+    assert.equal(harness.checkoutRequests.length, 0);
+    assert.equal(harness.paymentWindows.length, 0);
+    assert.match(view.text(), /카드 결제는 이 화면에서 열 수 없어요/);
+    assert.ok(buttons.every((button) => !button.disabled));
   } finally {
-    window.location = originalLocation;
     await view.unmount();
   }
 });

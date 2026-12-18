@@ -147,7 +147,6 @@ function createAction(
   loadOrder(importAdapter, order);
 
   return {
-    create: action.createSajuChatPassOrder,
     createKcp: action.createSajuChatKcpPassOrder,
     createBank: action.createSajuChatBankPassOrder,
     readBank: order.readSajuChatBankPassOrder,
@@ -164,7 +163,7 @@ test("두 스위치가 모두 켜졌을 때만 주문할 수 있다", async () =
   const fixture = createOrderFixture();
   for (const options of [{ saju: "0" }, { chat: "0" }]) {
     const action = createAction(fixture, options);
-    assert.deepEqual(await action.create(requestKey), {
+    assert.deepEqual(await action.createKcp(requestKey), {
       ok: false,
       error: "disabled",
     });
@@ -185,7 +184,7 @@ test("잘못된 요청 키는 인증과 DB 호출 전에 거절한다", async ()
     `${requestKey}\n`,
     ` ${requestKey}`,
   ]) {
-    assert.deepEqual(await action.create(value), {
+    assert.deepEqual(await action.createKcp(value), {
       ok: false,
       error: "invalid_request",
     });
@@ -203,7 +202,7 @@ test("로그아웃, 인증 오류, 익명 세션은 주문할 수 없다", async
     { user: { id: memberId, is_anonymous: true } },
   ]) {
     const action = createAction(fixture, options);
-    assert.deepEqual(await action.create(requestKey), {
+    assert.deepEqual(await action.createKcp(requestKey), {
       ok: false,
       error: "login_required",
     });
@@ -213,48 +212,25 @@ test("로그아웃, 인증 오류, 익명 세션은 주문할 수 없다", async
   assert.equal(fixture.calls.length, 0);
 });
 
-test("서버가 회원, UUID, 결제 ID, 가격을 정해 대기 주문을 만든다", async () => {
-  const fixture = createOrderFixture();
-  const action = createAction(fixture);
-  const result = await action.create(requestKey);
-
-  assert.match(
-    result.orderId,
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+test("새 상담권 카드 주문은 포트원 결제수단을 만들지 않는다", () => {
+  const source = readFileSync(
+    new URL("../lib/ai-saju/chat/pass-order-actions.ts", import.meta.url),
+    "utf8",
   );
-  assert.deepEqual(result, {
-    ok: true,
-    orderId: result.orderId,
-    paymentId: `saju-chat-${result.orderId}`,
-    amount: 9_900,
-    currency: "KRW",
-  });
-  assert.deepEqual(fixture.rows.get(requestKey), {
-    id: result.orderId,
-    user_id: memberId,
-    request_key: requestKey,
-    payment_id: result.paymentId,
-    amount: 9_900,
-    currency: "KRW",
-    payment_method: "portone_test",
-    payment_status: "pending",
-  });
-  assert.deepEqual(
-    fixture.calls.map(({ method }) => method),
-    ["POST"],
-  );
+  assert.equal(source.includes("createSajuChatPassOrder"), false);
+  assert.equal(source.includes("portone"), false);
 });
 
 test("같은 회원의 동시 요청과 재시도는 같은 대기 주문을 반환한다", async () => {
   const fixture = createOrderFixture();
-  const action = createAction(fixture);
+  const action = createAction(fixture, { kcpEnv: "test" });
   const [first, concurrent] = await Promise.all([
-    action.create(requestKey),
-    action.create(requestKey.toUpperCase()),
+    action.createKcp(requestKey),
+    action.createKcp(requestKey.toUpperCase()),
   ]);
   assert.equal(first.ok, true);
   assert.deepEqual(concurrent, first);
-  assert.deepEqual(await action.create(requestKey), first);
+  assert.deepEqual(await action.createKcp(requestKey), first);
   assert.equal(fixture.rows.size, 1);
   assert.equal(
     fixture.calls.filter(({ method }) => method === "POST").length,
@@ -266,7 +242,7 @@ test("같은 회원의 동시 요청과 재시도는 같은 대기 주문을 반
       select: "id,payment_id,amount,currency",
       request_key: `eq.${requestKey}`,
       user_id: `eq.${memberId}`,
-      payment_method: "eq.portone_test",
+      payment_method: "eq.kcp_test",
       payment_status: "eq.pending",
     },
   );
@@ -274,11 +250,14 @@ test("같은 회원의 동시 요청과 재시도는 같은 대기 주문을 반
 
 test("다른 회원이 같은 키로 동시에 주문하면 한 회원만 정보를 받는다", async () => {
   const fixture = createOrderFixture();
-  const member = createAction(fixture);
-  const other = createAction(fixture, { user: { id: otherMemberId } });
+  const member = createAction(fixture, { kcpEnv: "test" });
+  const other = createAction(fixture, {
+    kcpEnv: "test",
+    user: { id: otherMemberId },
+  });
   const results = await Promise.all([
-    member.create(requestKey),
-    other.create(requestKey),
+    member.createKcp(requestKey),
+    other.createKcp(requestKey),
   ]);
   assert.equal(fixture.rows.size, 1);
   const saved = fixture.rows.get(requestKey);
@@ -289,28 +268,28 @@ test("다른 회원이 같은 키로 동시에 주문하면 한 회원만 정보
 
 test("종료된 주문과 회원 연결이 해제된 주문은 정보를 반환하지 않는다", async () => {
   const fixture = createOrderFixture();
-  const action = createAction(fixture);
-  const created = await action.create(requestKey);
+  const action = createAction(fixture, { kcpEnv: "test" });
+  const created = await action.createKcp(requestKey);
   const saved = fixture.rows.get(requestKey);
   assert.equal(created.ok, true);
 
   for (const status of ["paid", "cancelled", "refunded"]) {
     saved.payment_status = status;
-    assert.deepEqual(await action.create(requestKey), orderFailed);
+    assert.deepEqual(await action.createKcp(requestKey), orderFailed);
     assert.equal(saved.payment_status, status);
   }
   saved.payment_status = "pending";
   saved.user_id = null;
-  assert.deepEqual(await action.create(requestKey), orderFailed);
+  assert.deepEqual(await action.createKcp(requestKey), orderFailed);
   assert.equal(fixture.rows.size, 1);
   assert.equal(fixture.rows.get(requestKey).id, created.orderId);
 });
 
 test("DB 저장 및 재조회 오류는 내부 정보를 반환하지 않는다", async () => {
   const fixture = createOrderFixture();
-  const action = createAction(fixture);
+  const action = createAction(fixture, { kcpEnv: "test" });
   fixture.failures.add("POST");
-  assert.deepEqual(await action.create(requestKey), orderFailed);
+  assert.deepEqual(await action.createKcp(requestKey), orderFailed);
   assert.deepEqual(
     fixture.calls.map(({ method }) => method),
     ["POST"],
@@ -318,9 +297,9 @@ test("DB 저장 및 재조회 오류는 내부 정보를 반환하지 않는다"
   assert.equal(fixture.rows.size, 0);
 
   fixture.failures.clear();
-  assert.equal((await action.create(requestKey)).ok, true);
+  assert.equal((await action.createKcp(requestKey)).ok, true);
   fixture.failures.add("GET");
-  assert.deepEqual(await action.create(requestKey), orderFailed);
+  assert.deepEqual(await action.createKcp(requestKey), orderFailed);
   assert.equal(fixture.calls.at(-1).method, "GET");
   assert.equal(fixture.rows.size, 1);
 });
@@ -400,7 +379,6 @@ test("KCP 재시도는 같은 회원과 결제수단의 대기 주문만 반환�
       orderFailed,
     );
   }
-  assert.deepEqual(await action.create(requestKey), orderFailed);
   fixture.rows.get(requestKey).payment_status = "paid";
   assert.deepEqual(await action.createKcp(requestKey), orderFailed);
   assert.equal(fixture.rows.size, 1);
@@ -515,7 +493,7 @@ test("무통장 주문 금액과 기한을 서버가 정하고 동시 재시도�
 
 test("다른 회원과 비회원은 무통장 주문 정보를 볼 수 없다", async () => {
   const fixture = createOrderFixture();
-  const member = createAction(fixture);
+  const member = createAction(fixture, { kcpEnv: "test" });
   const other = createAction(fixture, { user: { id: otherMemberId } });
   const guest = createAction(fixture, { user: null });
   const created = await member.createBank(requestKey, "고객", "mago");
@@ -533,7 +511,7 @@ test("다른 회원과 비회원은 무통장 주문 정보를 볼 수 없다", 
     user_id: `eq.${memberId}`,
     payment_method: "eq.bank_transfer",
   });
-  assert.deepEqual(await member.create(requestKey), orderFailed);
-  const legacy = await member.create(randomUUID());
+  assert.deepEqual(await member.createKcp(requestKey), orderFailed);
+  const legacy = await member.createKcp(randomUUID());
   assert.equal(await member.readBank(legacy.orderId), null);
 });

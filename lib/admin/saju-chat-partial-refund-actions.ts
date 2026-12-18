@@ -1,10 +1,5 @@
 "use server";
 
-import {
-  PaymentClient,
-  type Payment,
-  type PaymentCancellation,
-} from "@portone/server-sdk/payment";
 import { revalidatePath } from "next/cache";
 import { cancelKcpPayment } from "@/lib/payments/kcp";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -145,73 +140,6 @@ type RefundOrder = {
     amount: number;
   } | null;
 };
-
-type VerifiedCancellation = {
-  cancellationId: string;
-  amount: number;
-  total: number;
-};
-
-function verifyCancellation(
-  payment: Payment,
-  order: RefundOrder,
-  expectedAmount: number,
-): VerifiedCancellation | SajuChatPartialRefundState {
-  if (
-    !payment ||
-    typeof payment !== "object" ||
-    !("id" in payment) ||
-    payment.id !== order.payment_id
-  )
-    return failure("포트원 결제 ID가 주문과 다릅니다.");
-  if (payment.status !== "PARTIAL_CANCELLED")
-    return failure("포트원 결제 상태가 부분 취소 완료가 아닙니다.");
-  if (payment.currency !== "KRW")
-    return failure("포트원 결제 통화가 원화(KRW)가 아닙니다.");
-  if (payment.amount?.total !== order.amount)
-    return failure("포트원 원결제액이 주문 금액과 다릅니다.");
-
-  // 포트원 취소 내역의 배열 순서에 의존하지 않고 마지막 요청을 찾는다.
-  const entries = payment.cancellations;
-  if (!Array.isArray(entries) || !entries.length) {
-    return failure("포트원 취소 내역을 찾을 수 없습니다.");
-  }
-  let last: PaymentCancellation | null = null;
-  let lastTime = -Infinity;
-  for (const entry of entries) {
-    const time =
-      entry &&
-      typeof entry === "object" &&
-      "requestedAt" in entry &&
-      typeof entry.requestedAt === "string"
-        ? Date.parse(entry.requestedAt)
-        : Number.NaN;
-    if (!Number.isFinite(time))
-      return failure("포트원 취소 요청 시각을 확인할 수 없습니다.");
-    if (time < lastTime) continue;
-    last = time === lastTime ? null : entry;
-    lastTime = time;
-  }
-
-  if (
-    last?.status !== "SUCCEEDED" ||
-    typeof last.id !== "string" ||
-    !last.id.trim()
-  ) {
-    return failure(
-      "마지막 포트원 취소 건이 성공했는지와 취소 ID를 확인해 주세요.",
-    );
-  }
-  if (last.totalAmount !== expectedAmount)
-    return failure("마지막 포트원 취소 금액이 확정 금액과 다릅니다.");
-  if (payment.amount.cancelled !== expectedAmount)
-    return failure("포트원 누적 취소액이 확정 금액과 다릅니다.");
-  return {
-    cancellationId: last.id,
-    amount: last.totalAmount,
-    total: payment.amount.cancelled,
-  };
-}
 
 type AdminDb = ReturnType<typeof createAdminClient>;
 
@@ -362,34 +290,12 @@ export async function applySajuChatPartialRefund(
         admin.userId,
       );
 
-    let payment: Payment;
-    try {
-      const secret = process.env.PORTONE_API_SECRET?.trim();
-      if (!secret) return failure("포트원 결제 조회 설정을 확인해 주세요.");
-      payment = await PaymentClient({ secret }).getPayment({
-        paymentId: order.payment_id,
-      });
-    } catch {
-      return failure(
-        "포트원 결제를 조회하지 못했습니다. 잠시 후 다시 시도해 주세요.",
-      );
-    }
-    const verified = verifyCancellation(payment, order, expectedAmount);
-    if ("message" in verified) return verified;
-
-    const { error } = await db.rpc("apply_saju_chat_partial_refund", {
-      p_refund_id: refundId,
-      p_payment_id: order.payment_id,
-      p_cancellation_id: verified.cancellationId,
-      p_cancelled_amount: verified.amount,
-      p_cancelled_total: verified.total,
-    });
-    if (error) return refundError(error);
+    return failure(
+      "옛 포트원 주문은 결제사에 다시 조회하지 않고 부분 환불을 반영하지 않습니다.",
+    );
   } catch {
     return failure(dbError);
   }
-
-  return success("부분 환불을 반영했습니다.");
 }
 
 export async function voidSajuChatPartialRefund(

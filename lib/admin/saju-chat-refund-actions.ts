@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import { cancelKcpPayment } from "@/lib/payments/kcp";
-import { verifySajuChatFullRefund } from "@/lib/payments/portone";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "./auth";
 import { isSajuKcpPaymentMethod, isSajuOrderId } from "./saju-order-rules";
@@ -109,15 +108,11 @@ export async function reflectSajuChatFullRefund(
               "KCP 전액 취소를 확인하지 못했습니다. 거래 상태를 확인해 주세요.",
           };
       } else {
-        const refund = await verifySajuChatFullRefund(order.payment_id);
-        if (!refund.ok)
-          return {
-            success: false,
-            message:
-              refund.reason === "not_full_refund"
-                ? "포트원에서 주문 금액 전액이 취소됐는지 확인해 주세요."
-                : "포트원 결제 정보를 확인하지 못했습니다. 다시 시도해 주세요.",
-          };
+        return {
+          success: false,
+          message:
+            "옛 포트원 주문은 결제사에 다시 조회하지 않고 환불을 반영하지 않습니다.",
+        };
       }
 
       const { error } = await db.rpc("apply_saju_chat_full_refund", {

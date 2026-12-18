@@ -681,13 +681,8 @@ try {
       usePreviousCardOrder = true;
       await fillOrder(page, startUrl);
       await press(page.getByRole("button", { name: "결과지 주문하기" }));
-      await page.getByText("결제를 취소했어요.").waitFor();
-      const card = await page.evaluate(() => window.mockCardRequest);
-      assert.equal(cardRequests, 1);
-      assert.equal(card.payMethod, "CARD");
-      assert.equal(card.paymentId, `saju-${previousCardOrderId}`);
-      assert.equal(card.redirectUrl, `${base}/ai-saju/pay/return`);
-      assert.equal(card.totalAmount, product.price);
+      await page.getByText("이 주문은 카드 결제로 진행할 수 없어요.").waitFor();
+      assert.equal(cardRequests, 0);
       assert.equal(orders.length, 2);
       assert.deepEqual(pageErrors, []);
       usePreviousCardOrder = false;
@@ -695,7 +690,7 @@ try {
     await context.close();
     console.log(`${width}px 무료 풀이 → 무통장 주문 → 접수 안내 통과`);
   }
-  console.log("포트원 쿼리 완료 처리 차단 및 기존 테스트 카드 분기 통과");
+  console.log("포트원 쿼리 완료 처리 차단 및 기존 테스트 카드 주문 유지 통과");
   await checkLookup(browser, base, true);
   await checkLookup(browser, base, false);
 

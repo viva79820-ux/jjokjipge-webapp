@@ -113,10 +113,11 @@ export function SajuOrderControls({
   const errorRef = useRef<HTMLParagraphElement>(null);
   const formId = useId();
   const reportFormId = useId();
+  const legacyPortoneTest = paymentMethod === "portone_test";
   const canConfirm =
     paymentStatus === "pending" && paymentMethod === "bank_transfer";
   const canCancel = paymentStatus === "pending";
-  const canRefund = paymentStatus === "paid";
+  const canRefund = paymentStatus === "paid" && !legacyPortoneTest;
   const reportButton = sajuReportButton(
     paymentStatus,
     reportStatus,
@@ -232,6 +233,11 @@ export function SajuOrderControls({
             {notice}
           </p>
         )}
+        {legacyPortoneTest && (
+          <p className="text-sm text-muted">
+            포트원 테스트 결제 · 실제 청구 없음 · 환불할 금액 없음
+          </p>
+        )}
         {canConfirm && (
           <DepositDetails
             amount={amount}
@@ -272,7 +278,7 @@ export function SajuOrderControls({
               </Button>
             )}
           </div>
-        ) : (
+        ) : legacyPortoneTest ? null : (
           <p className="text-muted">이 주문은 결제 상태를 바꿀 수 없습니다.</p>
         )}
         {canRefund && (
