@@ -1,21 +1,61 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { BankPassOrderForm } from "@/components/ai-saju/chat/bank-pass-order-form";
 import { ChatRoom, type ChatAlert } from "@/components/ai-saju/chat/chat-room";
+import { Modal } from "@/components/ui/modal";
+import { Button } from "@/components/ui/button";
 import {
   reopenChatRoomAction,
   sendChatQuestionAction,
   startChatThreadAction,
 } from "@/lib/ai-saju/chat/actions";
-import { createSajuChatPassOrder } from "@/lib/ai-saju/chat/pass-order-actions";
+import {
+  getSajuChatKcpCheckoutMethod,
+  startSajuChatKcpCheckout,
+} from "@/lib/ai-saju/chat/kcp-checkout-actions";
+import {
+  createSajuChatKcpPassOrder,
+  createSajuChatPassOrder,
+} from "@/lib/ai-saju/chat/pass-order-actions";
 import { suggestedQuestions } from "@/lib/ai-saju/chat/suggested";
 import type { ChatRoomData } from "@/lib/ai-saju/chat/service";
 import type { SajuInput } from "@/lib/saju/types";
 
 const checkoutFailed = "결제창을 열지 못했어요. 다시 시도해 주세요.";
+const orderFailed = "상담권 주문을 준비하지 못했어요. 다시 시도해 주세요.";
+const loginRequired = "로그인 상태를 확인한 뒤 다시 시도해 주세요.";
+const testPaymentNote = "테스트 결제 · 실제 청구 없음";
 const answerCheckInterval = 3_000;
 const answerCheckLimit = 60_000;
+
+type KcpMethod = Awaited<ReturnType<typeof getSajuChatKcpCheckoutMethod>>;
+
+function submitKcpPayment(payUrl: string, fields: Record<string, string>) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = payUrl;
+  form.hidden = true;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  }
+  document.body.appendChild(form);
+  try {
+    form.submit();
+  } finally {
+    form.remove();
+  }
+}
+
+function checkoutDevice() {
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches
+    ? "web"
+    : "mobile";
+}
 
 async function checkForAnswer(
   send: () => ReturnType<typeof sendChatQuestionAction>,
@@ -72,9 +112,46 @@ export function ChatRoomClient({
   const retryQuestion = useRef<QuestionRequest>(null);
   const checkoutInFlight = useRef(false);
   const checkoutRequestKey = useRef<string>(null);
+  const kcpMethodRef = useRef<KcpMethod | undefined>(undefined);
+  const [kcpMethod, setKcpMethod] = useState<KcpMethod>(null);
   const [checkoutPending, setCheckoutPending] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
   const [bankOrderOpen, setBankOrderOpen] = useState(false);
+  const [choiceOpen, setChoiceOpen] = useState(false);
+  const [kcpOrderStarted, setKcpOrderStarted] = useState(false);
+
+  useEffect(() => {
+    if (paymentMethod !== "bank_transfer") return;
+    let active = true;
+    void getSajuChatKcpCheckoutMethod()
+      .then((method) => {
+        if (!active) return;
+        kcpMethodRef.current = method;
+        setKcpMethod(method);
+      })
+      .catch(() => {
+        if (!active) return;
+        kcpMethodRef.current = null;
+        setKcpMethod(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [paymentMethod]);
+
+  async function knownKcpMethod() {
+    if (kcpMethodRef.current !== undefined) return kcpMethodRef.current;
+    try {
+      const method = await getSajuChatKcpCheckoutMethod();
+      kcpMethodRef.current = method;
+      setKcpMethod(method);
+      return method;
+    } catch {
+      kcpMethodRef.current = null;
+      setKcpMethod(null);
+      return null;
+    }
+  }
 
   async function purchaseWithPortone() {
     if (!room.isMember || checkoutInFlight.current) return;
@@ -123,6 +200,55 @@ export function ChatRoomClient({
 
       returnUrl.searchParams.set("paymentId", result.paymentId);
       window.location.assign(returnUrl);
+    } catch {
+      setCheckoutMessage(checkoutFailed);
+    } finally {
+      checkoutInFlight.current = false;
+      setCheckoutPending(false);
+    }
+  }
+
+  function openBankPurchase() {
+    setChoiceOpen(false);
+    setBankOrderOpen(true);
+  }
+
+  async function openPurchase() {
+    if (await knownKcpMethod()) {
+      setBankOrderOpen(false);
+      setChoiceOpen(true);
+      return;
+    }
+    openBankPurchase();
+  }
+
+  async function purchaseWithKcp() {
+    if (!room.isMember || checkoutInFlight.current) return;
+    checkoutInFlight.current = true;
+    setChoiceOpen(false);
+    setBankOrderOpen(false);
+    setCheckoutPending(true);
+    setCheckoutMessage(null);
+
+    try {
+      const requestKey = (checkoutRequestKey.current ??= crypto.randomUUID());
+      const order = await createSajuChatKcpPassOrder(requestKey);
+      if (!order.ok) {
+        setCheckoutMessage(
+          order.error === "login_required" ? loginRequired : orderFailed,
+        );
+        return;
+      }
+      setKcpOrderStarted(true);
+      const checkout = await startSajuChatKcpCheckout({
+        orderId: order.orderId,
+        device: checkoutDevice(),
+      });
+      if (!checkout.ok) {
+        setCheckoutMessage(checkout.message);
+        return;
+      }
+      submitKcpPayment(checkout.payUrl, checkout.fields);
     } catch {
       setCheckoutMessage(checkoutFailed);
     } finally {
@@ -279,21 +405,53 @@ export function ChatRoomClient({
                 message: checkoutMessage,
               }
             : {
-                start: () => setBankOrderOpen(true),
-                pending: false,
-                message: null,
+                start: () => void openPurchase(),
+                pending: checkoutPending,
+                message: checkoutMessage,
               }
         }
         onBirthSubmit={submitBirth}
         birthPending={isPending}
         birthError={birthError}
       />
-      {paymentMethod === "bank_transfer" && room.isMember ? (
+      {paymentMethod === "bank_transfer" &&
+      room.isMember &&
+      !kcpOrderStarted &&
+      !choiceOpen &&
+      !checkoutPending ? (
         <BankPassOrderForm
           characterKey={room.characterKey}
           open={bankOrderOpen}
           onClose={() => setBankOrderOpen(false)}
         />
+      ) : null}
+      {choiceOpen ? (
+        <Modal
+          title="상담권 결제"
+          busy={checkoutPending}
+          onClose={() => setChoiceOpen(false)}
+          footer={
+            <>
+              {kcpOrderStarted ? null : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={openBankPurchase}
+                >
+                  무통장입금
+                </Button>
+              )}
+              <Button type="button" onClick={() => void purchaseWithKcp()}>
+                카드 결제
+              </Button>
+            </>
+          }
+        >
+          <p className="text-body">결제 방법을 골라 주세요.</p>
+          {kcpMethod === "kcp_test" ? (
+            <p className="text-caption text-muted">{testPaymentNote}</p>
+          ) : null}
+        </Modal>
       ) : null}
     </>
   );

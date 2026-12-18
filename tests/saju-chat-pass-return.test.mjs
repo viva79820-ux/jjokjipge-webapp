@@ -2,19 +2,24 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
-import { createClient } from "@supabase/supabase-js";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
+const react = require("react");
+const { installClassDom, textOf } = require("./classes-dom.mjs");
 const orderId = "10000000-0000-4000-8000-000000000001";
-const otherOrderId = "10000000-0000-4000-8000-000000000002";
-const paymentId = `saju-chat-${orderId}`;
 const member = { id: "20000000-0000-4000-8000-000000000001" };
 const otherMember = { id: "20000000-0000-4000-8000-000000000002" };
-const paidAt = "2026-12-08T09:00:00Z";
-const dbUrl = "https://chat-return.example.test";
-const unavailable = { status: "unavailable" };
+const cancelMessage = "사용자가 결제를 취소하였습니다.";
+const failureMessages = {
+  cancelled: "결제를 취소했어요.",
+  approve_failed: "카드 결제를 승인하지 못했어요. 결제 내역을 확인해 주세요.",
+  amount_mismatch: "결제 금액이 주문과 달라요. 고객센터에 문의해 주세요.",
+  save_failed:
+    "결제 결과를 저장하지 못했어요. 다시 결제하기 전에 고객센터에 문의해 주세요.",
+  invalid: "결제 정보를 확인하지 못했어요.",
+};
 
 function load(path, adapters = {}) {
   const source = readFileSync(new URL(path, import.meta.url), "utf8");
@@ -34,13 +39,10 @@ function load(path, adapters = {}) {
   return exports;
 }
 
-const characterKeys = load("../lib/ai-saju/chat/character-key.ts");
-
-const react = require("react");
+const paymentCopy = load("../components/ai-saju/pay/payment-id.ts");
 const jsxRuntime = require("react/jsx-runtime");
-const cancelMessage = "사용자가 결제를 취소하였습니다.";
 
-function renderReturn(query) {
+function renderReturn(query, action) {
   const { ChatPassReturn } = load(
     "../components/ai-saju/chat/chat-pass-return.tsx",
     {
@@ -48,160 +50,251 @@ function renderReturn(query) {
       "react/jsx-runtime": jsxRuntime,
       "next/navigation": {
         useSearchParams: () => new URLSearchParams(query),
-        useRouter: () => ({}),
       },
       "@/components/ui/button": {
-        Button: ({ href, children }) =>
-          react.createElement(href ? "a" : "button", { href }, children),
+        Button: ({ href, children, onClick }) =>
+          react.createElement(
+            href ? "a" : "button",
+            { href, onClick },
+            children,
+          ),
       },
+      "@/components/ai-saju/pay/payment-id": paymentCopy,
       "@/lib/ai-saju/chat/pass-return-action": {
-        confirmSajuChatPassReturn: () => assert.fail("Unexpected server call"),
+        readSajuChatPassReturn:
+          action || (() => assert.fail("Unexpected server call")),
       },
     },
   );
   return renderToStaticMarkup(react.createElement(ChatPassReturn));
 }
 
-test("포트원 실패 응답의 명시적 취소 문구는 고정 안내와 재확인 버튼을 보여 준다", () => {
-  const query = new URLSearchParams({
-    paymentId,
-    character: "mago",
-    code: "fixture-failure",
-    message: cancelMessage,
-  });
-  const html = renderReturn(query);
-  assert.match(html, /결제를 취소했어요/);
-  assert.match(html, /다시 확인하기/);
-  assert.match(html, /대화 목록으로/);
-  assert.ok(!html.includes(cancelMessage));
+test("실패 코드마다 고정 안내를 보여주고 포트원 취소 문구는 쓰지 않는다", () => {
+  for (const [code, message] of Object.entries(failureMessages)) {
+    const html = renderReturn(
+      new URLSearchParams({ order: orderId, result: "failed", code }),
+    );
+    assert.match(html, /결제가 완료되지 않았어요/);
+    assert.ok(html.includes(message), code);
+    assert.equal(html.includes(cancelMessage), false, code);
+    assert.equal(html.includes("다시 확인하기"), false, code);
+    assert.match(html, /href="\/ai-saju\/chat"/);
+  }
 
-  query.delete("paymentId");
-  const withoutId = renderReturn(query);
-  assert.match(withoutId, /결제를 취소했어요/);
-  assert.doesNotMatch(withoutId, /다시 확인하기/);
+  const unknown = renderReturn(
+    new URLSearchParams({
+      order: orderId,
+      result: "failed",
+      code: "USER_CANCEL",
+      message: cancelMessage,
+    }),
+  );
+  assert.ok(unknown.includes(failureMessages.invalid));
+  assert.equal(unknown.includes(cancelMessage), false);
+
+  const legacy = renderReturn(
+    new URLSearchParams({
+      paymentId: `saju-chat-${orderId}`,
+      code: "fixture-failure",
+      message: cancelMessage,
+    }),
+  );
+  assert.match(legacy, /결제 정보를 확인할 수 없어요/);
+  assert.equal(legacy.includes("결제를 취소했어요"), false);
+  assert.equal(legacy.includes(cancelMessage), false);
 });
 
-test("추정 취소 코드, 모호한 메시지, 중복 쿼리는 기존 확인 화면을 사용한다", () => {
-  const cases = [
-    [{ code: "USER_CANCEL" }],
-    [{ message: cancelMessage }],
-    [{ code: " ", message: cancelMessage }],
-    [{ code: "fixture-failure", message: `${cancelMessage} 원문 예시` }],
-    [{ code: "fixture-failure", pgMessage: cancelMessage }],
-    ...["paymentId", "character", "code", "message", "pgCode"].map(
-      (duplicate) => [
-        { code: "fixture-failure", message: cancelMessage, pgCode: "fixture" },
-        duplicate,
-      ],
-    ),
-  ];
+test("중복된 결과 쿼리와 주문 번호가 없는 성공은 결제 정보 안내로 돌린다", () => {
+  const duplicated = new URLSearchParams({
+    order: orderId,
+    result: "paid",
+  });
+  duplicated.append("result", "failed");
+  const html = renderReturn(duplicated);
+  assert.match(html, /결제 정보를 확인할 수 없어요/);
+  assert.equal(html.includes("상담권이 발급되었어요"), false);
 
-  for (const [params, duplicate] of cases) {
-    const query = new URLSearchParams({
-      paymentId,
-      character: "mago",
-      ...params,
-    });
-    if (duplicate) query.append(duplicate, query.get(duplicate));
-    const html = renderReturn(query);
-    assert.match(
-      html,
-      duplicate === "paymentId"
-        ? /결제 정보를 확인할 수 없어요/
-        : /결제를 확인하고 있어요/,
-    );
-    assert.doesNotMatch(
-      html,
-      /결제를 취소했어요|사용자가 결제를 취소|원문 예시/,
-    );
-  }
+  const missingOrder = renderReturn(new URLSearchParams({ result: "paid" }));
+  assert.match(missingOrder, /결제 정보를 확인할 수 없어요/);
+});
+
+test("성공 복귀는 발급을 확인하기 전에 대기 문구만 보여 준다", () => {
+  const html = renderReturn(
+    new URLSearchParams({ order: orderId, result: "paid" }),
+  );
+  assert.match(html, /결제를 확인하고 있어요/);
+  assert.equal(html.includes("상담권이 발급되었어요"), false);
+});
+
+test("성공 복귀는 발급된 상담권과 남은 질문 수를 보여 준다", async () => {
+  const document = installClassDom();
+  const calls = [];
+  const { ChatPassReturn } = load(
+    "../components/ai-saju/chat/chat-pass-return.tsx",
+    {
+      react,
+      "react/jsx-runtime": jsxRuntime,
+      "next/navigation": {
+        useSearchParams: () =>
+          new URLSearchParams({ order: orderId, result: "paid" }),
+      },
+      "@/components/ui/button": {
+        Button: ({ href, children, onClick }) =>
+          react.createElement(
+            href ? "a" : "button",
+            { href, onClick },
+            children,
+          ),
+      },
+      "@/components/ai-saju/pay/payment-id": paymentCopy,
+      "@/lib/ai-saju/chat/pass-return-action": {
+        async readSajuChatPassReturn(id) {
+          calls.push(id);
+          if (calls.length === 1) {
+            return {
+              status: "issued",
+              remaining: 10,
+              paymentMethod: "kcp_test",
+            };
+          }
+          return {
+            status: "issued",
+            remaining: 10,
+            paymentMethod: "kcp_live",
+          };
+        },
+      },
+    },
+  );
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const { createRoot } = await import("react-dom/client");
+  const { act } = react;
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  await act(async () => {
+    root.render(react.createElement(ChatPassReturn));
+  });
+  assert.match(textOf(container), /상담권이 발급되었어요/);
+  assert.match(textOf(container), /남은 질문 10개/);
+  assert.match(textOf(container), /테스트 결제 · 실제 청구 없음/);
+  assert.deepEqual(calls, [orderId]);
+
+  const liveParams = new URLSearchParams({
+    order: "10000000-0000-4000-8000-000000000002",
+    result: "paid",
+  });
+  const { ChatPassReturn: LiveReturn } = load(
+    "../components/ai-saju/chat/chat-pass-return.tsx",
+    {
+      react,
+      "react/jsx-runtime": jsxRuntime,
+      "next/navigation": {
+        useSearchParams: () => liveParams,
+      },
+      "@/components/ui/button": {
+        Button: ({ href, children }) =>
+          react.createElement(href ? "a" : "button", { href }, children),
+      },
+      "@/components/ai-saju/pay/payment-id": paymentCopy,
+      "@/lib/ai-saju/chat/pass-return-action": {
+        async readSajuChatPassReturn() {
+          return {
+            status: "issued",
+            remaining: 7,
+            paymentMethod: "kcp_live",
+          };
+        },
+      },
+    },
+  );
+  const live = document.createElement("div");
+  document.body.appendChild(live);
+  const liveRoot = createRoot(live);
+  await act(async () => {
+    liveRoot.render(react.createElement(LiveReturn));
+  });
+  assert.match(textOf(live), /남은 질문 7개/);
+  assert.equal(textOf(live).includes("테스트 결제 · 실제 청구 없음"), false);
+  await act(async () => {
+    root.unmount();
+    liveRoot.unmount();
+  });
 });
 
 function model(options = {}) {
   const order = {
     id: orderId,
     user_id: member.id,
-    payment_id: paymentId,
-    payment_method: "portone_test",
-    payment_status: "pending",
-    amount: 9900,
-    currency: "KRW",
-    paid_at: null,
+    payment_method: "kcp_test",
+    payment_status: "paid",
     ...options.order,
+  };
+  const pass = {
+    order_id: orderId,
+    user_id: member.id,
+    questions_total: 10,
+    questions_used: 0,
+    payment_status: "paid",
+    ...options.pass,
   };
   const session = { user: member, error: null, ...options.session };
   const calls = [];
-  let failIssue = options.failIssue;
-  let failRead = options.failRead;
-  const db = createClient(dbUrl, "fixture-key", {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      async fetch(input, init) {
-        const url = new URL(input);
-        assert.equal(url.origin, dbUrl);
-        if (url.pathname === "/rest/v1/rpc/issue_saju_chat_pass") {
-          calls.push("issue");
-          assert.equal(init.method, "POST");
-          assert.deepEqual(JSON.parse(init.body), { p_order_id: orderId });
-          assert.equal(order.payment_status, "paid");
-          if (failIssue) {
-            failIssue = false;
-            return Response.json({ code: "P0001" }, { status: 400 });
+  const db = {
+    from(table) {
+      const filters = [];
+      const chain = {
+        select() {
+          return chain;
+        },
+        eq(column, value) {
+          filters.push([column, value]);
+          return chain;
+        },
+        async maybeSingle() {
+          calls.push(table);
+          if (table === "saju_chat_orders" && options.failOrder) {
+            return { data: null, error: { message: "fail" } };
           }
-          return Response.json({ id: "fixture-pass" });
-        }
-
-        assert.equal(url.pathname, "/rest/v1/saju_chat_orders");
-        const filters = [...url.searchParams].filter(
-          ([column]) => column !== "select",
-        );
-        const matches = filters.every(
-          ([column, filter]) => filter === `eq.${order[column]}`,
-        );
-        if (init.method === "GET") {
-          const accessCheck = url.searchParams.get("select") === "id";
-          calls.push(accessCheck ? "access" : "read");
-          if (accessCheck) {
-            assert.deepEqual(filters.map(([column]) => column).sort(), [
-              "id",
-              "payment_id",
-              "user_id",
-            ]);
-            if (failRead) {
-              failRead = false;
-              return Response.json({ code: "P0001" }, { status: 400 });
+          if (table === "saju_chat_passes" && options.failPass) {
+            return { data: null, error: { message: "fail" } };
+          }
+          const owner = filters.find(([column]) => column === "user_id")?.[1];
+          if (table === "saju_chat_orders") {
+            const id = filters.find(([column]) => column === "id")?.[1];
+            if (order.user_id !== owner || order.id !== id) {
+              return { data: null, error: null };
             }
+            return {
+              data: {
+                payment_method: order.payment_method,
+                payment_status: order.payment_status,
+              },
+              error: null,
+            };
           }
-          return Response.json(matches ? [order] : []);
-        }
-
-        assert.equal(init.method, "PATCH");
-        calls.push("save");
-        assert.ok(matches);
-        Object.assign(order, JSON.parse(init.body));
-        return Response.json([{ id: orderId }]);
-      },
+          const passOrder = filters.find(
+            ([column]) => column === "order_id",
+          )?.[1];
+          if (
+            options.missingPass ||
+            pass.user_id !== owner ||
+            pass.order_id !== passOrder
+          ) {
+            return { data: null, error: null };
+          }
+          return { data: pass, error: null };
+        },
+      };
+      return chain;
     },
-  });
-  const admin = { createAdminClient: () => db };
-  const confirmPayment = load("../lib/ai-saju/chat/pass-payment.ts", {
-    "@/lib/supabase/admin": admin,
-    "@/lib/payments/portone": {
-      async verifyPortonePaid(id, amount) {
-        calls.push("verify");
-        assert.equal(id, paymentId);
-        assert.equal(amount, 9900);
-        return { ok: true, paidAt };
-      },
-    },
-  });
-  const { confirmSajuChatPassReturn: confirm } = load(
+  };
+  const { readSajuChatPassReturn: read } = load(
     "../lib/ai-saju/chat/pass-return-action.ts",
     {
-      "./character-key": characterKeys,
-      "@/lib/supabase/admin": admin,
+      "@/lib/supabase/admin": { createAdminClient: () => db },
       "@/lib/supabase/server": {
-        createClient: () => ({
+        createClient: async () => ({
           auth: {
             async getUser() {
               calls.push("auth");
@@ -210,129 +303,83 @@ function model(options = {}) {
           },
         }),
       },
-      "./pass-payment": confirmPayment,
     },
   );
-  return { calls, confirm, order, session };
+  return { calls, read, order };
 }
 
-test("채팅 결제 ID 형식이 틀리면 회원과 주문을 조회하지 않는다", async () => {
+test("주문 번호가 아니면 회원과 상담권을 조회하지 않는다", async () => {
   const state = model();
-  for (const input of [
-    null,
-    [paymentId],
-    `saju-${orderId}`,
-    "saju-chat-invalid",
-    `${paymentId}\n`,
-  ]) {
-    assert.deepEqual(await state.confirm(input, "mago"), unavailable);
+  for (const input of [null, orderId.slice(0, 8), `${orderId}\n`, [orderId]]) {
+    assert.deepEqual(await state.read(input), { status: "unavailable" });
   }
   assert.deepEqual(state.calls, []);
 });
 
-test("미로그인, 익명 회원, 다른 회원, 누락·불일치 주문은 같은 응답을 받는다", async () => {
-  for (const [options, input, calls] of [
+test("비회원, 익명 회원, 다른 회원의 주문은 상담권을 돌려주지 않는다", async () => {
+  for (const [options, calls] of [
     [
       { session: { user: null, error: { name: "AuthSessionMissingError" } } },
-      paymentId,
       ["auth"],
     ],
-    [
-      { session: { user: { ...member, is_anonymous: true } } },
-      paymentId,
-      ["auth"],
-    ],
-    [{ session: { user: otherMember } }, paymentId, ["auth", "access"]],
-    [{ order: { user_id: null } }, paymentId, ["auth", "access"]],
-    [{ order: { payment_id: "different" } }, paymentId, ["auth", "access"]],
-    [{}, `saju-chat-${otherOrderId}`, ["auth", "access"]],
+    [{ session: { user: { ...member, is_anonymous: true } } }, ["auth"]],
+    [{ session: { user: otherMember } }, ["auth", "saju_chat_orders"]],
   ]) {
     const state = model(options);
-    assert.deepEqual(await state.confirm(input, "mago"), unavailable);
+    assert.deepEqual(await state.read(orderId), { status: "unavailable" });
     assert.deepEqual(state.calls, calls);
-    assert.equal(state.order.payment_status, "pending");
   }
 });
 
-test("대화 스위치가 꺼져도 시작한 본인 주문을 확인한다", async () => {
-  const previous = process.env.AI_SAJU_CHAT_ENABLED;
-  process.env.AI_SAJU_CHAT_ENABLED = "0";
-  try {
-    const state = model();
-    assert.deepEqual(await state.confirm(paymentId, "seonnyeo"), {
-      status: "confirmed",
-      href: "/ai-saju/chat/seonnyeo",
+test("결제 완료가 아닌 주문과 무통장 주문은 발급 화면으로 가지 않는다", async () => {
+  for (const order of [
+    { payment_status: "pending" },
+    { payment_method: "bank_transfer" },
+    { payment_method: "portone_test" },
+  ]) {
+    const state = model({ order });
+    assert.deepEqual(await state.read(orderId), { status: "unavailable" });
+    assert.deepEqual(state.calls, ["auth", "saju_chat_orders"]);
+  }
+});
+
+test("본인의 결제 완료 상담권은 남은 질문 수를 돌려준다", async () => {
+  for (const paymentMethod of ["kcp_test", "kcp_live"]) {
+    const state = model({
+      order: { payment_method: paymentMethod },
+      pass: { questions_used: 3 },
+    });
+    assert.deepEqual(await state.read(orderId.toUpperCase()), {
+      status: "issued",
+      remaining: 7,
+      paymentMethod,
     });
     assert.deepEqual(state.calls, [
       "auth",
-      "access",
-      "read",
-      "verify",
-      "save",
-      "issue",
+      "saju_chat_orders",
+      "saju_chat_passes",
     ]);
-  } finally {
-    if (previous === undefined) delete process.env.AI_SAJU_CHAT_ENABLED;
-    else process.env.AI_SAJU_CHAT_ENABLED = previous;
   }
 });
 
-test("발급 실패 뒤 같은 주문을 다시 확인하면 회원 권한을 대조한 뒤 발급을 이어 간다", async () => {
-  const state = model({ failIssue: true });
-  assert.deepEqual(await state.confirm(paymentId, "todak"), {
-    status: "retry",
-  });
-  assert.equal(state.order.payment_status, "paid");
-  assert.equal(state.order.paid_at, paidAt);
-
-  state.session.user = otherMember;
-  assert.deepEqual(await state.confirm(paymentId, "todak"), unavailable);
-  assert.deepEqual(state.calls.splice(0), [
-    "auth",
-    "access",
-    "read",
-    "verify",
-    "save",
-    "issue",
-    "auth",
-    "access",
-  ]);
-
-  state.session.user = member;
-  assert.deepEqual(await state.confirm(paymentId, "todak"), {
-    status: "confirmed",
-    href: "/ai-saju/chat/todak",
-  });
-  assert.deepEqual(state.calls, ["auth", "access", "read", "issue"]);
-});
-
-test("주문 조회가 일시 실패하면 결제 조회 없이 재시도 안내를 보낸다", async () => {
-  const state = model({ failRead: true });
-  assert.deepEqual(await state.confirm(paymentId, "mago"), { status: "retry" });
-  assert.deepEqual(state.calls, ["auth", "access"]);
-});
-
-test("허용되지 않은 캐릭터 키와 누락된 키는 대화 목록으로 연결한다", async () => {
-  const state = model({ order: { payment_status: "paid", paid_at: paidAt } });
-  for (const character of [
-    null,
-    "toString",
-    "../mago",
-    "https://example.test",
+test("상담권이 아직 없거나 조회가 실패하면 다시 확인만 허용한다", async () => {
+  for (const options of [
+    { missingPass: true },
+    { failPass: true },
+    { failOrder: true },
+    { session: { error: { name: "AuthRetryableFetchError" }, user: null } },
   ]) {
-    assert.deepEqual(await state.confirm(paymentId, character), {
-      status: "confirmed",
-      href: "/ai-saju/chat",
-    });
+    const state = model(options);
+    assert.deepEqual(await state.read(orderId), { status: "retry" });
   }
-});
-
-test("상담권 확인 뒤 사용하던 대화방으로 돌아간다", async () => {
-  const state = model({ order: { payment_status: "paid", paid_at: paidAt } });
-  for (const key of ["seonnyeo", "cheongnam", "dosa", "dasibom"]) {
-    assert.deepEqual(await state.confirm(paymentId, key), {
-      status: "confirmed",
-      href: `/ai-saju/chat/${key}`,
-    });
-  }
+  const missing = model({ missingPass: true });
+  await missing.read(orderId);
+  assert.deepEqual(missing.calls, [
+    "auth",
+    "saju_chat_orders",
+    "saju_chat_passes",
+  ]);
+  const failedOrder = model({ failOrder: true });
+  await failedOrder.read(orderId);
+  assert.deepEqual(failedOrder.calls, ["auth", "saju_chat_orders"]);
 });
