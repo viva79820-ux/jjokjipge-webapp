@@ -24,12 +24,12 @@ const documents = [
 ];
 
 for (const [name, label] of documents) {
-  test(`${name}은 v1.2 시행일과 부칙을 표시하고 사업자 정보를 채운다`, () => {
+  test(`${name}은 v1.3 시행일과 부칙을 표시하고 사업자 정보를 채운다`, () => {
     const body = readLegalDocument(name).replaceAll("\r\n", "\n");
-    assert.equal(body.split("\n")[2], "버전 1.2 · 시행일 2027년 1월 1일");
+    assert.equal(body.split("\n")[2], "버전 1.3 · 시행일 [카드 시작일]");
     assert.ok(
       body.includes(
-        `이 ${label}은 2027년 1월 1일부터 시행합니다. 종전 ${label}(버전 1.1)은 2026년 12월 31일에 적용되었습니다.`,
+        `이 ${label}은 [카드 시작일]부터 시행합니다. 종전 ${label}(버전 1.2)은 [카드 시작일 전날]까지 적용되었습니다.`,
       ),
     );
     assert.match(body, /^사업자 정보: 상호 .+ · 대표자 .+/m);
@@ -90,7 +90,10 @@ test("천사샵 타로 상담의 환불 조건을 공개한다", () => {
   const tarot = sections.find((section) => section.startsWith(`${heading}\n`));
 
   assert.ok(tarot, "천사샵 타로 상담 상품 절이 있어야 한다");
-  assert.match(tarot, /입금이 확인된 날부터 영업일 2일 안에 상담사가/);
+  assert.match(
+    tarot,
+    /입금이 확인된 날\(카드는 결제한 날\)부터 영업일 2일 안에 상담사가/,
+  );
   assert.match(
     tarot,
     /청약철회가 제한될 수 있습니다\(전자상거래법 제17조 제2항 제5호\)/,
