@@ -7,6 +7,10 @@ import {
   prepareSajuChatPartialRefund,
   voidSajuChatPartialRefund,
 } from "@/lib/admin/saju-chat-partial-refund-actions";
+import {
+  isSajuKcpPaymentMethod,
+  type SajuPaymentMethod,
+} from "@/lib/admin/saju-order-rules";
 import { formatWon } from "@/lib/products/rules";
 
 import { receiptFacts, RefundReceiptFields, ReviewForm } from "./review-form";
@@ -15,12 +19,15 @@ export function SajuChatPartialRefundForm({
   orderId,
   details,
   facts,
+  paymentMethod = "portone_test",
 }: {
   orderId: string;
   details: SajuChatPartialRefundDetails;
   facts: [string, string][];
+  paymentMethod?: SajuPaymentMethod;
 }) {
   const { refund, answered, inProgress, toRevoke } = details;
+  const isKcp = isSajuKcpPaymentMethod(paymentMethod);
   const amount = refund?.expected_amount ?? null;
   const amountLabel = amount === null ? "미확정" : formatWon(amount);
 
@@ -50,7 +57,9 @@ export function SajuChatPartialRefundForm({
         )}
         {refund?.applied_at && (
           <>
-            <dt className="text-muted">포트원 취소 ID</dt>
+            <dt className="text-muted">
+              {isKcp ? "KCP 부분 취소 번호" : "포트원 취소 ID"}
+            </dt>
             <dd className="wrap-anywhere">{refund.portone_cancellation_id}</dd>
             <dt className="text-muted">반영 시각</dt>
             <dd>{formatTime(refund.applied_at)}</dd>
@@ -60,6 +69,11 @@ export function SajuChatPartialRefundForm({
       {refund?.applied_at ? (
         <p role="status" className="text-body text-brand-deep">
           부분 환불을 반영했습니다.
+        </p>
+      ) : isKcp ? (
+        <p className="text-body text-muted">
+          아직 KCP 부분 취소 영수증을 기록할 수 없어 부분 환불을 진행할 수
+          없습니다.
         </p>
       ) : (
         <>
