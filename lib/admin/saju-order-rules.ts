@@ -40,6 +40,8 @@ export type SajuOrderFilters = {
 export const SAJU_ORDER_PAGE_SIZE = 50;
 export const sajuOrderConflictMessage =
   "다른 작업으로 주문이 변경됐습니다. 새로고침 후 다시 확인해 주세요.";
+export const sajuKcpApprovalStartedMessage =
+  "결제 승인 처리 중이거나 확인이 필요한 주문입니다. 카드 결제 확인 메뉴에서 확인해 주세요.";
 
 const SAJU_ORDER_NO =
   /^A-[0-9]{8}-([0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3,9})$/;
@@ -219,6 +221,11 @@ export function sajuOrderTransition(
     };
   }
   if (action === "refund") {
+    if (isSajuKcpPaymentMethod(row.payment_method))
+      return {
+        ok: false,
+        error: "KCP 카드 주문은 카드 결제 전액 취소로 처리해 주세요.",
+      };
     if (row.payment_status !== "paid")
       return {
         ok: false,
