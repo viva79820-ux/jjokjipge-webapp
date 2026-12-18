@@ -335,7 +335,7 @@ try {
     await text("34,000원");
     await text("배송비");
     await text("3,000원");
-    await text("총 입금액");
+    await text("총 결제 금액");
     await text("37,000원");
     assert.equal(
       await shellWidth(),

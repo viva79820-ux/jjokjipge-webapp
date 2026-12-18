@@ -115,7 +115,7 @@ export async function ProductCard({
           <s className="text-caption text-muted">{listPriceLabel}</s>
         ) : null}
         <span className="ml-auto text-caption text-muted">
-          입금 확인일부터 1년 다시 보기
+          결제 확인일부터 1년 다시 보기
         </span>
       </div>
       <div className="flex flex-col gap-2 pc:hidden">

@@ -465,6 +465,15 @@ function OrderConsultFields({
   );
 }
 
+function ConsultResultNote({ payingByCard }: { payingByCard: boolean }) {
+  return (
+    <p className="mt-1 text-caption text-muted">
+      {payingByCard ? "결제한" : "입금이 확인된"} 날부터 2영업일 안에 주문하신
+      휴대폰 번호로 결과를 보내 드려요.
+    </p>
+  );
+}
+
 function BankPaymentNote({ requiresShipping }: { requiresShipping: boolean }) {
   return (
     <div className="rounded-card border border-brand bg-brand-soft p-3 @3xl/app:p-4 desk:border-2! desk:px-4! desk:py-3.5!">
@@ -472,12 +481,7 @@ function BankPaymentNote({ requiresShipping }: { requiresShipping: boolean }) {
       <p className="mt-1 text-caption text-muted">
         주문 접수 후 안내되는 계좌로 입금해 주세요.
       </p>
-      {!requiresShipping && (
-        <p className="mt-1 text-caption text-muted">
-          입금이 확인된 날부터 2영업일 안에 주문하신 휴대폰 번호로 결과를 보내
-          드려요.
-        </p>
-      )}
+      {!requiresShipping && <ConsultResultNote payingByCard={false} />}
     </div>
   );
 }
@@ -517,8 +521,10 @@ function PaymentChoice({
 
 function OrderSummary({
   viewed,
+  payingByCard,
 }: {
   viewed: Extract<ReturnType<typeof presentCart>, { state: "ready" }>;
+  payingByCard: boolean;
 }) {
   return (
     <section
@@ -561,7 +567,7 @@ function OrderSummary({
             </div>
           )}
           <div className="flex justify-between gap-3 font-bold">
-            <dt>총 입금액</dt>
+            <dt>{payingByCard ? "총 결제 금액" : "총 입금액"}</dt>
             <dd className="text-price font-extrabold text-pink desk:text-[24px] desk:leading-8">
               {formatWon(viewed.payable)}
             </dd>
@@ -766,7 +772,7 @@ export function OrderCheckout() {
       </header>
 
       <div className="space-y-7 desk:grid desk:grid-cols-12 desk:items-start desk:gap-6 desk:space-y-0!">
-        <OrderSummary viewed={viewed} />
+        <OrderSummary viewed={viewed} payingByCard={payingByCard} />
 
         <form
           ref={formRef}
@@ -970,6 +976,7 @@ export function OrderCheckout() {
                   <p className="mt-1 text-caption text-muted">
                     결제창에서 카드를 결제하면 주문이 확정돼요.
                   </p>
+                  {!requiresShipping && <ConsultResultNote payingByCard />}
                 </div>
               ) : (
                 <BankPaymentNote requiresShipping={requiresShipping} />

@@ -490,12 +490,12 @@ test("고객 분류는 상품명으로 나누고 배송 안내는 환불 방침�
   );
   assert.deepEqual(policy.shopShippingLines, [
     "택배로 보내요. 택배비는 상품 화면에 표시된 금액이고, 여러 상품을 함께 주문해도 그중 가장 큰 금액을 한 번만 받아요.",
-    "입금이 확인된 날부터 3영업일 안에 발송해요.",
+    "결제가 확인된 날부터 3영업일 안에 발송해요.",
     "택배사와 송장번호는 발송할 때 안내해 드려요.",
   ]);
   assert.equal(
     policy.shopCartDispatchNotice,
-    "입금 확인 후 3영업일 안에 발송해요.",
+    "결제 확인 후 3영업일 안에 발송해요.",
   );
   const shippingText = policy.shopShippingLines.join("\n");
   assert.equal(shippingText.includes("원"), false);
