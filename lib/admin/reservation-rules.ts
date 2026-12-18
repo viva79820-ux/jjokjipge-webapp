@@ -29,6 +29,28 @@ export function hidesCancelled(
 export const PAGE_SIZE = 20;
 export const conflictMessage =
   "다른 작업으로 예약이 변경됐습니다. 새로고침 후 다시 확인해 주세요.";
+// 기준 브랜치의 KCP 모듈은 부분 취소 영수증을 반환하지 않는다.
+export const bookingKcpPartialRefundEnabled = false;
+export const kcpPartialUnavailable =
+  "KCP 부분 취소 영수증을 기록할 수 없어 아직 부분 환불을 진행할 수 없습니다.";
+export const kcpPartialClaim = "카드 부분 환불 확인 중";
+export const kcpPartialNeedsReview =
+  "부분 환불이 처리 중이거나 결과 확인이 필요합니다. 다시 취소하지 말고 KCP 거래 내역을 확인해 주세요.";
+
+export function isKcpReservation(paymentMethod: string) {
+  return paymentMethod === "kcp_test" || paymentMethod === "kcp_live";
+}
+
+export function readPartialRefundAmount(value: FormDataEntryValue | null) {
+  if (typeof value !== "string" || !/^[1-9]\d{0,9}$/.test(value)) return null;
+  return Number(value);
+}
+
+export function readCancellationReason(reason: string) {
+  const trimmed = reason.trim();
+  return trimmed && [...trimmed].length <= 500 ? trimmed : null;
+}
+
 export function changeRangeStart(
   dates: { from: string; to: string },
   from: string,
@@ -158,6 +180,7 @@ export type TransitionRow = {
   payment_method: string;
   starts_at: string;
   ends_at: string;
+  cancel_reason?: string | null;
 };
 export function transitionPatch(
   row: TransitionRow,
@@ -179,6 +202,11 @@ export function transitionPatch(
   if (action === "complete") {
     if (row.status !== "confirmed")
       return { error: "확정된 예약만 완료할 수 있습니다." };
+    if (
+      isKcpReservation(row.payment_method) &&
+      row.cancel_reason === kcpPartialClaim
+    )
+      return { error: kcpPartialNeedsReview };
     if (!(Date.parse(row.ends_at) <= now.getTime()))
       return { error: "상담 종료 시각 이후에 완료할 수 있습니다." };
     return { patch: { status: "completed", completed_at: timestamp } };
@@ -186,14 +214,17 @@ export function transitionPatch(
   if (action === "cancel") {
     if (row.status !== "pending_payment" && row.status !== "confirmed")
       return { error: "입금 대기 또는 확정된 예약만 취소할 수 있습니다." };
-    const trimmed = reason.trim();
-    if (!trimmed || [...trimmed].length > 500)
-      return { error: "취소 사유를 1~500자로 입력해 주세요." };
+    const kcp = isKcpReservation(row.payment_method);
+    if (kcp && row.status === "confirmed")
+      return { error: "카드 결제가 확정된 예약은 전액 환불로 취소해 주세요." };
+    const trimmed = readCancellationReason(reason);
+    if (!trimmed) return { error: "취소 사유를 1~500자로 입력해 주세요." };
     return {
       patch: {
         status: "cancelled",
         cancelled_at: timestamp,
         cancel_reason: trimmed,
+        ...(kcp ? { kcp_hold_until: null } : {}),
       },
     };
   }

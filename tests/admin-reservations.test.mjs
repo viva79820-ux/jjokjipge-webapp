@@ -163,6 +163,9 @@ function actionHarness({
   const actionModule = loadModule("../lib/admin/reservation-actions.ts", {
     "next/cache": { revalidatePath: (path) => invalidations.push(path) },
     "./auth": { requireAdmin: async () => admin },
+    "@/lib/payments/kcp": {
+      cancelKcpPayment: () => assert.fail("Bank transfer must not call KCP"),
+    },
     "@/lib/supabase/server": {
       createClient: async () => {
         clientCalls++;

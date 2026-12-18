@@ -11,12 +11,19 @@ import {
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { changeReservation } from "@/lib/admin/reservation-actions";
-import type { ReservationStatus } from "@/lib/admin/reservation-rules";
+import {
+  bookingKcpPartialRefundEnabled,
+  kcpPartialNeedsReview,
+  kcpPartialUnavailable,
+  type ReservationStatus,
+} from "@/lib/admin/reservation-rules";
 
 const labels = {
   confirm: "입금 확인 후 예약 확정",
   complete: "상담 완료 처리",
   cancel: "예약 취소",
+  refund_full: "전액 환불",
+  refund_partial: "부분 환불",
 };
 type Choice = keyof typeof labels;
 export function ReservationControls({
@@ -25,12 +32,14 @@ export function ReservationControls({
   status,
   reservationNo,
   bankTransfer,
+  cardRefund,
 }: {
   id: string;
   version: string;
   status: ReservationStatus;
   reservationNo: string;
   bankTransfer: boolean;
+  cardRefund: { remainingAmount: number; needsReview: boolean } | null;
 }) {
   // Capture the displayed version when opening. Never refresh it behind an open dialog.
   const [selection, setSelection] = useState<{
@@ -107,6 +116,8 @@ export function ReservationControls({
       )}
       {status === "completed" || status === "cancelled" ? (
         <p className="text-muted">완료·취소된 예약은 변경할 수 없습니다.</p>
+      ) : cardRefund?.needsReview ? (
+        <p className="text-muted">{kcpPartialNeedsReview}</p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {status === "pending_payment" && bankTransfer && (
@@ -127,14 +138,44 @@ export function ReservationControls({
               {labels.complete}
             </Button>
           )}
-          <Button
-            variant="secondary"
-            disabled={pending}
-            className="desk:h-12 desk:min-h-12"
-            onClick={() => open("cancel")}
-          >
-            {labels.cancel}
-          </Button>
+          {cardRefund ? (
+            <>
+              <Button
+                variant="secondary"
+                disabled={pending}
+                className="desk:h-12 desk:min-h-12"
+                onClick={() => open("refund_full")}
+              >
+                {labels.refund_full}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={
+                  pending ||
+                  !bookingKcpPartialRefundEnabled ||
+                  cardRefund.remainingAmount <= 1
+                }
+                className="desk:h-12 desk:min-h-12"
+                onClick={() => open("refund_partial")}
+              >
+                {labels.refund_partial}
+              </Button>
+              {!bookingKcpPartialRefundEnabled && (
+                <p className="w-full text-sm text-muted">
+                  {kcpPartialUnavailable}
+                </p>
+              )}
+            </>
+          ) : (
+            <Button
+              variant="secondary"
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("cancel")}
+            >
+              {labels.cancel}
+            </Button>
+          )}
         </div>
       )}
       {selection && (
@@ -145,7 +186,11 @@ export function ReservationControls({
           footer={
             <>
               <Button type="submit" form={formId} disabled={pending}>
-                {pending ? "처리 중…" : "확인 후 처리"}
+                {pending
+                  ? "처리 중…"
+                  : selection.choice === "refund_partial"
+                    ? "입력 금액으로 부분 환불"
+                    : "확인 후 처리"}
               </Button>
               <Button
                 type="button"
@@ -176,7 +221,36 @@ export function ReservationControls({
                 상담 종료 시각 이후에만 완료할 수 있습니다.
               </p>
             )}
-            {selection.choice === "cancel" && (
+            {selection.choice === "refund_partial" && cardRefund && (
+              <>
+                <label
+                  className="block text-sm font-semibold"
+                  htmlFor={`${formId}-amount`}
+                >
+                  부분 환불 금액 (원)
+                </label>
+                <input
+                  id={`${formId}-amount`}
+                  name="refundAmount"
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={cardRefund.remainingAmount - 1}
+                  step={1}
+                  required
+                  disabled={pending}
+                  aria-describedby={`${formId}-amount-help`}
+                  className="min-h-11 w-full rounded-input border border-border bg-background px-3"
+                />
+                <p id={`${formId}-amount-help`} className="text-sm text-muted">
+                  남은 결제 금액은{" "}
+                  {cardRefund.remainingAmount.toLocaleString("ko-KR")}원입니다.
+                  부분 환불 후에도 예약은 유지됩니다.
+                </p>
+              </>
+            )}
+            {(selection.choice === "cancel" ||
+              selection.choice === "refund_full") && (
               <>
                 <label
                   className="block text-sm font-semibold"
@@ -201,8 +275,9 @@ export function ReservationControls({
                   고객이 볼 수 있으므로 개인정보나 내부 평가를 적지 마세요.
                 </p>
                 <p className="text-sm text-muted">
-                  예약 상태만 취소되며, 환불이 필요한 경우 별도로 처리해야
-                  합니다.
+                  {selection.choice === "refund_full"
+                    ? "KCP에서 카드 취소를 확인한 뒤 예약을 취소하고 상담 시간을 비웁니다."
+                    : "예약 상태만 취소되며, 환불이 필요한 경우 별도로 처리해야 합니다."}
                 </p>
               </>
             )}
