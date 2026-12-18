@@ -11,8 +11,12 @@ import { sajuPaymentMethodLabels } from "@/lib/admin/saju-order-rules";
 import { formatWon } from "@/lib/products/rules";
 
 const title = "카드 결제 확인";
+const pendingTitle = "확인 필요";
+const cancelledTitle = "취소됐지만 승인 시작 기록이 있음";
 const guidance =
   "KCP 상점관리자에서 상점 주문번호로 조회해, 승인된 거래가 있으면 취소하세요. 취소 뒤에도 이 목록에 남으면 개발 담당에게 알려 주세요.";
+const cancelledGuidance =
+  "카드 승인이 거절됐거나 손님이 결제를 멈춘 정상 건이 대부분이에요. KCP 상점관리자에서 상점 주문번호로 조회해 승인된 거래가 남아 있으면 취소하세요.";
 
 const kindLabels = {
   report: "결과지",
@@ -50,6 +54,8 @@ async function KcpChecks() {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
   const rows = await getKcpChecks();
   if (!rows) return <AdminAccessDenied />;
+  const pending = rows.filter((row) => row.group === "pending");
+  const cancelled = rows.filter((row) => row.group === "cancelled");
 
   return (
     <div className="min-w-0 space-y-4">
@@ -61,13 +67,30 @@ async function KcpChecks() {
           오래된 승인 시작 시각 순 · 한국 시간 기준
         </p>
       </div>
-      <p className="rounded-card border border-border bg-surface p-4 text-body">
-        {guidance}
-      </p>
       <p className="text-sm text-muted">총 {rows.length}건</p>
-      {rows.length ? (
-        <CheckList rows={rows} />
-      ) : (
+      <section aria-labelledby="kcp-check-pending" className="space-y-3">
+        <h2 id="kcp-check-pending" className="text-subtitle font-bold">
+          {pendingTitle}
+        </h2>
+        <p className="rounded-card border border-border bg-surface p-4 text-body">
+          {guidance}
+        </p>
+        {pending.length > 0 && (
+          <CheckList rows={pending} title={pendingTitle} />
+        )}
+      </section>
+      {cancelled.length > 0 && (
+        <section aria-labelledby="kcp-check-cancelled" className="space-y-3">
+          <h2 id="kcp-check-cancelled" className="text-subtitle font-bold">
+            {cancelledTitle}
+          </h2>
+          <p className="rounded-card border border-border bg-surface p-4 text-body">
+            {cancelledGuidance}
+          </p>
+          <CheckList rows={cancelled} title={cancelledTitle} />
+        </section>
+      )}
+      {rows.length === 0 && (
         <p className="rounded-card border border-border bg-surface p-4 text-muted">
           확인할 카드 결제가 없어요
         </p>
@@ -90,7 +113,7 @@ function rowValues(row: KcpCheck) {
   ];
 }
 
-function CheckList({ rows }: { rows: KcpCheck[] }) {
+function CheckList({ rows, title }: { rows: KcpCheck[]; title: string }) {
   return (
     <>
       <ul className="grid gap-2 @3xl/app:gap-3 desk:hidden">
@@ -112,7 +135,7 @@ function CheckList({ rows }: { rows: KcpCheck[] }) {
       </ul>
       <div className="hidden w-full min-w-0 desk:block desk:overflow-x-auto desk:rounded-card desk:border desk:border-border desk:bg-surface desk:contain-layout">
         <table className="w-full table-fixed border-collapse text-left text-label">
-          <caption className="sr-only">카드 결제 확인 목록</caption>
+          <caption className="sr-only">{title} 목록</caption>
           <colgroup>
             {columns.map(({ label, width }) => (
               <col key={label} style={{ width }} />

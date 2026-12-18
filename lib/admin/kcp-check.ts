@@ -36,6 +36,8 @@ const sources = [
 
 const paymentMethods = ["kcp_test", "kcp_live"] as const;
 const staleAfterMs = 10 * 60 * 1000;
+// Recent inquiries are covered here; older ones can be checked in KCP settlements.
+const cancelledWindowMs = 7 * 24 * 60 * 60 * 1000;
 const batchSize = 1000;
 
 type KcpCheckFields = {
@@ -45,31 +47,40 @@ type KcpCheckFields = {
   amount: number;
   paymentMethod: (typeof paymentMethods)[number];
   approvalStartedAt: string;
+  status: (typeof sources)[number]["pending"] | "cancelled";
 };
 
 export type KcpCheck = KcpCheckFields & {
   kind: (typeof sources)[number]["kind"];
+  group: "pending" | "cancelled";
 };
 
 export async function getKcpChecks(): Promise<KcpCheck[] | null> {
   if (!(await requireAdmin())) return null;
 
   const db = createAdminClient();
-  const cutoff = new Date(Date.now() - staleAfterMs).toISOString();
+  const now = Date.now();
+  const pendingCutoff = new Date(now - staleAfterMs).toISOString();
+  const cancelledSince = new Date(now - cancelledWindowMs).toISOString();
+  const nowIso = new Date(now).toISOString();
   const matches = await Promise.all(
     sources.map(async ({ kind, table, columns, statusColumn, pending }) => {
+      // Read both groups together so cancellations cannot slip between two queries.
+      const filter = [
+        `and(${statusColumn}.eq.${pending},kcp_approval_started_at.lte.${pendingCutoff})`,
+        `and(${statusColumn}.eq.cancelled,kcp_approval_started_at.gte.${cancelledSince},kcp_approval_started_at.lte.${nowIso})`,
+      ].join(",");
       const rows: KcpCheck[] = [];
       // Fetch beyond the default PostgREST row limit so the count stays complete.
       for (let offset = 0; ; offset += batchSize) {
         const { data, error } = await db
           .from(table)
           .select(
-            `id,${columns},paymentMethod:payment_method,approvalStartedAt:kcp_approval_started_at`,
+            `id,${columns},paymentMethod:payment_method,approvalStartedAt:kcp_approval_started_at,status:${statusColumn}`,
           )
           .in("payment_method", paymentMethods)
-          .eq(statusColumn, pending)
           .is("kcp_tno", null)
-          .lte("kcp_approval_started_at", cutoff)
+          .or(filter)
           .order("kcp_approval_started_at", { ascending: true })
           .order("id", { ascending: true })
           .range(offset, offset + batchSize - 1)
@@ -80,12 +91,14 @@ export async function getKcpChecks(): Promise<KcpCheck[] | null> {
         for (const row of data) {
           rows.push({
             kind,
+            group: row.status === "cancelled" ? "cancelled" : "pending",
             id: row.id,
             displayNo: row.displayNo,
             orderNo: row.orderNo,
             amount: row.amount,
             paymentMethod: row.paymentMethod,
             approvalStartedAt: row.approvalStartedAt,
+            status: row.status,
           });
         }
         if (data.length < batchSize) return rows;
