@@ -11,7 +11,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { changeOrder } from "@/lib/admin/order-actions";
-import type { AdminOrderStatus } from "@/lib/admin/order-rules";
+import type {
+  AdminOrderStatus,
+  OrderPaymentMethod,
+} from "@/lib/admin/order-rules";
 import { formatWon } from "@/lib/products/rules";
 
 const labels = {
@@ -19,6 +22,7 @@ const labels = {
   ship: "배송 중으로 변경",
   complete: "주문 완료",
   cancel: "주문 취소",
+  refund_full: "전액 환불",
 };
 type Choice = keyof typeof labels;
 
@@ -26,6 +30,8 @@ export function OrderControls({
   id,
   version,
   status,
+  paymentMethod,
+  refundAmount,
   requiresShipping,
   orderNo,
   total,
@@ -34,6 +40,8 @@ export function OrderControls({
   id: string;
   version: string;
   status: AdminOrderStatus;
+  paymentMethod: OrderPaymentMethod;
+  refundAmount: number | null;
   requiresShipping: boolean;
   orderNo: string;
   total: number;
@@ -101,6 +109,7 @@ export function OrderControls({
   }
 
   const terminal = status === "completed" || status === "cancelled";
+  const isBankTransfer = paymentMethod === "bank_transfer";
   return (
     <section className="space-y-3 rounded-card border border-border bg-surface p-4">
       <h2 className="text-title font-bold">주문 상태 변경</h2>
@@ -116,9 +125,13 @@ export function OrderControls({
       )}
       {terminal ? (
         <p className="text-muted">완료·취소된 주문은 변경할 수 없습니다.</p>
+      ) : !isBankTransfer && status === "pending_payment" ? (
+        <p className="text-muted">
+          카드 결제가 완료되면 주문을 처리할 수 있습니다.
+        </p>
       ) : (
         <div className="flex flex-wrap gap-2">
-          {status === "pending_payment" && (
+          {isBankTransfer && status === "pending_payment" && (
             <Button
               disabled={pending}
               className="desk:h-12 desk:min-h-12"
@@ -147,14 +160,26 @@ export function OrderControls({
               {labels.complete}
             </Button>
           )}
-          <Button
-            variant="secondary"
-            disabled={pending}
-            className="desk:h-12 desk:min-h-12"
-            onClick={() => open("cancel")}
-          >
-            {labels.cancel}
-          </Button>
+          {isBankTransfer && (
+            <Button
+              variant="secondary"
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("cancel")}
+            >
+              {labels.cancel}
+            </Button>
+          )}
+          {refundAmount !== null && (
+            <Button
+              variant="secondary"
+              disabled={pending}
+              className="desk:h-12 desk:min-h-12"
+              onClick={() => open("refund_full")}
+            >
+              {labels.refund_full}
+            </Button>
+          )}
         </div>
       )}
       {selection && (
@@ -241,6 +266,12 @@ export function OrderControls({
             {selection.choice === "cancel" && (
               <p className="text-sm text-muted">
                 환불이 필요한 경우 별도로 처리해야 합니다.
+              </p>
+            )}
+            {selection.choice === "refund_full" && refundAmount !== null && (
+              <p className="text-sm text-muted">
+                남은 결제 금액 {formatWon(refundAmount)}을 카드로 환불하고
+                주문을 취소합니다.
               </p>
             )}
             {error && (

@@ -8,8 +8,15 @@ import {
 import { OrderConsultInfo } from "@/components/admin/order-consult-info";
 import { OrderControls } from "@/components/admin/order-controls";
 import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { safeOrderReturn, type OrderSearch } from "@/lib/admin/order-rules";
+import {
+  isKcpOrder,
+  isRefundableOrderStatus,
+  orderPaymentLabels,
+  safeOrderReturn,
+  type OrderSearch,
+} from "@/lib/admin/order-rules";
 import { getOrderDetail } from "@/lib/admin/orders";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import { noShippingOrderLabel } from "@/lib/orders/rules";
@@ -35,6 +42,14 @@ async function Detail({ params, searchParams }: Props) {
   if (!row) notFound();
   const back = safeOrderReturn((await searchParams).returnTo);
   const requiresShipping = row.requires_shipping !== false;
+  const isCard = isKcpOrder(row.payment_method);
+  const refundAmount =
+    isCard &&
+    isRefundableOrderStatus(row.status) &&
+    row.kcp_tno &&
+    row.kcp_refunded_amount < row.total
+      ? row.total - row.kcp_refunded_amount
+      : null;
   const groups = [
     {
       title: "고객 정보",
@@ -58,16 +73,26 @@ async function Detail({ params, searchParams }: Props) {
     {
       title: "금액 정보",
       fields: [
+        ["결제수단", orderPaymentLabels[row.payment_method]],
         ["상품 금액", formatWon(row.subtotal)],
         ...(requiresShipping ? [["배송비", formatWon(row.shipping_fee)]] : []),
-        ["총 입금액", formatWon(row.total)],
+        [isCard ? "총 결제 금액" : "총 입금액", formatWon(row.total)],
+        ...(isCard
+          ? [
+              ["KCP 거래번호", row.kcp_tno ?? "결제 전"],
+              ["환불된 금액", formatWon(row.kcp_refunded_amount)],
+            ]
+          : []),
       ],
     },
     {
       title: "처리 기록",
       fields: [
         ["주문 접수", formatTime(row.created_at)],
-        ["입금 확인", formatTime(row.payment_confirmed_at)],
+        [
+          isCard ? "결제 완료" : "입금 확인",
+          formatTime(row.payment_confirmed_at),
+        ],
         ...(requiresShipping
           ? [["배송 시작", formatTime(row.shipped_at)]]
           : []),
@@ -90,7 +115,13 @@ async function Detail({ params, searchParams }: Props) {
         </h1>
         <div className="flex flex-wrap items-center gap-3">
           <p className="break-all text-subtitle font-bold">{row.order_no}</p>
-          <OrderStatusBadge status={row.status} />
+          {isCard && row.status === "pending_payment" ? (
+            <Badge tone="wait">카드 결제 대기</Badge>
+          ) : isCard && row.status === "payment_confirmed" ? (
+            <Badge tone="confirmed">카드 결제 완료</Badge>
+          ) : (
+            <OrderStatusBadge status={row.status} />
+          )}
         </div>
         <p className="text-sm text-muted">
           모든 날짜와 시각은 한국 시간(Asia/Seoul) 기준입니다.
@@ -150,6 +181,8 @@ async function Detail({ params, searchParams }: Props) {
           id={row.id}
           version={row.updated_at}
           status={row.status}
+          paymentMethod={row.payment_method}
+          refundAmount={refundAmount}
           requiresShipping={requiresShipping}
           orderNo={row.order_no}
           total={row.total}

@@ -242,6 +242,7 @@ test("주문 상태는 정해진 순서와 진행 중 취소만 허용한다", (
       const result = adminRules.orderTransitionPatch(
         {
           status,
+          payment_method: "bank_transfer",
           tracking_number: status === "shipping" ? "TRACK-1234" : null,
         },
         action,
@@ -252,7 +253,11 @@ test("주문 상태는 정해진 순서와 진행 중 취소만 허용한다", (
   }
   assert.equal(
     adminRules.orderTransitionPatch(
-      { status: "payment_confirmed", tracking_number: null },
+      {
+        status: "payment_confirmed",
+        payment_method: "bank_transfer",
+        tracking_number: null,
+      },
       "ship",
       " ",
     ).patch,
@@ -260,7 +265,11 @@ test("주문 상태는 정해진 순서와 진행 중 취소만 허용한다", (
   );
   assert.equal(
     adminRules.orderTransitionPatch(
-      { status: "payment_confirmed", tracking_number: null },
+      {
+        status: "payment_confirmed",
+        payment_method: "bank_transfer",
+        tracking_number: null,
+      },
       "ship",
       " TRACK-NEW ",
     ).patch.tracking_number,
@@ -314,7 +323,10 @@ function actionHarness({
       return this;
     },
     async maybeSingle() {
-      return { data: stored, error: null };
+      return {
+        data: { payment_method: "bank_transfer", ...stored },
+        error: null,
+      };
     },
     update(patch) {
       updating = true;
@@ -340,6 +352,12 @@ function actionHarness({
         clientCalls += 1;
         return { from: () => query };
       },
+    },
+    "@/lib/supabase/admin": {
+      createAdminClient: () => assert.fail("Unexpected service-role access"),
+    },
+    "@/lib/payments/kcp": {
+      cancelKcpPayment: () => assert.fail("Unexpected KCP request"),
     },
     "./auth": { requireAdmin: async () => admin },
     "./order-rules": adminRules,

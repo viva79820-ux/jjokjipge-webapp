@@ -7,6 +7,7 @@ import {
   ORDER_PAGE_SIZE,
   type AdminOrderStatus,
   type OrderFilters,
+  type OrderPaymentMethod,
 } from "./order-rules";
 
 export type AdminOrderSummary = {
@@ -14,6 +15,7 @@ export type AdminOrderSummary = {
   order_no: string;
   customer_name: string;
   status: AdminOrderStatus;
+  payment_method: OrderPaymentMethod;
   total: number;
   tracking_number: string | null;
   requires_shipping: boolean;
@@ -21,7 +23,7 @@ export type AdminOrderSummary = {
 };
 
 const summaryColumns =
-  "id,order_no,customer_name,status,total,tracking_number,requires_shipping,created_at";
+  "id,order_no,customer_name,status,payment_method,total,tracking_number,requires_shipping,created_at";
 
 export type AdminOrderDetail = AdminOrderSummary & {
   updated_at: string;
@@ -36,6 +38,8 @@ export type AdminOrderDetail = AdminOrderSummary & {
   shipped_at: string | null;
   completed_at: string | null;
   cancelled_at: string | null;
+  kcp_tno: string | null;
+  kcp_refunded_amount: number;
   order_items: {
     line_no: number;
     product_name: string;
@@ -111,7 +115,7 @@ export async function getOrderDetail(id: string) {
   const { data, error } = await db
     .from("orders")
     .select(
-      "id,order_no,customer_name,status,total,tracking_number,created_at,updated_at,customer_phone,customer_email,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,payment_confirmed_at,shipped_at,completed_at,cancelled_at,order_items(line_no,product_name,unit_price,quantity,line_total)",
+      `${summaryColumns},updated_at,customer_phone,customer_email,postal_code,address_line1,address_line2,subtotal,shipping_fee,payment_confirmed_at,shipped_at,completed_at,cancelled_at,kcp_tno,kcp_refunded_amount,order_items(line_no,product_name,unit_price,quantity,line_total)`,
     )
     .eq("id", id)
     .order("line_no", { referencedTable: "order_items" })

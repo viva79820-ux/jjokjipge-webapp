@@ -5,6 +5,7 @@ import {
 } from "@/components/order-lookup/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { orderPaymentLabels } from "@/lib/admin/order-rules";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import type { AdminOrderSummary } from "@/lib/admin/orders";
 import { formatWon } from "@/lib/products/rules";
@@ -65,6 +66,9 @@ export function OrderCards({
             <p className="mt-1 break-words text-sm">
               {row.customer_name} · {formatWon(row.total)}
             </p>
+            <p className="mt-1 text-sm text-muted">
+              {orderPaymentLabels[row.payment_method]}
+            </p>
             {row.tracking_number && (
               <p className="mt-1 text-sm break-all text-muted">
                 송장번호 {row.tracking_number}
@@ -118,6 +122,9 @@ export function OrderCards({
                       <OrderStatusBadge status={row.status} />
                     )}
                   </div>
+                  <p className="mt-1 text-caption text-muted">
+                    {orderPaymentLabels[row.payment_method]}
+                  </p>
                 </td>
                 <td className={`${cellClass} break-words`}>
                   {formatTime(row.created_at)}
