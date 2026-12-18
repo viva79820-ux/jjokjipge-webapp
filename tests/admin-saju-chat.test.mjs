@@ -1232,6 +1232,18 @@ test("부분 환불 DB 오류는 관리자 화면에 한국어로 안내한다",
   assert.equal(fixture.refund().applied_at, null);
 });
 
+test("상담권 주문 조회 화면은 KCP 거래번호와 환불 폼을 보여 준다", () => {
+  const page = read("app/admin/(panel)/saju-chat/page.tsx");
+  assert.match(page, /주문 UUID, 상점 주문번호 또는 KCP 거래번호/);
+  assert.equal(page.includes("주문 UUID 또는 포트원 결제 ID"), false);
+  assert.match(page, /label="KCP 거래번호"/);
+  assert.match(page, /isSajuKcpPaymentMethod\(order\.payment_method\)/);
+  assert.match(page, /paymentMethod=\{order\.payment_method\}/);
+  assert.match(page, /method === "bank_transfer"\) return "무통장입금"/);
+  assert.match(page, /return "포트원"/);
+  assert.match(page, /label="포트원 결제 ID"/);
+});
+
 test("주문이나 상담권이 부분 환불 상태이면 기존 전액 환불 폼을 숨긴다", () => {
   const page = read("app/admin/(panel)/saju-chat/page.tsx");
   assert.match(
