@@ -28,8 +28,7 @@ const bankAccount = {
 const phone = "010-1234-5678";
 const productName = "연애·결혼 사주";
 const productMessage = "상품을 다시 골라 주세요.";
-const amountMessage = "결제 금액이 주문과 달라요. 고객센터로 문의해 주세요.";
-const slowMessage = "결제 확인이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.";
+const notPaidMessage = "결제가 아직 끝나지 않았어요.";
 
 function load(specifier, adapters = {}) {
   const cache = new Map();
@@ -79,9 +78,10 @@ function load(specifier, adapters = {}) {
   return instantiate(resolveFile(specifier, import.meta.url));
 }
 
-const { sajuPaymentId } = load("../lib/payments/portone.ts", {
-  "server-only": {},
-});
+function sajuPaymentId(id) {
+  return `saju-${id}`;
+}
+
 const { expiresAtFrom, PAYMENT_METHOD_DEFAULT, targetYearFor } = load(
   "../lib/ai-saju/order-data.ts",
   { "server-only": {} },
@@ -94,9 +94,6 @@ let db = null;
 let session = {
   data: { user: null },
   error: { name: "AuthSessionMissingError" },
-};
-let verifyImpl = async () => {
-  throw new Error("verify should not run");
 };
 let account = bankAccount;
 
@@ -127,10 +124,6 @@ const { createSajuOrder, confirmSajuPayment, confirmSajuKcpPayment } = load(
     "@/lib/supabase/server": { createClient },
     "@/lib/payments/bank-account": {
       readBankTransferAccount: () => account,
-    },
-    "@/lib/payments/portone": {
-      sajuPaymentId,
-      verifyPortonePaid: (...args) => verifyImpl(...args),
     },
   },
 );
@@ -965,17 +958,11 @@ function paymentDb(order, onUpdate) {
 }
 
 test("이미 결제된 주문은 다시 확인하지 않는다", async () => {
-  let verified = 0;
-  verifyImpl = async () => {
-    verified += 1;
-    throw new Error("verify should not run");
-  };
   const fake = paymentDb(paymentOrder({ payment_status: "paid" }), () => {
     throw new Error("update should not run");
   });
   const result = await confirmSajuPayment(orderId);
   assert.deepEqual(result, { ok: true, alreadyPaid: true });
-  assert.equal(verified, 0);
   assert.equal(
     fake.calls.some((call) => call.op === "update"),
     false,
@@ -986,56 +973,19 @@ test("이미 결제된 주문은 다시 확인하지 않는다", async () => {
   );
 });
 
-test("대기 중인 포트원 결제가 맞으면 조건부 업데이트를 한다", async () => {
-  const paidAt = "2026-12-03T04:00:00.000Z";
-  let seen = null;
-  verifyImpl = async (paymentId, amount) => {
-    seen = { paymentId, amount };
-    return { ok: true, paidAt };
-  };
-  const fake = paymentDb(paymentOrder(), () => ({
-    data: [{ id: orderId }],
-    error: null,
-  }));
-  const result = await confirmSajuPayment(orderId);
-  const update = fake.calls.find((call) => call.op === "update");
-  assert.deepEqual(seen, {
-    paymentId: sajuPaymentId(orderId),
-    amount: 39800,
-  });
-  assert.deepEqual(update.filters, [
-    ["id", orderId],
-    ["payment_status", "pending"],
-    ["payment_method", "portone_test"],
-  ]);
-  assert.deepEqual(update.payload, {
-    payment_status: "paid",
-    paid_at: paidAt,
-    expires_at: expiresAtFrom(paidAt),
-    payment_id: sajuPaymentId(orderId),
-  });
-  assert.deepEqual(result, { ok: true, alreadyPaid: false });
-});
-
-test("결제 금액이 다르면 손님에게 금액 안내를 한다", async () => {
-  verifyImpl = async () => ({ ok: false, reason: "amount_mismatch" });
+test("대기 중인 포트원 주문은 결제사에 조회하거나 결제 완료로 바꾸지 않는다", async () => {
   const fake = paymentDb(paymentOrder(), () => {
     throw new Error("update should not run");
   });
   const result = await confirmSajuPayment(orderId);
-  assert.deepEqual(result, { ok: false, message: amountMessage });
+  assert.deepEqual(result, { ok: false, message: notPaidMessage });
   assert.equal(
     fake.calls.some((call) => call.op === "update"),
     false,
   );
 });
 
-test("무통장 주문은 입금 대기와 입금 확인 모두 포트원 확인을 거절한다", async () => {
-  let verified = 0;
-  verifyImpl = async () => {
-    verified += 1;
-    return { ok: true, paidAt: "2026-12-03T04:00:00.000Z" };
-  };
+test("무통장 주문은 입금 대기와 입금 확인 모두 카드 확인을 거절한다", async () => {
   for (const payment_status of ["pending", "paid"]) {
     const fake = paymentDb(
       paymentOrder({ payment_method: "bank_transfer", payment_status }),
@@ -1053,20 +1003,6 @@ test("무통장 주문은 입금 대기와 입금 확인 모두 포트원 확인
       false,
     );
   }
-  assert.equal(verified, 0);
-});
-
-test("결제 설정을 찾지 못하면 잠시 뒤 다시 시도하라고 한다", async () => {
-  verifyImpl = async () => ({ ok: false, reason: "config_missing" });
-  const fake = paymentDb(paymentOrder(), () => {
-    throw new Error("update should not run");
-  });
-  const result = await confirmSajuPayment(orderId);
-  assert.deepEqual(result, { ok: false, message: slowMessage });
-  assert.equal(
-    fake.calls.some((call) => call.op === "update"),
-    false,
-  );
 });
 
 test("주문 액션은 서버 전용이고 결과지 생성 표시를 남기지 않는다", () => {
@@ -1244,19 +1180,13 @@ test("조건부 갱신을 놓치면 먼저 기록된 거래번호를 다시 확�
   }
 });
 
-test("포트원 확인 경로에서 KCP 주문을 읽어도 포트원 조회나 갱신은 하지 않는다", async () => {
-  let verifyCalls = 0;
-  verifyImpl = async () => {
-    verifyCalls += 1;
-    return { ok: false, reason: "not_paid" };
-  };
+test("포트원 확인 경로에서 KCP 주문을 읽어도 갱신하지 않는다", async () => {
   const fake = paymentDb(kcpPaymentOrder(), () =>
     assert.fail("KCP 주문은 포트원으로 갱신하지 않는다"),
   );
   const result = await confirmSajuPayment(orderId);
   assert.equal(result.ok, false);
   assert.equal(result.code, "kcp");
-  assert.equal(verifyCalls, 0);
   assert.deepEqual(
     fake.calls.map(({ op }) => op),
     ["select"],

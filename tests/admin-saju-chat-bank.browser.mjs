@@ -47,6 +47,7 @@ function reset() {
     payment_status: paymentStatus,
     payment_method: paymentMethod,
     payment_id: null,
+    kcp_tno: null,
     amount: 9900,
     currency: "KRW",
     deposit_due_at: dueAt,
@@ -58,15 +59,20 @@ function reset() {
   const partial = order("bc", "paid");
   const portone = order("cd", "paid", "portone_test");
   portone.payment_id = `saju-chat-${portone.id}`;
-  state.rows = [deposit, partial, portone];
+  const kcp = order("de", "paid", "kcp_test");
+  kcp.payment_id = `c${kcp.id.replaceAll("-", "")}`;
+  kcp.kcp_tno = "T1234567890123";
+  state.rows = [deposit, partial, portone, kcp];
   state.refunds = [];
   state.calls = [];
   state.inProgress = true;
   state.deposit = deposit;
   state.partial = partial;
   state.portone = portone;
+  state.kcp = kcp;
   issue(partial, 3);
   issue(portone, 2);
+  issue(kcp, 1);
 }
 
 function issue(order, used = 0) {
@@ -324,6 +330,24 @@ try {
         .waitFor();
       await visibleBadge("입금 기한 지남").waitFor();
       await checkLayout();
+      await open(`${list}?order=${state.kcp.id}`);
+      await page
+        .getByText(state.kcp.kcp_tno, { exact: true })
+        .locator("visible=true")
+        .waitFor();
+      await page
+        .getByRole("heading", { name: "부분 환불", exact: true })
+        .locator("visible=true")
+        .waitFor();
+      await button("전액 환불").waitFor();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "입금 확인", exact: true })
+          .count(),
+        0,
+      );
+      await checkLayout();
+      await open(list);
       await showReview(
         "입금 확인",
         ["ab000000", "가상입금자", "9,900원", "2025. 12. 01. 13:00"],
@@ -392,49 +416,21 @@ try {
         await checkLayout();
       }
       await open(`${list}?order=${state.portone.id}`);
-      await showReview(
+      await page
+        .getByText("포트원 테스트 결제 · 실제 청구 없음 · 환불할 금액 없음")
+        .waitFor();
+      await page.getByText("포트원 테스트", { exact: true }).waitFor();
+      for (const name of [
         "전액 환불 반영",
-        [state.portone.payment_id, "9,900원", "결제 완료"],
-        "돌아가기",
-      );
-      await page.getByLabel("접수 시각 (한국 시간)").fill("2025-12-01T13:01");
-      await page.getByLabel("환불 근거").fill("가상 포트원 접수");
-      await showReview(
         "부분 환불 준비",
-        [state.portone.payment_id, "가상 포트원 접수"],
-        "돌아가기",
-      );
-      state.portone.saju_chat_passes.payment_status = "refund_pending";
-      state.refunds.push({
-        id: randomUUID(),
-        order_id: state.portone.id,
-        received_at: dueAt,
-        eligibility_basis: "가상 포트원 접수",
-        expected_amount: 7920,
-        questions_to_revoke: 8,
-        refund_kind: "partial",
-        voided_at: null,
-        applied_at: null,
-      });
-      await open(`${list}?order=${state.portone.id}`);
-      await showReview(
         "부분 환불 반영",
-        [state.portone.payment_id, "7,920원", "결제 완료", "환불 처리 중"],
-        "돌아가기",
-      );
-      await button("부분 환불 반영").click();
-      await page.keyboard.press("Escape");
-      await page.getByRole("dialog").waitFor({ state: "hidden" });
-      assert.equal(
-        await button("부분 환불 반영").evaluate(
-          (element) => document.activeElement === element,
-        ),
-        true,
-      );
+      ]) {
+        assert.equal(await button(name).count(), 0);
+      }
       await checkLayout();
       await context.close();
       console.log(
-        `Chrome ${width}px · 글자 ${scale}% · 입금 발급, 전액·부분 송금 환불, 포트원 대조 확인`,
+        `Chrome ${width}px · 글자 ${scale}% · 입금 발급, 전액·부분 송금 환불, 포트원 테스트 안내`,
       );
     }
   }

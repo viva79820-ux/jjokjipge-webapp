@@ -116,6 +116,12 @@ const harness = {
   reopenResult: null,
   checkoutRequests: [],
   paymentWindows: [],
+  kcpMethod: null,
+  kcpOrders: [],
+  kcpCheckouts: [],
+  formPosts: [],
+  kcpOrderResult: { ok: false, error: "order_failed" },
+  kcpCheckoutResult: { ok: false, message: "카드 결제창을 열지 못했어요." },
 };
 
 const actions = {
@@ -147,12 +153,18 @@ const { ChatRoomClient } = load(
         harness.checkoutRequests.push(key);
         return { ok: true, paymentId: `mock-${key}`, amount: 9876 };
       },
+      async createSajuChatKcpPassOrder(key) {
+        harness.kcpOrders.push(key);
+        return harness.kcpOrderResult;
+      },
     },
-    "@/lib/payments/portone-client": {
-      requestSajuChatPassPayment(input) {
-        return new Promise((respond) => {
-          harness.paymentWindows.push({ input, respond });
-        });
+    "@/lib/ai-saju/chat/kcp-checkout-actions": {
+      async getSajuChatKcpCheckoutMethod() {
+        return harness.kcpMethod;
+      },
+      async startSajuChatKcpCheckout(input) {
+        harness.kcpCheckouts.push(input);
+        return harness.kcpCheckoutResult;
       },
     },
   },
@@ -331,6 +343,15 @@ function resetHarness() {
   harness.sendError = null;
   harness.checkoutRequests.length = 0;
   harness.paymentWindows.length = 0;
+  harness.kcpMethod = null;
+  harness.kcpOrders.length = 0;
+  harness.kcpCheckouts.length = 0;
+  harness.formPosts.length = 0;
+  harness.kcpOrderResult = { ok: false, error: "order_failed" };
+  harness.kcpCheckoutResult = {
+    ok: false,
+    message: "카드 결제창을 열지 못했어요.",
+  };
   harness.sendGate = null;
   harness.startGate = null;
   harness.sendResult = { ok: false, error: "invalid" };
@@ -338,8 +359,9 @@ function resetHarness() {
   harness.reopenResult = null;
 }
 
-async function mount(initial, paymentMethod) {
+async function mount(initial, paymentMethod, prepare) {
   resetHarness();
+  prepare?.();
   const document = installClassDom();
   const scrolls = [];
   const createElement = document.createElement.bind(document);
@@ -348,6 +370,30 @@ async function mount(initial, paymentMethod) {
     element.scrollIntoView = (options) => {
       scrolls.push(options || null);
     };
+    element.remove = () => {
+      element.parentNode?.removeChild(element);
+    };
+    if (String(tag).toLowerCase() === "dialog") {
+      element.showModal = () => {
+        element.open = true;
+      };
+      element.close = () => {
+        element.open = false;
+      };
+    }
+    if (String(tag).toLowerCase() === "form") {
+      element.submit = () => {
+        harness.formPosts.push({
+          action: element.action,
+          method: element.method,
+          fields: Object.fromEntries(
+            (element.childNodes || [])
+              .filter((node) => node.tagName === "INPUT")
+              .map((node) => [node.name, node.value]),
+          ),
+        });
+      };
+    }
     return element;
   };
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -582,14 +628,8 @@ test("방을 다시 열어도 작성한 질문은 남고 새로 눌러야 전송
   await view.unmount();
 });
 
-test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는 ID로 복귀한다", async () => {
+test("옛 포트원 상담권 버튼은 결제창을 열지 않는다", async () => {
   const view = await mount(room({ state: "free_used" }), "portone_test");
-  const navigations = [];
-  const originalLocation = window.location;
-  window.location = {
-    origin: "https://example.test",
-    assign: (url) => navigations.push(url.toString()),
-  };
   try {
     const buttons = [];
     walk(view.container, (node) => {
@@ -601,52 +641,12 @@ test("상담권 결제 취소 후 같은 주문으로 다시 열고 일치하는
       }
     });
     assert.equal(buttons.length, 2);
-    await view.act(async () => {
-      for (const button of buttons) {
-        button.dispatchEvent({ type: "click", bubbles: true });
-      }
-    });
-    assert.equal(harness.checkoutRequests.length, 1);
-    assert.equal(harness.paymentWindows.length, 1);
-    assert.ok(buttons.every((button) => button.disabled));
-
-    const [first] = harness.paymentWindows;
-    const redirectUrl =
-      "https://example.test/ai-saju/chat/pay/return?character=mago";
-    assert.deepEqual(first.input, {
-      paymentId: `mock-${harness.checkoutRequests[0]}`,
-      orderName: "AI 사주 대화 상담권",
-      amount: 9876,
-      redirectUrl,
-    });
-    await view.act(async () =>
-      first.respond({ ok: false, reason: "cancelled" }),
-    );
-    assert.match(view.text(), /결제를 취소했어요/);
-    assert.ok(buttons.every((button) => !button.disabled));
-
-    await view.click(buttons[1]);
-    const second = harness.paymentWindows[1];
-    assert.deepEqual(second.input, first.input);
-    assert.equal(harness.checkoutRequests[1], harness.checkoutRequests[0]);
-    await view.act(async () =>
-      second.respond({ ok: true, paymentId: "other" }),
-    );
-    assert.deepEqual(navigations, []);
-    assert.match(view.text(), /결제 정보를 확인하지 못했어요/);
-
     await view.click(buttons[0]);
-    await view.act(async () =>
-      harness.paymentWindows[2].respond({
-        ok: true,
-        paymentId: first.input.paymentId,
-      }),
-    );
-    assert.deepEqual(navigations, [
-      `${redirectUrl}&paymentId=${first.input.paymentId}`,
-    ]);
+    assert.equal(harness.checkoutRequests.length, 0);
+    assert.equal(harness.paymentWindows.length, 0);
+    assert.match(view.text(), /카드 결제는 이 화면에서 열 수 없어요/);
+    assert.ok(buttons.every((button) => !button.disabled));
   } finally {
-    window.location = originalLocation;
     await view.unmount();
   }
 });
@@ -852,4 +852,72 @@ test("사주 등록이 되면 방을 바꾸고 실패 문구를 보여 준다", 
   await failed.submitControl(failed.buttonText("이 사주로 대화하기"));
   assert.match(failed.text(), /지금은 대화를 쓸 수 없어요/);
   await failed.unmount();
+});
+
+test("KCP가 없으면 상담권 버튼은 무통장 주문만 연다", async () => {
+  const view = await mount(room({ state: "free_used" }));
+  await view.click(view.buttonText("상담권 9,900원"));
+  assert.match(view.text(), /상담권 무통장입금 주문/);
+  assert.equal(view.text().includes("카드 결제"), false);
+  assert.deepEqual(harness.kcpOrders, []);
+  await view.unmount();
+});
+
+test("KCP 상담권은 카드 결제창으로만 보내고 무통장 주문 창을 같이 열지 않는다", async () => {
+  const orderId = "10000000-0000-4000-8000-000000000009";
+  const orderNo = `c${orderId.replaceAll("-", "")}`;
+  const view = await mount(room({ state: "free_used" }), undefined, () => {
+    harness.kcpMethod = "kcp_test";
+    harness.kcpOrderResult = {
+      ok: true,
+      orderId,
+      orderNo,
+      amount: 9900,
+      productName: "AI 사주 대화 상담권",
+    };
+    harness.kcpCheckoutResult = {
+      ok: true,
+      payUrl: "https://test-brpay.kcp.co.kr/mock",
+      fields: {
+        approval_key: "fixture-approval",
+        ordr_idxx: orderNo,
+        shop_user_id: "member",
+      },
+    };
+  });
+  window.matchMedia = () => ({
+    matches: false,
+    media: "",
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+  });
+  try {
+    await view.click(view.buttonText("상담권 9,900원"));
+    assert.match(view.text(), /상담권 결제/);
+    assert.match(view.text(), /카드 결제/);
+    assert.match(view.text(), /무통장입금/);
+    assert.match(view.text(), /테스트 결제 · 실제 청구 없음/);
+    assert.equal(view.text().includes("상담권 무통장입금 주문"), false);
+
+    await view.click(view.buttonText("카드 결제"));
+    assert.equal(harness.kcpOrders.length, 1);
+    assert.deepEqual(harness.kcpCheckouts, [{ orderId, device: "mobile" }]);
+    assert.equal(view.text().includes("상담권 무통장입금 주문"), false);
+    assert.equal(view.text().includes("무통장입금"), false);
+    assert.deepEqual(harness.formPosts, [
+      {
+        action: "https://test-brpay.kcp.co.kr/mock",
+        method: "POST",
+        fields: {
+          approval_key: "fixture-approval",
+          ordr_idxx: orderNo,
+          shop_user_id: "member",
+        },
+      },
+    ]);
+  } finally {
+    await view.unmount();
+  }
 });

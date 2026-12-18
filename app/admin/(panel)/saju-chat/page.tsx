@@ -9,6 +9,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatTime } from "@/lib/admin/reservation-rules";
 import {
+  isSajuKcpPaymentMethod,
+  sajuPaymentMethodLabels,
+} from "@/lib/admin/saju-order-rules";
+import {
   canReflectSajuChatFullRefund,
   getSajuChatOrder,
   getSajuChatPassList,
@@ -191,31 +195,34 @@ function OrderLookup({
   const order = result?.status === "found" ? result.order : null;
   const partialRefund =
     result?.status === "found" ? result.partialRefund : null;
-  const portoneFacts: [string, string][] =
-    order?.payment_method === "portone_test"
+  const legacyPortoneTest = order?.payment_method === "portone_test";
+  const cardRefund = Boolean(
+    order && isSajuKcpPaymentMethod(order.payment_method),
+  );
+  const passStatus = order?.saju_chat_passes
+    ? ([
+        [
+          "상담권 상태",
+          sajuChatPaymentStatusLabel(order.saju_chat_passes.payment_status),
+        ],
+      ] as [string, string][])
+    : [];
+  const cardFacts: [string, string][] =
+    order && isSajuKcpPaymentMethod(order.payment_method)
       ? [
-          ["포트원 결제 ID", order.payment_id ?? "기록 없음"],
+          ["상점 주문번호", order.payment_id ?? "기록 없음"],
+          ["KCP 거래번호", order.kcp_tno ?? "기록 없음"],
           ["결제 금액", orderAmount(order)],
           ["결제 상태", sajuChatPaymentStatusLabel(order.payment_status)],
-          ...(order.saju_chat_passes
-            ? [
-                [
-                  "상담권 상태",
-                  sajuChatPaymentStatusLabel(
-                    order.saju_chat_passes.payment_status,
-                  ),
-                ] as [string, string],
-              ]
-            : []),
+          ...passStatus,
         ]
       : [];
   const hasActions = Boolean(
     (order?.payment_method === "bank_transfer" &&
       (order.payment_status === "pending" || partialRefund)) ||
-    (order?.payment_method === "portone_test" && partialRefund) ||
+    (cardRefund && partialRefund) ||
     (order && canReflectSajuChatFullRefund(order)) ||
-    (order?.payment_method === "portone_test" &&
-      order.payment_status === "refunded"),
+    (cardRefund && order?.payment_status === "refunded"),
   );
   return (
     <section className="min-w-0 space-y-3">
@@ -232,7 +239,7 @@ function OrderLookup({
           <input type="hidden" name="page" value={filters.page} />
         )}
         <label className="min-w-0 flex-1 space-y-1 text-sm desk:text-caption desk:font-bold">
-          주문 UUID 또는 포트원 결제 ID
+          주문 UUID, 상점 주문번호 또는 KCP 거래번호
           <input
             name="order"
             defaultValue={query}
@@ -248,7 +255,7 @@ function OrderLookup({
       </form>
       {result?.status === "invalid" && (
         <p role="alert" className="text-sm text-error">
-          주문 UUID 또는 포트원 결제 ID 전체를 입력해 주세요.
+          주문 UUID, 상점 주문번호 또는 KCP 거래번호 전체를 입력해 주세요.
         </p>
       )}
       {result?.status === "not_found" && (
@@ -271,6 +278,11 @@ function OrderLookup({
             }
           >
             <OrderDetails order={order} />
+            {legacyPortoneTest && (
+              <p className="mt-3 text-sm text-muted">
+                포트원 테스트 결제 · 실제 청구 없음 · 환불할 금액 없음
+              </p>
+            )}
           </div>
           {hasActions && (
             <div
@@ -289,27 +301,28 @@ function OrderLookup({
                   details={partialRefund}
                 />
               )}
-              {order.payment_method === "portone_test" && partialRefund && (
+              {cardRefund && partialRefund && (
                 <SajuChatPartialRefundForm
                   key={`partial-${order.id}`}
                   orderId={order.id}
                   details={partialRefund}
-                  facts={portoneFacts}
+                  facts={cardFacts}
+                  paymentMethod={order.payment_method}
                 />
               )}
               {order && canReflectSajuChatFullRefund(order) && (
                 <SajuChatRefundForm
                   key={order.id}
                   orderId={order.id}
-                  facts={portoneFacts}
+                  facts={cardFacts}
+                  paymentMethod={order.payment_method}
                 />
               )}
-              {order.payment_method === "portone_test" &&
-                order.payment_status === "refunded" && (
-                  <p role="status" className="text-sm text-brand">
-                    전액 환불을 반영했습니다.
-                  </p>
-                )}
+              {cardRefund && order.payment_status === "refunded" && (
+                <p role="status" className="text-sm text-brand">
+                  전액 환불을 반영했습니다.
+                </p>
+              )}
             </div>
           )}
         </div>
@@ -319,6 +332,11 @@ function OrderLookup({
 }
 
 type ChatOrder = Extract<SajuChatOrderLookup, { status: "found" }>["order"];
+
+function paymentMethodLabel(method: ChatOrder["payment_method"]) {
+  if (method === "bank_transfer") return "무통장입금";
+  return sajuPaymentMethodLabels[method];
+}
 
 function orderAmount(order: ChatOrder) {
   return order.currency === "KRW"
@@ -331,15 +349,18 @@ function OrderDetails({ order }: { order: ChatOrder }) {
   return (
     <dl className="grid min-w-0 gap-2 rounded-card border border-border bg-surface p-3 text-sm @3xl/app:p-4">
       <Fact label="주문 UUID">{order.id}</Fact>
-      <Fact label="결제 방법">
-        {order.payment_method === "bank_transfer" ? "무통장입금" : "포트원"}
-      </Fact>
+      <Fact label="결제 방법">{paymentMethodLabel(order.payment_method)}</Fact>
       {order.payment_method === "bank_transfer" ? (
         <>
           <Fact label="입금자명">{order.depositor_name}</Fact>
           <Fact label="입금 기한 (한국 시간)">
             {formatTime(order.deposit_due_at)}
           </Fact>
+        </>
+      ) : isSajuKcpPaymentMethod(order.payment_method) ? (
+        <>
+          <Fact label="상점 주문번호">{order.payment_id}</Fact>
+          <Fact label="KCP 거래번호">{order.kcp_tno ?? "기록 없음"}</Fact>
         </>
       ) : (
         <Fact label="포트원 결제 ID">{order.payment_id}</Fact>

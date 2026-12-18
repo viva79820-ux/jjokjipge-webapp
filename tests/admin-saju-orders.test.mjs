@@ -484,6 +484,11 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴에 /admin/sa
   assert.equal(controls.includes("결과지 생성"), false);
   assert.equal(controls.includes("재생성"), false);
   assert.match(controls, /실제 환불은 이 화면에서 하지 않습니다/);
+  assert.match(
+    controls,
+    /포트원 테스트 결제 · 실제 청구 없음 · 환불할 금액 없음/,
+  );
+  assert.match(controls, /paymentStatus === "paid" && !legacyPortoneTest/);
   const menu = read("components/admin/menu-tabs.tsx");
   assert.equal(menu.includes("/admin/saju-orders"), true);
   const hrefs = [...menu.matchAll(/\["[^"]+", "(\/admin[^"]*)"\]/g)].map(

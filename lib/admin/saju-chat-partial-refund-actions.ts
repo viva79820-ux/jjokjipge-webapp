@@ -1,11 +1,7 @@
 "use server";
 
-import {
-  PaymentClient,
-  type Payment,
-  type PaymentCancellation,
-} from "@portone/server-sdk/payment";
 import { revalidatePath } from "next/cache";
+import { cancelKcpPayment } from "@/lib/payments/kcp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "./auth";
 import { readSajuChatRefundReceivedAt } from "./saju-chat-refund-input";
@@ -16,9 +12,8 @@ export type SajuChatPartialRefundState = { success: boolean; message: string };
 const adminRequired = "관리자 권한이 필요합니다.";
 const invalidState = "부분 환불 상태가 바뀌었습니다. 주문을 다시 열어 주세요.";
 const dbError = "부분 환불을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
-// 현재 취소 모듈은 부분취소 고유번호를 반환하지 않아 취소 결과를 기록할 수 없다.
-const kcpUnavailable =
-  "아직 KCP 부분 취소 영수증을 기록할 수 없어 부분 환불을 진행할 수 없습니다.";
+const kcpNeedsReview =
+  "KCP 부분 환불이 처리 중이거나 반영 여부를 확인해야 합니다. 다시 취소하지 말고 KCP 거래 내역을 확인해 주세요.";
 
 function failure(message: string): SajuChatPartialRefundState {
   return { success: false, message };
@@ -74,9 +69,11 @@ export async function prepareSajuChatPartialRefund(
       .eq("id", orderId)
       .maybeSingle();
     if (orderError) return failure(dbError);
-    if (isSajuKcpPaymentMethod(order?.payment_method))
-      return failure(kcpUnavailable);
-    if (order?.payment_method !== "portone_test") return failure(invalidState);
+    if (
+      order?.payment_method !== "portone_test" &&
+      !isSajuKcpPaymentMethod(order?.payment_method)
+    )
+      return failure(invalidState);
     let receivedAt: string | null;
     let basis: string;
     if (refundId) {
@@ -132,83 +129,113 @@ export async function prepareSajuChatPartialRefund(
 
 type RefundOrder = {
   payment_id: string;
+  kcp_tno: string | null;
   payment_method: string;
+  payment_status: string;
   amount: number;
   currency: string;
+  saju_chat_passes: {
+    payment_id: string | null;
+    payment_status: string;
+    amount: number;
+  } | null;
 };
 
-type VerifiedCancellation = {
-  cancellationId: string;
-  amount: number;
-  total: number;
-};
+type AdminDb = ReturnType<typeof createAdminClient>;
 
-function verifyCancellation(
-  payment: Payment,
+function claimKcpRefund(db: AdminDb, refundId: string, adminId: string) {
+  // 상담권 주문마다 활성 환불은 하나다. 기존 반영 담당자 칸으로 분산 요청을 선점한다.
+  return db
+    .from("saju_chat_partial_refunds")
+    .update({ applied_by: adminId })
+    .eq("id", refundId)
+    .eq("refund_kind", "partial")
+    .is("applied_at", null)
+    .is("voided_at", null)
+    .is("applied_by", null)
+    .select("id")
+    .maybeSingle();
+}
+
+function releaseKcpRefund(db: AdminDb, refundId: string, adminId: string) {
+  return db
+    .from("saju_chat_partial_refunds")
+    .update({ applied_by: null })
+    .eq("id", refundId)
+    .eq("applied_by", adminId)
+    .is("applied_at", null);
+}
+
+async function applyKcpPartialRefund(
+  db: AdminDb,
   order: RefundOrder,
+  refundId: string,
   expectedAmount: number,
-): VerifiedCancellation | SajuChatPartialRefundState {
+  adminId: string,
+): Promise<SajuChatPartialRefundState> {
+  const { kcp_tno: tno, saju_chat_passes: pass } = order;
   if (
-    !payment ||
-    typeof payment !== "object" ||
-    !("id" in payment) ||
-    payment.id !== order.payment_id
+    !tno ||
+    order.payment_status !== "paid" ||
+    pass?.payment_status !== "refund_pending" ||
+    pass.payment_id !== order.payment_id ||
+    pass.amount !== order.amount
   )
-    return failure("포트원 결제 ID가 주문과 다릅니다.");
-  if (payment.status !== "PARTIAL_CANCELLED")
-    return failure("포트원 결제 상태가 부분 취소 완료가 아닙니다.");
-  if (payment.currency !== "KRW")
-    return failure("포트원 결제 통화가 원화(KRW)가 아닙니다.");
-  if (payment.amount?.total !== order.amount)
-    return failure("포트원 원결제액이 주문 금액과 다릅니다.");
+    return failure(invalidState);
+  if (order.payment_method !== `kcp_${process.env.KCP_ENV}`)
+    return failure("주문의 KCP 결제 환경과 서버 설정이 다릅니다.");
 
-  // 포트원 취소 내역의 배열 순서에 의존하지 않고 마지막 요청을 찾는다.
-  const entries = payment.cancellations;
-  if (!Array.isArray(entries) || !entries.length) {
-    return failure("포트원 취소 내역을 찾을 수 없습니다.");
-  }
-  let last: PaymentCancellation | null = null;
-  let lastTime = -Infinity;
-  for (const entry of entries) {
-    const time =
-      entry &&
-      typeof entry === "object" &&
-      "requestedAt" in entry &&
-      typeof entry.requestedAt === "string"
-        ? Date.parse(entry.requestedAt)
-        : Number.NaN;
-    if (!Number.isFinite(time))
-      return failure("포트원 취소 요청 시각을 확인할 수 없습니다.");
-    if (time < lastTime) continue;
-    last = time === lastTime ? null : entry;
-    lastTime = time;
-  }
+  const claim = await claimKcpRefund(db, refundId, adminId);
+  if (claim.error) return failure(dbError);
+  if (!claim.data) return failure(kcpNeedsReview);
 
-  if (
-    last?.status !== "SUCCEEDED" ||
-    typeof last.id !== "string" ||
-    !last.id.trim()
-  ) {
-    return failure(
-      "마지막 포트원 취소 건이 성공했는지와 취소 ID를 확인해 주세요.",
-    );
+  try {
+    const cancellation = await cancelKcpPayment({
+      tno,
+      reason: "AI 사주 상담권 부분 환불",
+      partial: { amount: expectedAmount, remainingAmount: order.amount },
+    });
+    if (!cancellation.ok) {
+      // 연결·응답 오류는 실제 취소 여부가 불명확하므로 선점을 해제하지 않는다.
+      if (!/^(?:[A-Z0-9]{4}|config|invalid_input)$/.test(cancellation.code))
+        return failure(kcpNeedsReview);
+      const { error } = await releaseKcpRefund(db, refundId, adminId);
+      return failure(
+        error ? kcpNeedsReview : "KCP 부분 취소가 거절되었습니다.",
+      );
+    }
+
+    const { cancelSeq, canceledAmount, remainingAmount } = cancellation;
+    // 문서상 초 단위 취소 시각은 고유하지 않다. 고유번호가 없으면 재취소하지 않는다.
+    if (
+      !cancelSeq ||
+      cancellation.tno !== tno ||
+      canceledAmount !== expectedAmount ||
+      remainingAmount !== order.amount - expectedAmount
+    )
+      return failure(kcpNeedsReview);
+
+    // 증빙과 반영 시각은 DB 제약에 따라 이 RPC에서 함께 저장한다.
+    const { error } = await db.rpc("apply_saju_chat_partial_refund", {
+      p_refund_id: refundId,
+      p_payment_id: order.payment_id,
+      p_cancellation_id: cancelSeq,
+      p_cancelled_amount: canceledAmount,
+      p_cancelled_total: order.amount - remainingAmount,
+    });
+    if (error) return failure(kcpNeedsReview);
+  } catch {
+    return failure(kcpNeedsReview);
   }
-  if (last.totalAmount !== expectedAmount)
-    return failure("마지막 포트원 취소 금액이 확정 금액과 다릅니다.");
-  if (payment.amount.cancelled !== expectedAmount)
-    return failure("포트원 누적 취소액이 확정 금액과 다릅니다.");
-  return {
-    cancellationId: last.id,
-    amount: last.totalAmount,
-    total: payment.amount.cancelled,
-  };
+  return success("부분 환불을 반영했습니다.");
 }
 
 export async function applySajuChatPartialRefund(
   _previous: SajuChatPartialRefundState,
   formData: FormData,
 ): Promise<SajuChatPartialRefundState> {
-  if (!(await requireAdmin())) return failure(adminRequired);
+  const admin = await requireAdmin();
+  if (!admin) return failure(adminRequired);
 
   const refundId = formData.get("refundId");
   if (typeof refundId !== "string" || !isSajuOrderId(refundId))
@@ -235,15 +262,16 @@ export async function applySajuChatPartialRefund(
       return failure("부분 환불 금액을 먼저 확정해 주세요.");
     const { data: order, error: orderError } = await db
       .from("saju_chat_orders")
-      .select("payment_id,payment_method,amount,currency")
+      .select(
+        "payment_id,kcp_tno,payment_method,payment_status,amount,currency,saju_chat_passes(payment_id,payment_status,amount)",
+      )
       .eq("id", refund.order_id)
       .maybeSingle<RefundOrder>();
     if (orderError) return failure(dbError);
-    if (isSajuKcpPaymentMethod(order?.payment_method))
-      return failure(kcpUnavailable);
     if (
       !order?.payment_id ||
-      order.payment_method !== "portone_test" ||
+      (order.payment_method !== "portone_test" &&
+        !isSajuKcpPaymentMethod(order.payment_method)) ||
       order.currency !== "KRW" ||
       !Number.isSafeInteger(order.amount) ||
       !Number.isSafeInteger(expectedAmount) ||
@@ -253,41 +281,29 @@ export async function applySajuChatPartialRefund(
       return failure("저장된 주문 정보 또는 확정 금액을 확인해 주세요.");
     }
 
-    let payment: Payment;
-    try {
-      const secret = process.env.PORTONE_API_SECRET?.trim();
-      if (!secret) return failure("포트원 결제 조회 설정을 확인해 주세요.");
-      payment = await PaymentClient({ secret }).getPayment({
-        paymentId: order.payment_id,
-      });
-    } catch {
-      return failure(
-        "포트원 결제를 조회하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+    if (isSajuKcpPaymentMethod(order.payment_method))
+      return await applyKcpPartialRefund(
+        db,
+        order,
+        refundId,
+        expectedAmount,
+        admin.userId,
       );
-    }
-    const verified = verifyCancellation(payment, order, expectedAmount);
-    if ("message" in verified) return verified;
 
-    const { error } = await db.rpc("apply_saju_chat_partial_refund", {
-      p_refund_id: refundId,
-      p_payment_id: order.payment_id,
-      p_cancellation_id: verified.cancellationId,
-      p_cancelled_amount: verified.amount,
-      p_cancelled_total: verified.total,
-    });
-    if (error) return refundError(error);
+    return failure(
+      "옛 포트원 주문은 결제사에 다시 조회하지 않고 부분 환불을 반영하지 않습니다.",
+    );
   } catch {
     return failure(dbError);
   }
-
-  return success("부분 환불을 반영했습니다.");
 }
 
 export async function voidSajuChatPartialRefund(
   _previous: SajuChatPartialRefundState,
   formData: FormData,
 ): Promise<SajuChatPartialRefundState> {
-  if (!(await requireAdmin())) return failure(adminRequired);
+  const admin = await requireAdmin();
+  if (!admin) return failure(adminRequired);
 
   const refundId = formData.get("refundId");
   if (typeof refundId !== "string" || !isSajuOrderId(refundId))
@@ -313,9 +329,23 @@ export async function voidSajuChatPartialRefund(
         "금액이 확정된 무통장 환불입니다. 주문을 다시 열어 주세요.",
       );
 
+    const isKcp = isSajuKcpPaymentMethod(
+      refund.saju_chat_orders.payment_method,
+    );
+    if (isKcp) {
+      const claim = await claimKcpRefund(db, refundId, admin.userId);
+      if (claim.error) return failure(dbError);
+      if (!claim.data) return failure(kcpNeedsReview);
+    }
+
     const { error } = await db.rpc("void_saju_chat_partial_refund", {
       p_refund_id: refundId,
     });
+    if (isKcp) {
+      if (error && !error.code) return failure(kcpNeedsReview);
+      const released = await releaseKcpRefund(db, refundId, admin.userId);
+      if (released.error) return failure(kcpNeedsReview);
+    }
     if (error) return refundError(error);
   } catch {
     return failure(dbError);
