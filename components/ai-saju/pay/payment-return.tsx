@@ -2,11 +2,10 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { finalizeSajuPayment } from "@/lib/ai-saju/report-actions";
-import { parseSajuPaymentRedirect } from "@/lib/payments/portone-client";
+import { useSearchParams } from "next/navigation";
+import { readSajuKcpPaidMethod } from "@/lib/ai-saju/kcp-checkout-actions";
 import { Button } from "@/components/ui/button";
-import { orderIdFromPaymentId } from "./payment-id";
+import { readKcpPaymentReturn } from "./payment-id";
 import { PaymentWaiting } from "./payment-waiting";
 
 const focus =
@@ -27,84 +26,87 @@ function PayNotice({
   );
 }
 
-export function PaymentReturn() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const redirectResult = parseSajuPaymentRedirect(params);
-  const orderId = orderIdFromPaymentId(redirectResult.paymentId);
-  const [message, setMessage] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+function PaidReturn({ orderId }: { orderId: string }) {
+  const [paymentMethod, setPaymentMethod] =
+    useState<Awaited<ReturnType<typeof readSajuKcpPaidMethod>>>();
 
   useEffect(() => {
-    if (!orderId || !redirectResult.ok) return;
     let active = true;
-    void finalizeSajuPayment(orderId).then((result) => {
-      if (!active) return;
-      if (result.ok) {
-        router.replace(`/ai-saju/report/${orderId}`);
-        return;
-      }
-      setMessage(result.message);
-      setPending(false);
-    });
+    void readSajuKcpPaidMethod(orderId)
+      .then((method) => {
+        if (active) setPaymentMethod(method);
+      })
+      .catch(() => {
+        if (active) setPaymentMethod(null);
+      });
     return () => {
       active = false;
     };
-  }, [attempt, orderId, redirectResult.ok, router]);
+  }, [orderId]);
 
-  if (!orderId) {
+  if (paymentMethod === undefined) {
     return (
       <PayNotice title="결제">
-        <p role="alert" className="text-body">
-          결제 정보를 찾지 못했어요.
+        <p role="status" className="text-body">
+          결제를 확인하고 있어요.
         </p>
-        <Link
-          href="/ai-saju"
-          className={`inline-flex min-h-11 cursor-pointer items-center text-label font-bold text-brand ${focus}`}
-        >
-          AI 사주로 가기
-        </Link>
       </PayNotice>
     );
   }
+  if (!paymentMethod) {
+    return (
+      <PayNotice title="결제">
+        <p role="alert" className="text-body">
+          결제 완료를 확인하지 못했어요.
+        </p>
+        <Button href="/ai-saju/me" className="h-12 w-full">
+          내 정보에서 확인하기
+        </Button>
+      </PayNotice>
+    );
+  }
+  return (
+    <PaymentWaiting
+      paymentMethod={paymentMethod}
+      reportHref={`/ai-saju/report/${orderId}`}
+    />
+  );
+}
 
-  if (!redirectResult.ok) {
+export function PaymentReturn() {
+  const redirectResult = readKcpPaymentReturn(useSearchParams());
+  if (redirectResult.result === "paid") {
+    return (
+      <PaidReturn
+        key={redirectResult.orderId}
+        orderId={redirectResult.orderId}
+      />
+    );
+  }
+  if (redirectResult.result === "failed") {
     return (
       <PayNotice title="결제">
         <p role="alert" className="text-body">
           결제가 완료되지 않았어요.
         </p>
-        {redirectResult.message ? (
-          <p className="text-caption text-muted">{redirectResult.message}</p>
-        ) : null}
-        <Button href="/ai-saju" className="h-12 w-full">
-          처음부터 다시 하기
+        <p className="text-caption text-muted">{redirectResult.message}</p>
+        <Button href="/ai-saju/me" className="h-12 w-full">
+          내 정보에서 확인하기
         </Button>
       </PayNotice>
     );
   }
-
   return (
-    <PaymentWaiting>
-      {message ? (
-        <div className="mt-4 flex flex-col gap-3">
-          <p role="alert" className="text-caption text-error">
-            {message}
-          </p>
-          <Button
-            type="button"
-            onClick={() => {
-              setPending(true);
-              setAttempt((current) => current + 1);
-            }}
-            disabled={pending}
-            className="h-12 w-full disabled:opacity-60"
-          >
-            다시 확인하기
-          </Button>
-        </div>
-      ) : null}
-    </PaymentWaiting>
+    <PayNotice title="결제">
+      <p role="alert" className="text-body">
+        결제 정보를 찾지 못했어요.
+      </p>
+      <Link
+        href="/ai-saju"
+        className={`inline-flex min-h-11 cursor-pointer items-center text-label font-bold text-brand ${focus}`}
+      >
+        AI 사주로 가기
+      </Link>
+    </PayNotice>
   );
 }

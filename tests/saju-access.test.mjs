@@ -557,9 +557,11 @@ test("조회에 성공하면 실패 기록을 지우고 열람 쿠키를 남긴�
       reportStatus: "ready",
       expiresAt: "2027-12-03T01:00:00.000Z",
     });
-    assert.equal(JSON.stringify(logged.result).includes("010"), false);
-    assert.equal(JSON.stringify(logged.result).includes("1990"), false);
-    assert.equal(JSON.stringify(logged.result).includes("갑자"), false);
+    // 조회 시각(밀리초)의 숫자를 주문 개인정보로 오인하지 않는다.
+    const serializedOrders = JSON.stringify(logged.result.orders);
+    assert.doesNotMatch(serializedOrders, /010-1234-5678|01012345678/);
+    assert.equal(serializedOrders.includes("1990"), false);
+    assert.equal(serializedOrders.includes("갑자"), false);
     assert.equal(JSON.stringify(logged.logged).includes("홍길동"), false);
     assert.equal(JSON.stringify(logged.logged).includes(jar.value), false);
     const orderCall = orderCalls()[0];
