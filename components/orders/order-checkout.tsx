@@ -18,6 +18,11 @@ import { ShopPolicyNotice } from "@/components/products/policy-notice";
 import { Button } from "@/components/ui/button";
 import { createOrder } from "@/lib/orders/actions";
 import {
+  createShopKcpOrder,
+  getShopKcpCheckoutMethod,
+  startShopKcpCheckout,
+} from "@/lib/orders/kcp-checkout";
+import {
   clearOrderDraft,
   orderDraftServerSnapshot,
   orderDraftSnapshot,
@@ -61,6 +66,60 @@ const sectionTitleClass =
 const deskCard =
   "desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6";
 
+function checkoutDevice(): "web" | "mobile" {
+  try {
+    return window.matchMedia("(hover: hover) and (pointer: fine)").matches
+      ? "web"
+      : "mobile";
+  } catch {
+    return "mobile";
+  }
+}
+
+function submitKcpPayment(payUrl: string, fields: Record<string, string>) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = payUrl;
+  form.hidden = true;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  // 등록된 PayUrl을 바꾸지 않고 같은 탭으로 보낸다.
+  // 제출 직후 폼을 지우면 브라우저가 POST를 취소한다.
+  document.body.append(form);
+  form.submit();
+}
+
+function orderActionError(error: unknown): OrderState | null {
+  const stale = unrecognizedOrderState(error);
+  if (stale) return stale;
+  if (unstable_isUnrecognizedActionError(error))
+    return { message: staleOrderMessage };
+  return null;
+}
+
+async function submitCardOrder(formData: FormData): Promise<OrderState> {
+  try {
+    const created = await createShopKcpOrder(formData);
+    if (!created.ok) return { message: created.error };
+    const checkout = await startShopKcpCheckout({
+      orderId: created.orderId,
+      device: checkoutDevice(),
+    });
+    if (!checkout.ok) return { message: checkout.message };
+    submitKcpPayment(checkout.payUrl, checkout.fields);
+    return {};
+  } catch (error) {
+    const known = orderActionError(error);
+    if (known) return known;
+    throw error;
+  }
+}
+
 async function submitOrder(
   previous: OrderState,
   formData: FormData,
@@ -75,13 +134,13 @@ async function submitOrder(
         message: orderInputMessage,
       };
   }
+  if (formData.get("paymentChoice") === "card")
+    return submitCardOrder(formData);
   try {
     return await createOrder(previous, formData);
   } catch (error) {
-    const stale = unrecognizedOrderState(error);
-    if (stale) return stale;
-    if (unstable_isUnrecognizedActionError(error))
-      return { message: staleOrderMessage };
+    const known = orderActionError(error);
+    if (known) return known;
     throw error;
   }
 }
@@ -406,6 +465,56 @@ function OrderConsultFields({
   );
 }
 
+function BankPaymentNote({ requiresShipping }: { requiresShipping: boolean }) {
+  return (
+    <div className="rounded-card border border-brand bg-brand-soft p-3 @3xl/app:p-4 desk:border-2! desk:px-4! desk:py-3.5!">
+      <p className="text-label font-bold text-brand-deep">무통장입금</p>
+      <p className="mt-1 text-caption text-muted">
+        주문 접수 후 안내되는 계좌로 입금해 주세요.
+      </p>
+      {!requiresShipping && (
+        <p className="mt-1 text-caption text-muted">
+          입금이 확인된 날부터 2영업일 안에 주문하신 휴대폰 번호로 결과를 보내
+          드려요.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PaymentChoice({
+  payingByCard,
+  onChange,
+}: {
+  payingByCard: boolean;
+  onChange: (card: boolean) => void;
+}) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-2">
+      <legend className="sr-only">결제 수단</legend>
+      {[
+        ["bank", "무통장입금"],
+        ["card", "카드 결제"],
+      ].map(([value, label]) => (
+        <label
+          key={value}
+          className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-border bg-surface px-2 text-label has-checked:border-brand has-checked:bg-brand-soft has-checked:font-bold has-checked:text-brand-deep"
+        >
+          <input
+            type="radio"
+            name="paymentChoice"
+            value={value}
+            checked={(value === "card") === payingByCard}
+            onChange={() => onChange(value === "card")}
+            className="accent-brand"
+          />
+          {label}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
 function OrderSummary({
   viewed,
 }: {
@@ -486,6 +595,22 @@ export function OrderCheckout() {
   const formRef = useRef<HTMLFormElement>(null);
   const [privacyConsent, setPrivacyConsent] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [cardMethod, setCardMethod] = useState<"kcp_test" | "kcp_live" | null>(
+    null,
+  );
+  const [payingByCard, setPayingByCard] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void getShopKcpCheckoutMethod()
+      .then((method) => {
+        if (active && method) setCardMethod(method);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function commitDraft(patch: Partial<OrderDraft>) {
     publishOrderDraft({ ...draft, ...patch });
@@ -630,8 +755,12 @@ export function OrderCheckout() {
           <h1 className={pageTitleClass}>주문서</h1>
           <p className="text-body text-muted">
             {requiresShipping
-              ? "배송지와 연락처를 확인한 뒤 무통장입금으로 주문해 주세요."
-              : "연락처와 상담 정보를 확인한 뒤 무통장입금으로 주문해 주세요."}
+              ? payingByCard
+                ? "배송지와 연락처를 확인한 뒤 카드로 결제해 주세요."
+                : "배송지와 연락처를 확인한 뒤 무통장입금으로 주문해 주세요."
+              : payingByCard
+                ? "연락처와 상담 정보를 확인한 뒤 카드로 결제해 주세요."
+                : "연락처와 상담 정보를 확인한 뒤 무통장입금으로 주문해 주세요."}
           </p>
         </div>
       </header>
@@ -825,20 +954,26 @@ export function OrderCheckout() {
               <h2 id="order-payment-title" className={sectionTitleClass}>
                 결제 방법
               </h2>
-              <div className="rounded-card border border-brand bg-brand-soft p-3 @3xl/app:p-4 desk:border-2! desk:px-4! desk:py-3.5!">
-                <p className="text-label font-bold text-brand-deep">
-                  무통장입금
-                </p>
-                <p className="mt-1 text-caption text-muted">
-                  주문 접수 후 안내되는 계좌로 입금해 주세요.
-                </p>
-                {!requiresShipping && (
-                  <p className="mt-1 text-caption text-muted">
-                    입금이 확인된 날부터 2영업일 안에 주문하신 휴대폰 번호로
-                    결과를 보내 드려요.
+              {cardMethod ? (
+                <PaymentChoice
+                  payingByCard={payingByCard}
+                  onChange={setPayingByCard}
+                />
+              ) : null}
+              {cardMethod && payingByCard ? (
+                <div className="rounded-card border border-brand bg-brand-soft p-3 @3xl/app:p-4 desk:border-2! desk:px-4! desk:py-3.5!">
+                  <p className="text-label font-bold text-brand-deep">
+                    {cardMethod === "kcp_test"
+                      ? "테스트 결제 · 실제 청구 없음"
+                      : "카드 결제"}
                   </p>
-                )}
-              </div>
+                  <p className="mt-1 text-caption text-muted">
+                    결제창에서 카드를 결제하면 주문이 확정돼요.
+                  </p>
+                </div>
+              ) : (
+                <BankPaymentNote requiresShipping={requiresShipping} />
+              )}
             </section>
 
             <div className="space-y-2">
@@ -916,7 +1051,13 @@ export function OrderCheckout() {
               disabled={pending}
               className="desk:h-13 desk:text-base"
             >
-              {pending ? "주문 접수 중..." : "무통장입금으로 주문하기"}
+              {payingByCard
+                ? pending
+                  ? "결제창 여는 중..."
+                  : "카드로 결제하기"
+                : pending
+                  ? "주문 접수 중..."
+                  : "무통장입금으로 주문하기"}
             </Button>
             <Button
               href="/shop/cart"
