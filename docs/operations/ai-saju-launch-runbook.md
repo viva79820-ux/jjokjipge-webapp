@@ -33,7 +33,7 @@
 | OpenAI 크레딧·지출 한도 | 사용자 | 실제 AI 품질 검수 전에 OpenAI 크레딧 잔액과 지출 한도를 확인한다. **확인 필요**. |
 | 서비스 월 한도 | 사용자 | Production의 `AI_MONTHLY_LIMIT_USD` 값을 확인한다. **확인 필요**. |
 | 공개 스위치 | 사용자, 5번 | `AI_SAJU_ENABLED`가 `1`이면 풀이와 내 정보가 열린다. 대화방과 질문 전송은 `AI_SAJU_ENABLED`와 `AI_SAJU_CHAT_ENABLED`가 모두 `1`이어야 열린다. Preview에서는 두 스위치를 켜고 재배포해 상담권 주문부터 발급·사용까지 확인한다. 스위치와 적용 배포는 **확인 필요**. |
-| 입금 기한·자동 취소 | 1번, 5번 | 주문 후 24시간이 입금 기한이다. 기한이 지나도 입금 대기 중이면 대표가 확인할 수 있다. 결과지·상담권 자동 취소는 입금 기한에서 3일이 지난 주문을 매시간 처리한다(`app/api/cron/expire-saju-orders`). 운영 배포의 예약 실행과 취소 대상 판정은 **확인 필요**. |
+| 입금 기한·자동 취소 | 1번, 5번 | 무통장 주문 후 24시간이 입금 기한이다. 기한이 지나도 입금 대기 중이면 대표가 확인할 수 있다. 결과지·상담권 무통장 자동 취소는 입금 기한에서 3일이 지난 주문을 매시 30분에 처리한다(`app/api/cron/expire-saju-orders`). 카드 대기는 만든 지 1시간 뒤 매시 45분에 결과지·상담권·천사샵만 취소한다(`app/api/cron/expire-kcp-pending`). 예약 카드 대기 20분은 그 cron이 취소하지 않는다. 운영 배포의 예약 실행과 취소 대상 판정은 **확인 필요**. |
 | 대표 관리자 연습 | 쪽집게천사 대표, 5번 | 미리보기 검수 주문으로 대표가 관리자 화면에서 **입금 확인 1건, 환불 기록 1건**을 직접 연습한다. 결과지는 확인 후 생성 시작, 상담권은 확인 후 발급을 각각 검수한다. 환불 기록 연습과 실제 송금은 구분한다. 연습과 검수 결과는 **확인 필요**. |
 | 방침·약관·공지 | 사용자, 1번 | 무통장 기준으로 고친 v1.2를 `/privacy`, `/terms`, `/refund-policy`에 게시하고, 12월 9일 공지의 ‘추가 안내 2’를 `/notices`에 게시한다. 모두 12월 14일까지 게시해 1월 1일 시행 7일 전 기준보다 여유를 둔다. 게시일·시행일과 변경 유형에 따라 필요한 별도 고지(30일 예고 또는 회원 이메일 등)의 이력을 확인한다. 게시·고지 이력은 **확인 필요**. 필요한 고지가 충족되지 않았으면 공개를 보류한다. |
 
@@ -90,12 +90,14 @@ AI 답변에 문제가 생기면 사용자가 Production에서 `AI_SAJU_ENABLED`
 
 ## 6. 카드 결제 (NHN KCP)
 
-새 카드 결제는 NHN KCP 직접 연동이다. 개발 기준은 LITE PAY이고, 계약 방식이 표준결제로 정해지면 결제창을 여는 부분만 바뀐다. 포트원은 새 결제에 쓰지 않는다. 포트원 테스트로 만든 옛 주문(결제 완료 5, 취소 6)은 기록으로만 남는다. 웹훅은 없다. `POST /api/portone/webhook`은 포트원 코드 정리 때 삭제 예정이다.
+2026-12-18 `main` `9a2f585678c02f87b09420a563e5951e9199e766` 기준이다. 새 카드 결제는 NHN KCP 직접 연동이다. 결과지·상담권에 더해 천사샵과 전화상담 예약도 붙었다. 개발 기준은 LITE PAY이고, 계약 방식이 표준결제로 정해지면 결제창을 여는 부분만 바뀐다. 포트원 SDK, 결제 모듈, `POST /api/portone/webhook`은 코드에 없다. 옛 `portone_test` 주문은 표시만 남는다. 포트원 테스트로 만든 옛 주문(결제 완료 5, 취소 6)은 그 이전 기록이고, 이 문서 작업에서 다시 세지 않았다. 웹훅은 없다. 코드에 포트원 환경 변수 이름은 없다. 사용자가 2026-12-18에 Vercel에서 `NEXT_PUBLIC_PORTONE_STORE_ID`, `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`, `PORTONE_API_SECRET`, `PORTONE_WEBHOOK_SECRET`을 삭제했다.
 
-환경 변수는 `KCP_ENV`(`test` 또는 `live`), `KCP_SITE_CD`, `KCP_CERT_INFO`, `KCP_PRIVATE_KEY`, `KCP_PRIVATE_KEY_PASSWORD`다. 값은 적지 않는다. `KCP_ENV`가 없으면 손님에게 카드 선택이 나오지 않고 무통장만 보인다.
+환경 변수는 `KCP_ENV`(`test` 또는 `live`), `KCP_SITE_CD`, `KCP_CERT_INFO`, `KCP_PRIVATE_KEY`, `KCP_PRIVATE_KEY_PASSWORD`다. 값은 적지 않는다. `KCP_ENV`가 `test`나 `live`가 아니면 손님에게 카드 선택이 나오지 않고 무통장만 보인다. 2026-12-18 기준 운영(Production)에 KCP 환경 변수가 없다. 1번 터미널이 운영 화면에 카드 선택이 없는 것을 확인했다.
 
-흐름은 주문 만들기, 서버의 KCP 거래등록(`startSajuKcpCheckout` 또는 `startSajuChatKcpCheckout`), 손님의 KCP 결제창 결제, KCP의 `POST /api/kcp/return`, 서버의 승인·금액 대조·저장이다. 결과지는 `/ai-saju/pay/return`, 상담권은 `/ai-saju/chat/pay/return`으로 돌아간다. 금액이 다르거나 저장에 실패하면 자동 전액 취소한다.
+상점 주문번호 접두어는 결과지 `r`, 상담권 `c`, 천사샵 `s`, 예약 `b`다. 흐름은 주문 만들기, 서버의 KCP 거래등록(`startSajuKcpCheckout`, `startSajuChatKcpCheckout`, `startShopKcpCheckout`, `startBookingKcpCheckout`), 손님의 KCP 결제창 결제, KCP의 `POST /api/kcp/return`, 서버의 승인·금액 대조·저장이다. 복귀 화면은 `/ai-saju/pay/return`, `/ai-saju/chat/pay/return`, `/shop/order/pay/return`, `/booking/pay/return`이다. 결제 시작 쿠키는 `shop_kcp_checkout`, `booking_kcp_checkout`이다. 예약 카드 대기는 20분이다. 금액이 다르거나 저장에 실패하면 자동 전액 취소한다.
 
-환불은 관리자 AI 대화 화면에서 KCP 전액 취소(STSC)와 부분 취소(STPC)다. 부분 취소 번호는 환불 기록의 취소 번호 칸에 저장한다.
+관리자 환불은 상담권 전액·부분, 천사샵 전액만(부분 환불은 `orders`에 선점 칸이 없어 보류), 예약 전액·부분이다. 결과지 카드 환불은 `origin/feat/saju-order-kcp-refund` `b1ca09c`에서 관리자 "카드 결제 전액 취소"가 KCP 전액 취소 뒤 `refunded`로 저장한다. 부분 환불은 없다. 방침은 열람 전 전액 환불만이다. 카드 주문에는 상태만 바꾸는 "환불 완료 표시"를 쓰지 않는다. 이 동작은 그 브랜치가 `main`에 들어갈 때 함께 들어간다. 상담권 부분 취소 번호는 환불 기록의 취소 번호 칸에 저장한다. `/admin/kcp-check`는 거래번호가 없고 승인 시작이 10분 지난 대기와, 승인 시작이 최근 7일인 취소를 보여 준다.
 
-테스트 환경은 사이트코드 `T0000`, 테스트 서버 `stg-spl.kcp.co.kr`이다. 운영 전환은 계약 후 받은 사이트코드·인증서·개인키로 환경 변수를 바꾸고 `KCP_ENV=live`로 둔다.
+결과지·상담권에서 결제창을 닫고 돌아온 대기 주문은 실패 화면에서 취소하지 않는다. 매시 45분 cron이 1시간 뒤에 취소한다. 카드 대기 취소 cron은 `GET /api/cron/expire-kcp-pending`, 일정 `45 * * * *`다. 함수는 `expire_saju_kcp_pending_orders`, `expire_saju_chat_kcp_pending_orders`, `expire_shop_kcp_pending_orders`다. 결과지·상담권·천사샵 카드 대기를 1시간 뒤에 취소하고, 예약은 취소하지 않는다. 마이그레이션은 `20261218200000_shop_booking_kcp`, `20261218230000_kcp_pending_expiry`다.
+
+`KCP_ENV=test`이면 서버는 `https://stg-spl.kcp.co.kr`이다. 테스트 인증서·개인키를 받는 곳과 테스트 사이트코드는 **확인 필요**다. 운영 전환은 계약 후 받은 사이트코드·인증서·개인키로 환경 변수를 바꾸고 `KCP_ENV=live`로 둔다.
