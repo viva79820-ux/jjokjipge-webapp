@@ -38,7 +38,7 @@ type ChatPassOrderResult =
       error: "disabled" | "invalid_request" | "login_required" | "order_failed";
     };
 
-type CardPassPaymentMethod = "portone_test" | "kcp_test" | "kcp_live";
+type CardPassPaymentMethod = "kcp_test" | "kcp_live";
 type KcpPassOrderResult =
   | {
       ok: true;
@@ -106,10 +106,7 @@ async function createCardPassOrder(
     }
     if (!paymentMethod) return { ok: false, error: "disabled" };
 
-    const paymentIdFor = (id: string) =>
-      paymentMethod === "portone_test"
-        ? `saju-chat-${id}`
-        : `c${id.replaceAll("-", "")}`;
+    const paymentIdFor = (id: string) => `c${id.replaceAll("-", "")}`;
     const orders = createAdminClient().from("saju_chat_orders");
     const orderId = randomUUID();
     const { data: inserted, error: insertError } = await orders
@@ -163,12 +160,6 @@ async function createCardPassOrder(
   } catch {
     return { ok: false, error: "order_failed" };
   }
-}
-
-export async function createSajuChatPassOrder(
-  requestKey: unknown,
-): Promise<ChatPassOrderResult> {
-  return createCardPassOrder(requestKey, "portone_test");
 }
 
 export async function createSajuChatKcpPassOrder(

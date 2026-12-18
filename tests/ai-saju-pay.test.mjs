@@ -165,7 +165,9 @@ test("주문 폼 이름과 결제 복귀 주소가 서버와 같다", () => {
   for (const field of [...fields, "requestKey"]) {
     assert.match(pay, new RegExp(`name="${field}"`));
   }
-  assert.match(pay, /\/ai-saju\/pay\/return/);
+  const checkout = read("lib/ai-saju/kcp-checkout-actions.ts");
+  assert.match(checkout, /new URL\("\/ai-saju\/pay\/return", origin\)/);
+  assert.equal(pay.includes("/ai-saju/pay/return"), false);
   assert.match(pay, /value=\{ready \? "on" : ""\}/);
 });
 

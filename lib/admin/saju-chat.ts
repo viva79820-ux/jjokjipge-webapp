@@ -217,8 +217,7 @@ function isSajuChatPartialRefundStatus(status: string | undefined) {
 
 export function canReflectSajuChatFullRefund(order: ChatOrderRow) {
   return (
-    (order.payment_method === "portone_test" ||
-      isSajuKcpPaymentMethod(order.payment_method)) &&
+    isSajuKcpPaymentMethod(order.payment_method) &&
     order.payment_status === "paid" &&
     !isSajuChatPartialRefundStatus(order.saju_chat_passes?.payment_status)
   );

@@ -195,10 +195,9 @@ function OrderLookup({
   const order = result?.status === "found" ? result.order : null;
   const partialRefund =
     result?.status === "found" ? result.partialRefund : null;
+  const legacyPortoneTest = order?.payment_method === "portone_test";
   const cardRefund = Boolean(
-    order &&
-    (order.payment_method === "portone_test" ||
-      isSajuKcpPaymentMethod(order.payment_method)),
+    order && isSajuKcpPaymentMethod(order.payment_method),
   );
   const passStatus = order?.saju_chat_passes
     ? ([
@@ -209,22 +208,15 @@ function OrderLookup({
       ] as [string, string][])
     : [];
   const cardFacts: [string, string][] =
-    order?.payment_method === "portone_test"
+    order && isSajuKcpPaymentMethod(order.payment_method)
       ? [
-          ["포트원 결제 ID", order.payment_id ?? "기록 없음"],
+          ["상점 주문번호", order.payment_id ?? "기록 없음"],
+          ["KCP 거래번호", order.kcp_tno ?? "기록 없음"],
           ["결제 금액", orderAmount(order)],
           ["결제 상태", sajuChatPaymentStatusLabel(order.payment_status)],
           ...passStatus,
         ]
-      : order && isSajuKcpPaymentMethod(order.payment_method)
-        ? [
-            ["상점 주문번호", order.payment_id ?? "기록 없음"],
-            ["KCP 거래번호", order.kcp_tno ?? "기록 없음"],
-            ["결제 금액", orderAmount(order)],
-            ["결제 상태", sajuChatPaymentStatusLabel(order.payment_status)],
-            ...passStatus,
-          ]
-        : [];
+      : [];
   const hasActions = Boolean(
     (order?.payment_method === "bank_transfer" &&
       (order.payment_status === "pending" || partialRefund)) ||
@@ -286,6 +278,11 @@ function OrderLookup({
             }
           >
             <OrderDetails order={order} />
+            {legacyPortoneTest && (
+              <p className="mt-3 text-sm text-muted">
+                포트원 테스트 결제 · 실제 청구 없음 · 환불할 금액 없음
+              </p>
+            )}
           </div>
           {hasActions && (
             <div
@@ -338,8 +335,7 @@ type ChatOrder = Extract<SajuChatOrderLookup, { status: "found" }>["order"];
 
 function paymentMethodLabel(method: ChatOrder["payment_method"]) {
   if (method === "bank_transfer") return "무통장입금";
-  if (isSajuKcpPaymentMethod(method)) return sajuPaymentMethodLabels[method];
-  return "포트원";
+  return sajuPaymentMethodLabels[method];
 }
 
 function orderAmount(order: ChatOrder) {

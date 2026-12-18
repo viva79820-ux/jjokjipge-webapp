@@ -9,8 +9,6 @@ import type { BankTransferConfig } from "@/lib/bank-transfer-config";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { sajuPaymentId, verifyPortonePaid } from "@/lib/payments/portone";
-import type { PortoneVerifyResult } from "@/lib/payments/portone";
 import {
   depositDueAtFrom,
   expiresAtFrom,
@@ -48,7 +46,6 @@ const orderMissingMessage = "주문을 찾지 못했어요.";
 const methodMessage = "이 주문은 카드 결제로 확인할 수 없어요.";
 const slowMessage = "결제 확인이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.";
 const notPaidMessage = "결제가 아직 끝나지 않았어요.";
-const amountMessage = "결제 금액이 주문과 달라요. 고객센터로 문의해 주세요.";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -164,6 +161,10 @@ type PaymentOrder = {
 
 function isKcpPaymentMethod(value: unknown): value is KcpPaymentMethod {
   return value === "kcp_test" || value === "kcp_live";
+}
+
+function legacyPortonePaymentId(orderId: string) {
+  return `saju-${orderId}`;
 }
 
 function kcpOrderNo(id: string) {
@@ -336,7 +337,7 @@ function checkoutResult(
   return {
     ...checkout,
     paymentMethod: order.paymentMethod,
-    paymentId: sajuPaymentId(order.id),
+    paymentId: legacyPortonePaymentId(order.id),
   };
 }
 
@@ -442,23 +443,6 @@ function readUpdatedId(data: unknown) {
   const row = data[0];
   if (!row || typeof row !== "object") return null;
   return readUuid("id" in row ? row.id : null);
-}
-
-function paymentMessage(
-  reason: Extract<PortoneVerifyResult, { ok: false }>["reason"],
-) {
-  if (reason === "not_paid") return notPaidMessage;
-  if (reason === "amount_mismatch" || reason === "currency_mismatch") {
-    return amountMessage;
-  }
-  return slowMessage;
-}
-
-function readPaidAt(paidAt: string | null) {
-  if (typeof paidAt !== "string" || paidAt.trim() === "") return null;
-  const parsed = new Date(paidAt);
-  if (Number.isNaN(parsed.getTime())) return null;
-  return parsed.toISOString();
 }
 
 /**
@@ -619,8 +603,9 @@ export async function createSajuOrder(
 }
 
 /**
- * 포트원 테스트 결제가 주문 금액과 맞으면 주문을 결제 완료로 바꾼다.
- * 결과지는 만들지 않는다. 호출하는 쪽이 ok인 뒤에 결과지 생성을 이어 간다.
+ * 이미 결제된 포트원 테스트 주문은 그대로 결제 완료로 본다.
+ * 대기 주문은 결제사에 다시 조회하지 않는다.
+ * 결과지는 만들지 않는다.
  */
 export async function confirmSajuPayment(
   orderId: string,
@@ -650,50 +635,7 @@ export async function confirmSajuPayment(
     if (loaded.order.paymentStatus !== "pending") {
       return { ok: false, message: methodMessage };
     }
-
-    const verified = await verifyPortonePaid(
-      sajuPaymentId(id),
-      loaded.order.amount,
-    );
-    if (!verified.ok) {
-      console.error("saju-payment-verify", verified.reason);
-      return { ok: false, message: paymentMessage(verified.reason) };
-    }
-
-    const paidAt = readPaidAt(verified.paidAt) ?? new Date().toISOString();
-    const updated = await db
-      .from("saju_orders")
-      .update({
-        payment_status: "paid",
-        paid_at: paidAt,
-        expires_at: expiresAtFrom(paidAt),
-        payment_id: sajuPaymentId(id),
-      })
-      .eq("id", id)
-      .eq("payment_status", "pending")
-      .eq("payment_method", "portone_test")
-      .select("id");
-    if (updated.error) {
-      console.error("saju-payment-update", errorCode(updated.error));
-      return { ok: false, message: slowMessage };
-    }
-    if (readUpdatedId(updated.data) === id) {
-      return { ok: true, alreadyPaid: false };
-    }
-
-    const again = await loadPaymentOrder(db, id);
-    if (
-      again.status === "ok" &&
-      again.order.paymentMethod === "portone_test" &&
-      again.order.paymentStatus === "paid"
-    ) {
-      return { ok: true, alreadyPaid: true };
-    }
-    console.error(
-      "saju-payment-update",
-      again.status === "error" ? errorCode(again.error) : "unknown",
-    );
-    return { ok: false, message: slowMessage };
+    return { ok: false, message: notPaidMessage };
   } catch {
     console.error("saju-payment", "unknown");
     return { ok: false, message: slowMessage };

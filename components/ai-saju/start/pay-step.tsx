@@ -31,7 +31,6 @@ import type { SajuOrderErrors } from "@/lib/ai-saju/order-rules";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { finalizeSajuPayment } from "@/lib/ai-saju/report-actions";
-import { requestSajuPayment } from "@/lib/payments/portone-client";
 import { siteConfig } from "@/lib/site-config";
 import { listPriceLabel, salePriceLabel } from "./preview-step";
 import type { AiSajuBirthForm } from "./start-flow";
@@ -44,11 +43,6 @@ const fieldClass =
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
-
-export const configMissingMessage =
-  "결제 설정이 아직 준비되지 않았어요. 잠시 뒤 다시 시도해 주세요.";
-
-export const paymentCancelledMessage = "결제를 취소했어요.";
 
 const phoneLengthMessage = "휴대폰 번호 11자리를 입력해 주세요.";
 const unexpectedMessage = "잠시 후 다시 시도해 주세요.";
@@ -404,27 +398,7 @@ export function PayStep({
         return;
       }
       if (created.paymentMethod === "portone_test") {
-        if (created.paymentStatus === "pending") {
-          const paid = await requestSajuPayment({
-            paymentId: created.paymentId,
-            orderName: created.orderName,
-            amount: created.amount,
-            customerName: name.trim(),
-            customerPhone: phone,
-            redirectUrl: `${window.location.origin}/ai-saju/pay/return`,
-          });
-          if (!mounted.current) return;
-          if (!paid.ok) {
-            if (paid.reason === "config_missing") {
-              setFormMessage(configMissingMessage);
-            } else if (paid.reason === "cancelled") {
-              setFormMessage(paymentCancelledMessage);
-            } else {
-              setFormMessage(paid.message || unexpectedMessage);
-            }
-            return;
-          }
-        } else if (created.paymentStatus !== "paid") {
+        if (created.paymentStatus !== "paid") {
           setFormMessage("이 주문은 카드 결제로 진행할 수 없어요.");
           return;
         }

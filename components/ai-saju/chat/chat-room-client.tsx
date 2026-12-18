@@ -14,10 +14,7 @@ import {
   getSajuChatKcpCheckoutMethod,
   startSajuChatKcpCheckout,
 } from "@/lib/ai-saju/chat/kcp-checkout-actions";
-import {
-  createSajuChatKcpPassOrder,
-  createSajuChatPassOrder,
-} from "@/lib/ai-saju/chat/pass-order-actions";
+import { createSajuChatKcpPassOrder } from "@/lib/ai-saju/chat/pass-order-actions";
 import { suggestedQuestions } from "@/lib/ai-saju/chat/suggested";
 import type { ChatRoomData } from "@/lib/ai-saju/chat/service";
 import type { SajuInput } from "@/lib/saju/types";
@@ -153,59 +150,8 @@ export function ChatRoomClient({
     }
   }
 
-  async function purchaseWithPortone() {
-    if (!room.isMember || checkoutInFlight.current) return;
-    checkoutInFlight.current = true;
-    setCheckoutPending(true);
-    setCheckoutMessage(null);
-
-    try {
-      // 주문 응답을 잃거나 결제창을 닫아도 같은 요청 키로 조회한다.
-      const requestKey = (checkoutRequestKey.current ??= crypto.randomUUID());
-      const order = await createSajuChatPassOrder(requestKey);
-      if (!order.ok) {
-        setCheckoutMessage(
-          order.error === "login_required"
-            ? "로그인 상태를 확인한 뒤 다시 시도해 주세요."
-            : "상담권 주문을 준비하지 못했어요. 다시 시도해 주세요.",
-        );
-        return;
-      }
-
-      const returnUrl = new URL(
-        "/ai-saju/chat/pay/return",
-        window.location.origin,
-      );
-      returnUrl.searchParams.set("character", room.characterKey);
-      const { requestSajuChatPassPayment } =
-        await import("@/lib/payments/portone-client");
-      const result = await requestSajuChatPassPayment({
-        paymentId: order.paymentId,
-        orderName: "AI 사주 대화 상담권",
-        amount: order.amount,
-        redirectUrl: returnUrl.toString(),
-      });
-      if (!result.ok) {
-        setCheckoutMessage(
-          result.reason === "cancelled" ? "결제를 취소했어요." : checkoutFailed,
-        );
-        return;
-      }
-      if (result.paymentId !== order.paymentId) {
-        setCheckoutMessage(
-          "결제 정보를 확인하지 못했어요. 다시 시도해 주세요.",
-        );
-        return;
-      }
-
-      returnUrl.searchParams.set("paymentId", result.paymentId);
-      window.location.assign(returnUrl);
-    } catch {
-      setCheckoutMessage(checkoutFailed);
-    } finally {
-      checkoutInFlight.current = false;
-      setCheckoutPending(false);
-    }
+  function declineLegacyCardPurchase() {
+    setCheckoutMessage("카드 결제는 이 화면에서 열 수 없어요.");
   }
 
   function openBankPurchase() {
@@ -400,7 +346,7 @@ export function ChatRoomClient({
         purchase={
           paymentMethod === "portone_test"
             ? {
-                start: purchaseWithPortone,
+                start: declineLegacyCardPurchase,
                 pending: checkoutPending,
                 message: checkoutMessage,
               }
