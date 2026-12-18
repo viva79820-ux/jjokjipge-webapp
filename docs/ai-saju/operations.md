@@ -11,9 +11,9 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 | 주소                                                | 하는 일                                                                                                 | 서버에서 부르는 것                                                                                                    | 테이블                                           |
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `/ai-saju`                                          | 스위치가 꺼지면 준비 중 안내(검색 수집 안 함). 켜지면 노출 상품 목록                                    | 켜졌을 때 `getAiSajuProducts` (서버 컴포넌트 조회)                                                                    | `saju_products`                                  |
-| `/ai-saju/start/[slug]`                             | 입력, 무료 미리보기, 결제. 상품이 없거나 숨김이면 404. 스위치가 꺼지면 `/ai-saju`로 보낸다              | `getAiSajuProduct`, `previewSaju`, `createSajuOrder`, `finalizeSajuPayment`. 결제창은 브라우저의 `requestSajuPayment` | `saju_products`, `saju_orders`, 이어서 결과지 표 |
-| `/ai-saju/pay/return`                               | 모바일 결제 복귀. 스위치가 꺼지면 `/ai-saju`로 보낸다                                                   | `finalizeSajuPayment`                                                                                                 | `saju_orders`, `saju_reports`, `ai_usage_log`    |
-| `POST /api/portone/webhook`                         | 포트원 `Transaction.Paid`만 받는다. 확인 뒤 결과지를 만든다                                             | `verifyPortoneWebhook`, `confirmSajuPayment`, `after()` 안의 `generateSajuReport`                                     | `saju_orders`, `saju_reports`, `ai_usage_log`    |
+| `/ai-saju/start/[slug]`                             | 입력, 무료 미리보기, 결제. 상품이 없거나 숨김이면 404. 스위치가 꺼지면 `/ai-saju`로 보낸다              | `getAiSajuProduct`, `previewSaju`, `createSajuOrder`, `startSajuKcpCheckout`                                          | `saju_products`, `saju_orders`, 이어서 결과지 표 |
+| `/ai-saju/pay/return`                               | 결과지 결제 복귀. 스위치가 꺼지면 `/ai-saju`로 보낸다                                                   | 서버가 이미 저장한 결제 결과를 읽는다                                                                                 | `saju_orders`, `saju_reports`, `ai_usage_log`    |
+| `POST /api/kcp/return`                              | KCP가 결제창 결과를 돌려보낸다. 승인·금액 대조·저장 뒤 결과지 또는 상담권 복귀 주소로 보낸다. 웹훅은 없다 | 승인, 금액 대조, 저장. 금액이 다르거나 저장에 실패하면 자동 전액 취소                                                | `saju_orders`, `saju_chat_orders`                |
 | `/ai-saju/report/[orderId]`                         | 결과지. 검색 엔진 수집 안 함. 스위치가 꺼지면 `/ai-saju`로 보낸다. `ready`가 아니면 상태 화면           | `getSajuReportView`. 상태 화면은 `getSajuReportStatus`, `retrySajuReport`                                             | `saju_orders`, `saju_products`, `saju_reports`   |
 | `/ai-saju/me`                                       | 이름·휴대폰으로 다시 찾기. 1건이면 결과지로 바로 이동. 2건 이상이면 목록. 잠금 안내                     | `lookupSajuOrders`                                                                                                    | `saju_orders`, `saju_lookup_attempts`            |
 | `/ai-saju/characters/[key]`                         | 마고·선녀·토닥 소개. 키는 `mago`, `seonnyeo`, `todak`. 그 밖은 404. 스위치가 꺼지면 `/ai-saju`로 보낸다 | 미리보기 상품이 있을 때 `getAiSajuProduct`                                                                            | `saju_products`                                  |
@@ -31,11 +31,11 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 1. 상품 선택. `/ai-saju`가 `is_visible`이 참인 `saju_products`를 순서대로 보여 주고, 카드를 `/ai-saju/start/[slug]`로 연결한다. 노출 상품이 없으면 "지금 준비 중인 풀이예요"다.
 2. 입력. 시작 화면의 1단계가 달력, 생년월일, 시간, 성별, 동의를 받는다. 다음으로 넘길 때 `previewSaju`를 호출한다.
 3. 무료 미리보기. `previewSaju`가 `lib/saju`로 명식을 계산하고 규칙 문장으로 짧은 오행 풀이를 돌려준다. 입력과 결과는 저장하지 않는다. 화면 2단계가 그 결과를 보여 준다.
-4. 결제. 3단계 `createSajuOrder`가 주문을 넣는다. 결제 상태는 `pending`, 결제 수단은 `portone_test`, 금액은 그때의 상품 판매가다. 주문번호는 넣는 순간 트리거가 만든다. 이어서 브라우저 결제창이 열리고, 결제 아이디는 `saju-` 뒤에 주문 아이디를 붙인 값이다. PC에서 결제창이 돌아오면 같은 화면이, 모바일은 `/ai-saju/pay/return`이 `finalizeSajuPayment`를 호출한다. 그 함수가 포트원 단건 조회가 성공하면 주문을 `paid`로 바꾸고 `paid_at`, `expires_at`, `payment_id`를 기록한다. 브라우저가 보낸 금액은 비교하지 않는다. 손님이 복귀 화면에 오지 않으면 `POST /api/portone/webhook`이 같은 확인을 한다. 조건은 7절이다.
-5. 결과지 생성. 브라우저 경로에서는 결제가 확인된 뒤 같은 `finalizeSajuPayment`가 `generateSajuReport`를 호출한다. 웹훅은 확인 뒤 `after()`로 같은 함수를 호출한다. 결제 완료가 아니면 만들지 않는다. 만들기에 실패해도 결제 상태는 되돌리지 않는다. 호출은 최대 두 번이고, 성공하면 `saju_reports`에 넣고 `report_status`를 `ready`로 둔다. 실패하면 `failed`다. 사용량은 `ai_usage_log`에 남긴다. 요청 본문과 응답 본문은 로그에 넣지 않는다. 응답 형식과 프롬프트는 5절이다.
+4. 결제. 주문을 만든 뒤 서버가 `startSajuKcpCheckout`으로 KCP 거래등록을 한다. 손님은 KCP 결제창에서 결제한다. KCP는 `POST /api/kcp/return`으로 돌려보내고, 서버가 승인·금액 대조·저장을 한 뒤 `/ai-saju/pay/return`으로 보낸다. 상담권은 `startSajuChatKcpCheckout`과 `/ai-saju/chat/pay/return`이다. 금액이 다르거나 저장에 실패하면 자동 전액 취소한다. 웹훅은 없다. `KCP_ENV`가 없으면 카드 선택은 나오지 않고 무통장만 보인다. 자세한 조건은 6절이다.
+5. 결과지 생성. 결제가 저장된 뒤에 결과지를 만든다. 결제 완료가 아니면 만들지 않는다. 만들기에 실패해도 결제 상태는 되돌리지 않는다. 호출은 최대 두 번이고, 성공하면 `saju_reports`에 넣고 `report_status`를 `ready`로 둔다. 실패하면 `failed`다. 사용량은 `ai_usage_log`에 남긴다. 요청 본문과 응답 본문은 로그에 넣지 않는다. 응답 형식과 프롬프트는 5절이다.
 6. 결과지 보기·재조회. 보기는 `/ai-saju/report/[orderId]`의 `getSajuReportView`다. 서명 쿠키에 그 주문이 있거나, 로그인한 회원의 `user_id`와 주문이 같아야 한다. 결제 완료이고 `expires_at`이 지나지 않아야 본문이 열린다. `ready`이고 본문이 있으면 `ReportScreen`이다. 그 화면의 큰 제목은 응답 `title`을 쓰지 않고 `reportScreenTitle`(이름과 상품)이다. `title`은 저장되고 관리자 주문 상세의 "제목"으로만 보인다. 이 경로는 `isAiSajuReportPath`라 공통 머리줄(상단 6메뉴 포함), 사이트 하단 탭, AI 사주 3탭을 숨기고, 결과지 머리줄을 따로 쓴다. `ready`가 아니면 `ReportStatus`다. 재조회는 `/ai-saju/me`가 `lookupSajuOrders`를 호출한다. 1건이면 `/ai-saju/report/{id}`로 바로 가고, 2건 이상이면 목록이다. 잠금 문구가 오면 잠금 안내를 보여 준다.
 
-근거: `app/(site)/ai-saju/page.tsx`, `app/(site)/ai-saju/layout.tsx`, `app/(site)/ai-saju/start/[slug]/page.tsx`, `app/(site)/ai-saju/pay/return/page.tsx`, `app/api/portone/webhook/route.ts`, `app/(site)/ai-saju/report/[orderId]/page.tsx`, `app/(site)/ai-saju/me/page.tsx`, `app/(site)/ai-saju/characters/[key]/page.tsx`, `app/(site)/ai-saju/chat/page.tsx`, `app/(site)/ai-saju/result/page.tsx`, `components/ai-saju/shell/ai-saju-tabs.tsx`, `components/ai-saju/report/ai-saju-tab-gate.tsx`, `components/ai-saju/report/report-screen.tsx`, `components/ai-saju/report/report-text.ts`, `components/ai-saju/report/report-status.tsx`, `components/site-chrome.tsx`, `lib/site-path.ts`, `components/ai-saju/start/start-flow.tsx`, `components/ai-saju/start/input-step.tsx`, `components/ai-saju/start/pay-step.tsx`, `components/ai-saju/pay/payment-return.tsx`, `components/ai-saju/me/lookup-form.tsx`, `lib/ai-saju/products.ts`, `lib/ai-saju/preview-actions.ts`, `lib/ai-saju/order-actions.ts`, `lib/ai-saju/report-actions.ts`, `lib/ai-saju/report/generate.ts`, `lib/ai-saju/report-view.ts`, `lib/ai-saju/lookup-actions.ts`, `lib/payments/portone-webhook.ts`, `app/admin/(panel)/saju-products/page.tsx`, `app/admin/(panel)/saju-orders/page.tsx`, `app/admin/(panel)/ai-usage/page.tsx`, `components/admin/menu-tabs.tsx`, `lib/admin/saju-product-actions.ts`, `lib/admin/saju-order-actions.ts`, `lib/admin/ai-usage.ts`
+근거: `app/(site)/ai-saju/page.tsx`, `app/(site)/ai-saju/layout.tsx`, `app/(site)/ai-saju/start/[slug]/page.tsx`, `app/(site)/ai-saju/pay/return/page.tsx`, `app/api/kcp/return/route.ts`, `app/(site)/ai-saju/report/[orderId]/page.tsx`, `app/(site)/ai-saju/me/page.tsx`, `app/(site)/ai-saju/characters/[key]/page.tsx`, `app/(site)/ai-saju/chat/page.tsx`, `app/(site)/ai-saju/result/page.tsx`, `components/ai-saju/shell/ai-saju-tabs.tsx`, `components/ai-saju/report/ai-saju-tab-gate.tsx`, `components/ai-saju/report/report-screen.tsx`, `components/ai-saju/report/report-text.ts`, `components/ai-saju/report/report-status.tsx`, `components/site-chrome.tsx`, `lib/site-path.ts`, `components/ai-saju/start/start-flow.tsx`, `components/ai-saju/start/input-step.tsx`, `components/ai-saju/start/pay-step.tsx`, `components/ai-saju/pay/payment-return.tsx`, `components/ai-saju/me/lookup-form.tsx`, `lib/ai-saju/products.ts`, `lib/ai-saju/preview-actions.ts`, `lib/ai-saju/order-actions.ts`, `lib/ai-saju/report-actions.ts`, `lib/ai-saju/report/generate.ts`, `lib/ai-saju/report-view.ts`, `lib/ai-saju/lookup-actions.ts`, `lib/payments/kcp.ts`, `app/admin/(panel)/saju-products/page.tsx`, `app/admin/(panel)/saju-orders/page.tsx`, `app/admin/(panel)/ai-usage/page.tsx`, `components/admin/menu-tabs.tsx`, `lib/admin/saju-product-actions.ts`, `lib/admin/saju-order-actions.ts`, `lib/admin/ai-usage.ts`
 
 ## 2. DB 표와 보관 기간
 
@@ -44,13 +44,13 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 | 표                            | 담는 것                                                                                                                                                                                                                                                                                                                   | 누가 읽고 쓰는지                                                                                                                                                                                                                                                                                          | RLS·권한                                                                                                                                                                                                               |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `public.saju_products`        | 결과지 상품. 슬러그, 이름, 캐릭터, 소개, 정가, 판매가, 목차, 노출, 순서. 초기 두 행은 `love-marriage`(연애·결혼 사주, 선녀보살), `newyear`(신년 종합운, 마고할머니)이고 둘 다 숨김이다                                                                                                                                    | 손님은 노출된 행만 읽는다. 관리자는 `updateSajuProduct`로 이름·소개·가격·목차·노출·순서를 고친다. 슬러그와 캐릭터는 화면에서 바꾸지 않는다                                                                                                                                                                | RLS 켜짐. `anon`·`authenticated`는 노출이거나 관리자일 때 select. 관리자만 update. 그 update 권한 열은 이름, 소개, 정가, 판매가, 목차, 노출, 순서. `service_role`은 select                                             |
-| `public.saju_orders`          | 주문. 주문번호 `A-YYYYMMDD-NNNN`, 요청 키, 상품 스냅샷, 금액, 회원 아이디(없으면 비회원), 이름, 휴대폰, 성별, 입력 생년월일, 명식, 결제 상태(`pending` `paid` `cancelled` `refunded`), 결제 수단(`portone_test` `bank_transfer`), 결제 아이디, 결제일, 결과지 상태(`none` `generating` `ready` `failed`), 만료 시각, 동의 | 주문 생성·포트원 결제 확인·결과지 생성·재조회·결과지 화면은 service role. 관리자 화면은 본인 또는 관리자 select. 취소·환불은 관리자 세션이 `payment_status`만 바꾼다. 무통장 입금 확인은 `paid_at`과 `expires_at`이 필요해서 service role로 갱신하고, 대상은 `bank_transfer`이면서 `pending`인 주문뿐이다 | RLS 켜짐. `authenticated` select는 본인 `user_id` 또는 관리자. 관리자 update 정책이 있고, 테이블 권한의 update 열은 `payment_status`, `report_status`뿐이다. `anon` 권한 없음. `service_role`은 select, insert, update |
+| `public.saju_orders`          | 주문. 주문번호 `A-YYYYMMDD-NNNN`, 요청 키, 상품 스냅샷, 금액, 회원 아이디(없으면 비회원), 이름, 휴대폰, 성별, 입력 생년월일, 명식, 결제 상태(`pending` `paid` `cancelled` `refunded`), 결제 수단(`kcp_test` `kcp_live` `bank_transfer`. 옛 `portone_test` `portone_live`는 기록), 결제 아이디, 결제일, 결과지 상태(`none` `generating` `ready` `failed`), 만료 시각, 동의 | 주문 생성·KCP 결제 저장·결과지 생성·재조회·결과지 화면은 service role. 관리자 화면은 본인 또는 관리자 select. 취소·환불은 관리자 세션이 `payment_status`만 바꾼다. 무통장 입금 확인은 `paid_at`과 `expires_at`이 필요해서 service role로 갱신하고, 대상은 `bank_transfer`이면서 `pending`인 주문뿐이다 | RLS 켜짐. `authenticated` select는 본인 `user_id` 또는 관리자. 관리자 update 정책이 있고, 테이블 권한의 update 열은 `payment_status`, `report_status`뿐이다. `anon` 권한 없음. `service_role`은 select, insert, update |
 | `public.saju_reports`         | 주문 하나당 결과지 본문, 제공자, 모델, 토큰, 비용, 프롬프트 버전                                                                                                                                                                                                                                                          | 결과지 생성이 insert. 결과지 화면과 관리자 상세가 읽는다                                                                                                                                                                                                                                                  | RLS 켜짐. `authenticated` select는 그 주문의 회원 본인 또는 관리자. `service_role`은 select, insert, update. `anon` 권한 없음                                                                                          |
 | `public.ai_usage_log`         | 호출 한 줄. 종류(`report` `chat` `eval`), 주문 아이디, 제공자, 모델, 성공 여부, 오류 코드, 토큰, 비용, 지연, 프롬프트 버전. 요청 본문, 응답 본문, 이름, 연락처, 생년월일은 넣지 않는다                                                                                                                                    | `recordAiUsage`가 insert. 월 한도 계산과 관리자 `/admin/ai-usage`가 select. 그 화면은 이름·연락처·생년월일·요청 본문을 읽지 않는다                                                                                                                                                                        | RLS 켜짐. 정책 없음. `anon`·`authenticated` 권한 없음. `service_role`은 select, insert                                                                                                                                 |
 | `public.saju_lookup_attempts` | 재조회 실패. 클라이언트 키의 SHA-256과 시각만 있다. 연락처 원문은 없다                                                                                                                                                                                                                                                    | `lookupSajuOrders`가 실패를 넣고, 성공하면 그 해시 행을 지운다. 실패를 기록할 때 그 해시의 24시간이 지난 행도 지운다                                                                                                                                                                                      | RLS 켜짐. 정책 없음. `service_role`만 select, insert, delete                                                                                                                                                           |
 | `private.saju_order_counters` | 한국 날짜별 마지막 주문 일련번호                                                                                                                                                                                                                                                                                          | 앱은 이 표를 직접 읽거나 쓰지 않는다. 주문 insert 트리거 `private.set_saju_order_no()`만 갱신한다. 함수는 security definer이고, `service_role`에 함수 실행 권한을 주지 않는다                                                                                                                             | RLS 켜짐. 정책 없음. `public`, `anon`, `authenticated`, `service_role` 권한을 모두 걷는다                                                                                                                              |
 
-결과지 1년 보관은 `expires_at`이다. 포트원으로 결제가 확정되면 `expiresAtFrom`이 `paid_at`의 UTC 연·월·일에 1년을 더한다. 그 달의 같은 날이 없으면 그달 마지막 날이다. 관리자가 무통장 입금을 확인할 때는 `addOneSeoulYear`가 한국 표준시(UTC+9) 달력으로 1년을 더한다. 결과지 화면과 재조회는 `expires_at`이 현재보다 뒤인 주문만 연다. 결제 화면 동의문에는 "결제 후 1년. 결제 기록은 법에 따라 5년"이 있다. 지난 개인정보를 지우는 실행은 10절이다.
+결과지 1년 보관은 `expires_at`이다. 카드 결제가 확정되면 `expiresAtFrom`이 `paid_at`의 UTC 연·월·일에 1년을 더한다. 그 달의 같은 날이 없으면 그달 마지막 날이다. 관리자가 무통장 입금을 확인할 때는 `addOneSeoulYear`가 한국 표준시(UTC+9) 달력으로 1년을 더한다. 결과지 화면과 재조회는 `expires_at`이 현재보다 뒤인 주문만 연다. 결제 화면 동의문에는 "결제 후 1년. 결제 기록은 법에 따라 5년"이 있다. 지난 개인정보를 지우는 실행은 10절이다.
 
 근거: `supabase/migrations/20261203130000_saju_products.sql`, `supabase/migrations/20261203130100_saju_orders.sql`, `supabase/migrations/20261203130200_ai_saju_logs.sql`, `supabase/migrations/20261204120000_saju_retention.sql`, `supabase/migrations/20261204150000_saju_chat.sql`, `lib/supabase/admin.ts`, `lib/ai-saju/order-data.ts`, `lib/admin/saju-order-rules.ts`, `lib/ai-saju/report-view.ts`, `lib/ai-saju/lookup-actions.ts`, `lib/ai-saju/lookup-limit.ts`, `components/ai-saju/start/pay-step.tsx`, `vercel.json`
 
@@ -75,17 +75,18 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 | `GEMINI_MODEL` | Secret | `[확인 필요]` | `lib/ai/index.ts`. 평가 스크립트 `scripts/ai-eval/run.mjs`도 읽는다 | Google AI Studio의 모델 id. `models/`로 시작하면 떼고 쓴다 |
 | `GEMINI_THINKING_LEVEL` | Secret | `[확인 필요]` | `lib/ai/gemini.ts` | 운영자가 넣는다. `minimal`, `low`, `medium`, `high`. 그 밖이거나 비면 `low`. `gemini-2.5`로 시작하는 모델에는 보내지 않는다 |
 | `AI_MONTHLY_LIMIT_USD` | Secret | `[확인 필요]` | `lib/ai-saju/usage-log.ts`, `lib/admin/ai-usage.ts` | 운영자가 넣는다. 숫자가 아니면 50. OpenAI 키 월 지출 한도와 별개다 |
-| `NEXT_PUBLIC_PORTONE_STORE_ID` | Config | Production·Preview 모두 넣음 (2026-12-04) | `lib/payments/portone-client.ts` | 포트원 콘솔(admin.portone.io). 토스페이먼츠 결제창 일반결제의 공용 테스트 상점 아이디. 없거나 공백이면 결제창을 열지 않는다 |
-| `NEXT_PUBLIC_PORTONE_CHANNEL_KEY` | Config | Production·Preview 모두 넣음 (2026-12-04) | `lib/payments/portone-client.ts` | 같은 콘솔의 테스트 채널 `angelsaju-test` 채널 키 |
-| `PORTONE_API_SECRET` | Secret | Production·Preview 모두 넣음 (2026-12-04) | `lib/payments/portone.ts`가 `process.env`로 읽는다 | 포트원 V2 API Secret. 이름 `angelsaju-server`. 없거나 공백이면 `config_missing`이고 주문을 `paid`로 바꾸지 않는다 |
-| `PORTONE_WEBHOOK_SECRET` | Secret | Production·Preview 모두 넣음 (2026-12-04) | `app/api/portone/webhook/route.ts` | 포트원 결제알림(Webhook) 관리 → V2 테스트에서 발급. API 시크릿과 다른 값. 없거나 공백이면 웹훅은 500 |
+| `KCP_ENV` | Secret | `[확인 필요]` | `lib/payments/kcp.ts` | `test` 또는 `live`. 없으면 손님에게 카드 선택이 나오지 않고 무통장만 보인다 |
+| `KCP_SITE_CD` | Secret | `[확인 필요]` | `lib/payments/kcp.ts` | NHN KCP 사이트코드. 테스트는 `T0000`. 값은 그 밖에 적지 않는다 |
+| `KCP_CERT_INFO` | Secret | `[확인 필요]` | `lib/payments/kcp.ts` | 서비스 인증서. 값은 적지 않는다 |
+| `KCP_PRIVATE_KEY` | Secret | `[확인 필요]` | `lib/payments/kcp.ts` | 개인키. 값은 적지 않는다 |
+| `KCP_PRIVATE_KEY_PASSWORD` | Secret | `[확인 필요]` | `lib/payments/kcp.ts` | 개인키 비밀번호. 값은 적지 않는다 |
 | `CRON_SECRET` | Secret | `[확인 필요]` | `app/api/cron/saju-retention/route.ts`. 같은 이름을 `app/api/cron/expire-reservations/route.ts`, `app/api/lectures/storage-check/route.ts`도 읽는다 | 운영자가 만들어 Vercel Secret으로 넣는다. Cron은 `Authorization: Bearer`로 보낸다. 비교는 `lib/reservations/cron-auth.ts` |
 | `NEXT_PUBLIC_SUPABASE_URL` | Config | `[확인 필요]` | `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`, `lib/supabase/client.ts` | Supabase 프로젝트 설정 |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Config | `[확인 필요]` | `lib/supabase/server.ts`, `lib/supabase/public.ts`, `lib/supabase/client.ts` | Supabase 프로젝트의 공개 키 |
 | `SUPABASE_SECRET_KEY` | Secret | `[확인 필요]` | `lib/supabase/admin.ts` | Supabase 프로젝트의 service role 키. 서버만 읽는다 |
 | `NODE_ENV` | 플랫폼 | 배포는 `production`. 따로 넣지 않음 | `lib/ai-saju/access.ts` | Next가 넣는다. 열람 쿠키 `secure`는 이 값이 `production`일 때만 참 |
 
-근거: `lib/ai-saju/feature.ts`, `lib/ai-saju/access.ts`, `lib/ai/index.ts`, `lib/ai/gemini.ts`, `lib/ai-saju/usage-log.ts`, `lib/admin/ai-usage.ts`, `scripts/ai-eval/run.mjs`, `lib/payments/portone.ts`, `lib/payments/portone-client.ts`, `app/api/portone/webhook/route.ts`, `app/api/cron/saju-retention/route.ts`, `lib/reservations/cron-auth.ts`, `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`, `lib/supabase/client.ts`
+근거: `lib/ai-saju/feature.ts`, `lib/ai-saju/access.ts`, `lib/ai/index.ts`, `lib/ai/gemini.ts`, `lib/ai-saju/usage-log.ts`, `lib/admin/ai-usage.ts`, `scripts/ai-eval/run.mjs`, `lib/payments/kcp.ts`, `app/api/kcp/return/route.ts`, `app/api/cron/saju-retention/route.ts`, `lib/reservations/cron-auth.ts`, `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`, `lib/supabase/client.ts`
 
 ## 4. AI 사주 공개 스위치
 
@@ -101,7 +102,7 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 `AI_SAJU_ENABLED`가 꺼지면 `/ai-saju/chat`과 `/ai-saju/chat/[character]`는 `/ai-saju`로 간다. 결과지만 켜지고 `AI_SAJU_CHAT_ENABLED`가 정확히 `1`이 아니면 `/ai-saju/chat` 문구는 "대화 · 준비 중"이다. 상담사 대화방 주소는 그 안내로 돌아가 입장이 막히고, `startChatThreadAction`과 `sendChatQuestionAction`은 `disabled`라 질문 전송도 막힌다. 두 값이 정확히 `1`이면 문구는 "대화"이고 버튼은 "대화하기"다. `isAiSajuChatEnabled`는 그때만 참이다. 빈 값, `0`, `true`는 꺼짐이다.
 
-2027-01-01에 결과지와 대화 챗봇을 함께 공개할 수 있도록 준비한다. 이전 계획은 2026-12-31 결과지 가오픈, 2027-01-31 대화 공식 오픈이었다. [공개 점검표](launch-checklist.md)에 따라 포트원 테스트 결제와 공개용 AI의 결과지·대화 답변을 검수하고, 방침·약관 고지 필요 여부와 필요한 고지 이행 여부를 확인한다. 공개가 승인된 뒤 Production의 `AI_SAJU_ENABLED`와 `AI_SAJU_CHAT_ENABLED`를 모두 `1`로 바꾸고 빌드 캐시 없이 다시 배포한다. 공개 결정 전까지 운영 스위치는 꺼 둔다.
+2027-01-01에 결과지와 대화 챗봇을 함께 공개할 수 있도록 준비한다. 이전 계획은 2026-12-31 결과지 가오픈, 2027-01-31 대화 공식 오픈이었다. [공개 점검표](launch-checklist.md)에 따라 KCP 테스트 결제와 공개용 AI의 결과지·대화 답변을 검수하고, 방침·약관 고지 필요 여부와 필요한 고지 이행 여부를 확인한다. 공개가 승인된 뒤 Production의 `AI_SAJU_ENABLED`와 `AI_SAJU_CHAT_ENABLED`를 모두 `1`로 바꾸고 빌드 캐시 없이 다시 배포한다. 공개 결정 전까지 운영 스위치는 꺼 둔다.
 
 상담권은 9,900원, 질문 10개, 결제 후 14일이다. 화면 문구는 `app/(site)/ai-saju/chat/page.tsx`와 `components/ai-saju/chat/chat-room.tsx`에 있고, `supabase/migrations/20261204150000_saju_chat.sql` 주석도 같다. `saju_chat_passes.questions_total` 기본값은 10이다. 금액 9,900과 14일은 그 표의 검사 조건이 아니다. 상담권은 PG 결제가 확정된 뒤에 만든다. 2026-12-04 코드의 구매 버튼은 비활성 "곧 열려요"이고, 확정 뒤에 상담권 행을 넣는 서버 함수는 없다.
 
@@ -159,23 +160,26 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 ## 6. 결제
 
-지금은 포트원 테스트 모드다. 결제 수단 컬럼 값은 `portone_test`다. 결제창 문구는 실제 청구가 없다고 적는다. 서버는 `GET https://api.portone.io/payments/{paymentId}`로 상태 `PAID`, 금액 일치, 통화 `KRW`를 확인한 뒤에만 `paid`로 바꾼다. 결제 완료 알림은 `POST /api/portone/webhook`이다. 서명은 `PORTONE_WEBHOOK_SECRET`과 `@portone/server-sdk`의 `Webhook.verify`로 확인한다. 처리하는 이벤트는 `Transaction.Paid`뿐이다. 손님이 복귀하지 않았을 때의 순서는 7절이다.
+결제대행은 NHN KCP 직접 연동이다. 개발 기준은 LITE PAY이고, 계약 방식이 표준결제로 정해지면 결제창을 여는 부분만 바뀐다. 포트원은 새 결제에 쓰지 않는다. 포트원 테스트로 만든 옛 주문(결제 완료 5, 취소 6)은 기록으로만 남는다. 웹훅은 없다. `POST /api/portone/webhook`은 포트원 코드 정리 때 삭제 예정이다.
 
-### 포트원 테스트 결제 설정
+환경 변수는 `KCP_ENV`(`test` 또는 `live`), `KCP_SITE_CD`, `KCP_CERT_INFO`(서비스 인증서), `KCP_PRIVATE_KEY`(개인키), `KCP_PRIVATE_KEY_PASSWORD`다. 값은 적지 않는다. `KCP_ENV`가 없으면 손님에게 카드 선택이 나오지 않고 무통장만 보인다. `KCP_ENV=test`이면 결제 수단은 `kcp_test`, `live`이면 `kcp_live`다. 무통장은 `bank_transfer`다.
 
-2026-12-04에 포트원 관리자콘솔(admin.portone.io)에 테스트 결제를 넣었다. 콘솔 메뉴 순서와 채널 이름은 [포트원 결제 확인](portone.md)의 테스트 모드 절에 있다. 값은 적지 않는다.
+흐름은 다음과 같다.
 
-- 테스트 채널 이름은 `angelsaju-test`다. 결제대행사는 토스페이먼츠다. 결제 모듈은 V2이고 PG Provider는 `tosspayments`다. 상점 아이디는 토스페이먼츠 결제창 일반결제의 공용 테스트 상점 아이디다. 이 값을 `NEXT_PUBLIC_PORTONE_STORE_ID`에 넣는다.
-- 그 채널의 채널 키를 `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`에 넣는다.
-- V2 API Secret 이름은 `angelsaju-server`다. 이 값을 `PORTONE_API_SECRET`에 넣는다.
-- 웹훅은 결제알림(Webhook) 관리 → V2 테스트다. 주소는 `https://angelsaju.com/api/portone/webhook`이고 Content Type은 `application/json`이다. 거기서 발급한 웹훅 시크릿을 `PORTONE_WEBHOOK_SECRET`에 넣는다. API 시크릿과 다른 값이다. 이 코드가 처리하는 이벤트는 `Transaction.Paid`다.
-- 같은 날 Vercel Production과 Preview에 위 네 변수를 넣었다. `NEXT_PUBLIC_` 두 개는 Config다. 나머지 두 시크릿은 Secret이다. `NEXT_PUBLIC_`를 바꾸면 빌드 캐시 없이 다시 배포한다. 3절을 본다.
+1. 주문을 만든다.
+2. 서버가 KCP 거래등록을 한다. 결과지는 `startSajuKcpCheckout`, 상담권은 `startSajuChatKcpCheckout`이다.
+3. 손님이 KCP 결제창에서 결제한다.
+4. KCP가 `POST /api/kcp/return`으로 돌려보낸다.
+5. 서버가 승인·금액 대조·저장을 한다. 결과지는 `/ai-saju/pay/return`, 상담권은 `/ai-saju/chat/pay/return`으로 간다.
+6. 금액이 다르거나 저장에 실패하면 자동 전액 취소한다.
 
-실결제로 바꿀 때는 결제대행사와 계약한 뒤 실연동 채널을 만들고, 채널 키와 실연동 웹훅 시크릿으로 바꾼다. `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`를 바꾸면 빌드 캐시 없이 다시 배포한다. 화면의 테스트 결제 문구도 그때 바꾼다. 위치는 `components/ai-saju/start/preview-step.tsx`(결과지 버튼 "테스트 결제로 이동", 배지 "테스트 결제"), `components/ai-saju/start/pay-step.tsx`(배지 "테스트 결제", 안내 "포트원 테스트 모드", 버튼 "테스트 결제하기"), `components/ai-saju/pay/payment-waiting.tsx`("테스트 결제 완료 · 실제 청구 없음")다. 실연동 상점 아이디와 실연동 API 시크릿을 콘솔에서 따로 발급하면 그 값으로 `NEXT_PUBLIC_PORTONE_STORE_ID`와 `PORTONE_API_SECRET`도 바꾼다. 2026-12-04에 정해 둔 교체 항목은 채널 키와 실연동 웹훅 시크릿이다.
+테스트 환경의 사이트코드는 `T0000`이고 테스트 서버는 `stg-spl.kcp.co.kr`이다. 운영 전환은 계약 후 받은 사이트코드·인증서·개인키로 환경 변수를 바꾸고 `KCP_ENV=live`로 둔다.
 
-채널을 바꿔도 `confirmSajuPayment`는 `payment_method`가 `portone_test`인 대기 주문만 확인한다. 그 컬럼을 다른 값으로 바꾸는 코드는 없다. 무통장 `bank_transfer`는 관리자 입금 확인 경로이고, 지금 손님 결제창은 그 값을 넣지 않는다.
+환불은 관리자 AI 대화 화면에서 한다. 전액 취소는 STSC, 부분 취소는 STPC다. 부분 취소 번호는 환불 기록의 취소 번호 칸에 저장한다.
 
-근거: `lib/ai-saju/order-data.ts`, `lib/ai-saju/order-actions.ts`, `lib/payments/portone.ts`, `lib/payments/portone-client.ts`, `lib/payments/portone-webhook.ts`, `app/api/portone/webhook/route.ts`, `docs/ai-saju/portone.md`, `components/ai-saju/start/preview-step.tsx`, `components/ai-saju/start/pay-step.tsx`, `components/ai-saju/pay/payment-waiting.tsx`
+`kcp_test` 화면에는 테스트 결제이며 실제 청구가 없다는 안내를 둔다. 무통장 입금 확인은 관리자 경로이고, 대상은 `bank_transfer`이면서 `pending`인 주문뿐이다.
+
+근거: `lib/ai-saju/order-data.ts`, `lib/ai-saju/order-actions.ts`, `lib/ai-saju/kcp-checkout-actions.ts`, `lib/payments/kcp.ts`, `app/api/kcp/return/route.ts`, `components/ai-saju/start/pay-step.tsx`, `components/ai-saju/pay/payment-waiting.tsx`
 
 ## 7. 장애 대응
 
@@ -189,13 +193,9 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 ### 결제는 됐는데 주문이 대기
 
-포트원이 `PAID`인데 `saju_orders.payment_status`가 `pending`이면 두 길이 있다.
+KCP 카드 결제는 웹훅이 없다. 승인·금액 대조·저장은 `POST /api/kcp/return`이 한다. 금액이 다르거나 저장에 실패하면 그 자리에서 자동 전액 취소한다. 결과지 생성에 실패해도 결제는 유지하고, 다시 만들기로 연다.
 
-손님이 결제 화면이나 `/ai-saju/pay/return`에 있으면 "다시 확인하기"가 `finalizeSajuPayment`를 다시 호출한다. 단건 조회가 성공하면 `paid`로 바꾸고 결과지 생성을 잇는다. 조회가 늦으면 "결제 확인이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요."다.
-
-손님이 복귀 화면에 오지 않으면 `POST /api/portone/webhook`이 대신한다. 이 길은 포트원 콘솔에 웹훅 주소를 등록하고, 그 배포에 `PORTONE_WEBHOOK_SECRET`이 있어야 동작한다. 운영 주소는 `https://angelsaju.com/api/portone/webhook`이다. 2026-12-04에 이 주소와 Production·Preview의 `PORTONE_WEBHOOK_SECRET`을 넣었다. 메뉴는 6절이다. 미리보기에서 시험할 때는 그 미리보기 주소 뒤에 `/api/portone/webhook`을 붙이고 Preview에 같은 이름의 변수를 넣는다. 시크릿이 없거나 공백이면 500이라 포트원이 다시 보낸다. 서명이 틀리면 400이다. `Transaction.Paid`가 아니거나 결제 아이디가 `saju-` 뒤의 주문 uuid가 아니면 200으로 무시한다. 주문 id가 있으면 `confirmSajuPayment`가 단건 조회로 금액·상태·통화를 다시 확인한다. 확인에 실패하면 500이다. 이미 결제된 주문은 다음으로 간다. 결과지는 응답을 돌려준 뒤 `after()`로 `generateSajuReport`를 호출한다. 같은 알림이 여러 번 오거나 브라우저 확인과 겹쳐도 결과지는 그 함수가 한 번만 만든다. 결과지 행이 있으면 `already_ready`다. 없을 때는 `report_status`가 `none`, `failed`, 또는 `updated_at` 기준 5분이 지난 `generating`일 때만 다시 집는다. 그 사이면 `in_progress`다. 로그에는 주문 id와 결과 코드만 남긴다.
-
-관리자 "입금 확인"은 무통장 대기 주문만 된다. 포트원 주문을 관리자 버튼으로 다시 조회하는 기능은 없다.
+관리자 "입금 확인"은 무통장 대기 주문만 된다. 카드 환불은 관리자 AI 대화 화면의 전액 취소(STSC)·부분 취소(STPC)다.
 
 ### 재조회 잠금
 
@@ -207,7 +207,7 @@ AI 사주 결제는 예약 메일·강의 영상과 다른 흐름이다. 그 서
 
 관리자 `/admin/saju-orders` 검색칸은 주문번호 또는 휴대폰 번호만 받는다. 주문번호는 `A-`와 한국 날짜 8자리, 하이픈, 일련번호다. 휴대폰은 `010`으로 시작하는 11자리다. 이름만으로는 찾지 않는다. 목록에서 주문을 열면 `/admin/saju-orders/[id]`다. 결제 상태, 결과지 상태, 결과지 제공자·모델·토큰·비용을 본다.
 
-근거: `lib/ai-saju/report/generate.ts`, `components/ai-saju/report/report-status.tsx`, `components/ai-saju/report/report-status-text.ts`, `lib/ai-saju/report-actions.ts`, `lib/admin/saju-order-actions.ts`, `lib/admin/saju-order-rules.ts`, `components/admin/saju-order-controls.tsx`, `components/ai-saju/pay/payment-return.tsx`, `components/ai-saju/start/pay-step.tsx`, `app/api/portone/webhook/route.ts`, `lib/payments/portone-webhook.ts`, `lib/ai-saju/lookup-actions.ts`, `lib/ai-saju/lookup-limit.ts`, `lib/ai-saju/access.ts`, `app/(site)/ai-saju/me/page.tsx`, `components/ai-saju/me/lookup-form.tsx`, `components/ai-saju/me/me-text.ts`, `components/ai-saju/me/order-list.tsx`, `components/ai-saju/home/report-link.tsx`, `app/admin/(panel)/saju-orders/page.tsx`, `docs/ai-saju/portone.md`
+근거: `lib/ai-saju/report/generate.ts`, `components/ai-saju/report/report-status.tsx`, `components/ai-saju/report/report-status-text.ts`, `lib/ai-saju/report-actions.ts`, `lib/admin/saju-order-actions.ts`, `lib/admin/saju-order-rules.ts`, `components/admin/saju-order-controls.tsx`, `components/ai-saju/pay/payment-return.tsx`, `components/ai-saju/start/pay-step.tsx`, `app/api/kcp/return/route.ts`, `lib/payments/kcp.ts`, `lib/ai-saju/lookup-actions.ts`, `lib/ai-saju/lookup-limit.ts`, `lib/ai-saju/access.ts`, `app/(site)/ai-saju/me/page.tsx`, `components/ai-saju/me/lookup-form.tsx`, `components/ai-saju/me/me-text.ts`, `components/ai-saju/me/order-list.tsx`, `components/ai-saju/home/report-link.tsx`, `app/admin/(panel)/saju-orders/page.tsx`
 
 ## 8. 평가 장치
 
@@ -268,19 +268,19 @@ $env:AI_PROVIDER="mock"; node scripts/ai-eval/run.mjs
 
 ## 11. 인도 때 바꿀 것
 
-2026-12-04에 정해 둔 인수인계다. 값은 적지 않는다. 지금 OpenAI와 포트원 계정은 회사(엠지미디어) 것이다. 고객은 쪽집게천사다. 인도 때 고객 계정으로 옮긴다.
+2026-12-04에 정해 둔 인수인계다. 값은 적지 않는다. 지금 OpenAI 계정은 회사(엠지미디어) 것이다. 고객은 쪽집게천사다. 인도 때 고객 계정으로 옮긴다. 카드 결제는 NHN KCP 직접 연동이고, 운영 키는 계약 뒤에 받는다.
 
 ### OpenAI 키 교체
 
 계약서상 AI API 사용료는 고객 부담이다. 인도 때 고객 OpenAI 계정에서 키를 새로 만든다. Vercel Production과 Preview의 `OPENAI_API_KEY`를 그 키로 바꾼 뒤, 회사 키 `angelsaju-vercel`을 지운다. 지금 프로젝트 이름은 `angelsaju`다. 키 월 지출 한도, Settings → Billing의 선불 크레딧, 자동 충전 끄기는 고객 계정에서 다시 잡는다. 금액은 적지 않는다.
 
-### 포트원 실연동 채널
+### KCP 운영 전환
 
-결제대행사와 계약한 뒤 실연동 채널을 만든다. Production의 `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`와 `PORTONE_WEBHOOK_SECRET`을 실연동 채널 키와 실연동 웹훅 시크릿으로 바꾼다. `NEXT_PUBLIC_`는 빌드 캐시 없이 다시 배포한다. 테스트 채널 `angelsaju-test`와 V2 API Secret `angelsaju-server`는 테스트용이다. 화면의 테스트 결제 문구는 6절 파일에서 뺀다. `confirmSajuPayment`가 `portone_test`만 받는 제한은 코드를 바꾸기 전에는 그대로다.
+계약 후 받은 사이트코드·서비스 인증서·개인키로 `KCP_SITE_CD`, `KCP_CERT_INFO`, `KCP_PRIVATE_KEY`, `KCP_PRIVATE_KEY_PASSWORD`를 바꾸고 `KCP_ENV=live`로 둔다. 값은 적지 않는다. 테스트 서버는 `stg-spl.kcp.co.kr`, 테스트 사이트코드는 `T0000`이다. 웹훅 주소는 없다.
 
 ### 회사 계정 정리
 
-고객 키를 Vercel에 넣은 뒤에 회사 OpenAI 키 `angelsaju-vercel`을 지운다. 포트원도 고객 계정으로 옮긴 뒤, Vercel이 고객이 발급한 채널 키와 시크릿을 쓰게 하고 회사 콘솔에 남아 있는 운영용 시크릿을 정리한다. 회사 계정이 고객의 AI 사용료와 결제 연동을 계속 들고 있지 않게 한다.
+고객 키를 Vercel에 넣은 뒤에 회사 OpenAI 키 `angelsaju-vercel`을 지운다. 회사 계정이 고객의 AI 사용료를 계속 들고 있지 않게 한다.
 
 ## 12. AI 사주 대화 기록 열람·삭제 요청 처리 (C-20 초안)
 

@@ -10,6 +10,11 @@ const between = (source, start, end) => source.split(start)[1].split(end)[0];
 const migrationFile = "../supabase/migrations/20261203130100_saju_orders.sql";
 const preflightFile = "../supabase/tests/saju_orders_preflight.sql";
 const rollbackFile = "../supabase/tests/saju_orders_rollback_check.sql";
+const kcpMigrationFile =
+  "../supabase/migrations/20261218120000_kcp_payment_method.sql";
+const kcpPreflightFile = "../supabase/tests/kcp_payment_method_preflight.sql";
+const kcpRollbackFile =
+  "../supabase/tests/kcp_payment_method_rollback_check.sql";
 
 test("사전 검사는 주문 마이그레이션 전체를 그대로 포함한다", () => {
   const migration = read(migrationFile).trimEnd();
@@ -260,5 +265,57 @@ test("사전 검사의 주문 삽입은 대상 연도를 smallint로 넘긴다",
   for (const args of calls) {
     assert.equal(args.length, 12);
     assert.match(args[6], /^(?:null|\d+)::smallint$/);
+  }
+});
+
+test("KCP 사전 검사는 건수만 반환하고 롤백 검사는 실제 마이그레이션과 같다", () => {
+  const migration = read(kcpMigrationFile);
+  const preflight = read(kcpPreflightFile);
+  const rollback = read(kcpRollbackFile);
+
+  assert.match(migration, /^--.*\ndo \$prerequisite\$/);
+  assert.match(preflight, /KCP_PAYMENT_METHOD_PREFLIGHT_OK/);
+  assert.match(preflight, /KCP_PAYMENT_METHOD_PREFLIGHT_FAILED/);
+  assert.match(preflight, /count\(\*\)/);
+  assert.doesNotMatch(
+    preflight,
+    /\b(?:insert|update|delete|alter|customer_name|customer_phone|payment_id|email)\b/i,
+  );
+  assert.equal(
+    between(rollback, "-- BEGIN EXACT MIGRATION\n", "\n-- END EXACT MIGRATION"),
+    migration.trimEnd(),
+  );
+  assert.match(rollback, /\nbegin;\n/);
+  assert.match(
+    rollback,
+    /raise exception 'KCP_PAYMENT_METHOD_ROLLBACK_OK';\nend;\n\$verify\$;\s*$/,
+  );
+  assert.doesNotMatch(rollback, /^\s*commit\s*;/im);
+});
+
+test("결과지와 상담권 주문은 KCP 거래번호와 상태를 함께 검사한다", () => {
+  const migration = read(kcpMigrationFile);
+  const kcpTnoCheck =
+    /when payment_method in \('kcp_test', 'kcp_live'\) and payment_status in \('paid', 'refunded'\) then\s+kcp_tno is not null and char_length\(kcp_tno\) between 1 and 200 and kcp_tno ~ '\[\^\[:space:\]\]'\s+else kcp_tno is null/;
+  for (const table of ["saju_orders", "saju_chat_orders"]) {
+    const ddl = between(migration, `alter table public.${table}\n`, ";\n");
+    for (const method of [
+      "portone_test",
+      "portone_live",
+      "bank_transfer",
+      "kcp_test",
+      "kcp_live",
+    ]) {
+      assert.ok(ddl.includes(`'${method}'`), `${table}: ${method}`);
+    }
+    assert.match(ddl, /add column kcp_tno text,/);
+    assert.match(ddl, /add column kcp_approval_started_at timestamptz,/);
+    assert.match(ddl, kcpTnoCheck);
+    assert.ok(
+      migration.includes(
+        `create unique index ${table}_kcp_tno_uidx\non public.${table} (kcp_tno) where kcp_tno is not null;`,
+      ),
+    );
+    assert.doesNotMatch(ddl, /(?:drop|alter) column payment_id/);
   }
 });

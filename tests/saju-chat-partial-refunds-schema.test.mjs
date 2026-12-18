@@ -94,3 +94,65 @@ test("전액 환불의 기존 동작을 보존하고 차감·보관 함수는 �
     ["apply_saju_chat_full_refund"],
   );
 });
+
+test("KCP 환불은 기존 포트원 RPC와 트리거에서 수단 조건만 넓힌다", () => {
+  const before = migration("20261209170000_saju_chat_bank_transfer").replaceAll(
+    "\r\n",
+    "\n",
+  );
+  const after = migration("20261218120000_kcp_payment_method").replaceAll(
+    "\r\n",
+    "\n",
+  );
+  const functions = (source) =>
+    new Map(
+      [
+        ...source.matchAll(
+          /^create (?:or replace )?function ((?:public|private)\.\w+)\(([\s\S]*?\n\$\$;)/gm,
+        ),
+      ].map(([, name, body]) => [name, body]),
+    );
+  const oldFunctions = functions(before);
+  const newFunctions = functions(after);
+  const trigger = "private.check_saju_chat_refund_payment_method";
+  const full = "public.apply_saju_chat_full_refund";
+  const partial = "public.apply_saju_chat_partial_refund";
+  const cardMethods = "not in ('portone_test', 'kcp_test', 'kcp_live')";
+
+  assert.deepEqual([...newFunctions.keys()], [trigger, partial, full]);
+  for (const name of [full, partial]) {
+    assert.equal(
+      newFunctions.get(name),
+      oldFunctions
+        .get(name)
+        .replace(
+          "payment_method <> 'portone_test'",
+          `payment_method ${cardMethods}`,
+        ),
+    );
+  }
+  assert.equal(
+    newFunctions.get(trigger),
+    oldFunctions
+      .get(trigger)
+      .replace(
+        "order_method is distinct from 'portone_test' and new.portone_cancellation_id is not null",
+        `new.portone_cancellation_id is not null\n      and (order_method is null or order_method ${cardMethods})`,
+      ),
+  );
+  const privileges = [
+    "private.check_saju_chat_refund_payment_method()",
+    "public.apply_saju_chat_full_refund(uuid, text, integer)",
+    "public.apply_saju_chat_partial_refund(uuid, text, text, integer, integer)",
+  ].join(",\n  ");
+  assert.ok(
+    after.includes(
+      `revoke all on function\n  ${privileges}\nfrom public, anon, authenticated, service_role;`,
+    ),
+  );
+  assert.ok(
+    after.includes(
+      `grant execute on function\n  ${privileges}\nto service_role;`,
+    ),
+  );
+});

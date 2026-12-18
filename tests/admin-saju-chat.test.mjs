@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import * as jsxRuntime from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const ts = createRequire(import.meta.url)("typescript");
 const root = new URL("../", import.meta.url);
@@ -13,6 +15,7 @@ function load(file, adapters = {}, processStub = process) {
   const exports = {};
   const output = ts.transpileModule(read(file), {
     compilerOptions: {
+      jsx: ts.JsxEmit.ReactJSX,
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
     },
@@ -114,18 +117,27 @@ test("관리자가 아니면 상담권 주문, 상담권 목록과 대화방 요
   assert.deepEqual(calls, ["admin", "admin", "admin", "admin"]);
 });
 
-test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾고 발급 여부를 구분한다", async () => {
+test("주문 UUID, 포트원 결제 ID, KCP 주문번호와 거래번호로 정확히 일치하는 주문을 찾는다", async () => {
   const id = "abcdef00-0000-4000-8000-000000000001";
   const paymentId = `saju-chat-${id}`;
+  const kcpTno = "20260521435727";
+  const kcpOrderNo = `c${id.replaceAll("-", "")}`;
   const order = {
     id,
     payment_id: paymentId,
+    kcp_tno: null,
     payment_method: "portone_test",
     payment_status: "paid",
     amount: 9900,
     currency: "KRW",
     paid_at: "2026-12-08T13:00:00+09:00",
     saju_chat_passes: null,
+  };
+  const kcpOrder = {
+    ...order,
+    payment_id: kcpOrderNo,
+    payment_method: "kcp_test",
+    kcp_tno: kcpTno,
   };
   const dbUrl = "https://admin-chat.example.test";
   const calls = [];
@@ -149,7 +161,7 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
         assert.equal(init.method, "GET");
         assert.equal(
           url.searchParams.get("select"),
-          "id,payment_id,payment_method,payment_status,depositor_name,deposit_due_at,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)",
+          "id,payment_id,kcp_tno,payment_method,payment_status,depositor_name,deposit_due_at,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)",
         );
         const filters = [...url.searchParams].filter(
           ([key]) => key !== "select",
@@ -157,6 +169,11 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
         assert.equal(filters.length, 1);
         const [[column, expression]] = filters;
         calls.push([column, expression]);
+        if (
+          (column === "kcp_tno" && expression === `eq.${kcpTno}`) ||
+          (column === "payment_id" && expression === `eq.${kcpOrderNo}`)
+        )
+          return Response.json([kcpOrder]);
         const expected =
           column === "id" ? `eq.${id.toUpperCase()}` : `eq.${paymentId}`;
         return Response.json(expression === expected ? [order] : []);
@@ -202,6 +219,14 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
     order,
     partialRefund: { refund: null, answered: 2, inProgress: 1, toRevoke: 7 },
   });
+  for (const query of [kcpTno, kcpOrderNo]) {
+    assert.deepEqual(await getSajuChatOrder(` ${query} `), {
+      status: "found",
+      query,
+      order: kcpOrder,
+      partialRefund: null,
+    });
+  }
   const unmatched = `saju-chat-${id.toUpperCase()}`;
   assert.deepEqual(await getSajuChatOrder(unmatched), {
     status: "not_found",
@@ -221,6 +246,12 @@ test("주문 UUID와 포트원 결제 ID로 정확히 일치하는 주문을 찾
     "service",
     ["payment_id", `eq.${paymentId}`],
     "pass-uses",
+    "admin",
+    "service",
+    ["kcp_tno", `eq.${kcpTno}`],
+    "admin",
+    "service",
+    ["payment_id", `eq.${kcpOrderNo}`],
     "admin",
     "service",
     ["payment_id", `eq.${unmatched}`],
@@ -402,13 +433,18 @@ function refundFixture({
   admin = true,
   orderOverrides = {},
   issued = true,
+  passOverrides = {},
   portoneOverrides = {},
   readError = false,
   portoneError = false,
   lock = false,
+  kcpEnv = "test",
+  kcpCodes = [],
 } = {}) {
   const id = "abcdef00-0000-4000-8000-000000000001";
-  const paymentId = `saju-chat-${id}`;
+  const paymentId = orderOverrides.payment_method?.startsWith("kcp_")
+    ? `c${id.replaceAll("-", "")}`
+    : `saju-chat-${id}`;
   const order = {
     payment_id: paymentId,
     payment_method: "portone_test",
@@ -417,8 +453,16 @@ function refundFixture({
     currency: "KRW",
     ...orderOverrides,
   };
-  const pass = issued ? { payment_status: order.payment_status } : null;
+  const pass = issued
+    ? {
+        payment_id: order.payment_id,
+        payment_status: order.payment_status,
+        amount: order.amount,
+        ...passOverrides,
+      }
+    : null;
   const calls = [];
+  const cancellations = [];
   let writes = 0;
   const db = createClient("https://refund-db.example.test", "fixture-key", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -431,11 +475,11 @@ function refundFixture({
           assert.equal(url.searchParams.get("id"), `eq.${id}`);
           assert.equal(
             url.searchParams.get("select"),
-            "payment_id,payment_method,payment_status,amount,currency",
+            "payment_id,kcp_tno,payment_method,payment_status,amount,currency,saju_chat_passes(payment_id,amount,payment_status)",
           );
           return readError
             ? Response.json({ code: "42501" }, { status: 403 })
-            : Response.json([order]);
+            : Response.json([{ ...order, saju_chat_passes: pass }]);
         }
 
         calls.push("rpc");
@@ -466,6 +510,16 @@ function refundFixture({
         revalidatePath(path) {
           assert.equal(path, "/admin/saju-chat");
           calls.push("refresh");
+        },
+      },
+      "@/lib/payments/kcp": {
+        async cancelKcpPayment(options) {
+          calls.push("kcp");
+          cancellations.push(options);
+          const code = kcpCodes[cancellations.length - 1];
+          return code
+            ? { ok: false, code, message: "가짜 KCP 오류" }
+            : { ok: true, canceledAmount: null };
         },
       },
       "@/lib/payments/portone": {
@@ -502,9 +556,11 @@ function refundFixture({
       },
       "./saju-order-rules": orderRules,
     },
+    { env: { KCP_ENV: kcpEnv } },
   );
   return {
     calls,
+    cancellations,
     order,
     pass,
     get writes() {
@@ -514,6 +570,7 @@ function refundFixture({
       const form = new FormData();
       form.set("orderId", value);
       form.set("payment_id", "untrusted-payment-id");
+      form.set("tno", "untrusted-tno");
       form.set("amount", "1");
       return reflectSajuChatFullRefund({ success: false, message: "" }, form);
     },
@@ -613,21 +670,124 @@ test("결제 완료·미발급 주문은 발급 없이 주문에만 환불을 �
   assert.equal(fixture.writes, 1);
 });
 
-function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
+const kcpTno = "20260521435727";
+const kcpPaidOrder = { payment_method: "kcp_test", kcp_tno: kcpTno };
+
+test("KCP 테스트·실결제는 저장된 거래의 전액 취소가 성공한 뒤에만 반영한다", async () => {
+  for (const kcpEnv of ["test", "live"]) {
+    const fixture = refundFixture({
+      kcpEnv,
+      orderOverrides: { ...kcpPaidOrder, payment_method: `kcp_${kcpEnv}` },
+    });
+    assert.equal((await fixture.run()).success, true);
+    assert.deepEqual(fixture.calls, [
+      "admin",
+      "service",
+      "order",
+      "kcp",
+      "rpc",
+      "refresh",
+    ]);
+    assert.deepEqual(fixture.cancellations, [
+      { tno: kcpTno, reason: "AI 사주 상담권 전액 환불" },
+    ]);
+    assert.equal(fixture.order.payment_status, "refunded");
+    assert.equal(fixture.pass.payment_status, "refunded");
+
+    fixture.calls.length = 0;
+    assert.equal((await fixture.run()).success, true);
+    assert.deepEqual(fixture.calls, ["admin", "service", "order", "refresh"]);
+    assert.equal(fixture.cancellations.length, 1);
+  }
+});
+
+test("KCP 전액 취소 실패는 주문과 상담권을 바꾸지 않는다", async () => {
+  for (const code of ["network", "8132", "8099", "8311"]) {
+    const fixture = refundFixture({
+      orderOverrides: kcpPaidOrder,
+      kcpCodes: [code],
+    });
+    const result = await fixture.run();
+    assert.equal(result.success, false);
+    assert.match(result.message, /KCP 전액 취소/);
+    assert.deepEqual(fixture.calls, ["admin", "service", "order", "kcp"]);
+    assert.equal(fixture.writes, 0);
+    assert.equal(fixture.order.payment_status, "paid");
+    assert.equal(fixture.pass.payment_status, "paid");
+  }
+});
+
+test("KCP 취소 뒤 DB 반영이 실패해도 이미 취소됨 응답(8133)으로 다시 반영한다", async () => {
+  const fixture = refundFixture({
+    orderOverrides: kcpPaidOrder,
+    kcpCodes: [null, "8133"],
+    lock: true,
+  });
+  assert.equal((await fixture.run()).success, false);
+  assert.equal(fixture.writes, 0);
+  assert.equal((await fixture.run()).success, true);
+  assert.equal(fixture.writes, 2);
+  assert.equal(fixture.cancellations.length, 2);
+  assert.equal(fixture.calls.includes("portone"), false);
+});
+
+test("권한·결제 환경·거래번호·상담권 상태가 맞지 않으면 KCP를 호출하지 않는다", async () => {
+  const denied = refundFixture({ admin: false, orderOverrides: kcpPaidOrder });
+  assert.match((await denied.run()).message, /관리자 권한/);
+  assert.deepEqual(denied.calls, ["admin"]);
+
+  for (const [options, message] of [
+    [{ kcpEnv: "live" }, /결제 환경/],
+    [{ orderOverrides: { kcp_tno: null } }, /거래번호/],
+    [{ passOverrides: { payment_status: "refund_pending" } }, /부분 환불/],
+    [{ passOverrides: { payment_status: "partially_refunded" } }, /부분 환불/],
+    [{ passOverrides: { amount: 1 } }, /상담권 결제/],
+  ]) {
+    const fixture = refundFixture({
+      ...options,
+      orderOverrides: { ...kcpPaidOrder, ...options.orderOverrides },
+    });
+    const result = await fixture.run();
+    assert.equal(result.success, false);
+    assert.match(result.message, message);
+    assert.deepEqual(fixture.calls, ["admin", "service", "order"]);
+    assert.equal(fixture.writes, 0);
+  }
+});
+
+function partialRefundFixture({
+  admin = true,
+  inProgress = 0,
+  paymentMethod = "portone_test",
+  kcpEnv = paymentMethod === "kcp_live" ? "live" : "test",
+  refundOverrides,
+  orderOverrides,
+  beforeKcpResponse,
+} = {}) {
   const id = "abcdef00-0000-4000-8000-000000000001";
   const adminId = "11111111-0000-4000-8000-000000000001";
-  const paymentId = `saju-chat-${id}`;
+  const isKcp = orderRules.isSajuKcpPaymentMethod(paymentMethod);
+  const paymentId = isKcp ? `c${id.replaceAll("-", "")}` : `saju-chat-${id}`;
+  const tno = "20250521435727";
   const order = {
     id,
     payment_id: paymentId,
-    payment_method: "portone_test",
+    payment_method: paymentMethod,
     amount: 9_900,
     currency: "KRW",
     payment_status: "paid",
+    kcp_tno: isKcp ? tno : null,
+    ...orderOverrides,
   };
   const pass = {
     id: "22222222-0000-4000-8000-000000000001",
-    payment_status: "paid",
+    payment_id: paymentId,
+    amount: 9_900,
+    payment_status: refundOverrides?.applied_at
+      ? "partially_refunded"
+      : refundOverrides
+        ? "refund_pending"
+        : "paid",
     questions_used: 3 + inProgress,
     questions_total: 10,
   };
@@ -644,8 +804,27 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
     currency: "KRW",
     cancellations: [cancellation],
   };
+  const kcpReceipt = {
+    ok: true,
+    tno,
+    cancelSeq: "24071031943029",
+    canceledAt: "20261218093100",
+    canceledAmount: 6_930,
+    remainingAmount: 2_970,
+  };
+  let kcpResult = kcpReceipt;
   const calls = [];
-  let refund = null;
+  let refund = refundOverrides
+    ? {
+        id: "33333333-0000-4000-8000-000000000001",
+        order_id: id,
+        expected_amount: 6_930,
+        voided_at: null,
+        applied_at: null,
+        applied_by: null,
+        ...refundOverrides,
+      }
+    : null;
   let lookupFails = false;
   let partialAmountUnavailable = false;
   let rpcError;
@@ -658,6 +837,29 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
         async fetch(input, init) {
           const { pathname, searchParams } = new URL(input);
           const name = pathname.split("/").at(-1);
+          if (init.method === "PATCH") {
+            assert.equal(name, "saju_chat_partial_refunds");
+            assert.equal(searchParams.get("id"), `eq.${refund.id}`);
+            assert.equal(searchParams.get("applied_at"), "is.null");
+            const args = JSON.parse(init.body);
+            if (args.applied_by !== null) {
+              calls.push("claim");
+              assert.deepEqual(args, { applied_by: adminId });
+              assert.equal(searchParams.get("refund_kind"), "eq.partial");
+              assert.equal(searchParams.get("voided_at"), "is.null");
+              assert.equal(searchParams.get("applied_by"), "is.null");
+              if (refund.applied_by || refund.applied_at || refund.voided_at)
+                return Response.json([]);
+              refund.applied_by = adminId;
+              return Response.json([{ id: refund.id }]);
+            }
+            calls.push("release");
+            assert.deepEqual(args, { applied_by: null });
+            assert.equal(searchParams.get("applied_by"), `eq.${adminId}`);
+            assert.equal(refund.applied_by, adminId);
+            refund.applied_by = null;
+            return new Response(null, { status: 204 });
+          }
           calls.push(name);
           if (init.method === "HEAD") {
             assert.equal(name, "saju_chat_pass_uses");
@@ -710,6 +912,7 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
               received_at: args.p_received_at,
               eligibility_basis: args.p_eligibility_basis,
               applied_at: null,
+              applied_by: null,
               voided_at: null,
             };
             assert.equal(args.p_refund_id, refund.id);
@@ -733,10 +936,11 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
             return new Response(null, { status: 204 });
           }
           assert.equal(name, "apply_saju_chat_partial_refund");
+          if (isKcp) assert.equal(refund.applied_by, adminId);
           assert.deepEqual(args, {
             p_refund_id: refund.id,
             p_payment_id: paymentId,
-            p_cancellation_id: cancellation.id,
+            p_cancellation_id: isKcp ? kcpReceipt.cancelSeq : cancellation.id,
             p_cancelled_amount: 6_930,
             p_cancelled_total: 6_930,
           });
@@ -768,36 +972,52 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
     "server-only": {},
     "@/lib/supabase/server": {},
   });
-  const actions = load(
-    "lib/admin/saju-chat-partial-refund-actions.ts",
-    {
-      ...adapters,
-      "./saju-chat-refund-input": refundInput,
-      "next/cache": {
-        revalidatePath(path) {
-          assert.equal(path, "/admin/saju-chat");
-          calls.push("refresh");
+  function loadActions() {
+    return load(
+      "lib/admin/saju-chat-partial-refund-actions.ts",
+      {
+        ...adapters,
+        "./saju-chat-refund-input": refundInput,
+        "next/cache": {
+          revalidatePath(path) {
+            assert.equal(path, "/admin/saju-chat");
+            calls.push("refresh");
+          },
+        },
+        "@portone/server-sdk/payment": {
+          PaymentClient() {
+            return {
+              async getPayment(options) {
+                calls.push("portone");
+                assert.deepEqual(options, { paymentId });
+                if (lookupFails) throw new Error("fixture error");
+                return payment;
+              },
+            };
+          },
+        },
+        "@/lib/payments/kcp": {
+          async cancelKcpPayment(options) {
+            calls.push("kcp");
+            assert.deepEqual(options, {
+              tno,
+              reason: "AI 사주 상담권 부분 환불",
+              partial: { amount: 6_930, remainingAmount: 9_900 },
+            });
+            assert.equal(refund.applied_by, adminId);
+            await beforeKcpResponse?.();
+            return kcpResult;
+          },
         },
       },
-      "@portone/server-sdk/payment": {
-        PaymentClient() {
-          return {
-            async getPayment(options) {
-              calls.push("portone");
-              assert.deepEqual(options, { paymentId });
-              if (lookupFails) throw new Error("fixture error");
-              return payment;
-            },
-          };
-        },
-      },
-    },
-    { env: { PORTONE_API_SECRET: "fixture-portone" } },
-  );
-  function run(action, fields) {
+      { env: { PORTONE_API_SECRET: "fixture-portone", KCP_ENV: kcpEnv } },
+    );
+  }
+  const actions = loadActions();
+  function run(action, fields, instance = actions) {
     const data = new FormData();
     for (const [key, value] of Object.entries(fields)) data.set(key, value);
-    return actions[action]({ success: false, message: "" }, data);
+    return instance[action]({ success: false, message: "" }, data);
   }
 
   return {
@@ -805,6 +1025,7 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
     pass,
     payment,
     cancellation,
+    kcpReceipt,
     calls,
     refund: () => refund,
     details: () => getSajuChatOrder(id),
@@ -814,6 +1035,9 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
     },
     failLookup() {
       lookupFails = true;
+    },
+    respondKcp(result) {
+      kcpResult = result;
     },
     rejectRpc(message) {
       rpcError = message;
@@ -830,8 +1054,12 @@ function partialRefundFixture({ admin = true, inProgress = 0 } = {}) {
         ...overrides,
       });
     },
-    apply: () =>
-      run("applySajuChatPartialRefund", { refundId: refund?.id ?? id }),
+    apply: (anotherInstance = false) =>
+      run(
+        "applySajuChatPartialRefund",
+        { refundId: refund?.id ?? id, amount: "1" },
+        anotherInstance ? loadActions() : actions,
+      ),
     void: () =>
       run("voidSajuChatPartialRefund", { refundId: refund?.id ?? id }),
   };
@@ -987,6 +1215,145 @@ test("부분 환불 준비를 취소할 수 있고 취소한 건에는 반영할
   assert.equal(fixture.calls.includes("portone"), false);
 });
 
+test("KCP 상점 주문번호와 확정 금액으로 부분 취소하고 고유번호를 반영한다", async () => {
+  for (const paymentMethod of ["kcp_test", "kcp_live"]) {
+    const fixture = partialRefundFixture({ paymentMethod });
+    assert.equal((await fixture.prepare()).success, true);
+    fixture.calls.length = 0;
+    assert.equal((await fixture.apply()).success, true);
+    assert.deepEqual(fixture.calls, [
+      "admin",
+      "service",
+      "saju_chat_partial_refunds",
+      "saju_chat_orders",
+      "claim",
+      "kcp",
+      "apply_saju_chat_partial_refund",
+      "refresh",
+    ]);
+    assert.equal(
+      fixture.refund().portone_cancellation_id,
+      fixture.kcpReceipt.cancelSeq,
+    );
+    assert.equal(fixture.pass.payment_status, "partially_refunded");
+  }
+});
+
+test("별도 서버의 중복 KCP 요청이나 준비 취소가 진행 중인 부분 취소를 건드리지 않는다", async () => {
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const fixture = partialRefundFixture({
+    paymentMethod: "kcp_test",
+    refundOverrides: {},
+    beforeKcpResponse() {
+      started.resolve();
+      return resume.promise;
+    },
+  });
+  const first = fixture.apply();
+  await Promise.race([
+    started.promise,
+    first.then((result) => assert.fail(result.message)),
+  ]);
+  try {
+    assert.match((await fixture.apply(true)).message, /처리 중/);
+    assert.match((await fixture.void()).message, /처리 중/);
+  } finally {
+    resume.resolve();
+  }
+  assert.equal((await first).success, true);
+  assert.equal((await fixture.apply(true)).success, true);
+  assert.equal(fixture.calls.filter((call) => call === "kcp").length, 1);
+  assert.equal(fixture.calls.includes("void_saju_chat_partial_refund"), false);
+});
+
+test("KCP가 취소를 거절하면 선점을 해제하고 환불 또는 상담권을 바꾸지 않는다", async () => {
+  const fixture = partialRefundFixture({
+    paymentMethod: "kcp_test",
+    refundOverrides: {},
+  });
+  const before = { ...fixture.refund() };
+  fixture.respondKcp({ ok: false, code: "8099" });
+  assert.match((await fixture.apply()).message, /거절/);
+  assert.deepEqual(fixture.refund(), before);
+  assert.equal(fixture.pass.payment_status, "refund_pending");
+  assert.equal(fixture.calls.includes("apply_saju_chat_partial_refund"), false);
+  assert.equal((await fixture.void()).success, true);
+});
+
+test("KCP 결과 불명·영수증 불일치·DB 반영 실패 시 재취소하지 않는다", async (t) => {
+  for (const [name, alter] of [
+    ["통신 오류", (f) => f.respondKcp({ ok: false, code: "network" })],
+    [
+      "고유번호 누락",
+      (f) => f.respondKcp({ ...f.kcpReceipt, cancelSeq: undefined }),
+    ],
+    ["거래번호 불일치", (f) => f.respondKcp({ ...f.kcpReceipt, tno: "9" })],
+    [
+      "취소 금액 불일치",
+      (f) => f.respondKcp({ ...f.kcpReceipt, canceledAmount: 1 }),
+    ],
+    [
+      "잔액 불일치",
+      (f) => f.respondKcp({ ...f.kcpReceipt, remainingAmount: 7 }),
+    ],
+    ["DB 반영 실패", (f) => f.rejectRpc("PARTIAL_REFUND_INVALID_STATE")],
+  ]) {
+    await t.test(name, async () => {
+      const fixture = partialRefundFixture({
+        paymentMethod: "kcp_test",
+        refundOverrides: {},
+      });
+      alter(fixture);
+      assert.match((await fixture.apply()).message, /다시 취소하지 말고/);
+      assert.match((await fixture.apply(true)).message, /다시 취소하지 말고/);
+      assert.equal(fixture.refund().applied_at, null);
+      assert.equal(fixture.refund().portone_cancellation_id, undefined);
+      assert.equal(fixture.calls.filter((call) => call === "kcp").length, 1);
+      assert.equal(
+        fixture.calls.includes("apply_saju_chat_partial_refund"),
+        name === "DB 반영 실패",
+      );
+    });
+  }
+});
+
+test("KCP 주문 환경·거래번호·결제 상태 또는 확정 금액이 맞지 않으면 취소를 요청하지 않는다", async () => {
+  for (const options of [
+    { kcpEnv: "live" },
+    { orderOverrides: { kcp_tno: null } },
+    { orderOverrides: { payment_status: "refunded" } },
+    { refundOverrides: { expected_amount: null } },
+    { refundOverrides: { expected_amount: 9_900 } },
+  ]) {
+    const fixture = partialRefundFixture({
+      paymentMethod: "kcp_test",
+      refundOverrides: {},
+      ...options,
+    });
+    assert.equal((await fixture.apply()).success, false);
+    assert.equal(fixture.calls.includes("claim"), false);
+    assert.equal(fixture.calls.includes("kcp"), false);
+  }
+});
+
+test("이미 반영된 KCP 부분 환불은 결제사나 반영 함수를 다시 호출하지 않는다", async () => {
+  const fixture = partialRefundFixture({
+    paymentMethod: "kcp_live",
+    refundOverrides: {
+      applied_at: now.toISOString(),
+      portone_cancellation_id: "24071031943029",
+    },
+  });
+  assert.equal((await fixture.apply()).success, true);
+  assert.deepEqual(fixture.calls, [
+    "admin",
+    "service",
+    "saju_chat_partial_refunds",
+    "refresh",
+  ]);
+});
+
 test("진행 중 질문이 끝난 뒤 부분 환불 대상이 사라지면 준비 해제를 알린다", async () => {
   const fixture = partialRefundFixture({ inProgress: 1 });
   assert.equal((await fixture.prepare()).success, true);
@@ -1034,6 +1401,18 @@ test("부분 환불 DB 오류는 관리자 화면에 한국어로 안내한다",
   assert.equal(fixture.refund().applied_at, null);
 });
 
+test("상담권 주문 조회 화면은 KCP 거래번호와 환불 폼을 보여 준다", () => {
+  const page = read("app/admin/(panel)/saju-chat/page.tsx");
+  assert.match(page, /주문 UUID, 상점 주문번호 또는 KCP 거래번호/);
+  assert.equal(page.includes("주문 UUID 또는 포트원 결제 ID"), false);
+  assert.match(page, /label="KCP 거래번호"/);
+  assert.match(page, /isSajuKcpPaymentMethod\(order\.payment_method\)/);
+  assert.match(page, /paymentMethod=\{order\.payment_method\}/);
+  assert.match(page, /method === "bank_transfer"\) return "무통장입금"/);
+  assert.match(page, /return "포트원"/);
+  assert.match(page, /label="포트원 결제 ID"/);
+});
+
 test("주문이나 상담권이 부분 환불 상태이면 기존 전액 환불 폼을 숨긴다", () => {
   const page = read("app/admin/(panel)/saju-chat/page.tsx");
   assert.match(
@@ -1062,14 +1441,93 @@ test("주문이나 상담권이 부분 환불 상태이면 기존 전액 환불 
       "unavailable",
     );
   }
-  assert.equal(
-    chat.canReflectSajuChatFullRefund({
-      payment_method: "portone_test",
-      payment_status: "paid",
-      saju_chat_passes: null,
-    }),
-    true,
+  for (const payment_method of ["portone_test", "kcp_test", "kcp_live"]) {
+    for (const payment_status of ["paid", "pending", "refunded"]) {
+      assert.equal(
+        chat.canReflectSajuChatFullRefund({
+          payment_method,
+          payment_status,
+          saju_chat_passes: null,
+        }),
+        payment_status === "paid",
+      );
+    }
+  }
+  for (const payment_method of ["portone_live", "bank_transfer"]) {
+    assert.equal(
+      chat.canReflectSajuChatFullRefund({
+        payment_method,
+        payment_status: "paid",
+        saju_chat_passes: null,
+      }),
+      false,
+    );
+  }
+});
+
+test("KCP 환불 폼에는 포트원 콘솔 안내가 나오지 않는다", () => {
+  const { jsx } = jsxRuntime;
+  const orderId = "abcdef00-0000-4000-8000-000000000001";
+  const facts = [["결제 금액", "9,900원"]];
+  const adapters = {
+    "react/jsx-runtime": jsxRuntime,
+    "@/lib/admin/saju-order-rules": orderRules,
+    "./review-form": {
+      ReviewForm: ({ children }) => jsx("div", { children }),
+      RefundReceiptFields: () => null,
+    },
+  };
+  const { SajuChatRefundForm } = load(
+    "app/admin/(panel)/saju-chat/refund-form.tsx",
+    {
+      ...adapters,
+      "@/lib/admin/saju-chat-refund-actions": {},
+    },
   );
+  const { SajuChatPartialRefundForm } = load(
+    "app/admin/(panel)/saju-chat/partial-refund-form.tsx",
+    {
+      ...adapters,
+      "@/lib/admin/reservation-rules": { formatTime: (value) => value },
+      "@/lib/admin/saju-chat-partial-refund-actions": {},
+      "@/lib/products/rules": { formatWon: (amount) => `${amount}원` },
+    },
+  );
+  const render = (component, props) =>
+    renderToStaticMarkup(jsx(component, { orderId, facts, ...props }));
+  assert.match(render(SajuChatRefundForm), /포트원에서 전액 취소가 끝난/);
+  const kcpFull = render(SajuChatRefundForm, { paymentMethod: "kcp_test" });
+  assert.match(kcpFull, /KCP에서 결제를 전액 취소한 뒤/);
+  assert.doesNotMatch(kcpFull, /포트원/);
+  assert.equal(render(SajuChatRefundForm, { facts: [] }), "");
+
+  const details = {
+    refund: { id: orderId, expected_amount: 6_930 },
+    answered: 3,
+    inProgress: 0,
+    toRevoke: 7,
+  };
+  assert.match(render(SajuChatPartialRefundForm, { details }), /포트원 콘솔/);
+  const kcpPartial = render(SajuChatPartialRefundForm, {
+    details,
+    paymentMethod: "kcp_live",
+  });
+  assert.match(kcpPartial, /KCP에서 6930원을 부분 취소하고 취소 번호를 기록/);
+  assert.match(kcpPartial, /name="refundId"/);
+  assert.doesNotMatch(kcpPartial, /포트원/);
+  const applied = render(SajuChatPartialRefundForm, {
+    paymentMethod: "kcp_live",
+    details: {
+      ...details,
+      refund: {
+        ...details.refund,
+        applied_at: now.toISOString(),
+        portone_cancellation_id: "24071031943029",
+      },
+    },
+  });
+  assert.match(applied, /KCP 부분 취소 번호[\s\S]*24071031943029/);
+  assert.doesNotMatch(applied, /포트원/);
 });
 
 function bankActionFixture({

@@ -19,7 +19,16 @@ type KcpApproval =
   | (KcpFailure & { needsCancel?: true; tno?: string });
 type KcpCancellation =
   | KcpFailure
-  | { ok: true; canceledAmount: number | null; remainingAmount?: number };
+  | {
+      ok: true;
+      canceledAmount: number | null;
+      remainingAmount?: number;
+      tno?: string;
+      cancelSeq?: string;
+      canceledAt?: string;
+      cardCanceledAmount?: number;
+      couponCanceledAmount?: number;
+    };
 type KcpLiteRegistration =
   | KcpFailure
   | {
@@ -323,11 +332,21 @@ export async function cancelKcpPayment({
   if (rejected) return rejected;
 
   if (!partial) return { ok: true, canceledAmount: null };
-  const remainingAmount = readWon(result.data.rem_mny);
+  const data = result.data;
+  const remainingAmount = readWon(data.rem_mny);
+  const cardCanceledAmount = readWon(data.card_mod_mny);
+  const couponCanceledAmount = readWon(data.coupon_mod_mny);
   return {
     ok: true,
-    canceledAmount: readWon(result.data.mod_mny) ?? null,
+    canceledAmount: readWon(data.mod_mny) ?? null,
     ...(remainingAmount !== undefined ? { remainingAmount } : {}),
+    ...(isTno(data.tno) ? { tno: data.tno } : {}),
+    ...(isTno(data.mod_pcan_seq_no) ? { cancelSeq: data.mod_pcan_seq_no } : {}),
+    ...(typeof data.canc_time === "string" && /^\d{14}$/.test(data.canc_time)
+      ? { canceledAt: data.canc_time }
+      : {}),
+    ...(cardCanceledAmount !== undefined ? { cardCanceledAmount } : {}),
+    ...(couponCanceledAmount !== undefined ? { couponCanceledAmount } : {}),
   };
 }
 

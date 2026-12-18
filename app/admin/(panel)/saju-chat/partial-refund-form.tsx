@@ -7,6 +7,10 @@ import {
   prepareSajuChatPartialRefund,
   voidSajuChatPartialRefund,
 } from "@/lib/admin/saju-chat-partial-refund-actions";
+import {
+  isSajuKcpPaymentMethod,
+  type SajuPaymentMethod,
+} from "@/lib/admin/saju-order-rules";
 import { formatWon } from "@/lib/products/rules";
 
 import { receiptFacts, RefundReceiptFields, ReviewForm } from "./review-form";
@@ -15,12 +19,15 @@ export function SajuChatPartialRefundForm({
   orderId,
   details,
   facts,
+  paymentMethod = "portone_test",
 }: {
   orderId: string;
   details: SajuChatPartialRefundDetails;
   facts: [string, string][];
+  paymentMethod?: SajuPaymentMethod;
 }) {
   const { refund, answered, inProgress, toRevoke } = details;
+  const isKcp = isSajuKcpPaymentMethod(paymentMethod);
   const amount = refund?.expected_amount ?? null;
   const amountLabel = amount === null ? "미확정" : formatWon(amount);
 
@@ -50,7 +57,9 @@ export function SajuChatPartialRefundForm({
         )}
         {refund?.applied_at && (
           <>
-            <dt className="text-muted">포트원 취소 ID</dt>
+            <dt className="text-muted">
+              {isKcp ? "KCP 부분 취소 번호" : "포트원 취소 ID"}
+            </dt>
             <dd className="wrap-anywhere">{refund.portone_cancellation_id}</dd>
             <dt className="text-muted">반영 시각</dt>
             <dd>{formatTime(refund.applied_at)}</dd>
@@ -90,17 +99,18 @@ export function SajuChatPartialRefundForm({
             <>
               {amount !== null && (
                 <ReviewForm
-                  label="부분 환불 반영"
+                  label={isKcp ? "KCP 부분 환불" : "부분 환불 반영"}
                   action={applySajuChatPartialRefund}
                   review={() => ({
                     facts: [...facts, ["확정 금액", amountLabel]],
-                    confirm: "대조하고 반영",
+                    confirm: isKcp ? "이 금액으로 부분 취소" : "대조하고 반영",
                   })}
                 >
                   <input type="hidden" name="refundId" value={refund.id} />
                   <p className="text-body text-muted">
-                    포트원 콘솔에서 이 결제를 {amountLabel} 부분 취소한 뒤 아래
-                    버튼을 누르세요.
+                    {isKcp
+                      ? `KCP에서 ${amountLabel}을 부분 취소하고 취소 번호를 기록합니다.`
+                      : `포트원 콘솔에서 이 결제를 ${amountLabel} 부분 취소한 뒤 아래 버튼을 누르세요.`}
                   </p>
                 </ReviewForm>
               )}
@@ -116,7 +126,9 @@ export function SajuChatPartialRefundForm({
                 <input type="hidden" name="refundId" value={refund.id} />
                 {amount !== null && (
                   <p className="text-caption text-muted">
-                    포트원에서 아직 취소하지 않았을 때 준비를 취소하세요.
+                    {isKcp
+                      ? "KCP 부분 취소를 요청하기 전에만 준비를 취소할 수 있습니다."
+                      : "포트원에서 아직 취소하지 않았을 때 준비를 취소하세요."}
                   </p>
                 )}
               </ReviewForm>

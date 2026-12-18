@@ -3,7 +3,12 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
-import { isSajuOrderId, SAJU_ORDER_PAGE_SIZE } from "./saju-order-rules";
+import {
+  isSajuKcpPaymentMethod,
+  isSajuOrderId,
+  SAJU_ORDER_PAGE_SIZE,
+  type SajuPaymentMethod,
+} from "./saju-order-rules";
 
 export const SAJU_CHAT_PAGE_SIZE = SAJU_ORDER_PAGE_SIZE;
 export const SAJU_CHAT_RECENT_DAYS = 7;
@@ -100,7 +105,8 @@ type ProfileName = {
 type ChatOrderRow = {
   id: string;
   payment_id: string | null;
-  payment_method: "portone_test" | "bank_transfer";
+  kcp_tno: string | null;
+  payment_method: SajuPaymentMethod;
   payment_status: string;
   depositor_name: string | null;
   deposit_due_at: string | null;
@@ -149,7 +155,7 @@ const passColumns =
 
 // order_id의 고유 외래 키로 상담권을 연결한다. 미발급 주문의 상담권은 null이다.
 const chatOrderColumns =
-  "id,payment_id,payment_method,payment_status,depositor_name,deposit_due_at,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)";
+  "id,payment_id,kcp_tno,payment_method,payment_status,depositor_name,deposit_due_at,amount,currency,paid_at,saju_chat_passes(id,payment_status,questions_used,questions_total)";
 
 type PendingDepositRow = Pick<
   ChatOrderRow,
@@ -211,7 +217,8 @@ function isSajuChatPartialRefundStatus(status: string | undefined) {
 
 export function canReflectSajuChatFullRefund(order: ChatOrderRow) {
   return (
-    order.payment_method === "portone_test" &&
+    (order.payment_method === "portone_test" ||
+      isSajuKcpPaymentMethod(order.payment_method)) &&
     order.payment_status === "paid" &&
     !isSajuChatPartialRefundStatus(order.saju_chat_passes?.payment_status)
   );
@@ -261,23 +268,23 @@ export async function getSajuChatOrder(
   if (!(await requireAdmin())) return null;
   const query = typeof value === "string" ? value.trim() : "";
   const paymentIdPrefix = "saju-chat-";
-  const isOrderId = isSajuOrderId(query);
-  if (
-    !isOrderId &&
-    !(
-      query.startsWith(paymentIdPrefix) &&
-      isSajuOrderId(query.slice(paymentIdPrefix.length))
-    )
-  ) {
-    return { status: "invalid" };
-  }
+  let column: "id" | "payment_id" | "kcp_tno";
+  if (isSajuOrderId(query)) column = "id";
+  else if (
+    (query.startsWith(paymentIdPrefix) &&
+      isSajuOrderId(query.slice(paymentIdPrefix.length))) ||
+    /^c[0-9a-f]{32}$/.test(query)
+  )
+    column = "payment_id";
+  else if (/^[A-Za-z0-9]{14}$/.test(query)) column = "kcp_tno";
+  else return { status: "invalid" };
 
   // 상담권 주문은 기존 DB 권한상 서비스 역할로만 읽을 수 있다.
   const db = createAdminClient();
   const { data: order, error } = await db
     .from("saju_chat_orders")
     .select(chatOrderColumns)
-    .eq(isOrderId ? "id" : "payment_id", query)
+    .eq(column, query)
     .maybeSingle<ChatOrderRow>();
   if (error) throw new Error("AI 대화 상담권 주문을 불러오지 못했습니다.");
   if (!order) return { status: "not_found", query };

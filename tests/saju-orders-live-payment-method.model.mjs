@@ -11,8 +11,14 @@ import {
 
 const migrationDir = new URL("../supabase/migrations/", import.meta.url);
 const filename = "20261209160000_saju_orders_live_payment_method.sql";
+const kcpFilename = "20261218120000_kcp_payment_method.sql";
 const readMigration = (name) =>
   readFileSync(new URL(name, migrationDir), "utf8");
+const readCheck = (name) =>
+  readFileSync(
+    new URL(`../supabase/tests/${name}.sql`, import.meta.url),
+    "utf8",
+  );
 
 test("AI 사주 결과지 결제 수단 마이그레이션", async (t) => {
   const { db } = await startIsolatedPostgres(t);
@@ -96,5 +102,49 @@ test("AI 사주 결과지 결제 수단 마이그레이션", async (t) => {
     await assert.rejects(insertOrder("portone_live"), rejected);
     for (const method of legacyMethods)
       assert.equal(await insertOrder(method), method);
+  });
+
+  await t.test("KCP 사전 검사와 롤백은 기존 행을 그대로 보존한다", async () => {
+    const later = readdirSync(migrationDir)
+      .filter(
+        (name) =>
+          name.endsWith(".sql") && name >= filename && name < kcpFilename,
+      )
+      .sort();
+    for (const name of later) await db.query(readMigration(name));
+    await insertOrder("portone_live");
+
+    const paymentRows = async () =>
+      (
+        await db.query(`
+        select to_jsonb(saju_orders) - 'kcp_tno' - 'kcp_approval_started_at' as data
+        from public.saju_orders order by id
+      `)
+      ).rows;
+    const originalRows = await paymentRows();
+    const preflight = readCheck("kcp_payment_method_preflight");
+    const status = async () => (await db.query(preflight)).rows[0].result;
+    const originalStatus = await status();
+    assert.equal(originalStatus.code, "KCP_PAYMENT_METHOD_PREFLIGHT_OK");
+    assert.equal(originalStatus.saju_orders.portone_live, 1);
+    assert.equal(originalStatus.saju_orders.kcp_live, 0);
+
+    try {
+      await assert.rejects(
+        db.query(readCheck("kcp_payment_method_rollback_check")),
+        {
+          code: "P0001",
+          message: "KCP_PAYMENT_METHOD_ROLLBACK_OK",
+        },
+      );
+    } finally {
+      await db.query("rollback");
+    }
+    assert.deepEqual(await status(), originalStatus);
+    assert.deepEqual(await paymentRows(), originalRows);
+
+    await db.query(readMigration(kcpFilename));
+    assert.deepEqual(await paymentRows(), originalRows);
+    assert.equal((await status()).code, "KCP_PAYMENT_METHOD_PREFLIGHT_FAILED");
   });
 });
