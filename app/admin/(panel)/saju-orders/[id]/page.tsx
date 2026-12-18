@@ -15,6 +15,7 @@ import {
   sajuBankTransferFields,
 } from "@/lib/admin/saju-orders";
 import {
+  isSajuKcpPaymentMethod,
   readBirthInput,
   readChart,
   readSajuReport,
@@ -65,6 +66,8 @@ async function Detail({ params, searchParams }: Props) {
       version={row.updated_at}
       paymentStatus={row.payment_status}
       paymentMethod={row.payment_method}
+      hasKcpTno={Boolean(row.kcp_tno)}
+      kcpApprovalStarted={row.kcp_approval_started_at !== null}
       reportStatus={row.report_status}
       orderNo={row.order_no}
       amount={row.amount}
@@ -77,7 +80,12 @@ async function Detail({ params, searchParams }: Props) {
     row.payment_method === "bank_transfer"
       ? sajuBankTransferFields(row)
       : [
-          ["결제 번호", row.payment_id ?? "없음"],
+          ...(isSajuKcpPaymentMethod(row.payment_method)
+            ? [
+                ["KCP 거래번호", row.kcp_tno ?? "없음"],
+                ["상점 주문번호", row.payment_id ?? "없음"],
+              ]
+            : [["결제 번호", row.payment_id ?? "없음"]]),
           ["결제 시각", formatTime(row.paid_at)],
         ];
   const groups = [

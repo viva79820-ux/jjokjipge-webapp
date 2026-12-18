@@ -16,6 +16,8 @@ import {
   retrySajuReport,
 } from "@/lib/admin/saju-order-actions";
 import {
+  isSajuKcpPaymentMethod,
+  sajuKcpApprovalStartedMessage,
   sajuPaymentStatusLabel,
   sajuReportButton,
   type SajuPaymentMethod,
@@ -28,6 +30,7 @@ const labels = {
   confirm: "입금 확인",
   cancel: "취소",
   refund: "환불 완료 표시",
+  refund_full: "카드 결제 전액 취소",
 };
 type Choice = keyof typeof labels;
 
@@ -75,6 +78,8 @@ export function SajuOrderControls({
   version,
   paymentStatus,
   paymentMethod,
+  hasKcpTno,
+  kcpApprovalStarted,
   reportStatus,
   orderNo,
   amount,
@@ -86,6 +91,8 @@ export function SajuOrderControls({
   version: string;
   paymentStatus: SajuPaymentStatus;
   paymentMethod: SajuPaymentMethod;
+  hasKcpTno: boolean;
+  kcpApprovalStarted: boolean;
   reportStatus: SajuReportStatus;
   orderNo: string;
   amount: number;
@@ -114,10 +121,20 @@ export function SajuOrderControls({
   const formId = useId();
   const reportFormId = useId();
   const legacyPortoneTest = paymentMethod === "portone_test";
+  const isKcp = isSajuKcpPaymentMethod(paymentMethod);
+  const approvalStarted =
+    isKcp && paymentStatus === "pending" && kcpApprovalStarted;
   const canConfirm =
     paymentStatus === "pending" && paymentMethod === "bank_transfer";
-  const canCancel = paymentStatus === "pending";
-  const canRefund = paymentStatus === "paid" && !legacyPortoneTest;
+  const canCancel = paymentStatus === "pending" && !approvalStarted;
+  const canMarkRefunded =
+    paymentStatus === "paid" && !isKcp && !legacyPortoneTest;
+  const canRefundCard = isKcp && paymentStatus === "paid" && hasKcpTno;
+  const refundChoice = canRefundCard
+    ? "refund_full"
+    : canMarkRefunded
+      ? "refund"
+      : null;
   const reportButton = sajuReportButton(
     paymentStatus,
     reportStatus,
@@ -246,7 +263,7 @@ export function SajuOrderControls({
             status={paymentLabel}
           />
         )}
-        {canConfirm || canCancel || canRefund ? (
+        {canConfirm || canCancel || refundChoice ? (
           <div className="flex flex-wrap gap-2">
             {canConfirm && (
               <Button
@@ -267,24 +284,34 @@ export function SajuOrderControls({
                 {labels.cancel}
               </Button>
             )}
-            {canRefund && (
+            {refundChoice && (
               <Button
                 variant="secondary"
                 disabled={busy}
                 className="desk:h-12 desk:min-h-12"
-                onClick={() => open("refund")}
+                onClick={() => open(refundChoice)}
               >
-                {labels.refund}
+                {labels[refundChoice]}
               </Button>
             )}
           </div>
         ) : legacyPortoneTest ? null : (
-          <p className="text-muted">이 주문은 결제 상태를 바꿀 수 없습니다.</p>
+          <p className="text-muted">
+            {approvalStarted
+              ? sajuKcpApprovalStartedMessage
+              : "이 주문은 결제 상태를 바꿀 수 없습니다."}
+          </p>
         )}
-        {canRefund && (
+        {canMarkRefunded && (
           <p className="text-sm text-muted">
             환불 완료 표시는 상태만 바꿉니다. 실제 환불은 이 화면에서 하지
             않습니다.
+          </p>
+        )}
+        {canRefundCard && (
+          <p className="text-sm text-muted">
+            이 버튼은 KCP 카드 결제를 전액 취소합니다. 결과지를 열람할 수 있게
+            되기 전에만 환불합니다(민원·환불 처리방침).
           </p>
         )}
         {selection && (
@@ -358,6 +385,13 @@ export function SajuOrderControls({
                 <p className="text-sm text-muted">
                   실제 환불은 이 화면에서 하지 않습니다. 환불을 따로 마친 뒤
                   완료만 표시합니다.
+                </p>
+              )}
+              {selection.choice === "refund_full" && (
+                <p className="text-sm text-muted">
+                  결과지를 열람할 수 있게 되기 전에 들어온 취소 요청인지 확인해
+                  주세요. 확인하면 KCP 카드 결제 {formatWon(amount)}을 전액
+                  취소합니다.
                 </p>
               )}
               {error && (

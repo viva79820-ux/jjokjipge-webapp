@@ -41,6 +41,8 @@ export type AdminSajuOrderDetail = AdminSajuOrderSummary & {
   chart: unknown;
   chart_version: string | null;
   payment_id: string | null;
+  kcp_tno: string | null;
+  kcp_approval_started_at: string | null;
   expires_at: string | null;
   consent_at: string;
   consent_version: string;
@@ -51,7 +53,7 @@ const summaryColumns =
   "id,order_no,created_at,product_name,customer_name,customer_phone,amount,payment_method,payment_status,depositor_name,deposit_due_at,deposit_confirmed_by,paid_at,report_status,personal_purged_at";
 
 const detailColumns =
-  "id,order_no,product_id,product_name,amount,target_year,user_id,customer_name,customer_phone,gender,birth_input,chart,chart_version,personal_purged_at,payment_status,payment_method,payment_id,depositor_name,deposit_due_at,deposit_confirmed_by,paid_at,report_status,expires_at,consent_at,consent_version,created_at,updated_at";
+  "id,order_no,product_id,product_name,amount,target_year,user_id,customer_name,customer_phone,gender,birth_input,chart,chart_version,personal_purged_at,payment_status,payment_method,payment_id,kcp_tno,kcp_approval_started_at,depositor_name,deposit_due_at,deposit_confirmed_by,paid_at,report_status,expires_at,consent_at,consent_version,created_at,updated_at";
 
 const reportColumns =
   "created_at,provider,model,input_tokens,output_tokens,cost_usd,prompt_version,content";
