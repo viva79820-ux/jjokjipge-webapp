@@ -40,12 +40,9 @@ function submitKcpPayment(payUrl: string, fields: Record<string, string>) {
     input.value = value;
     form.appendChild(input);
   }
+  // 제출 직후 폼을 지우면 브라우저가 POST를 취소한다.
   document.body.appendChild(form);
-  try {
-    form.submit();
-  } finally {
-    form.remove();
-  }
+  form.submit();
 }
 
 function checkoutDevice() {
