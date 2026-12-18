@@ -99,6 +99,28 @@ function MenuFace({ label, selected }: { label: string; selected: boolean }) {
   );
 }
 
+function KcpMenu({ pathname }: { pathname?: string }) {
+  const href = "/admin/kcp-check";
+  const selected = pathname === href;
+  return (
+    <nav
+      aria-label="결제 관리 메뉴"
+      className="border-b border-border bg-surface px-4 @3xl/app:px-6 desk:px-10"
+    >
+      <div className="mx-auto flex max-w-[1200px] justify-end">
+        <Link
+          href={href}
+          prefetch={false}
+          aria-current={selected ? "page" : undefined}
+          className="cursor-pointer rounded-input focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          <MenuFace label="카드 결제 확인" selected={selected} />
+        </Link>
+      </div>
+    </nav>
+  );
+}
+
 function MenuLinks({
   pathname,
   pendingHref,
@@ -199,14 +221,22 @@ export function AdminMenuTabs() {
   usePrefetchAdminMenus();
 
   return (
-    <MenuLinks
-      pathname={pathname}
-      pendingHref={pendingHref}
-      onSelect={setPendingHref}
-    />
+    <>
+      <MenuLinks
+        pathname={pathname}
+        pendingHref={pendingHref}
+        onSelect={setPendingHref}
+      />
+      <KcpMenu pathname={pathname} />
+    </>
   );
 }
 
 export function AdminMenuFallback() {
-  return <MenuLinks />;
+  return (
+    <>
+      <MenuLinks />
+      <KcpMenu />
+    </>
+  );
 }
