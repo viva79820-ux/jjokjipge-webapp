@@ -3,16 +3,19 @@
 // node --test tests/saju-chat-partial-refunds-schema.model.mjs
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 import { setTimeout } from "node:timers/promises";
+import { supabaseBootstrap } from "./saju-isolated-postgres.mjs";
 
 const modulePath = process.env.SAJU_PARTIAL_REFUND_PG_MODULE;
 const port = Number(process.env.SAJU_PARTIAL_REFUND_PG_PORT);
 assert.ok(modulePath && port > 1024, "격리 DB의 모듈 경로와 포트가 필요합니다");
 const { Client } = createRequire(import.meta.url)(modulePath);
 const clients = [];
+const migrationDir = new URL("../supabase/migrations/", import.meta.url);
+const kcpMigration = "20261218120000_kcp_payment_method.sql";
 
 async function connect() {
   const db = new Client({
@@ -42,39 +45,22 @@ async function row(db, sql, params = []) {
 
 before(async () => {
   admin = await connect();
+  await admin.query(supabaseBootstrap);
   await admin.query(`
-    create schema auth;
-    create schema private;
-    create role anon;
-    create role authenticated;
-    create role service_role bypassrls;
-    create table auth.users (id uuid primary key);
-    grant usage on schema private to service_role;
-    create function private.is_admin() returns boolean language sql as 'select false';
-    create function private.set_updated_at() returns trigger language plpgsql
-    as $$ begin new.updated_at = now(); return new; end; $$;
     alter default privileges in schema public
       grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public
       grant execute on functions to anon, authenticated, service_role;
   `);
-  for (const file of [
-    "20261204150000_saju_chat",
-    "20261204180000_saju_chat_free_limit",
-    "20261208120000_saju_chat_pass_orders",
-    "20261208130000_saju_chat_full_refund",
-    "20261208150000_saju_chat_allow_character_keys",
-    "20261209100000_saju_chat_pass_uses",
-    "20261209110000_saju_characters",
-    "20261209150000_saju_chat_partial_refunds",
-    "20261209170000_saju_chat_bank_transfer",
-  ]) {
-    await admin.query(
-      readFileSync(
-        new URL(`../supabase/migrations/${file}.sql`, import.meta.url),
-        "utf8",
-      ),
-    );
+  const migrations = readdirSync(migrationDir)
+    .filter((name) => name.endsWith(".sql") && name <= kcpMigration)
+    .sort();
+  for (const name of migrations) {
+    try {
+      await admin.query(readFileSync(new URL(name, migrationDir), "utf8"));
+    } catch (cause) {
+      throw new Error(`${name} 적용 실패`, { cause });
+    }
   }
   server = await connect();
   concurrent = await connect();
@@ -86,7 +72,11 @@ after(async () => {
   await Promise.all(clients.map((db) => db.end()));
 });
 
-async function fixture({ legacyUsed = 0, issue = true } = {}) {
+async function fixture({
+  legacyUsed = 0,
+  issue = true,
+  method = "portone_test",
+} = {}) {
   const user = randomUUID();
   await admin.query("insert into auth.users (id) values ($1)", [user]);
   const { id: thread } = await row(
@@ -97,14 +87,16 @@ async function fixture({ legacyUsed = 0, issue = true } = {}) {
     values ($1, 'mago', 'female', '{}', '{}', 'test') returning id`,
     [user],
   );
-  const payment = `payment-${randomUUID()}`;
-  const { id: order } = await row(
-    server,
+  const order = randomUUID();
+  const kcp = method.startsWith("kcp_");
+  const payment = kcp ? `c${order.replaceAll("-", "")}` : `saju-chat-${order}`;
+  const tno = kcp ? randomUUID() : null;
+  await server.query(
     `
     insert into public.saju_chat_orders
-      (user_id, request_key, payment_id, amount, currency, payment_status, paid_at)
-    values ($1, $2, $3, 9900, 'KRW', 'paid', now()) returning id`,
-    [user, randomUUID(), payment],
+      (id, user_id, request_key, payment_id, amount, currency, payment_status, paid_at, payment_method, kcp_tno)
+    values ($1, $2, $3, $4, 9900, 'KRW', 'paid', now(), $5, $6)`,
+    [order, user, randomUUID(), payment, method, tno],
   );
 
   if (issue) {
@@ -124,6 +116,7 @@ async function fixture({ legacyUsed = 0, issue = true } = {}) {
     thread,
     payment,
     order,
+    tno,
     refund: randomUUID(),
     cancellation: `cancel-${randomUUID()}`,
   };
@@ -461,5 +454,41 @@ test("anon·authenticated는 환불 표와 RPC에 접근할 수 없다", async (
     } finally {
       await admin.query("reset role");
     }
+  }
+});
+
+test("KCP 두 수단의 전액·부분 환불은 거래번호와 영수증을 각각 보존한다", async () => {
+  for (const method of ["kcp_test", "kcp_live"]) {
+    const full = await fixture({ method });
+    await fullRefund(full);
+    await fullRefund(full);
+    assert.equal((await pass(full)).payment_status, "refunded");
+    assert.deepEqual(
+      await row(
+        server,
+        "select payment_status, kcp_tno from public.saju_chat_orders where id = $1",
+        [full.order],
+      ),
+      { payment_status: "refunded", kcp_tno: full.tno },
+    );
+
+    const partial = await fixture({ method, legacyUsed: 3 });
+    assert.equal((await prepare(partial)).expected_amount, 6930);
+    await assert.rejects(
+      apply(partial, { payment: partial.tno }),
+      paymentMismatch,
+    );
+    await assert.rejects(
+      server.query(
+        "update public.saju_chat_partial_refunds set applied_at = now(), bank_refund_reference = '검수', applied_by = $2 where id = $1",
+        [partial.refund, reviewerId],
+      ),
+      { code: "23514", constraint: "saju_chat_refund_payment_method_check" },
+    );
+    const applied = await apply(partial);
+    assert.equal(applied.portone_cancellation_id, partial.cancellation);
+    assert.equal(applied.bank_refund_reference, null);
+    assert.deepEqual(await apply(partial), applied);
+    assert.equal((await pass(partial)).payment_status, "partially_refunded");
   }
 });

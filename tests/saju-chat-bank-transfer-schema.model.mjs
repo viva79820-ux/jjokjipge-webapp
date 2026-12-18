@@ -17,6 +17,8 @@ const dbName = "bank_transfer_" + randomUUID().replaceAll("-", "");
 const migrationDir = new URL("../supabase/migrations/", import.meta.url);
 const filename = "20261209170000_saju_chat_bank_transfer.sql";
 const liveMethod = "20261209160000_saju_orders_live_payment_method.sql";
+const reportBank = "20261209180000_saju_orders_bank_transfer.sql";
+const kcpMethod = "20261218120000_kcp_payment_method.sql";
 const adminId = randomUUID();
 const clients = [];
 let control;
@@ -626,4 +628,53 @@ test("송금 환불은 주문과 5년간 보관하고 되돌리기는 기존 정
     ),
     { code: "23502" },
   );
+});
+
+test("최종 상담권 제약에서 KCP와 포트원을 쓰고 무통장 증빙은 섞이지 않는다", async () => {
+  for (const name of [filename, reportBank, kcpMethod]) {
+    await owner.query(readFileSync(new URL(name, migrationDir), "utf8"));
+  }
+  const bank = await bankOrder();
+  assert.equal(bank.kcp_tno, null);
+  await assert.rejects(bankOrder({ kcp_tno: randomUUID() }), {
+    code: "23514",
+    constraint: "saju_chat_orders_kcp_tno_check",
+  });
+  assert.equal((await insertPortone()).payment_method, "portone_test");
+
+  for (const method of ["portone_live", "kcp_test", "kcp_live"]) {
+    const id = randomUUID();
+    const shopId = `c${id.replaceAll("-", "")}`;
+    const order = await row(
+      server,
+      `insert into public.saju_chat_orders (id, request_key, payment_id, payment_method, amount, currency)
+      values ($1, $2, $3, $4, 9900, 'KRW') returning *`,
+      [id, randomUUID(), shopId, method],
+    );
+    assert.equal(order.payment_id, shopId);
+    assert.equal(order.kcp_tno, null);
+    await assert.rejects(confirm(order), /SAJU_CHAT_ORDER_INVALID_PAYMENT/);
+    if (method === "portone_live") continue;
+    await assert.rejects(
+      server.query(
+        "update public.saju_chat_orders set depositor_name = '검수' where id = $1",
+        [id],
+      ),
+      { code: "23514", constraint: "saju_chat_orders_payment_method_check" },
+    );
+    await assert.rejects(
+      server.query(
+        "update public.saju_chat_orders set payment_status = 'paid', paid_at = now() where id = $1",
+        [id],
+      ),
+      { code: "23514", constraint: "saju_chat_orders_kcp_tno_check" },
+    );
+    const tno = randomUUID();
+    const paid = await row(
+      server,
+      "update public.saju_chat_orders set payment_status = 'paid', paid_at = now(), kcp_tno = $2 where id = $1 returning *",
+      [id, tno],
+    );
+    assert.equal(paid.kcp_tno, tno);
+  }
 });
