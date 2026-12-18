@@ -89,12 +89,9 @@ function submitKcpPayment(payUrl: string, fields: Record<string, string>) {
     form.append(input);
   }
   // 등록된 PayUrl을 바꾸지 않고 같은 탭으로 보낸다.
+  // 제출 직후 폼을 지우면 브라우저가 POST를 취소한다.
   document.body.append(form);
-  try {
-    form.submit();
-  } finally {
-    form.remove();
-  }
+  form.submit();
 }
 
 function orderActionError(error: unknown): OrderState | null {
