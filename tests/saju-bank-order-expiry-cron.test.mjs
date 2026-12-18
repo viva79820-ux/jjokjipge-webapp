@@ -160,7 +160,10 @@ test("주문 만료 크론을 기존 세 예약과 다른 분에 추가한다", 
     readFileSync(new URL("../vercel.json", import.meta.url), "utf8"),
   );
   assert.deepEqual(
-    crons.filter(({ path }) => path !== endpoint),
+    crons.filter(
+      ({ path }) =>
+        path !== endpoint && path !== "/api/cron/expire-kcp-pending",
+    ),
     [
       { path: "/api/cron/expire-reservations", schedule: "0 * * * *" },
       { path: "/api/lectures/storage-check", schedule: "0 18 * * *" },
