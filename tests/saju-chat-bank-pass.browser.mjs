@@ -21,6 +21,8 @@ const otherId = "10000000-0000-4000-8000-000000000002";
 const bankName = "가상은행";
 const accountNumber = "0000-0000-0000";
 const holder = "가상예금주";
+const listValidity =
+  "결제 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.";
 const validity =
   "입금 확인 후 발급되며, 발급일부터 14일 동안 질문 10개를 쓸 수 있어요.";
 const refund =
@@ -217,7 +219,7 @@ try {
       await page.goto(`${base}/ai-saju/chat`);
       await checkCopy(
         page.getByText(
-          `이어지는 답은 상담권이 필요해요. 9,900원. ${validity}`,
+          `이어지는 답은 상담권이 필요해요. 9,900원. ${listValidity}`,
           {
             exact: true,
           },
@@ -229,7 +231,7 @@ try {
     }
     await page.goto(`${base}/ai-saju/chat/${character}`);
     await checkCopy(
-      page.getByText(`${validity} ${refund}`, { exact: true }),
+      page.getByText(`${listValidity} ${refund}`, { exact: true }),
       width,
     );
     await checkFrame(page, width);

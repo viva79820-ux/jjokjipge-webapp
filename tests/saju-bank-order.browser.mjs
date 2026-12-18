@@ -220,7 +220,7 @@ async function fillOrder(page, startUrl, checkReportWording = false) {
   await press(page.getByRole("button", { name: "무료 풀이 보기" }));
   await page.getByRole("heading", { name: "무료 미리보기" }).waitFor();
   if (checkReportWording) {
-    await checkWording(page, "입금 확인일부터 1년 동안 다시 볼 수 있어요.");
+    await checkWording(page, "결제 확인일부터 1년 동안 다시 볼 수 있어요.");
   }
   await press(page.getByRole("button", { name: "결과지 주문하기" }));
   await page
@@ -621,7 +621,7 @@ try {
     page.on("pageerror", (error) => pageErrors.push(error.message));
     if (width === 360) {
       assert.equal((await page.goto(`${base}/ai-saju`)).status(), 200);
-      await checkWording(page, "입금 확인일부터 1년 다시 보기");
+      await checkWording(page, "결제 확인일부터 1년 다시 보기");
     }
     await fillOrder(page, startUrl, width === 360);
     await page.getByLabel("입금자명", { exact: true }).fill(" 모형 입금자 ");

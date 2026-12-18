@@ -239,7 +239,7 @@ export default async function AiSajuChatPage() {
             상담사마다 첫 질문 1회 무료
           </p>
           <p className="text-caption">
-            이어지는 답은 상담권이 필요해요. 9,900원. 입금 확인 후 발급되며,
+            이어지는 답은 상담권이 필요해요. 9,900원. 결제 확인 후 발급되며,
             발급일부터 14일 동안 질문 10개를 쓸 수 있어요.
           </p>
           <p className="hidden text-caption text-pretty text-muted desk:min-[1280px]:block">

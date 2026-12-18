@@ -355,7 +355,7 @@ export function PreviewStep({
                 {product.displayName} 결과지
               </p>
               <p className="text-caption text-muted">
-                입금 확인일부터 1년 동안 다시 볼 수 있어요.
+                결제 확인일부터 1년 동안 다시 볼 수 있어요.
               </p>
             </div>
             <div className="shrink-0 text-right">

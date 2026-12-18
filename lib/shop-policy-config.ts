@@ -6,7 +6,7 @@ export const shopShippingLines = [
   "택배사와 송장번호는 발송할 때 안내해 드려요.",
 ] as const;
 
-export const shopCartDispatchNotice = "입금 확인 후 3영업일 안에 발송해요.";
+export const shopCartDispatchNotice = "결제 확인 후 3영업일 안에 발송해요.";
 
 export const shopPolicyNotice =
   "받은 날부터 7일 이내에 반품을 신청할 수 있어요. 불량·오배송은 판매자가 배송비를 부담하고, 사용 흔적이 있으면 반품할 수 없어요.";

@@ -495,7 +495,7 @@ test("고객 분류는 상품명으로 나누고 배송 안내는 환불 방침�
   ]);
   assert.equal(
     policy.shopCartDispatchNotice,
-    "입금 확인 후 3영업일 안에 발송해요.",
+    "결제 확인 후 3영업일 안에 발송해요.",
   );
   const shippingText = policy.shopShippingLines.join("\n");
   assert.equal(shippingText.includes("원"), false);

@@ -377,7 +377,7 @@ export function CartView() {
                     </div>
                   )}
                   <div className="flex justify-between gap-3 font-bold desk:items-baseline desk:border-t desk:border-border desk:pt-3">
-                    <dt>총 입금액</dt>
+                    <dt>총 결제 금액</dt>
                     <dd className="text-price font-extrabold text-pink desk:text-[24px] desk:leading-8">
                       {formatWon(ready.payable)}
                     </dd>

@@ -174,7 +174,7 @@ test("장바구니는 8열 목록과 sticky 합계 카드로 나누고 주문서
   assert.match(cartView, /className="contents desk:sticky desk:top-24/);
   assert.match(cartView, /desk:row-start-1 desk:\[grid-column:9_\/_span_4\]/);
   assert.match(cartView, /상품 금액/);
-  assert.match(cartView, /총 입금액/);
+  assert.match(cartView, /총 결제 금액/);
   assert.match(cartView, /shopCartDispatchNotice/);
   assert.match(cartView, /href="\/shop\/order"/);
   assert.match(cartView, /주문서 작성/);
