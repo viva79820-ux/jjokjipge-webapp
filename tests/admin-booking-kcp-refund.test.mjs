@@ -36,7 +36,6 @@ function harness({
   row,
   admin = { userId: id },
   cancel,
-  enablePartial = rules.bookingKcpPartialRefundEnabled,
   env = "test",
   rejectSave,
 } = {}) {
@@ -111,10 +110,7 @@ function harness({
         return { ok: true, canceledAmount: null };
       },
     },
-    "./reservation-rules": {
-      ...rules,
-      bookingKcpPartialRefundEnabled: enablePartial,
-    },
+    "./reservation-rules": rules,
   };
 
   function run(action, { amount, version = stored.updated_at } = {}) {
@@ -226,49 +222,68 @@ test("full refund can reconcile an earlier successful KCP cancel after a failed 
 test("another KCP environment, bank transfers and non-admins cannot start a card refund", async () => {
   for (const action of ["refund_full", "refund_partial"]) {
     for (const h of [
-      harness({ env: "live", enablePartial: true }),
-      harness({
-        row: { payment_method: "bank_transfer" },
-        enablePartial: true,
-      }),
+      harness({ env: "live" }),
+      harness({ row: { payment_method: "bank_transfer" } }),
     ]) {
       assert.equal((await h.run(action, { amount: "3000" })).success, false);
       assert.equal(h.calls.length, 0);
       assert.equal(h.updates.length, 0);
     }
-    const denied = harness({ admin: null, enablePartial: true });
+    const denied = harness({ admin: null });
     assert.equal((await denied.run(action, { amount: "3000" })).success, false);
     assert.equal(denied.dbCalls(), 0);
     assert.equal(denied.calls.length, 0);
   }
 });
 
-const partialSuccess = ({ partial }) => ({
+const firstReceipt = "24071031943029";
+const secondReceipt = "24071031943030";
+const partialSuccess = ({ partial }, cancelSeq = firstReceipt) => ({
   ok: true,
   tno,
-  cancelSeq: "00000000000002",
+  cancelSeq,
+  canceledAt: "20261218093100",
   canceledAmount: partial.amount,
   remainingAmount: partial.remainingAmount - partial.amount,
+  cardCanceledAmount: partial.amount,
+  couponCanceledAmount: 0,
 });
 
-test("the pinned KCP implementation cannot be called for a partial refund", async () => {
-  const h = harness();
-  assert.equal(
-    (await h.run("refund_partial", { amount: "3000" })).message,
-    rules.kcpPartialUnavailable,
-  );
-  assert.equal(h.calls.length, 0);
-  assert.equal(h.updates.length, 0);
-});
-
-test("with receipt support a partial refund claims once, writes the receipt and leaves the reservation confirmed", async () => {
+test("successive KCP partial refunds save each receipt and update the cumulative amount", async () => {
+  const receipts = [firstReceipt, secondReceipt];
   const h = harness({
-    row: { kcp_refunded_amount: 2000, kcp_cancel_receipt: "00000000000001" },
-    enablePartial: true,
-    cancel: partialSuccess,
+    cancel: (request) => partialSuccess(request, receipts.shift()),
   });
-  const version = h.stored.updated_at;
-  const request = { amount: "3000", version };
+  for (const [amount, refunded, receipt] of [
+    ["3000", 3000, firstReceipt],
+    ["2000", 5000, secondReceipt],
+  ]) {
+    assert.equal((await h.run("refund_partial", { amount })).success, true);
+    assert.equal(h.stored.kcp_refunded_amount, refunded);
+    assert.equal(h.stored.kcp_cancel_receipt, receipt);
+    assert.equal(h.stored.cancel_reason, null);
+    assert.equal(h.stored.status, "confirmed");
+    assert.equal(h.stored.kcp_tno, tno);
+    assert.equal(h.stored.confirmed_at, defaultRow.confirmed_at);
+  }
+  assert.deepEqual(h.calls, [
+    {
+      tno,
+      reason: "전화상담 예약 부분 환불",
+      partial: { amount: 3000, remainingAmount: 25000 },
+    },
+    {
+      tno,
+      reason: "전화상담 예약 부분 환불",
+      partial: { amount: 2000, remainingAmount: 22000 },
+    },
+  ]);
+  assert.deepEqual(h.events, ["db", "kcp", "db", "db", "kcp", "db"]);
+});
+
+test("concurrent and repeated requests for the same partial refund call KCP only once", async () => {
+  const h = harness({ cancel: partialSuccess });
+  const request = { amount: "3000", version: h.stored.updated_at };
   const results = await Promise.all([
     h.run("refund_partial", request),
     h.run("refund_partial", request),
@@ -276,21 +291,15 @@ test("with receipt support a partial refund claims once, writes the receipt and 
   assert.equal(results.filter((result) => result.success).length, 1);
   assert.equal((await h.run("refund_partial", request)).success, false);
   assert.deepEqual(h.events, ["db", "kcp", "db"]);
-  assert.deepEqual(h.calls[0], {
-    tno,
-    reason: "전화상담 예약 부분 환불",
-    partial: { amount: 3000, remainingAmount: 23000 },
-  });
-  assert.equal(h.stored.status, "confirmed");
-  assert.equal(h.stored.kcp_refunded_amount, 5000);
-  assert.equal(h.stored.kcp_cancel_receipt, "00000000000002");
-  assert.equal(h.stored.cancel_reason, null);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.stored.kcp_refunded_amount, 3000);
+  assert.equal(h.stored.kcp_cancel_receipt, firstReceipt);
 });
 
 test("partial refund accepts only whole positive won strictly below the remaining balance", async () => {
   const h = harness({
-    row: { kcp_refunded_amount: 2000, kcp_cancel_receipt: "00000000000001" },
-    enablePartial: true,
+    row: { kcp_refunded_amount: 2000, kcp_cancel_receipt: firstReceipt },
+    cancel: partialSuccess,
   });
   for (const amount of [undefined, "0", "-1", "3.5", "1e2", "23000", "23001"]) {
     assert.equal((await h.run("refund_partial", { amount })).success, false);
@@ -298,25 +307,71 @@ test("partial refund accepts only whole positive won strictly below the remainin
   assert.deepEqual(h.events, []);
 });
 
+test("a definitive KCP rejection releases the claim without changing the saved refund or reservation", async () => {
+  const row = { kcp_refunded_amount: 2000, kcp_cancel_receipt: firstReceipt };
+  const h = harness({
+    row,
+    cancel: () => ({ ok: false, code: "8099", message: "취소 거절" }),
+  });
+  const result = await h.run("refund_partial", { amount: "3000" });
+  assert.equal(result.success, false);
+  assert.match(result.message, /부분 취소가 거절/);
+  assert.deepEqual(h.events, ["db", "kcp", "db"]);
+  assert.deepEqual(h.updates, [
+    { cancel_reason: rules.kcpPartialClaim },
+    { cancel_reason: null },
+  ]);
+  // Claiming and releasing advance only the optimistic-lock version.
+  assert.deepEqual(h.stored, {
+    ...defaultRow,
+    ...row,
+    updated_at: h.stored.updated_at,
+  });
+});
+
+test("an existing partial-refund claim requires review without calling KCP again", async () => {
+  const h = harness({ row: { cancel_reason: rules.kcpPartialClaim } });
+  for (const action of ["refund_partial", "refund_full"]) {
+    assert.equal(
+      (await h.run(action, { amount: "3000" })).message,
+      rules.kcpPartialNeedsReview,
+    );
+  }
+  assert.deepEqual(h.events, []);
+});
+
 test("uncertain partial refunds are not reissued on a refreshed request", async () => {
+  const row = { kcp_refunded_amount: 2000, kcp_cancel_receipt: firstReceipt };
   for (const options of [
-    { cancel: () => ({ ok: false, code: "network" }) },
-    { cancel: () => ({ ok: true, canceledAmount: 3000 }) },
+    { cancel: () => ({ ok: false, code: "network", message: "연결 오류" }) },
     {
-      cancel: partialSuccess,
+      cancel: (request) => ({
+        ...partialSuccess(request),
+        cancelSeq: undefined,
+      }),
+    },
+    { cancel: (request) => partialSuccess(request, " ") },
+    { cancel: partialSuccess }, // The returned receipt equals the stored one.
+    {
+      cancel: (request) => partialSuccess(request, secondReceipt),
       rejectSave: (patch) => !!patch.kcp_cancel_receipt,
     },
   ]) {
-    const h = harness({ enablePartial: true, ...options });
-    for (let i = 0; i < 2; i++) {
+    const h = harness({ row, ...options });
+    for (const version of [
+      h.stored.updated_at,
+      h.stored.updated_at,
+      undefined,
+    ]) {
       assert.equal(
-        (await h.run("refund_partial", { amount: "3000" })).message,
+        (await h.run("refund_partial", { amount: "3000", version })).message,
         rules.kcpPartialNeedsReview,
       );
     }
     assert.equal(h.calls.length, 1);
     assert.equal(h.stored.status, "confirmed");
-    assert.equal(h.stored.kcp_refunded_amount, 0);
-    assert.equal(h.stored.kcp_cancel_receipt, null);
+    assert.equal(h.stored.kcp_refunded_amount, row.kcp_refunded_amount);
+    assert.equal(h.stored.kcp_cancel_receipt, row.kcp_cancel_receipt);
+    assert.equal(h.stored.cancel_reason, rules.kcpPartialClaim);
   }
 });

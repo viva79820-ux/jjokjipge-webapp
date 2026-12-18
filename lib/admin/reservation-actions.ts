@@ -7,13 +7,11 @@ import type { CounselorRelation } from "@/lib/email/reservation-confirmed-messag
 import { cancelKcpPayment } from "@/lib/payments/kcp";
 import { createClient } from "@/lib/supabase/server";
 import {
-  bookingKcpPartialRefundEnabled,
   conflictMessage,
   isKcpReservation,
   isUuid,
   kcpPartialClaim,
   kcpPartialNeedsReview,
-  kcpPartialUnavailable,
   readCancellationReason,
   readPartialRefundAmount,
   transitionPatch,
@@ -58,8 +56,6 @@ async function refundCardReservation(
 ): Promise<ActionResult> {
   if (!isKcpReservation(row.payment_method))
     return failure("KCP 카드 예약만 카드 환불할 수 있습니다.");
-  if (action === "refund_partial" && !bookingKcpPartialRefundEnabled)
-    return failure(kcpPartialUnavailable);
   if (row.payment_method !== `kcp_${process.env.KCP_ENV}`)
     return failure("예약의 KCP 결제 환경과 서버 설정이 다릅니다.");
   if (
@@ -88,9 +84,9 @@ async function refundCardReservation(
     return refunded === price
       ? { success: true, message: "이미 전액 환불된 예약입니다." }
       : failure("확정된 카드 예약만 환불할 수 있습니다.");
-  if (row.updated_at !== version) return failure(conflictMessage);
   if (row.cancel_reason === kcpPartialClaim)
     return failure(kcpPartialNeedsReview);
+  if (row.updated_at !== version) return failure(conflictMessage);
 
   if (action === "refund_full") {
     const reason = form.get("reason");
@@ -177,12 +173,11 @@ async function refundCardReservation(
       );
     }
 
-    const receipt = "cancelSeq" in response ? response.cancelSeq : null;
+    const receipt = response.cancelSeq;
     if (
       typeof receipt !== "string" ||
       !receipt.trim() ||
       receipt === payment.kcp_cancel_receipt ||
-      !("tno" in response) ||
       response.tno !== tno ||
       response.canceledAmount !== amount ||
       response.remainingAmount !== remainingAmount - amount

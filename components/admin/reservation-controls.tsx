@@ -12,9 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { changeReservation } from "@/lib/admin/reservation-actions";
 import {
-  bookingKcpPartialRefundEnabled,
   kcpPartialNeedsReview,
-  kcpPartialUnavailable,
   type ReservationStatus,
 } from "@/lib/admin/reservation-rules";
 
@@ -150,21 +148,12 @@ export function ReservationControls({
               </Button>
               <Button
                 variant="secondary"
-                disabled={
-                  pending ||
-                  !bookingKcpPartialRefundEnabled ||
-                  cardRefund.remainingAmount <= 1
-                }
+                disabled={pending || cardRefund.remainingAmount <= 1}
                 className="desk:h-12 desk:min-h-12"
                 onClick={() => open("refund_partial")}
               >
                 {labels.refund_partial}
               </Button>
-              {!bookingKcpPartialRefundEnabled && (
-                <p className="w-full text-sm text-muted">
-                  {kcpPartialUnavailable}
-                </p>
-              )}
             </>
           ) : (
             <Button

@@ -29,10 +29,6 @@ export function hidesCancelled(
 export const PAGE_SIZE = 20;
 export const conflictMessage =
   "다른 작업으로 예약이 변경됐습니다. 새로고침 후 다시 확인해 주세요.";
-// 기준 브랜치의 KCP 모듈은 부분 취소 영수증을 반환하지 않는다.
-export const bookingKcpPartialRefundEnabled = false;
-export const kcpPartialUnavailable =
-  "KCP 부분 취소 영수증을 기록할 수 없어 아직 부분 환불을 진행할 수 없습니다.";
 export const kcpPartialClaim = "카드 부분 환불 확인 중";
 export const kcpPartialNeedsReview =
   "부분 환불이 처리 중이거나 결과 확인이 필요합니다. 다시 취소하지 말고 KCP 거래 내역을 확인해 주세요.";
