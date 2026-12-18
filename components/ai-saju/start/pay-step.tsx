@@ -15,8 +15,14 @@ import {
 import { AiBadge } from "@/components/ai-saju/shell/ai-badge";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import { PaymentWaiting } from "@/components/ai-saju/pay/payment-waiting";
+import { reportStatusPaymentNote } from "@/components/ai-saju/report/report-status-text";
 import { BankTransferAccount } from "@/components/payments/bank-transfer-account";
 import { Button } from "@/components/ui/button";
+import {
+  createSajuKcpOrder,
+  getSajuKcpCheckoutMethod,
+  startSajuKcpCheckout,
+} from "@/lib/ai-saju/kcp-checkout-actions";
 import {
   createSajuOrder,
   type SajuOrderState,
@@ -49,6 +55,30 @@ const unexpectedMessage = "잠시 후 다시 시도해 주세요.";
 
 type SavedOrder = Extract<SajuOrderState, { ok: true }>;
 type BankOrder = Extract<SavedOrder, { paymentMethod: "bank_transfer" }>;
+type KcpMethod = NonNullable<
+  Awaited<ReturnType<typeof getSajuKcpCheckoutMethod>>
+>;
+
+function submitKcpPayment(payUrl: string, fields: Record<string, string>) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = payUrl;
+  form.hidden = true;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  // LITE PAY의 PayUrl을 가공하지 않고 approval_key와 함께 같은 탭에 보낸다.
+  document.body.append(form);
+  try {
+    form.submit();
+  } finally {
+    form.remove();
+  }
+}
 
 const seoulDeadline = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
@@ -239,6 +269,9 @@ export function PayStep({
 }: PayStepProps) {
   const router = useRouter();
   const [requestKey] = useState(() => crypto.randomUUID());
+  const [cardRequestKey] = useState(() => crypto.randomUUID());
+  const [kcpMethod, setKcpMethod] = useState<KcpMethod | null>(null);
+  const [cardSelected, setCardSelected] = useState(false);
   const [amount, setAmount] = useState(product.price);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -248,7 +281,9 @@ export function PayStep({
   const [errors, setErrors] = useState<SajuOrderErrors>({});
   const [formMessage, setFormMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [saved, setSaved] = useState<SavedOrder | null>(null);
+  const [saved, setSaved] = useState<
+    BankOrder | Extract<SavedOrder, { paymentMethod: "portone_test" }> | null
+  >(null);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -258,6 +293,7 @@ export function PayStep({
   const actionBarRef = useRef<HTMLDivElement>(null);
   const ready = canStartSajuPayment(withdrawalAgreed, privacyAgreed);
   const allAgreed = withdrawalAgreed && privacyAgreed;
+  const payingByCard = cardSelected && kcpMethod !== null;
   const listPrice = listPriceLabel(product.listPrice);
   const salePrice = salePriceLabel(amount);
   const typedPhoneError =
@@ -267,7 +303,14 @@ export function PayStep({
 
   useEffect(() => {
     mounted.current = true;
+    let active = true;
+    void getSajuKcpCheckoutMethod()
+      .then((method) => {
+        if (active) setKcpMethod(method);
+      })
+      .catch(() => undefined);
     return () => {
+      active = false;
       mounted.current = false;
     };
   }, []);
@@ -323,7 +366,9 @@ export function PayStep({
     const form = new FormData(event.currentTarget);
     let keepLocked = false;
     try {
-      const created = await createSajuOrder(null, form);
+      const created = payingByCard
+        ? await createSajuKcpOrder(form)
+        : await createSajuOrder(null, form);
       if (!mounted.current) return;
       if (!created.ok) {
         if ("code" in created) {
@@ -336,6 +381,26 @@ export function PayStep({
       }
       if (created.amount !== amount) {
         setFormMessage(unexpectedMessage);
+        return;
+      }
+      if (
+        created.paymentMethod === "kcp_test" ||
+        created.paymentMethod === "kcp_live"
+      ) {
+        const device = window.matchMedia("(hover: hover) and (pointer: fine)")
+          .matches
+          ? "web"
+          : "mobile";
+        const checkout = await startSajuKcpCheckout({
+          orderId: created.orderId,
+          device,
+        });
+        if (!mounted.current) return;
+        if (!checkout.ok) {
+          setFormMessage(checkout.message);
+          return;
+        }
+        submitKcpPayment(checkout.payUrl, checkout.fields);
         return;
       }
       if (created.paymentMethod === "portone_test") {
@@ -366,8 +431,13 @@ export function PayStep({
         setConfirming(true);
         onBackBlockedChange(false);
       }
-      keepLocked = true;
-      setSaved(created);
+      if (
+        created.paymentMethod === "bank_transfer" ||
+        created.paymentMethod === "portone_test"
+      ) {
+        keepLocked = true;
+        setSaved(created);
+      }
     } catch {
       if (mounted.current) setFormMessage(unexpectedMessage);
     } finally {
@@ -388,6 +458,7 @@ export function PayStep({
       <>
         <SharedSiteHeaderHidden />
         <PaymentWaiting
+          paymentMethod={saved.paymentMethod}
           productName={product.displayName}
           orderNo={saved.orderNo}
           character={
@@ -427,7 +498,11 @@ export function PayStep({
       autoComplete="off"
       className="flex flex-col gap-4 pb-[max(0px,calc(var(--saju-pay-bar-height,0px)-8rem))] [&_section_:is(input,a,button)]:scroll-mb-[var(--saju-pay-bar-height,0px)]"
     >
-      <input type="hidden" name="requestKey" value={requestKey} />
+      <input
+        type="hidden"
+        name="requestKey"
+        value={payingByCard ? cardRequestKey : requestKey}
+      />
       <input type="hidden" name="expectedAmount" value={amount} />
       <input type="hidden" name="productSlug" value={product.slug} />
       <input type="hidden" name="gender" value={birthForm.gender} />
@@ -476,13 +551,48 @@ export function PayStep({
             {salePrice}
           </span>
         </div>
-        <div className="rounded-input bg-brand-soft px-3 py-2.5 text-label text-brand-deep">
-          <p className="font-bold">무통장입금</p>
-          <p className="mt-1 break-keep">
-            주문한 뒤 24시간 안에 입금해 주세요. 입금을 확인하면 결과지 만들기를
-            시작해요.
-          </p>
-        </div>
+        {kcpMethod ? (
+          <fieldset className="grid grid-cols-2 gap-2" disabled={pending}>
+            <legend className="sr-only">결제 수단</legend>
+            {["무통장입금", "카드 결제"].map((label, index) => (
+              <label
+                key={label}
+                className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-border px-2 text-label has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-deep"
+              >
+                <input
+                  type="radio"
+                  name="saju-payment-choice"
+                  checked={payingByCard === (index === 1)}
+                  onChange={() => {
+                    setCardSelected(index === 1);
+                    setFormMessage(null);
+                    clearError("depositorName");
+                  }}
+                  className="accent-brand"
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        {payingByCard ? (
+          <div className="rounded-input bg-brand-soft px-3 py-2.5 text-label text-brand-deep">
+            <p className="font-bold">
+              {kcpMethod === "kcp_test" ? reportStatusPaymentNote : "카드 결제"}
+            </p>
+            <p className="mt-1 break-keep">
+              카드 결제를 마치면 결과지 만들기를 시작해요.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-input bg-brand-soft px-3 py-2.5 text-label text-brand-deep">
+            <p className="font-bold">무통장입금</p>
+            <p className="mt-1 break-keep">
+              주문한 뒤 24시간 안에 입금해 주세요. 입금을 확인하면 결과지
+              만들기를 시작해요.
+            </p>
+          </div>
+        )}
         <FieldError message={errors.productSlug} />
         <FieldError message={errors.gender} />
         <FieldError message={errors.birth} />
@@ -576,28 +686,33 @@ export function PayStep({
           </div>
           <FieldError message={errors.phone ?? typedPhoneError} />
         </div>
-        <div className="flex flex-col gap-2">
-          <label htmlFor="saju-pay-depositor" className="text-label font-bold">
-            입금자명
-          </label>
-          <input
-            id="saju-pay-depositor"
-            name="depositorName"
-            value={depositorName ?? name}
-            disabled={pending}
-            aria-invalid={Boolean(errors.depositorName)}
-            aria-describedby="saju-pay-depositor-hint"
-            onChange={(event) => {
-              setDepositorName(event.target.value);
-              clearError("depositorName");
-            }}
-            className={`${fieldClass} ${focus}`}
-          />
-          <p id="saju-pay-depositor-hint" className="text-caption text-muted">
-            실제 입금할 이름을 적어 주세요. 20자까지 쓸 수 있어요.
-          </p>
-          <FieldError message={errors.depositorName} />
-        </div>
+        {!payingByCard ? (
+          <div className="flex flex-col gap-2">
+            <label
+              htmlFor="saju-pay-depositor"
+              className="text-label font-bold"
+            >
+              입금자명
+            </label>
+            <input
+              id="saju-pay-depositor"
+              name="depositorName"
+              value={depositorName ?? name}
+              disabled={pending}
+              aria-invalid={Boolean(errors.depositorName)}
+              aria-describedby="saju-pay-depositor-hint"
+              onChange={(event) => {
+                setDepositorName(event.target.value);
+                clearError("depositorName");
+              }}
+              className={`${fieldClass} ${focus}`}
+            />
+            <p id="saju-pay-depositor-hint" className="text-caption text-muted">
+              실제 입금할 이름을 적어 주세요. 20자까지 쓸 수 있어요.
+            </p>
+            <FieldError message={errors.depositorName} />
+          </div>
+        ) : null}
       </section>
       <section className="flex flex-col gap-2.5 rounded-card border border-border bg-surface p-4">
         <h2 className="text-subtitle">청약철회·환불 안내</h2>
@@ -661,13 +776,18 @@ export function PayStep({
         </label>
         <dl className="mt-1 ml-8 grid grid-cols-[minmax(44px,max-content)_1fr] gap-x-2 gap-y-1.5 rounded-input bg-background p-3 text-caption">
           <dt className="font-bold">항목</dt>
-          <dd>이름, 휴대폰 번호, 입금자명, 생년월일·시간·성별</dd>
+          <dd>
+            {payingByCard
+              ? "이름, 휴대폰 번호, 생년월일·시간·성별"
+              : "이름, 휴대폰 번호, 입금자명, 생년월일·시간·성별"}
+          </dd>
           <dt className="font-bold">목적</dt>
           <dd>결과지 작성, 다시 보기, 주문 확인</dd>
           <dt className="font-bold">보관</dt>
           <dd>
-            입금 확인일부터 1년 동안 다시 볼 수 있어요. 입금자명은 입금
-            확인일부터 1년 뒤 파기해요. 결제 기록은 법에 따라 5년
+            {payingByCard
+              ? "결제일로부터 1년 동안 다시 볼 수 있어요. 결제 기록은 법에 따라 5년"
+              : "입금 확인일부터 1년 동안 다시 볼 수 있어요. 입금자명은 입금 확인일부터 1년 뒤 파기해요. 결제 기록은 법에 따라 5년"}
           </dd>
         </dl>
         <p className="mt-2 ml-8 text-caption text-muted">
@@ -686,14 +806,14 @@ export function PayStep({
           </p>
         ) : null}
         <p className="text-center text-caption font-bold text-muted">
-          무통장입금 · {salePrice}
+          {payingByCard ? "카드 결제" : "무통장입금"} · {salePrice}
         </p>
         <Button
           type="submit"
           disabled={!ready || pending}
           className="min-h-13 w-full py-2 text-center break-keep disabled:opacity-60"
         >
-          결과지 주문하기
+          {payingByCard ? "카드 결제하기" : "결과지 주문하기"}
         </Button>
       </div>
     </form>

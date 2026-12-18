@@ -4,7 +4,8 @@ import { createRequire } from "node:module";
 import test from "node:test";
 
 const root = new URL("..", import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
+const read = (path) =>
+  readFileSync(new URL(path, root), "utf8").replace(/\r\n/g, "\n");
 const ts = createRequire(import.meta.url)("typescript");
 
 function load(file) {
@@ -98,7 +99,7 @@ test("상태 화면 문구와 결과지 페이지 연결", () => {
   );
   assert.equal(
     text.reportStatusCopy.delayed.body,
-    "테스트 결제가 완료됐어요. 다시 결제할 필요 없이 결과지 상태를 확인해 주세요.",
+    "결제가 완료됐어요. 다시 결제할 필요 없이 결과지 상태를 확인해 주세요.",
   );
   assert.equal(text.reportStatusCheckLabel, "결과지 상태 확인");
   assert.equal(
@@ -114,14 +115,15 @@ test("상태 화면 문구와 결과지 페이지 연결", () => {
     "문의할 때 주문번호를 알려 주시면 빨리 확인할 수 있어요.",
   );
   assert.equal(text.reportStatusRetryLabel, "다시 만들기 · 추가 결제 없음");
+  assert.equal(text.reportStatusPaymentNote, "테스트 결제 · 실제 청구 없음");
   assert.equal(
-    text.reportStatusPaymentNote,
-    "테스트 결제 완료 · 실제 청구 없음",
-  );
-  assert.equal(
-    text.reportPaymentNote("portone_test"),
+    text.reportPaymentNote("kcp_test"),
     text.reportStatusPaymentNote,
   );
+  for (const method of ["kcp_live", "portone_test", "portone_live"]) {
+    assert.equal(text.reportPaymentNote(method), "결제 완료");
+    assert.doesNotMatch(text.reportStatusBody("delayed", method), /테스트/);
+  }
   assert.equal(text.reportPaymentNote("bank_transfer"), "입금 확인 완료");
   assert.equal(
     text.reportStatusBody("delayed", "portone_test"),

@@ -40,7 +40,7 @@ export const reportStatusCopy = {
   delayed: {
     chip: "지연",
     title: "결과지가 조금\n늦어지고 있어요",
-    body: "테스트 결제가 완료됐어요. 다시 결제할 필요 없이 결과지 상태를 확인해 주세요.",
+    body: "결제가 완료됐어요. 다시 결제할 필요 없이 결과지 상태를 확인해 주세요.",
   },
   failed: {
     chip: "만들기 실패",
@@ -50,12 +50,12 @@ export const reportStatusCopy = {
   },
 } as const;
 
-export const reportStatusPaymentNote = "테스트 결제 완료 · 실제 청구 없음";
+export const reportStatusPaymentNote = "테스트 결제 · 실제 청구 없음";
 
 export function reportPaymentNote(paymentMethod: SajuPaymentMethod) {
-  return paymentMethod === "bank_transfer"
-    ? "입금 확인 완료"
-    : reportStatusPaymentNote;
+  if (paymentMethod === "bank_transfer") return "입금 확인 완료";
+  if (paymentMethod === "kcp_test") return reportStatusPaymentNote;
+  return "결제 완료";
 }
 
 export function reportStatusBody(
