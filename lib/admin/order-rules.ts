@@ -7,6 +7,22 @@ export const orderStatusLabels = {
 } as const;
 
 export type AdminOrderStatus = keyof typeof orderStatusLabels;
+export const orderPaymentLabels = {
+  bank_transfer: "무통장입금",
+  kcp_test: "KCP 테스트",
+  kcp_live: "KCP 카드",
+} as const;
+
+export type OrderPaymentMethod = keyof typeof orderPaymentLabels;
+
+export function isKcpOrder(method: OrderPaymentMethod) {
+  return method === "kcp_test" || method === "kcp_live";
+}
+
+export function isRefundableOrderStatus(status: AdminOrderStatus) {
+  return status === "payment_confirmed" || status === "shipping";
+}
+
 export type OrderSearch = Record<string, string | string[] | undefined>;
 export type OrderFilters = {
   status: AdminOrderStatus | "";
@@ -99,6 +115,7 @@ function normalizedTrackingNumber(value: string) {
 
 export type OrderTransitionRow = {
   status: AdminOrderStatus;
+  payment_method: OrderPaymentMethod;
   tracking_number: string | null;
   requires_shipping: boolean;
 };
@@ -109,6 +126,8 @@ export function orderTransitionPatch(
   trackingNumber: string,
 ) {
   if (action === "confirm") {
+    if (row.payment_method !== "bank_transfer")
+      return { error: "무통장입금 주문만 입금 확인할 수 있습니다." };
     if (row.status !== "pending_payment")
       return { error: "입금 대기 주문만 입금 확인할 수 있습니다." };
     return { patch: { status: "payment_confirmed" as const } };
@@ -139,6 +158,8 @@ export function orderTransitionPatch(
     return { patch: { status: "completed" as const } };
   }
   if (action === "cancel") {
+    if (row.payment_method !== "bank_transfer")
+      return { error: "카드 주문은 일반 취소할 수 없습니다." };
     if (
       row.status !== "pending_payment" &&
       row.status !== "payment_confirmed" &&
