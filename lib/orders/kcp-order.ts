@@ -1,3 +1,9 @@
+/**
+ * createShopKcpOrder(form: FormData)
+ * → { ok: true, orderId, orderNumber, orderNo, amount, productName }
+ * | { ok: false, error: string }
+ * 기존 주문서와 같은 필드를 검증한다. orderNumber는 고객용, orderNo는 KCP용이다.
+ */
 import "server-only";
 
 import { orderConfig } from "@/lib/order-config";
@@ -11,31 +17,22 @@ import {
   parseOrderForm,
   staleOrderMessage,
 } from "./rules";
-import type { OrderState, OrderStatus } from "./types";
-
-export type ShopKcpPaymentMethod = "kcp_test" | "kcp_live";
 
 export type ShopKcpOrderResult =
   | {
       ok: true;
       orderId: string;
+      orderNumber: string;
       orderNo: string;
-      kcpOrderNo: string;
       amount: number;
-      paymentMethod: ShopKcpPaymentMethod;
-      status: OrderStatus;
-      replayed: boolean;
+      productName: string;
     }
-  | { ok: false; message: string; errors?: OrderState["errors"] };
+  | { ok: false; error: string };
 
 const failureMessage = "주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.";
-const statuses = new Set<OrderStatus>([
-  "pending_payment",
-  "payment_confirmed",
-  "shipping",
-  "completed",
-  "cancelled",
-]);
+const soldOutMessage = "품절된 상품이 있어요. 장바구니를 다시 확인해 주세요.";
+const unavailableMessage =
+  "판매가 중지되었거나 찾을 수 없는 상품이 있어요. 장바구니를 다시 확인해 주세요.";
 
 function orderError(error: { code?: string; message?: string }) {
   if (error.code !== "P0001") return failureMessage;
@@ -49,9 +46,9 @@ function orderError(error: { code?: string; message?: string }) {
     case "ORDER_CONSULT_INVALID":
       return "입력한 상담 정보를 다시 확인해 주세요.";
     case "ORDER_PRODUCT_SOLD_OUT":
-      return "품절된 상품이 있어요. 장바구니를 다시 확인해 주세요.";
+      return soldOutMessage;
     case "ORDER_PRODUCT_UNAVAILABLE":
-      return "판매가 중지되었거나 찾을 수 없는 상품이 있어요. 장바구니를 다시 확인해 주세요.";
+      return unavailableMessage;
     case "ORDER_IDEMPOTENCY_CONFLICT":
       return "이미 처리한 주문과 내용이 달라요. 주문서를 새로고침해 주세요.";
     default:
@@ -59,12 +56,9 @@ function orderError(error: { code?: string; message?: string }) {
   }
 }
 
-function orderResult(
-  data: unknown,
-  paymentMethod: ShopKcpPaymentMethod,
-): ShopKcpOrderResult {
+function pendingOrder(data: unknown) {
   if (!Array.isArray(data) || data.length !== 1 || !data[0]) {
-    return { ok: false, message: failureMessage };
+    return null;
   }
   const row: Record<string, unknown> = data[0];
   const storedAmount = row.total_amount;
@@ -79,22 +73,39 @@ function orderResult(
     typeof amount !== "number" ||
     !Number.isSafeInteger(amount) ||
     amount <= 0 ||
-    typeof row.order_status !== "string" ||
-    !statuses.has(row.order_status as OrderStatus) ||
-    typeof row.replayed !== "boolean"
+    row.order_status !== "pending_payment"
   ) {
-    return { ok: false, message: failureMessage };
+    return null;
   }
   return {
-    ok: true,
     orderId: row.order_id,
-    orderNo: row.order_number,
-    kcpOrderNo: row.kcp_order_no,
+    orderNumber: row.order_number,
+    orderNo: row.kcp_order_no,
     amount,
-    paymentMethod,
-    status: row.order_status as OrderStatus,
-    replayed: row.replayed,
   };
+}
+
+async function checkoutProductName(
+  db: ReturnType<typeof createAdminClient>,
+  orderId: string,
+  lineCount: number,
+) {
+  const fallback = "천사샵 주문";
+  try {
+    const { data, error } = await db
+      .from("order_items")
+      .select("product_name")
+      .eq("order_id", orderId)
+      .eq("line_no", 1)
+      .maybeSingle();
+    const name =
+      typeof data?.product_name === "string" ? data.product_name.trim() : "";
+    if (error || !name) return fallback;
+    const label = lineCount > 1 ? `${name} 외 ${lineCount - 1}종` : name;
+    return label.length <= 100 ? label : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 export async function createShopKcpOrder(
@@ -102,32 +113,38 @@ export async function createShopKcpOrder(
 ): Promise<ShopKcpOrderResult> {
   const env = process.env.KCP_ENV;
   if (env !== "test" && env !== "live") {
-    return { ok: false, message: "카드 결제가 아직 준비되지 않았어요." };
+    return { ok: false, error: "카드 결제가 아직 준비되지 않았어요." };
   }
   const paymentMethod = `kcp_${env}` as const;
   const modes = form instanceof FormData ? form.getAll("shippingMode") : [];
   const mode = modes.length === 1 ? modes[0] : null;
   if (mode !== "shipping" && mode !== "no-shipping") {
-    return { ok: false, message: staleOrderMessage };
+    return { ok: false, error: staleOrderMessage };
   }
 
   const parsed = parseOrderForm(form, mode === "shipping");
-  if (parsed.stale) return { ok: false, message: staleOrderMessage };
+  if (parsed.stale) return { ok: false, error: staleOrderMessage };
   if (!parsed.values) {
-    return { ok: false, errors: parsed.errors, message: orderInputMessage };
+    return {
+      ok: false,
+      error: Object.values(parsed.errors)[0] ?? orderInputMessage,
+    };
   }
 
   try {
     const consult =
       mode === "no-shipping" ? await parseOrderConsult(form) : null;
     if (consult && !consult.values) {
-      return { ok: false, errors: consult.errors, message: orderInputMessage };
+      return {
+        ok: false,
+        error: Object.values(consult.errors)[0] ?? orderInputMessage,
+      };
     }
 
     const auth = await createClient();
     const { data: claims, error: authError } = await auth.auth.getClaims();
     if (authError && authError.name !== "AuthSessionMissingError") {
-      return { ok: false, message: failureMessage };
+      return { ok: false, error: failureMessage };
     }
     const subject = claims?.claims?.sub;
     const {
@@ -169,9 +186,17 @@ export async function createShopKcpOrder(
           p_question: consult.values.question,
         })
       : await db.rpc("create_shop_kcp_order", args);
-    if (error) return { ok: false, message: orderError(error) };
-    return orderResult(data, paymentMethod);
+    if (error) return { ok: false, error: orderError(error) };
+    // 이미 확정되거나 취소된 주문에는 결제창을 다시 열 수 있는 값을 주지 않는다.
+    const order = pendingOrder(data);
+    if (!order) return { ok: false, error: failureMessage };
+    const productName = await checkoutProductName(
+      db,
+      order.orderId,
+      lines.length,
+    );
+    return { ok: true, ...order, productName };
   } catch {
-    return { ok: false, message: failureMessage };
+    return { ok: false, error: failureMessage };
   }
 }

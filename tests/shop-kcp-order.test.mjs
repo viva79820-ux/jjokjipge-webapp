@@ -41,15 +41,23 @@ const row = {
 
 function harness(
   t,
-  { env = "test", subject = userId, authError = null, rpc } = {},
+  {
+    env = "test",
+    subject = userId,
+    authError = null,
+    productName = "테스트 상품",
+    rpc,
+  } = {},
 ) {
   const previous = process.env.KCP_ENV;
-  process.env.KCP_ENV = env;
+  if (env === null) delete process.env.KCP_ENV;
+  else process.env.KCP_ENV = env;
   t.after(() => {
     if (previous === undefined) delete process.env.KCP_ENV;
     else process.env.KCP_ENV = previous;
   });
   const calls = [];
+  const reads = [];
   const modules = {
     "server-only": {},
     "@/lib/order-config": config,
@@ -60,6 +68,23 @@ function harness(
         async rpc(name, args) {
           calls.push({ name, args });
           return rpc ? rpc(name, args) : { data: [row], error: null };
+        },
+        from(table) {
+          const query = { table, filters: [] };
+          return {
+            select(columns) {
+              query.columns = columns;
+              return this;
+            },
+            eq(column, value) {
+              query.filters.push([column, value]);
+              return this;
+            },
+            async maybeSingle() {
+              reads.push(query);
+              return { data: { product_name: productName }, error: null };
+            },
+          };
         },
       }),
     },
@@ -79,7 +104,7 @@ function harness(
     assert.ok(Object.hasOwn(modules, name), name);
     return modules[name];
   }, exports);
-  return { ...exports, calls };
+  return { ...exports, calls, reads };
 }
 
 function form(patch = {}) {
@@ -119,25 +144,24 @@ function consultForm(patch = {}) {
 }
 
 test("배송 카드 주문은 서비스 RPC 한 번과 DB 총액을 사용한다", async (t) => {
-  const { createShopKcpOrder, calls } = harness(t);
+  const { createShopKcpOrder, calls, reads } = harness(t);
   const result = await createShopKcpOrder(
     form({
       amount: "1",
       total: "1",
       shippingFee: "1",
       paymentMethod: "kcp_live",
+      productName: "다른 상품",
       userId: "다른 사용자",
     }),
   );
   assert.deepEqual(result, {
     ok: true,
     orderId,
-    orderNo,
-    kcpOrderNo,
+    orderNumber: orderNo,
+    orderNo: kcpOrderNo,
     amount: 61000,
-    paymentMethod: "kcp_test",
-    status: "pending_payment",
-    replayed: false,
+    productName: "테스트 상품",
   });
   assert.deepEqual(calls, [
     {
@@ -157,6 +181,16 @@ test("배송 카드 주문은 서비스 RPC 한 번과 DB 총액을 사용한다
       },
     },
   ]);
+  assert.deepEqual(reads, [
+    {
+      table: "order_items",
+      columns: "product_name",
+      filters: [
+        ["order_id", orderId],
+        ["line_no", 1],
+      ],
+    },
+  ]);
 });
 
 test("비회원 타로 상담 주문은 주소 없이 검증된 상담 정보만 보내며 live 수단을 쓴다", async (t) => {
@@ -164,12 +198,18 @@ test("비회원 타로 상담 주문은 주소 없이 검증된 상담 정보만
     env: "live",
     subject: null,
     authError: { name: "AuthSessionMissingError" },
+    productName: "타로 상담",
     rpc: () => ({ data: [{ ...row, total_amount: 39000 }], error: null }),
   });
   const result = await createShopKcpOrder(consultForm());
-  assert.equal(result.ok, true);
-  assert.equal(result.amount, 39000);
-  assert.equal(result.paymentMethod, "kcp_live");
+  assert.deepEqual(result, {
+    ok: true,
+    orderId,
+    orderNumber: orderNo,
+    orderNo: kcpOrderNo,
+    amount: 39000,
+    productName: "타로 상담",
+  });
   assert.deepEqual(calls, [
     {
       name: "create_shop_kcp_consult_order",
@@ -195,46 +235,50 @@ test("비회원 타로 상담 주문은 주소 없이 검증된 상담 정보만
   ]);
 });
 
-test("같은 요청 키의 재시도는 RPC가 돌려준 주문 식별자와 현재 상태를 보존한다", async (t) => {
-  let first = true;
-  const { createShopKcpOrder, calls } = harness(t, {
-    rpc: () => {
-      if (first) {
-        first = false;
-        return { data: [row], error: null };
-      }
-      return {
-        data: [{ ...row, order_status: "payment_confirmed", replayed: true }],
-        error: null,
-      };
-    },
+test("같은 요청 키의 카드 대기는 재사용하고 결제된 주문은 다시 열지 않는다", async (t) => {
+  let orderStatus = "pending_payment";
+  let replayed = false;
+  const { createShopKcpOrder, calls, reads } = harness(t, {
+    rpc: () => ({
+      data: [{ ...row, order_status: orderStatus, replayed }],
+      error: null,
+    }),
   });
   const created = await createShopKcpOrder(form());
   assert.equal(created.ok, true);
-  assert.deepEqual(await createShopKcpOrder(form()), {
-    ...created,
-    status: "payment_confirmed",
-    replayed: true,
-  });
+  replayed = true;
+  assert.deepEqual(await createShopKcpOrder(form()), created);
+  orderStatus = "payment_confirmed";
+  const paid = await createShopKcpOrder(form());
+  assert.deepEqual(Object.keys(paid).sort(), ["error", "ok"]);
+  assert.equal(paid.ok, false);
+  orderStatus = "cancelled";
+  assert.equal((await createShopKcpOrder(form())).ok, false);
   assert.deepEqual(calls[0], calls[1]);
+  assert.equal(reads.length, 2);
 });
 
 test("배송 주소·상담 동의·장바구니 오류는 RPC 전에 멈춘다", async (t) => {
   const { createShopKcpOrder, calls } = harness(t);
-  assert.ok(
-    (await createShopKcpOrder(form({ postalCode: "" }))).errors.postalCode,
+  assert.match(
+    (await createShopKcpOrder(form({ postalCode: "" }))).error,
+    /우편번호/,
   );
-  assert.ok((await createShopKcpOrder(form({ items: "[]" }))).errors.items);
-  assert.ok(
-    (await createShopKcpOrder(consultForm({ consultConsent: "off" }))).errors
-      .consultConsent,
+  assert.match(
+    (await createShopKcpOrder(form({ items: "[]" }))).error,
+    /장바구니/,
   );
-  assert.ok(
+  assert.match(
+    (await createShopKcpOrder(consultForm({ consultConsent: "off" }))).error,
+    /상담 정보 수집·이용/,
+  );
+  assert.match(
     (
       await createShopKcpOrder(
         consultForm({ withdrawalAcknowledgment: "false" }),
       )
-    ).errors.withdrawalAcknowledgment,
+    ).error,
+    /청약철회 제한/,
   );
   assert.equal(
     (await createShopKcpOrder(form({ shippingMode: "mixed" }))).ok,
@@ -244,8 +288,12 @@ test("배송 주소·상담 동의·장바구니 오류는 RPC 전에 멈춘다"
 });
 
 test("KCP 환경이 없으면 주문을 만들지 않는다", async (t) => {
-  const disabled = harness(t, { env: "" });
-  assert.equal((await disabled.createShopKcpOrder(form())).ok, false);
+  const disabled = harness(t, { env: null });
+  const result = await disabled.createShopKcpOrder(form());
+  assert.deepEqual(result, {
+    ok: false,
+    error: "카드 결제가 아직 준비되지 않았어요.",
+  });
   assert.equal(disabled.calls.length, 0);
 });
 
@@ -257,14 +305,27 @@ test("회원 인증 검사에 실패하면 비회원으로 주문을 만들지 �
   assert.equal(authFailed.calls.length, 0);
 });
 
+test("여러 상품의 결제창 이름은 첫 주문 상품의 저장값과 상품 종류 수를 사용한다", async (t) => {
+  const { createShopKcpOrder } = harness(t);
+  const order = await createShopKcpOrder(
+    form({
+      items: JSON.stringify([
+        { id: productId, quantity: 2 },
+        { id: "20000000-0000-4000-8000-000000000002", quantity: 1 },
+      ]),
+    }),
+  );
+  assert.equal(order.productName, "테스트 상품 외 1종");
+});
+
 test("DB가 거절한 상품이나 중복 주문 정보를 성공으로 반환하지 않는다", async (t) => {
   let message = "ORDER_PRODUCT_SOLD_OUT";
   const { createShopKcpOrder } = harness(t, {
     rpc: () => ({ data: null, error: { code: "P0001", message } }),
   });
-  assert.match((await createShopKcpOrder(form())).message, /품절/);
+  assert.match((await createShopKcpOrder(form())).error, /품절/);
   message = "ORDER_IDEMPOTENCY_CONFLICT";
-  assert.match((await createShopKcpOrder(form())).message, /이미 처리한 주문/);
+  assert.match((await createShopKcpOrder(form())).error, /이미 처리한 주문/);
 });
 
 test("0원·소수 금액·잘못 연결된 상점 주문번호·빈 응답은 실패한다", async (t) => {
