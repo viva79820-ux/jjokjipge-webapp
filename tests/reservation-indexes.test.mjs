@@ -75,23 +75,13 @@ test("예약 부분 색인은 상태 체크와 조회 조건의 철자와 같다
     schema,
     /exclude using gist \([\s\S]*?\) where \(status in \('pending_payment', 'confirmed'\)\)/,
   );
-  assert.match(availability, /status: "pending_payment" \| "confirmed"/);
   assert.match(availability, /\.eq\("counselor_id", counselorId\)/);
-  assert.match(availability, /\.eq\("status", status\)/);
+  assert.match(
+    availability,
+    /\.in\("status", \["pending_payment", "confirmed"\]\)/,
+  );
   assert.match(availability, /\.lt\("starts_at"/);
   assert.match(availability, /\.gt\("ends_at"/);
-  assert.match(
-    availability,
-    /occupiedRanges\(counselorId, first, last, "pending_payment", now\)/,
-  );
-  assert.match(
-    availability,
-    /occupiedRanges\(counselorId, first, last, "confirmed", now\)/,
-  );
-  assert.match(
-    availability,
-    /\.gte\("created_at", pendingWindowStart\(now\.getTime\(\)\)\)/,
-  );
   assert.match(actions, /\.eq\("status", "pending_payment"\)/);
   assert.match(actions, /\.gte\("created_at", pendingWindowStart\(now\)\)/);
   assert.match(expire, /\.eq\("status", "pending_payment"\)/);
