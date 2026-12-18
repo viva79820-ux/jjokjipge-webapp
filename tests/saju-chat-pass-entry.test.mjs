@@ -294,3 +294,173 @@ test("고른 상담사 키로 무통장 주문을 낸다", async () => {
   assert.equal(orders[0].characterKey, "mago");
   assert.equal(orders[0].depositorName, "가상입금");
 });
+
+const checkoutOrderId = "30000000-0000-4000-8000-000000000001";
+const checkoutMember = "30000000-0000-4000-8000-000000000002";
+const checkoutOrderNo = `c${checkoutOrderId.replaceAll("-", "")}`;
+const checkoutPayUrl = "https://test-brpay.kcp.co.kr/mock";
+
+function checkoutFixture({
+  row = {
+    payment_method: "kcp_test",
+    payment_status: "pending",
+    payment_id: checkoutOrderNo,
+    amount: 9900,
+    currency: "KRW",
+    user_id: checkoutMember,
+  },
+  user = { id: checkoutMember, is_anonymous: false },
+  authError = null,
+  mode = "test",
+  registration = {
+    ok: true,
+    payUrl: checkoutPayUrl,
+    approvalKey: "fixture-approval",
+  },
+} = {}) {
+  const source = read("lib/ai-saju/chat/kcp-checkout-actions.ts");
+  const compiled = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const calls = { db: 0, registrations: [], auth: 0 };
+  const query = {
+    select: () => query,
+    eq: () => query,
+    maybeSingle: async () => {
+      calls.db += 1;
+      return { data: row, error: null };
+    },
+  };
+  const exports = {};
+  new Function("require", "exports", "process", compiled)(
+    (name) => {
+      const modules = {
+        "@/lib/payments/kcp": {
+          registerKcpLitePay: async (input) => {
+            calls.registrations.push(input);
+            return registration;
+          },
+        },
+        "@/lib/site-origin": {
+          publicAbsoluteOrigin: () => null,
+          productionOrigin: "https://angelsaju.com",
+        },
+        "@/lib/supabase/admin": {
+          createAdminClient: () => ({
+            from: (table) => {
+              assert.equal(table, "saju_chat_orders");
+              return query;
+            },
+          }),
+        },
+        "@/lib/supabase/server": {
+          createClient: async () => ({
+            auth: {
+              async getUser() {
+                calls.auth += 1;
+                return { data: { user }, error: authError };
+              },
+            },
+          }),
+        },
+      };
+      assert.ok(Object.hasOwn(modules, name), name);
+      return modules[name];
+    },
+    exports,
+    { env: { KCP_ENV: mode } },
+  );
+  return { ...exports, calls };
+}
+
+test("비회원과 익명 회원은 상담권 결제창을 열지 못한다", async () => {
+  for (const user of [null, { id: checkoutMember, is_anonymous: true }]) {
+    const { startSajuChatKcpCheckout, calls } = checkoutFixture({ user });
+    assert.deepEqual(
+      await startSajuChatKcpCheckout({
+        orderId: checkoutOrderId,
+        device: "web",
+      }),
+      { ok: false, message: "로그인 상태를 확인한 뒤 다시 시도해 주세요." },
+    );
+    assert.equal(calls.db, 0);
+    assert.deepEqual(calls.registrations, []);
+  }
+});
+
+test("다른 회원의 상담권 주문은 거래등록하지 않는다", async () => {
+  const { startSajuChatKcpCheckout, calls } = checkoutFixture({
+    user: { id: "30000000-0000-4000-8000-000000000003" },
+  });
+  assert.equal(
+    (
+      await startSajuChatKcpCheckout({
+        orderId: checkoutOrderId,
+        device: "web",
+        amount: 1,
+      })
+    ).ok,
+    false,
+  );
+  assert.equal(calls.db, 1);
+  assert.deepEqual(calls.registrations, []);
+});
+
+test("이미 결제된 상담권 주문은 거래등록하지 않는다", async () => {
+  const { startSajuChatKcpCheckout, calls } = checkoutFixture({
+    row: {
+      payment_method: "kcp_test",
+      payment_status: "paid",
+      payment_id: checkoutOrderNo,
+      amount: 9900,
+      currency: "KRW",
+      user_id: checkoutMember,
+    },
+  });
+  assert.equal(
+    (
+      await startSajuChatKcpCheckout({
+        orderId: checkoutOrderId,
+        device: "mobile",
+      })
+    ).ok,
+    false,
+  );
+  assert.deepEqual(calls.registrations, []);
+});
+
+test("상담권 결제창은 저장된 금액과 상점 주문번호만 등록한다", async () => {
+  const { startSajuChatKcpCheckout, calls } = checkoutFixture();
+  assert.deepEqual(
+    await startSajuChatKcpCheckout({
+      orderId: checkoutOrderId,
+      device: "web",
+      amount: 1,
+      orderNo: "손님 입력",
+      productName: "손님 상품",
+    }),
+    {
+      ok: true,
+      payUrl: checkoutPayUrl,
+      fields: {
+        approval_key: "fixture-approval",
+        ordr_idxx: checkoutOrderNo,
+        shop_user_id: checkoutMember,
+      },
+    },
+  );
+  assert.deepEqual(calls.registrations, [
+    {
+      orderNo: checkoutOrderNo,
+      amount: 9900,
+      productName: "AI 사주 대화 상담권",
+      payMethod: "CARD",
+      regType: "web",
+      returnUrl: "https://angelsaju.com/api/kcp/return",
+      failUrl: `https://angelsaju.com/ai-saju/chat/pay/return?order=${checkoutOrderId}&result=failed&code=approve_failed`,
+    },
+  ]);
+});
