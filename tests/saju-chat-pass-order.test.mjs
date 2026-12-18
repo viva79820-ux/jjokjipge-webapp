@@ -88,6 +88,7 @@ function createAction(
     user = { id: memberId },
     authError = null,
     accountReady = true,
+    kcpEnv,
   } = {},
 ) {
   const feature = {};
@@ -141,12 +142,13 @@ function createAction(
     assert.ok(Object.hasOwn(adapters, name), `Unexpected import: ${name}`);
     return adapters[name];
   };
-  loadAction(importAdapter, action);
+  loadAction(importAdapter, action, { env: { KCP_ENV: kcpEnv } });
   const order = {};
   loadOrder(importAdapter, order);
 
   return {
     create: action.createSajuChatPassOrder,
+    createKcp: action.createSajuChatKcpPassOrder,
     createBank: action.createSajuChatBankPassOrder,
     readBank: order.readSajuChatBankPassOrder,
     get authCalls() {
@@ -320,6 +322,87 @@ test("DB 저장 및 재조회 오류는 내부 정보를 반환하지 않는다"
   fixture.failures.add("GET");
   assert.deepEqual(await action.create(requestKey), orderFailed);
   assert.equal(fixture.calls.at(-1).method, "GET");
+  assert.equal(fixture.rows.size, 1);
+});
+
+for (const kcpEnv of ["test", "live"]) {
+  test(`KCP ${kcpEnv} 주문의 결제수단과 33자 주문번호를 서버가 정한다`, async () => {
+    const fixture = createOrderFixture();
+    const action = createAction(fixture, { kcpEnv });
+    const result = await action.createKcp(requestKey);
+    assert.match(result.orderNo, /^c[0-9a-f]{32}$/);
+    assert.equal(result.orderNo.length, 33);
+    assert.deepEqual(result, {
+      ok: true,
+      orderId: result.orderId,
+      orderNo: `c${result.orderId.replaceAll("-", "")}`,
+      amount: 9_900,
+      productName: "AI 사주 대화 상담권",
+    });
+    assert.deepEqual(fixture.rows.get(requestKey), {
+      id: result.orderId,
+      user_id: memberId,
+      request_key: requestKey,
+      payment_id: result.orderNo,
+      amount: 9_900,
+      currency: "KRW",
+      payment_method: `kcp_${kcpEnv}`,
+      payment_status: "pending",
+    });
+  });
+}
+
+test("KCP 주문은 로그인 회원만 만들 수 있다", async () => {
+  const fixture = createOrderFixture();
+  for (const options of [
+    { user: null },
+    { user: { id: memberId, is_anonymous: true } },
+    { authError: { message: "인증 오류" } },
+  ]) {
+    const action = createAction(fixture, { kcpEnv: "test", ...options });
+    assert.deepEqual(await action.createKcp(requestKey), {
+      ok: false,
+      error: "login_required",
+    });
+    assert.equal(action.adminCalls, 0);
+  }
+  assert.deepEqual(fixture.calls, []);
+});
+
+test("KCP 환경이 올바르지 않으면 대기 주문을 저장하지 않는다", async () => {
+  const fixture = createOrderFixture();
+  for (const kcpEnv of [undefined, "", "invalid"]) {
+    const action = createAction(fixture, { kcpEnv });
+    assert.deepEqual(await action.createKcp(requestKey), {
+      ok: false,
+      error: "disabled",
+    });
+    assert.equal(action.adminCalls, 0);
+  }
+  assert.deepEqual(fixture.calls, []);
+});
+
+test("KCP 재시도는 같은 회원과 결제수단의 대기 주문만 반환한다", async () => {
+  const fixture = createOrderFixture();
+  const action = createAction(fixture, { kcpEnv: "test" });
+  const [first, retry] = await Promise.all([
+    action.createKcp(requestKey),
+    action.createKcp(requestKey.toUpperCase()),
+  ]);
+  assert.equal(first.ok, true);
+  assert.deepEqual(retry, first);
+  for (const options of [
+    { kcpEnv: "live" },
+    { kcpEnv: "test", user: { id: otherMemberId } },
+  ]) {
+    assert.deepEqual(
+      await createAction(fixture, options).createKcp(requestKey),
+      orderFailed,
+    );
+  }
+  assert.deepEqual(await action.create(requestKey), orderFailed);
+  fixture.rows.get(requestKey).payment_status = "paid";
+  assert.deepEqual(await action.createKcp(requestKey), orderFailed);
   assert.equal(fixture.rows.size, 1);
 });
 
