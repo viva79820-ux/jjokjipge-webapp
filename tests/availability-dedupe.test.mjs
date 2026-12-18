@@ -96,6 +96,7 @@ function matches(row, filters) {
   return filters.every((filter) => {
     const value = row[filter.column];
     if (filter.op === "eq") return value === filter.value;
+    if (filter.op === "in") return filter.value.includes(value);
     const delta = compare(value, filter.value);
     if (filter.op === "lt") return delta < 0;
     if (filter.op === "gt") return delta > 0;
@@ -131,6 +132,7 @@ function createWorld() {
     {
       counselor_id: counselorId,
       status: "confirmed",
+      payment_method: "bank_transfer",
       created_at: new Date(Date.parse(cutoff) - 1).toISOString(),
       starts_at: "2026-11-27T06:00:00.000Z",
       ends_at: "2026-11-27T06:30:00.000Z",
@@ -138,6 +140,7 @@ function createWorld() {
     {
       counselor_id: counselorId,
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: new Date(Date.parse(cutoff) - 1).toISOString(),
       starts_at: "2026-11-27T07:00:00.000Z",
       ends_at: "2026-11-27T07:30:00.000Z",
@@ -145,6 +148,7 @@ function createWorld() {
     {
       counselor_id: counselorId,
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: cutoff,
       starts_at: "2026-11-27T08:00:00.000Z",
       ends_at: "2026-11-27T08:30:00.000Z",
@@ -176,16 +180,16 @@ function createWorld() {
           query.filters.push({ op: "eq", column, value });
           return api;
         },
+        in(column, value) {
+          query.filters.push({ op: "in", column, value });
+          return api;
+        },
         lt(column, value) {
           query.filters.push({ op: "lt", column, value });
           return api;
         },
         gt(column, value) {
           query.filters.push({ op: "gt", column, value });
-          return api;
-        },
-        gte(column, value) {
-          query.filters.push({ op: "gte", column, value });
           return api;
         },
         maybeSingle() {
@@ -227,17 +231,8 @@ function createWorld() {
     "../lib/reservations/availability.ts",
     { "@/lib/supabase/admin": { createAdminClient: () => client } },
   );
-  function statusQueries(status) {
-    return calls.filter(
-      (query) =>
-        query.table === "reservations" &&
-        query.filters.some(
-          (filter) =>
-            filter.op === "eq" &&
-            filter.column === "status" &&
-            filter.value === status,
-        ),
-    );
+  function busyQueries() {
+    return calls.filter((query) => query.table === "reservations");
   }
   function expected(length, at, counselor = counselorId) {
     const now = new Date(at);
@@ -269,20 +264,15 @@ function createWorld() {
   }
   return {
     calls,
-    expiry,
     getAvailabilityCalendar,
-    statusQueries,
+    busyQueries,
     expected,
     bookingDates,
     addDays,
   };
 }
 
-function createdFilter(query) {
-  return query.filters.find((filter) => filter.column === "created_at");
-}
-
-test("상품 3개의 달력은 같은 기준 시각의 겹침을 미입금 1회, 확정 1회만 읽는다", async () => {
+test("상품 3개의 달력은 같은 기준 시각의 대기·확정 점유를 한 번만 읽는다", async () => {
   const world = createWorld();
   await withRequest(async () => {
     const calendars = await Promise.all(
@@ -290,28 +280,25 @@ test("상품 3개의 달력은 같은 기준 시각의 겹침을 미입금 1회,
         world.getAvailabilityCalendar("counselor-a", productId, nowMs),
       ),
     );
-    const pending = world.statusQueries("pending_payment");
-    const confirmed = world.statusQueries("confirmed");
-    assert.equal(pending.length, 1);
-    assert.equal(confirmed.length, 1);
-    assert.equal(createdFilter(pending[0]).op, "gte");
-    assert.equal(
-      createdFilter(pending[0]).value,
-      world.expiry.pendingWindowStart(nowMs),
-    );
-    assert.equal(createdFilter(confirmed[0]), undefined);
+    const busy = world.busyQueries();
+    assert.equal(busy.length, 1);
+    const { filters } = busy[0];
+    assert.deepEqual(filters.find((filter) => filter.column === "status"), {
+      op: "in",
+      column: "status",
+      value: ["pending_payment", "confirmed"],
+    });
     const dates = world.bookingDates(new Date(nowMs));
     assert.equal(
-      pending[0].filters.find((filter) => filter.column === "starts_at").value,
+      filters.find((filter) => filter.column === "starts_at").value,
       `${world.addDays(dates[dates.length - 1], 1)}T00:00:00+09:00`,
     );
     assert.equal(
-      pending[0].filters.find((filter) => filter.column === "ends_at").value,
+      filters.find((filter) => filter.column === "ends_at").value,
       `${dates[0]}T00:00:00+09:00`,
     );
     assert.equal(
-      pending[0].filters.find((filter) => filter.column === "counselor_id")
-        .value,
+      filters.find((filter) => filter.column === "counselor_id").value,
       counselorId,
     );
     minutes.forEach((length, index) => {
@@ -329,12 +316,7 @@ test("상품 3개의 달력은 같은 기준 시각의 겹침을 미입금 1회,
       productIds[0],
       nowMs + 1,
     );
-    assert.equal(world.statusQueries("pending_payment").length, 2);
-    assert.equal(world.statusQueries("confirmed").length, 2);
-    assert.equal(
-      createdFilter(world.statusQueries("pending_payment")[1]).value,
-      world.expiry.pendingWindowStart(nowMs + 1),
-    );
+    assert.equal(world.busyQueries().length, 2);
     assert.deepEqual(later, world.expected(30, nowMs + 1));
     const laterDay = later.find((item) => item.date === "2026-11-27");
     assert.equal(
@@ -345,41 +327,29 @@ test("상품 3개의 달력은 같은 기준 시각의 겹침을 미입금 1회,
     );
 
     await world.getAvailabilityCalendar("counselor-b", otherProductId, nowMs);
-    assert.equal(world.statusQueries("pending_payment").length, 3);
-    assert.equal(world.statusQueries("confirmed").length, 3);
+    assert.equal(world.busyQueries().length, 3);
     assert.equal(
       world
-        .statusQueries("pending_payment")[2]
+        .busyQueries()[2]
         .filters.find((filter) => filter.column === "counselor_id").value,
       otherCounselorId,
     );
   });
 });
 
-test("기준 시각을 넘기지 않아도 한 요청의 상품 달력은 겹침을 한 번만 읽는다", async () => {
+test("기준 시각을 넘기지 않아도 한 요청의 상품 달력은 겹침을 한 번만 읽는다", async (t) => {
   const world = createWorld();
-  const hours = 24 * 60 * 60 * 1000;
+  const clock = t.mock.method(Date, "now", () => nowMs);
   await withRequest(async () => {
-    const before = Date.now();
     const calendars = await Promise.all(
       productIds.map((productId) =>
         world.getAvailabilityCalendar("counselor-a", productId),
       ),
     );
-    const after = Date.now();
-    const pending = world.statusQueries("pending_payment");
-    const confirmed = world.statusQueries("confirmed");
-    assert.equal(pending.length, 1);
-    assert.equal(confirmed.length, 1);
-    assert.equal(createdFilter(confirmed[0]), undefined);
-    const at = Date.parse(createdFilter(pending[0]).value) + hours;
-    assert.ok(at >= before && at <= after);
-    assert.equal(
-      createdFilter(pending[0]).value,
-      world.expiry.pendingWindowStart(at),
-    );
+    assert.equal(clock.mock.callCount(), 1);
+    assert.equal(world.busyQueries().length, 1);
     minutes.forEach((length, index) => {
-      assert.deepEqual(calendars[index], world.expected(length, at));
+      assert.deepEqual(calendars[index], world.expected(length, nowMs));
     });
   });
 });
@@ -394,20 +364,5 @@ test("요청이 바뀌면 같은 상담사와 기준 시각도 겹침을 다시 
     );
   await withRequest(loadThree);
   await withRequest(loadThree);
-  assert.equal(world.statusQueries("pending_payment").length, 2);
-  assert.equal(world.statusQueries("confirmed").length, 2);
-  assert.ok(
-    world
-      .statusQueries("pending_payment")
-      .every(
-        (query) =>
-          createdFilter(query).op === "gte" &&
-          createdFilter(query).value === world.expiry.pendingWindowStart(nowMs),
-      ),
-  );
-  assert.ok(
-    world
-      .statusQueries("confirmed")
-      .every((query) => createdFilter(query) === undefined),
-  );
+  assert.equal(world.busyQueries().length, 2);
 });

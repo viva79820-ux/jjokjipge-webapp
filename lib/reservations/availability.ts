@@ -1,3 +1,6 @@
+// getBookingProduct(slug, productId) → { counselor, product } 또는 null.
+// getAvailableSlots(counselorSlug, productId, date, now?) → 날짜의 시간 칸 배열.
+// getAvailabilityCalendar(counselorSlug, productId, nowMs?) → { date, slots } 배열.
 import "server-only";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -7,7 +10,7 @@ import {
   calculateSlots,
   isBookingDate,
 } from "@/lib/booking-time";
-import { pendingWindowStart } from "./deposit-expiry";
+import { isExpiredReservationHold } from "./deposit-expiry";
 
 export const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -42,28 +45,6 @@ export async function getBookingProduct(slug: string, productId: string) {
   return { counselor: counselor.data, product: product.data };
 }
 
-// Only occupied intervals are read; customer information never leaves the database here.
-async function occupiedRanges(
-  counselorId: string,
-  first: string,
-  last: string,
-  status: "pending_payment" | "confirmed",
-  now: Date,
-) {
-  let query = createAdminClient()
-    .from("reservations")
-    .select("starts_at,ends_at")
-    .eq("counselor_id", counselorId)
-    .eq("status", status)
-    .lt("starts_at", `${addDays(last, 1)}T00:00:00+09:00`)
-    .gt("ends_at", `${first}T00:00:00+09:00`);
-  if (status === "pending_payment")
-    query = query.gte("created_at", pendingWindowStart(now.getTime()));
-  const { data, error } = await query;
-  if (error) throw error;
-  return data ?? [];
-}
-
 // Same request only. React cache misses when a key is a Date, because each call makes a new object.
 const requestNowMs = cache(() => Date.now());
 
@@ -73,12 +54,19 @@ const loadBusyIntervals = cache(async function loadBusyIntervals(
   last: string,
   nowMs: number,
 ) {
-  const now = new Date(nowMs);
-  const [pending, confirmed] = await Promise.all([
-    occupiedRanges(counselorId, first, last, "pending_payment", now),
-    occupiedRanges(counselorId, first, last, "confirmed", now),
-  ]);
-  return [...pending, ...confirmed];
+  // 대기와 확정을 한 번에 읽어 조회 도중 확정된 점유가 빠지지 않게 한다.
+  const { data, error } = await createAdminClient()
+    .from("reservations")
+    .select("starts_at,ends_at,status,payment_method,created_at,kcp_hold_until")
+    .eq("counselor_id", counselorId)
+    .in("status", ["pending_payment", "confirmed"])
+    .lt("starts_at", `${addDays(last, 1)}T00:00:00+09:00`)
+    .gt("ends_at", `${first}T00:00:00+09:00`);
+  if (error) throw error;
+  return (data ?? []).filter(
+    (row) =>
+      row.status !== "pending_payment" || !isExpiredReservationHold(row, nowMs),
+  );
 });
 
 async function getBusyIntervals(

@@ -72,8 +72,10 @@ function matches(row, filters) {
   return filters.every((filter) => {
     const value = row[filter.column];
     if (filter.op === "eq") return value === filter.value;
+    if (filter.op === "in") return filter.value.includes(value);
     const delta = compare(value, filter.value);
     if (filter.op === "lt") return delta < 0;
+    if (filter.op === "lte") return value != null && delta <= 0;
     if (filter.op === "gt") return delta > 0;
     if (filter.op === "gte") return delta >= 0;
     return false;
@@ -100,6 +102,10 @@ function memoryDb(rows) {
         },
         lt(column, value) {
           query.filters.push({ op: "lt", column, value });
+          return api;
+        },
+        lte(column, value) {
+          query.filters.push({ op: "lte", column, value });
           return api;
         },
         gt(column, value) {
@@ -235,7 +241,7 @@ test("빈 시간 계산은 기한이 지난 입금 대기만 빼고 확정 예�
   const cutoff = expiry.pendingWindowStart(now);
   const rows = [];
   const db = memoryDb(rows);
-  const { getAvailableSlots, getAvailabilityCalendar } = loadTree(
+  const { getAvailableSlots } = loadTree(
     "../lib/reservations/availability.ts",
     { "@/lib/supabase/admin": { createAdminClient: () => db.client } },
   );
@@ -243,6 +249,7 @@ test("빈 시간 계산은 기한이 지난 입금 대기만 빼고 확정 예�
     return {
       counselor_id: counselorId,
       status,
+      payment_method: "bank_transfer",
       created_at: createdAt,
       starts_at: slot.startsAt,
       ends_at: new Date(Date.parse(slot.startsAt) + 30 * 60000).toISOString(),
@@ -273,64 +280,6 @@ test("빈 시간 계산은 기한이 지난 입금 대기만 빼고 확정 예�
     hold(new Date(Date.parse(cutoff) - 1).toISOString(), "confirmed"),
   );
   assert.equal(await open(), false);
-
-  const pending = db.calls.filter(
-    (query) =>
-      query.table === "reservations" &&
-      query.filters.some(
-        (filter) =>
-          filter.op === "eq" &&
-          filter.column === "status" &&
-          filter.value === "pending_payment",
-      ),
-  );
-  const confirmed = db.calls.filter(
-    (query) =>
-      query.table === "reservations" &&
-      query.filters.some(
-        (filter) =>
-          filter.op === "eq" &&
-          filter.column === "status" &&
-          filter.value === "confirmed",
-      ),
-  );
-  assert.ok(pending.length >= 4);
-  assert.ok(
-    pending.every((query) =>
-      query.filters.some(
-        (filter) =>
-          filter.op === "gte" &&
-          filter.column === "created_at" &&
-          filter.value === cutoff,
-      ),
-    ),
-  );
-  assert.ok(confirmed.length >= 4);
-  assert.ok(
-    confirmed.every(
-      (query) =>
-        !query.filters.some((filter) => filter.column === "created_at"),
-    ),
-  );
-  const before = Date.now();
-  await getAvailabilityCalendar("counselor-a", productId);
-  const after = Date.now();
-  const hours = bookingConfig.depositHours * 60 * 60 * 1000;
-  const calendarPending = db.calls.filter(
-    (query) =>
-      query.table === "reservations" &&
-      query.filters.some(
-        (filter) =>
-          filter.value === "pending_payment" && filter.column === "status",
-      ),
-  );
-  const latest = calendarPending.at(-1);
-  const created = latest.filters.find(
-    (filter) => filter.column === "created_at",
-  );
-  assert.equal(created.op, "gte");
-  assert.ok(Date.parse(created.value) + hours >= before);
-  assert.ok(Date.parse(created.value) + hours <= after);
 });
 
 function sampleRows() {
@@ -339,6 +288,7 @@ function sampleRows() {
     {
       id: "before",
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: new Date(Date.parse(cutoff) - 1).toISOString(),
       cancel_reason: null,
       cancelled_at: null,
@@ -346,6 +296,7 @@ function sampleRows() {
     {
       id: "exact",
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: cutoff,
       cancel_reason: null,
       cancelled_at: null,
@@ -353,6 +304,7 @@ function sampleRows() {
     {
       id: "inside",
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: new Date(Date.parse(cutoff) + 1).toISOString(),
       cancel_reason: null,
       cancelled_at: null,
@@ -431,7 +383,9 @@ test("기한이 지난 입금 대기만 취소하고 다시 실행해도 예약�
   );
   assert.ok(
     db.calls
-      .filter((query) => query.patch)
+      .filter(
+        (query) => query.patch?.cancel_reason === expiry.depositExpiredReason,
+      )
       .every((query) => Object.keys(query.patch).length === 3),
   );
 });
@@ -481,6 +435,7 @@ test("크론 경로는 맞는 비밀값에만 처리 건수를 반환하고 반�
     {
       id: "old",
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: new Date(clock - 48 * 60 * 60 * 1000).toISOString(),
       cancel_reason: null,
       cancelled_at: null,
@@ -488,6 +443,7 @@ test("크론 경로는 맞는 비밀값에만 처리 건수를 반환하고 반�
     {
       id: "fresh",
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: new Date(clock - 60 * 1000).toISOString(),
       cancel_reason: null,
       cancelled_at: null,
@@ -639,7 +595,7 @@ test("처리 실패는 예약 내용 없이 500이고 화면은 같은 문구를
     guardSource,
     /export \{ pendingWindowStart \} from "\.\/deposit-expiry"/,
   );
-  assert.match(availabilitySource, /pendingWindowStart\(now\.getTime\(\)\)/);
+  assert.match(availabilitySource, /isExpiredReservationHold\(row, nowMs\)/);
   assert.doesNotMatch(availabilitySource, /depositHours/);
 });
 
@@ -650,6 +606,7 @@ test("정확히 24시간은 유지하고 1초가 지난 입금 대기만 크론�
     {
       id: "exact-24h",
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: new Date(now - hours).toISOString(),
       cancel_reason: null,
       cancelled_at: null,
@@ -657,6 +614,7 @@ test("정확히 24시간은 유지하고 1초가 지난 입금 대기만 크론�
     {
       id: "plus-1s",
       status: "pending_payment",
+      payment_method: "bank_transfer",
       created_at: new Date(now - hours - 1000).toISOString(),
       cancel_reason: null,
       cancelled_at: null,

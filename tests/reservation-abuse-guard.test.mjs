@@ -78,9 +78,11 @@ function matchesFilters(row, filters) {
   return filters.every((filter) => {
     const value = row[filter.column];
     if (filter.op === "eq") return value === filter.value;
+    if (filter.op === "in") return filter.value.includes(value);
     if (typeof value !== "string" || typeof filter.value !== "string")
       return false;
     if (filter.op === "lt") return value < filter.value;
+    if (filter.op === "lte") return value <= filter.value;
     if (filter.op === "gt") return value > filter.value;
     if (filter.op === "gte") return value >= filter.value;
     return false;
@@ -177,11 +179,16 @@ function createAdminClient() {
           query.filters.push({ op: "eq", column, value });
           return api;
         },
-        in() {
+        in(column, value) {
+          query.filters.push({ op: "in", column, value });
           return api;
         },
         lt(column, value) {
           query.filters.push({ op: "lt", column, value });
+          return api;
+        },
+        lte(column, value) {
+          query.filters.push({ op: "lte", column, value });
           return api;
         },
         gt(column, value) {
@@ -234,6 +241,7 @@ assert.ok(start, "예약 테스트에 쓸 빈 시간이 있어야 한다");
 function reservation(patch = {}) {
   return {
     status: "pending_payment",
+    payment_method: "bank_transfer",
     created_at: new Date().toISOString(),
     customer_phone: "010-1234-5678",
     customer_email: "guest@example.invalid",
@@ -442,11 +450,24 @@ test("기한이 지난 입금 대기가 시간을 잡고 있으면 취소한 뒤
   const result = await reserve();
   assert.equal(result.success.reservationNo, "R-20261127-0001");
   assert.equal(state.inserts.length, 1);
-  assert.equal(state.updates.length, 1);
-  assert.equal(state.updates[0].count, 1);
+  assert.equal(state.updates.filter((update) => update.count === 1).length, 1);
   assert.equal(held.status, "cancelled");
   assert.equal(held.cancel_reason, expiry.depositExpiredReason);
   assert.equal(typeof held.cancelled_at, "string");
+});
+
+test("무통장 저장도 겹친 만료 카드 대기를 취소하고 다시 저장한다", async () => {
+  const held = blockingHold({
+    payment_method: "kcp_live",
+    kcp_hold_until: new Date(Date.now() - 60_000).toISOString(),
+  });
+  reset([held]);
+  const result = await reserve();
+  assert.equal(result.success.paymentMethod, "bank_transfer");
+  assert.equal(state.inserts.length, 1);
+  assert.equal(held.status, "cancelled");
+  assert.equal(held.cancel_reason, expiry.kcpHoldExpiredReason);
+  assert.equal(held.kcp_hold_until, null);
 });
 
 test("확정된 예약은 입금 기한이 지나도 취소하지 않고 그 시간을 막는다", async () => {
