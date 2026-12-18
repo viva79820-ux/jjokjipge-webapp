@@ -88,6 +88,14 @@ AI 답변에 문제가 생기면 사용자가 Production에서 `AI_SAJU_ENABLED`
 - 공개·중단 결정은 사용자, 운영 배포는 1번, 화면·오류 확인은 5번, 입금 확인·환불 송금과 기록은 쪽집게천사 대표가 맡는다. 당일 내부 연락 채널은 **확인 필요**.
 - 공개 지연·이용 중단 안내는 사용자 승인 후 공지나 개별 문의 답변에 게시한다. 입금 뒤 이용 지연은 기존 주문의 처리 상태와 다음 안내 시점을 알린다.
 
-## 6. 추후 PG 연동
+## 6. 카드 결제 (NHN KCP)
 
-포트원 코드는 보관한다. 실결제 전환은 PG 계약 후 별도 절차로 진행한다. 실연동 채널과 환경 변수 `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`, `NEXT_PUBLIC_PORTONE_STORE_ID`, `PORTONE_API_SECRET`, `PORTONE_WEBHOOK_SECRET`의 적용 대상을 확인하고, `/api/portone/webhook`과 주문·승인·환불 흐름을 검수한 뒤 공개한다.
+새 카드 결제는 NHN KCP 직접 연동이다. 개발 기준은 LITE PAY이고, 계약 방식이 표준결제로 정해지면 결제창을 여는 부분만 바뀐다. 포트원은 새 결제에 쓰지 않는다. 포트원 테스트로 만든 옛 주문(결제 완료 5, 취소 6)은 기록으로만 남는다. 웹훅은 없다. `POST /api/portone/webhook`은 포트원 코드 정리 때 삭제 예정이다.
+
+환경 변수는 `KCP_ENV`(`test` 또는 `live`), `KCP_SITE_CD`, `KCP_CERT_INFO`, `KCP_PRIVATE_KEY`, `KCP_PRIVATE_KEY_PASSWORD`다. 값은 적지 않는다. `KCP_ENV`가 없으면 손님에게 카드 선택이 나오지 않고 무통장만 보인다.
+
+흐름은 주문 만들기, 서버의 KCP 거래등록(`startSajuKcpCheckout` 또는 `startSajuChatKcpCheckout`), 손님의 KCP 결제창 결제, KCP의 `POST /api/kcp/return`, 서버의 승인·금액 대조·저장이다. 결과지는 `/ai-saju/pay/return`, 상담권은 `/ai-saju/chat/pay/return`으로 돌아간다. 금액이 다르거나 저장에 실패하면 자동 전액 취소한다.
+
+환불은 관리자 AI 대화 화면에서 KCP 전액 취소(STSC)와 부분 취소(STPC)다. 부분 취소 번호는 환불 기록의 취소 번호 칸에 저장한다.
+
+테스트 환경은 사이트코드 `T0000`, 테스트 서버 `stg-spl.kcp.co.kr`이다. 운영 전환은 계약 후 받은 사이트코드·인증서·개인키로 환경 변수를 바꾸고 `KCP_ENV=live`로 둔다.
