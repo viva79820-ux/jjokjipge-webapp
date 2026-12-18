@@ -14,6 +14,11 @@ import { Button } from "@/components/ui/button";
 import { DragRow } from "@/components/ui/drag-row";
 import { SectionTitle } from "@/components/ui/section-title";
 import { createReservation } from "@/lib/reservations/actions";
+import {
+  configuredKcpReservationMethod,
+  createKcpReservation,
+  startBookingKcpCheckout,
+} from "@/lib/reservations/kcp-checkout";
 import { honeypotField, openedAtField } from "@/lib/reservations/abuse-guard";
 import type { BookingState } from "@/lib/reservations/types";
 import type { Counselor } from "@/lib/data/counselors";
@@ -48,6 +53,27 @@ const inputClass =
 const contactInputClass = `${inputClass} desk:h-13 desk:min-h-13`;
 const deskCard =
   "desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6";
+const payWindowNote = "결제창에서 20분 안에 결제를 끝내 주세요.";
+
+function postKcpPay(payUrl: string, fields: Record<string, string>) {
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = payUrl;
+  form.hidden = true;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = name;
+    input.value = value;
+    form.append(input);
+  }
+  document.body.append(form);
+  try {
+    form.submit();
+  } finally {
+    form.remove();
+  }
+}
 
 export function BookingForm({
   counselorSlug,
@@ -106,6 +132,11 @@ export function BookingForm({
     depositor: "",
   });
   const [sameDepositor, setSameDepositor] = useState(true);
+  const [cardReady, setCardReady] = useState(false);
+  const [payChoice, setPayChoice] = useState<"bank" | "card">("bank");
+  const [cardBusy, setCardBusy] = useState(false);
+  const [cardMessage, setCardMessage] = useState("");
+  const cardLock = useRef(false);
   const [consent, setConsent] = useState({
     refundConsent: false,
     privacyConsent: false,
@@ -122,6 +153,19 @@ export function BookingForm({
     url.searchParams.set("date", date);
     window.history.replaceState(null, "", url);
   }, [product.id, date]);
+  useEffect(() => {
+    let active = true;
+    void configuredKcpReservationMethod()
+      .then((method) => {
+        if (active) setCardReady(method !== null);
+      })
+      .catch(() => {
+        if (active) setCardReady(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   function selectProduct(nextProductId: string) {
     const nextCalendar = calendars[nextProductId] ?? [];
     const nextDate =
@@ -187,7 +231,7 @@ export function BookingForm({
       depositor: sameDepositor ? "" : contact.depositor,
     });
     // The hidden depositor uses the server's fallback to the reservation name.
-    if (sameDepositor) delete nextErrors.depositor;
+    if (sameDepositor || payChoice === "card") delete nextErrors.depositor;
     if (!startsAt) nextErrors.startsAt = "상담 시간을 선택해 주세요.";
     if (!consent.refundConsent)
       nextErrors.refundConsent = "환불 규정을 확인하고 동의해 주세요.";
@@ -207,7 +251,43 @@ export function BookingForm({
             : `[name="${firstError}"]`,
         )
         ?.focus();
+      return;
     }
+    if (!(cardReady && payChoice === "card")) return;
+    event.preventDefault();
+    if (cardLock.current) return;
+    cardLock.current = true;
+    setCardBusy(true);
+    setCardMessage("");
+    const body = new FormData(event.currentTarget);
+    void createKcpReservation(body)
+      .then(async (created) => {
+        if (!created.ok) {
+          cardLock.current = false;
+          setCardBusy(false);
+          setCardMessage(created.error);
+          return;
+        }
+        const checkout = await startBookingKcpCheckout({
+          reservationId: created.reservationId,
+          device: window.matchMedia("(hover: hover) and (pointer: fine)")
+            .matches
+            ? "web"
+            : "mobile",
+        });
+        if (!checkout.ok) {
+          cardLock.current = false;
+          setCardBusy(false);
+          setCardMessage(checkout.message);
+          return;
+        }
+        postKcpPay(checkout.payUrl, checkout.fields);
+      })
+      .catch(() => {
+        cardLock.current = false;
+        setCardBusy(false);
+        setCardMessage("결제창을 열지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      });
   }
   function errorFor(field: keyof NonNullable<BookingState["errors"]>) {
     return errors[field] ? (
@@ -220,15 +300,26 @@ export function BookingForm({
       </p>
     ) : null;
   }
+  const busy = pending || cardBusy;
+  const payWithCard = cardReady && payChoice === "card";
   if (state.success) return <BookingComplete reservation={state.success} />;
-  const submitLabel = pending ? "예약 중..." : "예약하기";
+  const submitLabel = busy ? "예약 중..." : "예약하기";
+  const depositNotice = payWithCard ? (
+    <p className="mt-3 text-caption text-muted">{payWindowNote}</p>
+  ) : (
+    // prettier-ignore
+    <p className="mt-3 text-caption text-muted">
+      예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금
+      확인 후 확정돼요.
+    </p>
+  );
   const whenLabel = `${dateLabel(date)} · ${startsAt ? timeLabel(startsAt) : "시간을 선택해 주세요."}`;
   function dateButton(day: { date: string; slots: Slot[] }, className: string) {
     return (
       <button
         key={day.date}
         type="button"
-        disabled={pending || !day.slots.some((slot) => slot.available)}
+        disabled={busy || !day.slots.some((slot) => slot.available)}
         aria-pressed={day.date === date}
         onClick={() => selectDate(day.date)}
         className={className}
@@ -239,10 +330,7 @@ export function BookingForm({
   }
   const summaryNotes = (
     <>
-      <p className="mt-3 text-caption text-muted">
-        예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금 확인
-        후 확정돼요.
-      </p>
+      {depositNotice}
       <p className="mt-3 text-body text-foreground">
         상담이 시작된 뒤에는 환불되지 않아요. 상담 시작 전 취소는 전액 환불해
         드려요.
@@ -269,7 +357,7 @@ export function BookingForm({
                 <button
                   key={item.id}
                   type="button"
-                  disabled={pending}
+                  disabled={busy}
                   onClick={() => selectProduct(item.id)}
                   aria-pressed={item.id === product.id}
                   className={`block min-h-11 min-w-0 rounded-card border bg-surface p-3 text-left @3xl/app:p-4 ${item.id === product.id ? "border-brand desk:border-2!" : "border-border"}`}
@@ -347,7 +435,7 @@ export function BookingForm({
               />
             </label>
           </div>
-          <fieldset disabled={pending} className={deskCard}>
+          <fieldset disabled={busy} className={deskCard}>
             <legend className="mb-3 text-lg font-bold">시간 선택</legend>
             <div className="grid grid-cols-4 gap-2 @3xl/app:grid-cols-6 desk:grid-cols-6 desk:min-[1280px]:grid-cols-8!">
               {slots.map((slot) => (
@@ -379,7 +467,7 @@ export function BookingForm({
             {errorFor("counselorSlug")}
           </fieldset>
           <fieldset
-            disabled={pending}
+            disabled={busy}
             className={`space-y-3 ${deskCard} desk:grid desk:grid-cols-3 desk:items-start desk:gap-4 desk:space-y-0!`}
           >
             <legend className="mb-3 text-lg font-bold desk:col-span-full">
@@ -467,56 +555,95 @@ export function BookingForm({
               </div>
             ))}
           </fieldset>
-          <fieldset disabled={pending} className={deskCard}>
+          <fieldset disabled={busy} className={deskCard}>
             <legend className="mb-3 text-lg font-bold">결제 방법</legend>
-            <label className="flex min-h-11 items-center gap-2 rounded-card border border-brand bg-surface p-3">
-              <input type="radio" checked readOnly name="paymentChoice" />
-              무통장입금
-            </label>
-            {errorFor("paymentMethod")}
-            <label className="mt-3 flex min-h-11 items-center gap-2 font-medium">
-              <input
-                type="checkbox"
-                checked={sameDepositor}
-                onChange={(event) => {
-                  setSameDepositor(event.target.checked);
-                  setErrors((previous) => ({
-                    ...previous,
-                    depositor: undefined,
-                  }));
-                }}
-              />
-              예약자 이름으로 입금
-            </label>
-            {sameDepositor ? (
-              <input type="hidden" name="depositor" value="" />
-            ) : (
-              <div>
-                <label htmlFor="depositor" className="block font-medium">
-                  입금자명
+            {cardReady ? (
+              <div className="space-y-2">
+                <label
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-card border bg-surface p-3 ${payChoice === "bank" ? "border-brand" : "border-border"}`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentChoice"
+                    value="bank"
+                    checked={payChoice === "bank"}
+                    onChange={() => {
+                      setPayChoice("bank");
+                      setCardMessage("");
+                    }}
+                  />
+                  무통장입금
                 </label>
-                <input
-                  id="depositor"
-                  name="depositor"
-                  maxLength={30}
-                  autoComplete="name"
-                  value={contact.depositor}
-                  onChange={(event) =>
-                    changeContact("depositor", event.target.value)
-                  }
-                  onBlur={() => checkField("depositor")}
-                  className={`${inputClass} ${errors.depositor ? "border-error" : "border-border"}`}
-                  aria-invalid={!!errors.depositor}
-                  aria-describedby={`depositor-help${errors.depositor ? " depositor-error" : ""}`}
-                />
-                <p id="depositor-help" className="mt-1 text-caption text-muted">
-                  비우면 예약자 이름으로 처리돼요.
-                </p>
-                {errorFor("depositor")}
+                <label
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-card border bg-surface p-3 ${payChoice === "card" ? "border-brand" : "border-border"}`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentChoice"
+                    value="card"
+                    checked={payChoice === "card"}
+                    onChange={() => setPayChoice("card")}
+                  />
+                  카드
+                </label>
               </div>
+            ) : (
+              <label className="flex min-h-11 items-center gap-2 rounded-card border border-brand bg-surface p-3">
+                <input type="radio" checked readOnly name="paymentChoice" />
+                무통장입금
+              </label>
+            )}
+            {errorFor("paymentMethod")}
+            {payWithCard ? null : (
+              <>
+                <label className="mt-3 flex min-h-11 items-center gap-2 font-medium">
+                  <input
+                    type="checkbox"
+                    checked={sameDepositor}
+                    onChange={(event) => {
+                      setSameDepositor(event.target.checked);
+                      setErrors((previous) => ({
+                        ...previous,
+                        depositor: undefined,
+                      }));
+                    }}
+                  />
+                  예약자 이름으로 입금
+                </label>
+                {sameDepositor ? (
+                  <input type="hidden" name="depositor" value="" />
+                ) : (
+                  <div>
+                    <label htmlFor="depositor" className="block font-medium">
+                      입금자명
+                    </label>
+                    <input
+                      id="depositor"
+                      name="depositor"
+                      maxLength={30}
+                      autoComplete="name"
+                      value={contact.depositor}
+                      onChange={(event) =>
+                        changeContact("depositor", event.target.value)
+                      }
+                      onBlur={() => checkField("depositor")}
+                      className={`${inputClass} ${errors.depositor ? "border-error" : "border-border"}`}
+                      aria-invalid={!!errors.depositor}
+                      aria-describedby={`depositor-help${errors.depositor ? " depositor-error" : ""}`}
+                    />
+                    <p
+                      id="depositor-help"
+                      className="mt-1 text-caption text-muted"
+                    >
+                      비우면 예약자 이름으로 처리돼요.
+                    </p>
+                    {errorFor("depositor")}
+                  </div>
+                )}
+              </>
             )}
           </fieldset>
-          <fieldset disabled={pending} className={`space-y-4 ${deskCard}`}>
+          <fieldset disabled={busy} className={`space-y-4 ${deskCard}`}>
             <legend className="mb-3 text-lg font-bold">안내와 동의</legend>
             <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
               <label className="flex min-h-11 items-center gap-2 font-semibold">
@@ -582,10 +709,7 @@ export function BookingForm({
               </p>
             ) : null}
             <p className="mt-1 font-bold">{summary.payableLabel}</p>
-            <p className="mt-3 text-caption text-muted">
-              예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금
-              확인 후 확정돼요.
-            </p>
+            {depositNotice}
             <p className="mt-3 text-body text-foreground">
               상담이 시작된 뒤에는 환불되지 않아요. 상담 시작 전 취소는 전액
               환불해 드려요.
@@ -600,13 +724,13 @@ export function BookingForm({
             </Link>
             <Button
               type="submit"
-              disabled={!startsAt || pending}
+              disabled={!startsAt || busy}
               className="mt-3 w-full disabled:opacity-50 desk:hidden!"
             >
               {submitLabel}
             </Button>
             <p role="alert" className="mt-2 font-semibold text-brand">
-              {state.message}
+              {cardMessage || state.message}
             </p>
           </section>
         </form>
@@ -647,13 +771,13 @@ export function BookingForm({
         <Button
           type="submit"
           form="booking-form"
-          disabled={!startsAt || pending}
+          disabled={!startsAt || busy}
           className="mt-2 h-[52px] w-full text-base! disabled:opacity-50"
         >
           {submitLabel}
         </Button>
         <p role="alert" className="font-semibold text-brand">
-          {state.message}
+          {cardMessage || state.message}
         </p>
       </aside>
     </div>

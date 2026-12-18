@@ -3,15 +3,27 @@ import { grantSajuAccess } from "@/lib/ai-saju/access";
 import { confirmSajuChatKcpPassPayment } from "@/lib/ai-saju/chat/pass-payment";
 import { confirmSajuKcpPayment } from "@/lib/ai-saju/order-actions";
 import { generateSajuReport } from "@/lib/ai-saju/report";
+import {
+  claimShopKcpApproval,
+  confirmShopKcpPayment,
+} from "@/lib/orders/kcp-confirm";
 import { approveKcpPayment, cancelKcpPayment } from "@/lib/payments/kcp";
+import {
+  claimKcpReservationApproval,
+  confirmKcpReservation,
+} from "@/lib/reservations/kcp-confirm";
+import { abandonKcpReservation } from "@/lib/reservations/kcp-reservation";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-type FailureCode =
-  | "cancelled"
-  | "approve_failed"
-  | "amount_mismatch"
-  | "save_failed"
-  | "invalid";
+const returnPaths = {
+  r: "/ai-saju/pay/return",
+  c: "/ai-saju/chat/pay/return",
+  s: "/shop/order/pay/return",
+  b: "/booking/pay/return",
+} as const;
+type OrderKind = keyof typeof returnPaths;
+type ApprovalFailure = "amount_mismatch" | "save_failed" | "approve_failed";
+type FailureCode = "cancelled" | ApprovalFailure | "invalid";
 
 type Order = {
   amount: number;
@@ -19,6 +31,13 @@ type Order = {
   payment_status: string;
   kcp_tno: string | null;
   kcp_approval_started_at: string | null;
+};
+
+type CheckoutOrder = {
+  amount: number | string;
+  payment_method: string;
+  status: string;
+  kcp_tno: string | null;
 };
 
 function formField(form: FormData, name: string) {
@@ -29,11 +48,10 @@ function formField(form: FormData, name: string) {
 }
 
 function redirect(
-  chat: boolean,
+  kind: OrderKind,
   orderId: string | null,
   code?: FailureCode,
 ): Response {
-  const path = chat ? "/ai-saju/chat/pay/return" : "/ai-saju/pay/return";
   const query = new URLSearchParams();
   if (orderId) query.set("order", orderId);
   query.set("result", code ? "failed" : "paid");
@@ -41,7 +59,7 @@ function redirect(
   return new Response(null, {
     status: 303,
     headers: {
-      Location: `${path}?${query}`,
+      Location: `${returnPaths[kind]}?${query}`,
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
     },
@@ -51,12 +69,13 @@ function redirect(
 async function cancelApproval(
   orderId: string,
   tno: string | undefined,
-  reason: "amount_mismatch" | "save_failed" | "approve_failed",
+  reason: ApprovalFailure,
 ) {
   const cancelled = tno
     ? await cancelKcpPayment({ tno, reason }).catch(() => null)
     : null;
   if (!cancelled?.ok) console.error("kcp-return cancel_failed", orderId, tno);
+  return cancelled?.ok === true;
 }
 
 function isPaid(order: Order | null) {
@@ -68,21 +87,125 @@ function isPaid(order: Order | null) {
   );
 }
 
+function checkoutStatus(
+  order: CheckoutOrder | null,
+  booking: boolean,
+): FailureCode | undefined {
+  if (
+    !order ||
+    (order.payment_method !== "kcp_test" && order.payment_method !== "kcp_live")
+  ) {
+    return "invalid";
+  }
+  if (order.status === "cancelled") return "cancelled";
+  const paidStatuses = booking
+    ? ["confirmed", "completed"]
+    : ["payment_confirmed", "shipping", "completed"];
+  if (order.kcp_tno && paidStatuses.includes(order.status)) return;
+  return order.status === "pending_payment" ? "approve_failed" : "invalid";
+}
+
+async function completeCheckout(
+  booking: boolean,
+  orderId: string,
+  input: Omit<Parameters<typeof approveKcpPayment>[0], "amount" | "payType">,
+): Promise<FailureCode | undefined> {
+  const { orderNo } = input;
+  const db = createAdminClient();
+  const readOrder = async () => {
+    const { data, error } = await db
+      .from(booking ? "reservations" : "orders")
+      .select(
+        `amount:${booking ? "price" : "total"},payment_method,status,kcp_tno`,
+      )
+      .eq("id", orderId)
+      .eq("kcp_order_no", orderNo)
+      .maybeSingle<CheckoutOrder>();
+    if (error) throw error;
+    return data;
+  };
+  const order = await readOrder();
+  if (order?.status !== "pending_payment")
+    return checkoutStatus(order, booking);
+  if (
+    order.payment_method !== "kcp_test" &&
+    order.payment_method !== "kcp_live"
+  )
+    return "invalid";
+  if (order.payment_method !== `kcp_${process.env.KCP_ENV}`)
+    return "approve_failed";
+
+  const stored = order.amount;
+  const amount =
+    typeof stored === "string" && /^\d+(?:\.0+)?$/.test(stored)
+      ? Number(stored)
+      : stored;
+  if (
+    typeof amount !== "number" ||
+    !Number.isSafeInteger(amount) ||
+    amount <= 0
+  )
+    return "invalid";
+
+  const claim = booking ? claimKcpReservationApproval : claimShopKcpApproval;
+  if (!(await claim({ orderNo })))
+    return checkoutStatus(await readOrder(), booking);
+
+  const cancel = async (tno: string | undefined, code: ApprovalFailure) => {
+    // 저장 응답이 끊겼거나 이미 취소된 행에 같은 거래번호가 남아 있으면 다시 취소하지 않는다.
+    const latest = tno ? await readOrder().catch(() => null) : null;
+    if (tno && latest?.kcp_tno === tno) return checkoutStatus(latest, booking);
+    const cancelled = await cancelApproval(orderId, tno, code);
+    if (booking && cancelled) {
+      try {
+        await abandonKcpReservation({ orderNo });
+      } catch {
+        console.error("kcp-return abandon_failed", orderId, tno);
+      }
+    }
+    return code;
+  };
+
+  const approval = await approveKcpPayment({
+    ...input,
+    amount,
+    payType: "PACA",
+  }).catch(() => null);
+  if (!approval?.ok) {
+    if (approval?.needsCancel) return cancel(approval.tno, "amount_mismatch");
+    if (approval?.tno) return cancel(approval.tno, "approve_failed");
+    if (
+      !approval ||
+      ["network", "http", "invalid_response"].includes(approval.code)
+    )
+      console.error("kcp-return approval_unknown", orderId);
+    return "approve_failed";
+  }
+  if (approval.amount !== amount)
+    return cancel(approval.tno, "amount_mismatch");
+
+  const confirm = booking ? confirmKcpReservation : confirmShopKcpPayment;
+  const saved = await confirm({ orderNo, tno: approval.tno, amount }).catch(
+    () => null,
+  );
+  if (!saved?.ok) return cancel(approval.tno, "save_failed");
+}
+
 export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
-  if (!form) return redirect(false, null, "invalid");
+  if (!form) return redirect("r", null, "invalid");
 
   const orderNo = formField(form, "ordr_idxx");
   const match =
-    /^([rc])([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(
+    /^([rcsb])([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(
       orderNo ?? "",
     );
   if (!orderNo || orderNo.length !== 33 || !match) {
-    return redirect(false, null, "invalid");
+    return redirect("r", null, "invalid");
   }
-  const chat = match[1] === "c";
+  const kind = match[1] as OrderKind;
   const orderId = match.slice(2).join("-");
-  const result = (code?: FailureCode) => redirect(chat, orderId, code);
+  const result = (code?: FailureCode) => redirect(kind, orderId, code);
 
   const resCd = formField(form, "res_cd");
   if (!resCd || !/^[A-Z0-9]{4}$/.test(resCd)) return result("invalid");
@@ -96,6 +219,17 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (kind === "s" || kind === "b") {
+      return result(
+        await completeCheckout(kind === "b", orderId, {
+          orderNo,
+          encData,
+          encInfo,
+          tranCd,
+        }),
+      );
+    }
+    const chat = kind === "c";
     const db = createAdminClient();
     const orders = () => db.from(chat ? "saju_chat_orders" : "saju_orders");
     const readOrder = async () => {

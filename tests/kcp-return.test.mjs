@@ -53,7 +53,12 @@ function paymentForm(chat, fields = {}) {
 
 function assertRedirect(
   response,
-  { chat = false, code, id = chat ? chatId : reportId } = {},
+  {
+    chat = false,
+    code,
+    id = chat ? chatId : reportId,
+    path = `/ai-saju${chat ? "/chat" : ""}/pay/return`,
+  } = {},
 ) {
   assert.equal(response.status, 303);
   assert.equal(response.headers.get("cache-control"), "no-store");
@@ -62,10 +67,22 @@ function assertRedirect(
   if (id) query.set("order", id);
   query.set("result", code ? "failed" : "paid");
   if (code) query.set("code", code);
-  assert.equal(
-    response.headers.get("location"),
-    `/ai-saju${chat ? "/chat" : ""}/pay/return?${query}`,
+  assert.equal(response.headers.get("location"), `${path}?${query}`);
+}
+
+function loadRoute(modules, env) {
+  const exports = {};
+  const logs = [];
+  new Function("require", "exports", "process", "console", route)(
+    (name) => {
+      assert.ok(Object.hasOwn(modules, name), `unexpected import: ${name}`);
+      return modules[name];
+    },
+    exports,
+    { env: { KCP_ENV: env } },
+    { error: (...args) => logs.push(args) },
   );
+  return { POST: exports.POST, logs };
 }
 
 function setup(options = {}) {
@@ -85,7 +102,6 @@ function setup(options = {}) {
   };
   const calls = [];
   const scheduled = [];
-  const logs = [];
   const db = createClient(dbOrigin, "fixture", {
     auth: { persistSession: false, autoRefreshToken: false },
     db: { retry: false },
@@ -164,6 +180,9 @@ function setup(options = {}) {
         return options.generate?.() ?? { ok: true, status: "completed" };
       },
     },
+    "@/lib/orders/kcp-confirm": {},
+    "@/lib/reservations/kcp-confirm": {},
+    "@/lib/reservations/kcp-reservation": {},
     "@/lib/payments/kcp": {
       async approveKcpPayment(approval) {
         calls.push("approve");
@@ -188,19 +207,10 @@ function setup(options = {}) {
     },
     "@/lib/supabase/admin": { createAdminClient: () => db },
   };
-  const exports = {};
-  new Function("require", "exports", "process", "console", route)(
-    (name) => {
-      assert.ok(Object.hasOwn(modules, name), `unexpected import: ${name}`);
-      return modules[name];
-    },
-    exports,
-    { env: { KCP_ENV: env } },
-    { error: (...args) => logs.push(args) },
-  );
+  const { POST, logs } = loadRoute(modules, env);
   return {
-    submit: (fields) => exports.POST(paymentForm(chat, fields)),
-    POST: exports.POST,
+    submit: (fields) => POST(paymentForm(chat, fields)),
+    POST,
     order,
     calls,
     scheduled,
@@ -479,4 +489,401 @@ test("DB 주문번호와 상태·결제수단이 맞는 주문만 KCP에 보낸�
   assertRedirect(await submit(), { code: "approve_failed" });
   assert.deepEqual(calls, ["read"]);
   assert.equal(order.kcp_approval_started_at, null);
+});
+
+function setupCheckout(booking, options = {}) {
+  const kind = booking ? "b" : "s";
+  const id = booking
+    ? "d4444444-4444-4444-8444-444444444444"
+    : "e3333333-3333-4333-8333-333333333333";
+  const orderNo = `${kind}${id.replaceAll("-", "")}`;
+  const path = booking ? "/booking/pay/return" : "/shop/order/pay/return";
+  const env = booking ? "live" : "test";
+  const paidStatus = booking ? "confirmed" : "payment_confirmed";
+  const amount = booking ? 27000 : 18500;
+  const row = {
+    id,
+    kcp_order_no: orderNo,
+    payment_method: `kcp_${env}`,
+    status: "pending_payment",
+    kcp_tno: null,
+    kcp_hold_until: booking ? "2026-12-18T04:30:00Z" : null,
+    [booking ? "price" : "total"]: booking ? amount : `${amount}.00`,
+    ...options.row,
+  };
+  const calls = [];
+  const db = createClient(dbOrigin, "fixture", {
+    auth: { persistSession: false, autoRefreshToken: false },
+    db: { retry: false },
+    global: {
+      async fetch(input, init) {
+        calls.push("read");
+        const url = new URL(input);
+        assert.equal(url.origin, dbOrigin);
+        assert.equal(
+          url.pathname,
+          `/rest/v1/${booking ? "reservations" : "orders"}`,
+        );
+        assert.equal(init.method, "GET");
+        assert.deepEqual(Object.fromEntries(url.searchParams), {
+          select: `amount:${booking ? "price" : "total"},payment_method,status,kcp_tno`,
+          id: `eq.${id}`,
+          kcp_order_no: `eq.${orderNo}`,
+        });
+        if (row.id !== id || row.kcp_order_no !== orderNo)
+          return Response.json([]);
+        return Response.json([
+          {
+            amount: booking ? row.price : row.total,
+            payment_method: row.payment_method,
+            status: row.status,
+            kcp_tno: row.kcp_tno,
+          },
+        ]);
+      },
+    },
+  });
+  let claimed = false;
+  const settled = () =>
+    Object.assign(row, {
+      status: paidStatus,
+      kcp_tno: tno,
+      kcp_hold_until: null,
+    });
+  const claim = (expectedKind) => async (input) => {
+    calls.push(`claim ${expectedKind}`);
+    assert.equal(expectedKind, kind);
+    assert.deepEqual(input, { orderNo });
+    if (options.claim) return options.claim(row, settled);
+    if (claimed) return false;
+    claimed = true;
+    return true;
+  };
+  const confirm = (expectedKind) => async (input) => {
+    calls.push(`save ${expectedKind}`);
+    assert.equal(expectedKind, kind);
+    assert.deepEqual(input, { orderNo, tno, amount });
+    if (options.save) return options.save(row, settled);
+    settled();
+    return booking
+      ? { ok: true, reservationId: id }
+      : { ok: true, orderId: id };
+  };
+  const { POST, logs } = loadRoute(
+    {
+      "next/server": {},
+      "@/lib/ai-saju/access": {},
+      "@/lib/ai-saju/chat/pass-payment": {},
+      "@/lib/ai-saju/order-actions": {},
+      "@/lib/ai-saju/report": {},
+      "@/lib/orders/kcp-confirm": {
+        claimShopKcpApproval: claim("s"),
+        confirmShopKcpPayment: confirm("s"),
+      },
+      "@/lib/reservations/kcp-confirm": {
+        claimKcpReservationApproval: claim("b"),
+        confirmKcpReservation: confirm("b"),
+      },
+      "@/lib/reservations/kcp-reservation": {
+        async abandonKcpReservation(input) {
+          calls.push("abandon");
+          assert.equal(kind, "b");
+          assert.deepEqual(input, { orderNo });
+          if (options.abandon) return options.abandon();
+          if (row.status !== "pending_payment" || row.kcp_tno !== null)
+            return false;
+          Object.assign(row, { status: "cancelled", kcp_hold_until: null });
+          return true;
+        },
+      },
+      "@/lib/payments/kcp": {
+        async approveKcpPayment(input) {
+          calls.push("approve");
+          assert.ok(claimed);
+          assert.deepEqual(input, {
+            orderNo,
+            amount,
+            payType: "PACA",
+            tranCd: "00100000",
+            encData: "fixture-data+/=",
+            encInfo: "fixture-info+=/",
+          });
+          return options.approve?.(amount) ?? { ok: true, tno, amount };
+        },
+        async cancelKcpPayment(input) {
+          calls.push(`cancel ${input.reason}`);
+          assert.deepEqual(input, { tno, reason: input.reason });
+          return options.cancel?.() ?? { ok: true };
+        },
+      },
+      "@/lib/supabase/admin": { createAdminClient: () => db },
+    },
+    env,
+  );
+  return {
+    kind,
+    id,
+    orderNo,
+    row,
+    calls,
+    logs,
+    async submit(code, fields) {
+      const response = await POST(
+        paymentForm(false, { ordr_idxx: orderNo, ...fields }),
+      );
+      assertRedirect(response, { id, path, code });
+    },
+  };
+}
+
+for (const booking of [false, true]) {
+  const name = booking ? "예약" : "천사샵";
+
+  test(`${name}: 선점 후 DB 금액으로 카드 승인·저장하고 이미 결제된 재호출은 승인하지 않는다`, async () => {
+    const checkout = setupCheckout(booking);
+    const { submit, calls, kind, row } = checkout;
+    await submit();
+    row.status = booking ? "completed" : "shipping";
+    await submit();
+    assert.deepEqual(calls, [
+      "read",
+      `claim ${kind}`,
+      "approve",
+      `save ${kind}`,
+      "read",
+    ]);
+    assert.equal(row.kcp_tno, tno);
+  });
+
+  test(`${name}: 결제창 손님 취소는 쿠키를 확인하는 실패 화면으로만 보낸다`, async () => {
+    const { submit, calls } = setupCheckout(booking);
+    await submit("cancelled", {
+      res_cd: "3001",
+      enc_data: null,
+      enc_info: null,
+      tran_cd: null,
+    });
+    assert.deepEqual(calls, []);
+  });
+
+  test(`${name}: 승인 거절이나 TNO 없는 통신 오류는 재승인·취소하지 않는다`, async () => {
+    for (const code of ["8350", "network"]) {
+      const { submit, calls, kind, row } = setupCheckout(booking, {
+        approve: () => ({ ok: false, code, message: "fixture-card" }),
+      });
+      await submit("approve_failed");
+      await submit("approve_failed");
+      assert.equal(row.status, "pending_payment");
+      assert.deepEqual(calls, [
+        "read",
+        `claim ${kind}`,
+        "approve",
+        "read",
+        `claim ${kind}`,
+        "read",
+      ]);
+    }
+  });
+
+  test(`${name}: 승인 금액이 다르거나 TNO가 있는 불완전한 승인 응답은 전체 취소한다`, async () => {
+    for (const [approve, code] of [
+      [() => ({ ok: false, needsCancel: true, tno }), "amount_mismatch"],
+      [() => ({ ok: true, tno, amount: 1 }), "amount_mismatch"],
+      [() => ({ ok: false, code: "invalid_response", tno }), "approve_failed"],
+    ]) {
+      const { submit, calls, kind, row, logs } = setupCheckout(booking, {
+        approve,
+      });
+      await submit(code);
+      assert.deepEqual(calls, [
+        "read",
+        `claim ${kind}`,
+        "approve",
+        "read",
+        `cancel ${code}`,
+        ...(booking ? ["abandon"] : []),
+      ]);
+      assert.deepEqual(logs, []);
+      assert.equal(row.status, booking ? "cancelled" : "pending_payment");
+      assert.equal(row.kcp_hold_until, null);
+    }
+  });
+
+  test(`${name}: 저장 거절은 전체 취소하고 예약은 아직 대기일 때만 시간을 비운다`, async () => {
+    for (const reason of [
+      "not_found",
+      "amount_mismatch",
+      "already_paid_other",
+      "cancelled",
+      ...(booking ? ["expired"] : []),
+      "failed",
+    ]) {
+      const { submit, calls, kind, row, logs } = setupCheckout(booking, {
+        save(row, settled) {
+          if (reason === "already_paid_other") {
+            settled();
+            row.kcp_tno = "98765432109876";
+          } else if (reason === "cancelled") {
+            Object.assign(row, { status: "cancelled", kcp_hold_until: null });
+          }
+          return { ok: false, reason };
+        },
+      });
+      await submit("save_failed");
+      assert.deepEqual(calls, [
+        "read",
+        `claim ${kind}`,
+        "approve",
+        `save ${kind}`,
+        "read",
+        "cancel save_failed",
+        ...(booking ? ["abandon"] : []),
+      ]);
+      assert.deepEqual(logs, []);
+      if (reason === "already_paid_other") {
+        assert.equal(row.status, booking ? "confirmed" : "payment_confirmed");
+        assert.equal(row.kcp_tno, "98765432109876");
+      } else {
+        assert.equal(
+          row.status,
+          booking || reason === "cancelled" ? "cancelled" : "pending_payment",
+        );
+        assert.equal(row.kcp_hold_until, null);
+      }
+    }
+  });
+
+  test(`${name}: 저장 응답이 유실되거나 환불되어도 동일한 저장 TNO를 다시 취소하지 않는다`, async () => {
+    for (const cancelled of [false, true]) {
+      const { submit, calls, kind } = setupCheckout(booking, {
+        save(row, settled) {
+          settled();
+          if (cancelled) {
+            row.status = "cancelled";
+            return { ok: false, reason: "cancelled" };
+          }
+          throw new Error("fixture save response lost");
+        },
+      });
+      await submit(cancelled ? "cancelled" : undefined);
+      assert.deepEqual(calls, [
+        "read",
+        `claim ${kind}`,
+        "approve",
+        `save ${kind}`,
+        "read",
+      ]);
+    }
+  });
+
+  test(`${name}: 선점 실패 뒤 바뀐 DB 상태에 따라 이동하고 승인하지 않는다`, async () => {
+    for (const [status, code] of [
+      ["pending_payment", "approve_failed"],
+      ["paid", undefined],
+      ["cancelled", "cancelled"],
+    ]) {
+      const { submit, calls, kind } = setupCheckout(booking, {
+        claim(row, settled) {
+          if (status === "paid") settled();
+          else row.status = status;
+          return false;
+        },
+      });
+      await submit(code);
+      assert.deepEqual(calls, ["read", `claim ${kind}`, "read"]);
+    }
+  });
+
+  test(
+    `${name}: 두 콜백이 겹쳐도 선점한 한 건만 승인하고 저장한다`,
+    { timeout: 5000 },
+    async () => {
+      let markApproval;
+      const approvalStarted = new Promise((resolve) => {
+        markApproval = resolve;
+      });
+      let releaseApproval;
+      const approvalCanFinish = new Promise((resolve) => {
+        releaseApproval = resolve;
+      });
+      const { submit, calls, kind } = setupCheckout(booking, {
+        async approve(amount) {
+          markApproval();
+          await approvalCanFinish;
+          return { ok: true, tno, amount };
+        },
+      });
+      const first = submit();
+      try {
+        await Promise.race([approvalStarted, first]);
+        await submit("approve_failed");
+      } finally {
+        releaseApproval();
+        await first;
+      }
+      assert.equal(calls.filter((call) => call === "approve").length, 1);
+      assert.equal(calls.filter((call) => call === `save ${kind}`).length, 1);
+      assert.ok(!calls.some((call) => call.startsWith("cancel")));
+    },
+  );
+
+  test(`${name}: 잘못된 승인 필드와 DB 주문번호·수단·금액을 거부한다`, async () => {
+    const { submit, calls } = setupCheckout(booking);
+    for (const fields of [
+      { res_cd: ["0000", "3001"] },
+      { enc_data: ["data", "duplicate"] },
+      { enc_info: null },
+      { tran_cd: "0010000X" },
+    ]) {
+      await submit("invalid", fields);
+    }
+    assert.deepEqual(calls, []);
+    for (const row of [
+      { kcp_order_no: "another-order" },
+      { id: reportId },
+      { payment_method: "bank_transfer" },
+      { [booking ? "price" : "total"]: 0 },
+      { [booking ? "price" : "total"]: "1.01" },
+    ]) {
+      const invalid = setupCheckout(booking, { row });
+      await invalid.submit("invalid");
+      assert.deepEqual(invalid.calls, ["read"]);
+    }
+    const wrongEnv = setupCheckout(booking, {
+      row: { payment_method: booking ? "kcp_test" : "kcp_live" },
+    });
+    await wrongEnv.submit("approve_failed");
+    assert.deepEqual(wrongEnv.calls, ["read"]);
+  });
+
+  test(`${name}: 전액 취소 실패 로그는 아이디와 TNO만 남기고 예약 시간을 즉시 풀지 않는다`, async () => {
+    for (const cancel of [
+      () => ({ ok: false, message: "fixture-info and fixture-card" }),
+      () => {
+        throw new Error("fixture-data");
+      },
+    ]) {
+      const { submit, calls, id, logs, row } = setupCheckout(booking, {
+        save: () => ({ ok: false, reason: "failed" }),
+        cancel,
+      });
+      await submit("save_failed");
+      assert.deepEqual(logs, [["kcp-return cancel_failed", id, tno]]);
+      assert.equal(calls.at(-1), "cancel save_failed");
+      assert.equal(row.status, "pending_payment");
+      if (booking) assert.ok(row.kcp_hold_until);
+    }
+  });
+}
+
+test("예약 시간 해제 오류는 저장 실패 응답을 유지하고 식별자만 기록한다", async () => {
+  const { submit, calls, id, logs } = setupCheckout(true, {
+    save: () => ({ ok: false, reason: "expired" }),
+    abandon: () => {
+      throw new Error("fixture-info");
+    },
+  });
+  await submit("save_failed");
+  assert.deepEqual(calls.slice(-2), ["cancel save_failed", "abandon"]);
+  assert.deepEqual(logs, [["kcp-return abandon_failed", id, tno]]);
 });
