@@ -6,6 +6,8 @@ export const sajuPaymentStatusLabels = {
 } as const;
 
 export const sajuPaymentMethodLabels = {
+  kcp_test: "KCP 테스트",
+  kcp_live: "KCP 카드",
   portone_test: "포트원 테스트",
   portone_live: "포트원 실결제",
   bank_transfer: "무통장",
@@ -70,6 +72,12 @@ export function isSajuOrderId(value: string) {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
     value,
   );
+}
+
+export function isSajuKcpPaymentMethod(
+  value: unknown,
+): value is "kcp_test" | "kcp_live" {
+  return value === "kcp_test" || value === "kcp_live";
 }
 
 export function sajuLabel<T extends string>(

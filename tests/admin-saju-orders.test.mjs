@@ -30,6 +30,18 @@ const id = "11111111-1111-4111-8111-111111111111";
 const adminId = "22222222-2222-4222-8222-222222222222";
 const version = "2026-12-03T00:00:00.000Z";
 
+test("KCP 테스트·카드와 기존 포트원·무통장 결제 이름을 표시한다", () => {
+  for (const [method, label] of Object.entries({
+    kcp_test: "KCP 테스트",
+    kcp_live: "KCP 카드",
+    portone_test: "포트원 테스트",
+    portone_live: "포트원 실결제",
+    bank_transfer: "무통장",
+  })) {
+    assert.equal(rules.sajuLabel(rules.sajuPaymentMethodLabels, method), label);
+  }
+});
+
 function formOf(values) {
   const form = new FormData();
   for (const [key, value] of Object.entries(values)) form.set(key, value);

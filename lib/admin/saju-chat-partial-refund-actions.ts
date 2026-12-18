@@ -9,13 +9,16 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "./auth";
 import { readSajuChatRefundReceivedAt } from "./saju-chat-refund-input";
-import { isSajuOrderId } from "./saju-order-rules";
+import { isSajuKcpPaymentMethod, isSajuOrderId } from "./saju-order-rules";
 
 export type SajuChatPartialRefundState = { success: boolean; message: string };
 
 const adminRequired = "관리자 권한이 필요합니다.";
 const invalidState = "부분 환불 상태가 바뀌었습니다. 주문을 다시 열어 주세요.";
 const dbError = "부분 환불을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+// 현재 취소 모듈은 부분취소 고유번호를 반환하지 않아 취소 결과를 기록할 수 없다.
+const kcpUnavailable =
+  "아직 KCP 부분 취소 영수증을 기록할 수 없어 부분 환불을 진행할 수 없습니다.";
 
 function failure(message: string): SajuChatPartialRefundState {
   return { success: false, message };
@@ -71,6 +74,8 @@ export async function prepareSajuChatPartialRefund(
       .eq("id", orderId)
       .maybeSingle();
     if (orderError) return failure(dbError);
+    if (isSajuKcpPaymentMethod(order?.payment_method))
+      return failure(kcpUnavailable);
     if (order?.payment_method !== "portone_test") return failure(invalidState);
     let receivedAt: string | null;
     let basis: string;
@@ -234,6 +239,8 @@ export async function applySajuChatPartialRefund(
       .eq("id", refund.order_id)
       .maybeSingle<RefundOrder>();
     if (orderError) return failure(dbError);
+    if (isSajuKcpPaymentMethod(order?.payment_method))
+      return failure(kcpUnavailable);
     if (
       !order?.payment_id ||
       order.payment_method !== "portone_test" ||
