@@ -47,6 +47,7 @@ function reset() {
     payment_status: paymentStatus,
     payment_method: paymentMethod,
     payment_id: null,
+    kcp_tno: null,
     amount: 9900,
     currency: "KRW",
     deposit_due_at: dueAt,
@@ -58,15 +59,20 @@ function reset() {
   const partial = order("bc", "paid");
   const portone = order("cd", "paid", "portone_test");
   portone.payment_id = `saju-chat-${portone.id}`;
-  state.rows = [deposit, partial, portone];
+  const kcp = order("de", "paid", "kcp_test");
+  kcp.payment_id = `c${kcp.id.replaceAll("-", "")}`;
+  kcp.kcp_tno = "T1234567890123";
+  state.rows = [deposit, partial, portone, kcp];
   state.refunds = [];
   state.calls = [];
   state.inProgress = true;
   state.deposit = deposit;
   state.partial = partial;
   state.portone = portone;
+  state.kcp = kcp;
   issue(partial, 3);
   issue(portone, 2);
+  issue(kcp, 1);
 }
 
 function issue(order, used = 0) {
@@ -324,6 +330,24 @@ try {
         .waitFor();
       await visibleBadge("입금 기한 지남").waitFor();
       await checkLayout();
+      await open(`${list}?order=${state.kcp.id}`);
+      await page
+        .getByText(state.kcp.kcp_tno, { exact: true })
+        .locator("visible=true")
+        .waitFor();
+      await page
+        .getByRole("heading", { name: "부분 환불", exact: true })
+        .locator("visible=true")
+        .waitFor();
+      await button("전액 환불").waitFor();
+      assert.equal(
+        await page
+          .getByRole("button", { name: "입금 확인", exact: true })
+          .count(),
+        0,
+      );
+      await checkLayout();
+      await open(list);
       await showReview(
         "입금 확인",
         ["ab000000", "가상입금자", "9,900원", "2025. 12. 01. 13:00"],
