@@ -756,6 +756,45 @@ test("무통장 결과지는 미결제·만료·타인 주문이면 본문 조�
   });
 });
 
+test("KCP 두 수단과 기존 수단 모두 결제·열람 조건을 충족하면 결과지를 연다", async () => {
+  await withSecret(async () => {
+    for (const paymentMethod of [
+      "kcp_test",
+      "kcp_live",
+      "portone_test",
+      "portone_live",
+      "bank_transfer",
+    ]) {
+      resetMemory();
+      allowCookie();
+      memory.order = orderRow({ payment_method: paymentMethod, user_id: null });
+      memory.product = productRow();
+      const { result } = await captureErrors(() =>
+        viewApi.getSajuReportView(orderId),
+      );
+      assert.equal(result.ok, true, paymentMethod);
+      assert.equal(result.view.paymentMethod, paymentMethod);
+    }
+
+    for (const [changes, error] of [
+      [{ payment_status: "pending" }, "not_paid"],
+      [{ expires_at: "2000-01-01T00:00:00Z" }, "expired"],
+    ]) {
+      resetMemory();
+      allowCookie();
+      memory.order = orderRow({ payment_method: "kcp_live", ...changes });
+      const { result } = await captureErrors(() =>
+        viewApi.getSajuReportView(orderId),
+      );
+      assert.deepEqual(result, { ok: false, error });
+      assert.deepEqual(
+        memory.calls.map(({ table }) => table),
+        ["saju_orders"],
+      );
+    }
+  });
+});
+
 test("음력 윤달과 태어난 시각은 라벨과 시주에 들어간다", async () => {
   await withSecret(async () => {
     resetMemory();

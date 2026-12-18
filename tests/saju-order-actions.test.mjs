@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
@@ -14,6 +15,9 @@ const browserUserId = "10000000-0000-4000-8000-000000000099";
 const productId = "20000000-0000-4000-8000-000000000001";
 const orderId = "40000000-0000-4000-8000-000000000001";
 const orderNo = "A-20261203-0001";
+const kcpOrderNo = `r${orderId.replaceAll("-", "")}`;
+const kcpTno = "KCP00000000001";
+const actionAsyncStorage = new AsyncLocalStorage();
 const depositDueAt = "2026-12-04T04:00:00.000Z";
 const bankAccount = {
   status: "confirmed",
@@ -112,10 +116,13 @@ async function createClient() {
   };
 }
 
-const { createSajuOrder, confirmSajuPayment } = load(
+const { createSajuOrder, confirmSajuPayment, confirmSajuKcpPayment } = load(
   "../lib/ai-saju/order-actions.ts",
   {
     "server-only": {},
+    "next/dist/server/app-render/action-async-storage.external": {
+      actionAsyncStorage,
+    },
     "@/lib/supabase/admin": { createAdminClient },
     "@/lib/supabase/server": { createClient },
     "@/lib/payments/bank-account": {
@@ -1069,4 +1076,198 @@ test("주문 액션은 서버 전용이고 결과지 생성 표시를 남기지 
   ).replace(/\r\n/g, "\n");
   assert.match(source, /^"use server";/);
   assert.equal(source.includes("TODO"), false);
+});
+
+test("KCP 환경에 맞는 주문은 카드 거래등록 값과 저장한 주문번호를 돌려준다", async () => {
+  const previousEnv = process.env.KCP_ENV;
+  const previousAccount = account;
+  account = { status: "unconfigured" };
+  useSession(null);
+  try {
+    for (const env of ["test", "live"]) {
+      process.env.KCP_ENV = env;
+      const method = `kcp_${env}`;
+      let saved = null;
+      const fake = fakeDb(
+        (call) => {
+          if (call.op === "select" && call.table === "saju_products") {
+            return visibleProduct(call, [productRow()]);
+          }
+          assert.equal(call.op, "insert");
+          const row = call.payload;
+          assert.match(row.id, /^[0-9a-f-]{36}$/);
+          assert.match(row.payment_id, /^r[0-9a-f]{32}$/);
+          assert.equal(row.payment_id, `r${row.id.replaceAll("-", "")}`);
+          assert.equal(row.payment_method, method);
+          assert.equal(row.depositor_name, null);
+          assert.equal(row.deposit_due_at, null);
+          assert.equal(row.amount, 39800);
+          saved = savedRow(row);
+          return { data: saved, error: null };
+        },
+        () => ({ data: saved, error: null }),
+      );
+      const form = orderForm({}, { depositorName: "!" });
+      form.append("depositorName", "또 다른 입금자");
+      const result = await createSajuOrder(null, form, method);
+      assert.deepEqual(result, {
+        ok: true,
+        orderId: saved.id,
+        orderNo: saved.payment_id,
+        paymentId: saved.payment_id,
+        amount: 39800,
+        productName,
+        orderName: productName,
+        paymentMethod: method,
+        paymentStatus: "pending",
+      });
+      assert.deepEqual(await createSajuOrder(null, form, method), result);
+      assert.equal(fake.calls.filter((call) => call.op === "insert").length, 1);
+    }
+
+    const fake = fakeDb(() =>
+      assert.fail("환경이 다른 주문은 조회하지 않는다"),
+    );
+    assert.equal(
+      (await createSajuOrder(null, orderForm(), "kcp_test")).ok,
+      false,
+    );
+    delete process.env.KCP_ENV;
+    assert.equal(
+      (await createSajuOrder(null, orderForm(), "kcp_live")).ok,
+      false,
+    );
+    assert.deepEqual(fake.calls, []);
+  } finally {
+    account = previousAccount;
+    if (previousEnv === undefined) delete process.env.KCP_ENV;
+    else process.env.KCP_ENV = previousEnv;
+  }
+});
+
+function confirmKcp(overrides = {}) {
+  return actionAsyncStorage.run({ isAppRoute: true }, () =>
+    confirmSajuKcpPayment({
+      orderNo: kcpOrderNo,
+      amount: 39800,
+      tno: kcpTno,
+      ...overrides,
+    }),
+  );
+}
+
+function kcpPaymentOrder(overrides = {}) {
+  return paymentOrder({
+    payment_method: "kcp_test",
+    kcp_tno: null,
+    ...overrides,
+  });
+}
+
+test("두 KCP 수단의 대기 주문만 조건부 갱신하고 같은 거래의 재호출은 다시 쓰지 않는다", async (t) => {
+  const now = new Date("2026-12-18T04:30:00Z");
+  t.mock.timers.enable({ apis: ["Date"], now });
+  for (const paymentMethod of ["kcp_test", "kcp_live"]) {
+    const order = kcpPaymentOrder({ payment_method: paymentMethod });
+    const fake = fakeDb((call) => {
+      assert.equal(call.table, "saju_orders");
+      assert.equal(filterValue(call, "payment_id"), kcpOrderNo);
+      if (call.op === "select") return { data: order, error: null };
+      assert.equal(call.op, "update");
+      Object.assign(order, call.payload);
+      return { data: [{ id: orderId }], error: null };
+    });
+    assert.deepEqual(await confirmKcp(), { ok: true, orderId });
+    assert.deepEqual(await confirmKcp(), { ok: true, orderId });
+    assert.deepEqual(
+      fake.calls.map(({ op }) => op),
+      ["select", "update", "select"],
+    );
+    const update = fake.calls[1];
+    assert.deepEqual(Object.fromEntries(update.filters), {
+      id: orderId,
+      payment_id: kcpOrderNo,
+      payment_method: paymentMethod,
+      payment_status: "pending",
+      amount: 39800,
+    });
+    assert.deepEqual(update.payload, {
+      payment_status: "paid",
+      kcp_tno: kcpTno,
+      paid_at: now.toISOString(),
+      expires_at: expiresAtFrom(now.toISOString()),
+    });
+  }
+});
+
+test("금액 오류·없는 주문·다른 승인·종료 상태·구형 수단은 KCP로 결제 처리하지 않는다", async () => {
+  for (const [row, reason] of [
+    [kcpPaymentOrder({ amount: 39000 }), "amount_mismatch"],
+    [null, "not_found"],
+    [
+      kcpPaymentOrder({ payment_status: "paid", kcp_tno: "KCP00000000002" }),
+      "already_paid_other",
+    ],
+    [
+      kcpPaymentOrder({ payment_status: "refunded", kcp_tno: kcpTno }),
+      "failed",
+    ],
+    [paymentOrder(), "not_found"],
+    [paymentOrder({ payment_method: "bank_transfer" }), "not_found"],
+  ]) {
+    const fake = fakeDb(() => ({ data: row, error: null }));
+    assert.deepEqual(await confirmKcp(), { ok: false, reason });
+    assert.deepEqual(
+      fake.calls.map(({ op }) => op),
+      ["select"],
+    );
+  }
+});
+
+test("조건부 갱신을 놓치면 먼저 기록된 거래번호를 다시 확인한다", async () => {
+  for (const [storedTno, result] of [
+    [kcpTno, { ok: true, orderId }],
+    ["KCP00000000002", { ok: false, reason: "already_paid_other" }],
+  ]) {
+    const order = kcpPaymentOrder();
+    const fake = fakeDb((call) => {
+      if (call.op === "select") return { data: order, error: null };
+      order.payment_status = "paid";
+      order.kcp_tno = storedTno;
+      return { data: [], error: null };
+    });
+    assert.deepEqual(await confirmKcp(), result);
+    assert.deepEqual(
+      fake.calls.map(({ op }) => op),
+      ["select", "update", "select"],
+    );
+  }
+});
+
+test("포트원 확인 경로에서 KCP 주문을 읽어도 포트원 조회나 갱신은 하지 않는다", async () => {
+  let verifyCalls = 0;
+  verifyImpl = async () => {
+    verifyCalls += 1;
+    return { ok: false, reason: "not_paid" };
+  };
+  const fake = paymentDb(kcpPaymentOrder(), () =>
+    assert.fail("KCP 주문은 포트원으로 갱신하지 않는다"),
+  );
+  const result = await confirmSajuPayment(orderId);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "kcp");
+  assert.equal(verifyCalls, 0);
+  assert.deepEqual(
+    fake.calls.map(({ op }) => op),
+    ["select"],
+  );
+});
+
+test("브라우저 서버 액션에서는 KCP 승인 저장을 실행하지 않는다", async () => {
+  const fake = fakeDb(() => assert.fail("DB에 접근하면 안 된다"));
+  const result = await actionAsyncStorage.run({ isAction: true }, () =>
+    confirmSajuKcpPayment({ orderNo: kcpOrderNo, amount: 39800, tno: kcpTno }),
+  );
+  assert.deepEqual(result, { ok: false, reason: "failed" });
+  assert.deepEqual(fake.calls, []);
 });

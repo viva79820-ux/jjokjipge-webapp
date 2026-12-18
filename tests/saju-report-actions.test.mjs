@@ -561,3 +561,59 @@ test("포트원 복귀로 무통장 주문이나 만료된 결제에 쿠키를 �
     assert.deepEqual(names(), ["confirm", "admin", "read"]);
   }
 });
+
+test("확정된 KCP 주문은 열람 권한으로 결과지를 만들고 실패하면 다시 시도한다", async () => {
+  for (const paymentMethod of ["kcp_test", "kcp_live"]) {
+    const row = paidRow({ payment_method: paymentMethod });
+    reset({
+      confirmResult: { ok: false, code: "kcp", message: "포트원 결제 아님" },
+      dbResult: { data: row, error: null },
+      generateResult: { ok: false, error: "ai_failed" },
+    });
+    await withConsole(async () => {
+      assert.deepEqual(await finalizeSajuPayment(orderId), {
+        ok: true,
+        reportStatus: "failed",
+      });
+    });
+    assert.deepEqual(names(), [
+      "confirm",
+      "access",
+      "admin",
+      "read",
+      "generate",
+    ]);
+    assert.equal(row.payment_status, "paid");
+    state.generateResult = { ok: true, status: "ready" };
+    assert.deepEqual(await retrySajuReport(orderId), {
+      ok: true,
+      reportStatus: "ready",
+    });
+  }
+});
+
+test("KCP 주문 UUID만 알거나 아직 미결제면 열람 쿠키 발급과 생성을 하지 않는다", async () => {
+  const confirmResult = { ok: false, code: "kcp", message: "포트원 결제 아님" };
+  for (const [access, paymentStatus] of [
+    [false, "paid"],
+    [true, "pending"],
+  ]) {
+    reset({
+      access,
+      confirmResult,
+      dbResult: {
+        data: paidRow({
+          payment_method: "kcp_live",
+          payment_status: paymentStatus,
+        }),
+        error: null,
+      },
+    });
+    assert.deepEqual(await finalizeSajuPayment(orderId), {
+      ok: false,
+      message: noAccessMessage,
+    });
+    assert.equal(names().includes("grant"), false);
+    assert.equal(names().includes("generate"), false);
+  }
+});

@@ -2,6 +2,9 @@
 
 import "server-only";
 
+import { randomUUID } from "node:crypto";
+import { actionAsyncStorage } from "next/dist/server/app-render/action-async-storage.external";
+
 import type { BankTransferConfig } from "@/lib/bank-transfer-config";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -25,6 +28,8 @@ import {
   type SajuStartProductSlug,
 } from "./start-products";
 
+// KCP 복귀: approveKcpPayment → confirmSajuKcpPayment → 성공하면 열람 쿠키 발급 후 결과지 생성.
+
 const requestMessage =
   "주문 요청을 확인하지 못했어요. 화면을 새로고침한 뒤 다시 시도해 주세요.";
 const inputMessage = "입력한 내용을 확인해 주세요.";
@@ -47,6 +52,8 @@ const amountMessage = "결제 금액이 주문과 달라요. 고객센터로 문
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const kcpOrderNoPattern = /^r[0-9a-f]{32}$/;
+const kcpTransactionNoPattern = /^[A-Za-z0-9]{14}$/;
 const slugPattern = /^[a-z0-9-]{1,50}$/;
 const orderNoPattern =
   /^A-[0-9]{8}-([0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3,9})$/;
@@ -72,6 +79,10 @@ type BankOrderDetails = {
   depositDueAt: string | null;
 };
 
+type KcpPaymentMethod = "kcp_test" | "kcp_live";
+type NewPaymentMethod = typeof PAYMENT_METHOD_DEFAULT | KcpPaymentMethod;
+type KcpOrderDetails = { paymentMethod: KcpPaymentMethod; paymentId: string };
+
 type OrderCheckout = {
   ok: true;
   orderId: string;
@@ -82,6 +93,7 @@ type OrderCheckout = {
 } & (
   | (BankOrderDetails & { account: BankTransferConfig })
   | { paymentMethod: "portone_test"; paymentId: string }
+  | (KcpOrderDetails & { productName: string })
 );
 
 export type SajuOrderState =
@@ -99,7 +111,15 @@ export type SajuOrderState =
     };
 
 export type SajuPaymentState =
-  { ok: true; alreadyPaid: boolean } | { ok: false; message: string };
+  | { ok: true; alreadyPaid: boolean }
+  | { ok: false; message: string; code?: "kcp" };
+
+type SajuKcpPaymentState =
+  | { ok: true; orderId: string }
+  | {
+      ok: false;
+      reason: "not_found" | "amount_mismatch" | "already_paid_other" | "failed";
+    };
 
 type DbResult = {
   data: unknown;
@@ -134,13 +154,21 @@ type SavedOrder = {
   amount: number;
   orderName: string;
   paymentStatus: PaymentOrder["paymentStatus"];
-} & (BankOrderDetails | { paymentMethod: "portone_test" });
+} & (BankOrderDetails | { paymentMethod: "portone_test" } | KcpOrderDetails);
 
 type PaymentOrder = {
   amount: number;
   paymentStatus: "pending" | "paid" | "cancelled" | "refunded";
-  paymentMethod: "portone_test" | "bank_transfer";
+  paymentMethod: "portone_test" | NewPaymentMethod;
 };
+
+function isKcpPaymentMethod(value: unknown): value is KcpPaymentMethod {
+  return value === "kcp_test" || value === "kcp_live";
+}
+
+function kcpOrderNo(id: string) {
+  return `r${id.replaceAll("-", "")}`;
+}
 
 function adminDb(): AdminDb {
   return createAdminClient() as unknown as AdminDb;
@@ -236,6 +264,14 @@ function readSavedOrder(data: unknown, requestKey: string) {
     orderName,
     paymentStatus: payment.paymentStatus,
   };
+  if (isKcpPaymentMethod(payment.paymentMethod)) {
+    if (row.payment_id !== kcpOrderNo(id)) return null;
+    return {
+      ...order,
+      paymentMethod: payment.paymentMethod,
+      paymentId: row.payment_id,
+    } satisfies SavedOrder;
+  }
   if (payment.paymentMethod === "portone_test") {
     return {
       ...order,
@@ -288,6 +324,15 @@ function checkoutResult(
       account,
     };
   }
+  if (order.paymentMethod !== "portone_test") {
+    return {
+      ...checkout,
+      paymentMethod: order.paymentMethod,
+      paymentId: order.paymentId,
+      orderNo: order.paymentId,
+      productName: order.orderName,
+    };
+  }
   return {
     ...checkout,
     paymentMethod: order.paymentMethod,
@@ -329,7 +374,7 @@ async function loadProduct(db: AdminDb, slug: SajuStartProductSlug) {
 }
 
 const savedOrderColumns =
-  "id, order_no, amount, product_name, request_key, payment_method, payment_status, depositor_name, deposit_due_at";
+  "id, order_no, amount, product_name, request_key, payment_method, payment_status, payment_id, depositor_name, deposit_due_at";
 
 async function loadSavedOrder(db: AdminDb, requestKey: string) {
   const { data, error } = await db
@@ -353,6 +398,8 @@ const paymentStatuses = new Set<PaymentOrder["paymentStatus"]>([
 const paymentMethods = new Set<PaymentOrder["paymentMethod"]>([
   "portone_test",
   "bank_transfer",
+  "kcp_test",
+  "kcp_live",
 ]);
 
 function readPaymentOrder(data: unknown, orderId: string) {
@@ -421,9 +468,17 @@ function readPaidAt(paidAt: string | null) {
 export async function createSajuOrder(
   _prev: SajuOrderState | null,
   form: FormData,
+  paymentMethod: NewPaymentMethod = PAYMENT_METHOD_DEFAULT,
 ): Promise<SajuOrderState> {
   if (!(form instanceof FormData))
     return { ok: false, message: requestMessage };
+  if (
+    paymentMethod !== PAYMENT_METHOD_DEFAULT &&
+    (!isKcpPaymentMethod(paymentMethod) ||
+      paymentMethod !== `kcp_${process.env.KCP_ENV}`)
+  ) {
+    return { ok: false, message: methodMessage };
+  }
   const requestKey = readRequestKey(form);
   const expectedAmount = readExpectedAmount(form);
   if (!requestKey || expectedAmount === null)
@@ -450,22 +505,26 @@ export async function createSajuOrder(
       return { ok: false, message: failureMessage };
     }
 
-    const depositorNames = form.getAll("depositorName");
-    const depositorName = parseSajuDepositorName(
-      depositorNames.length === 0
-        ? parsed.value.customerName
-        : form.get("depositorName"),
-    );
-    if (!depositorName.ok || depositorNames.length > 1) {
-      return {
-        ok: false,
-        message: inputMessage,
-        errors: {
-          depositorName: depositorName.ok
-            ? "입금자명을 하나만 입력해 주세요."
-            : depositorName.message,
-        },
-      };
+    let depositorName: string | null = null;
+    if (paymentMethod === "bank_transfer") {
+      const depositorNames = form.getAll("depositorName");
+      const parsedName = parseSajuDepositorName(
+        depositorNames.length === 0
+          ? parsed.value.customerName
+          : form.get("depositorName"),
+      );
+      if (!parsedName.ok || depositorNames.length > 1) {
+        return {
+          ok: false,
+          message: inputMessage,
+          errors: {
+            depositorName: parsedName.ok
+              ? "입금자명을 하나만 입력해 주세요."
+              : parsedName.message,
+          },
+        };
+      }
+      depositorName = parsedName.value;
     }
 
     const product = await loadProduct(db, productSlug);
@@ -483,7 +542,7 @@ export async function createSajuOrder(
         message: priceChangedMessage,
       };
     }
-    if (account.status !== "confirmed") {
+    if (paymentMethod === "bank_transfer" && account.status !== "confirmed") {
       return { ok: false, message: bankAccountMessage };
     }
 
@@ -501,9 +560,13 @@ export async function createSajuOrder(
     }
 
     const now = new Date();
+    const kcpOrderId = isKcpPaymentMethod(paymentMethod) ? randomUUID() : null;
     const { data, error } = await db
       .from("saju_orders")
       .insert({
+        ...(kcpOrderId
+          ? { id: kcpOrderId, payment_id: kcpOrderNo(kcpOrderId) }
+          : {}),
         request_key: requestKey,
         product_id: product.product.id,
         product_name: product.product.name,
@@ -516,9 +579,10 @@ export async function createSajuOrder(
         birth_input: parsed.value.birthInput,
         chart: parsed.value.chart,
         chart_version: version,
-        payment_method: PAYMENT_METHOD_DEFAULT,
-        depositor_name: depositorName.value,
-        deposit_due_at: depositDueAtFrom(now),
+        payment_method: paymentMethod,
+        depositor_name: depositorName,
+        deposit_due_at:
+          paymentMethod === "bank_transfer" ? depositDueAtFrom(now) : null,
         created_at: now.toISOString(),
         consent_at: now.toISOString(),
         consent_version: parsed.value.consentVersion,
@@ -573,6 +637,9 @@ export async function confirmSajuPayment(
     if (loaded.status === "error") {
       console.error("saju-payment-read", errorCode(loaded.error));
       return { ok: false, message: slowMessage };
+    }
+    if (isKcpPaymentMethod(loaded.order.paymentMethod)) {
+      return { ok: false, message: methodMessage, code: "kcp" };
     }
     if (loaded.order.paymentMethod !== "portone_test") {
       return { ok: false, message: methodMessage };
@@ -630,5 +697,103 @@ export async function confirmSajuPayment(
   } catch {
     console.error("saju-payment", "unknown");
     return { ok: false, message: slowMessage };
+  }
+}
+
+async function loadKcpPaymentOrder(db: AdminDb, orderNo: string) {
+  const { data, error } = await db
+    .from("saju_orders")
+    .select("id, amount, payment_status, payment_method, kcp_tno")
+    .eq("payment_id", orderNo)
+    .maybeSingle();
+  if (error) {
+    console.error("saju-kcp-payment-read", errorCode(error));
+    return "failed";
+  }
+  if (data === null) return "not_found";
+  if (!data || typeof data !== "object" || Array.isArray(data)) return "failed";
+  const row = data as Record<string, unknown>;
+  if (!isKcpPaymentMethod(row.payment_method)) return "not_found";
+  const id = readUuid(row.id);
+  if (!id || kcpOrderNo(id) !== orderNo) return "failed";
+  const order = readPaymentOrder(row, id);
+  if (!order || order === "missing") return "failed";
+  return { ...order, id, tno: row.kcp_tno };
+}
+
+function kcpPaymentState(
+  order: Awaited<ReturnType<typeof loadKcpPaymentOrder>>,
+  tno: string,
+  amount: number,
+): SajuKcpPaymentState | null {
+  if (typeof order === "string") return { ok: false, reason: order };
+  if (order.amount !== amount) return { ok: false, reason: "amount_mismatch" };
+  if (order.paymentStatus === "paid") {
+    return order.tno === tno
+      ? { ok: true, orderId: order.id }
+      : { ok: false, reason: "already_paid_other" };
+  }
+  return order.paymentStatus === "pending"
+    ? null
+    : { ok: false, reason: "failed" };
+}
+
+export async function confirmSajuKcpPayment(input: {
+  orderNo: string;
+  tno: string;
+  amount: number;
+}): Promise<SajuKcpPaymentState> {
+  // 이 모듈의 브라우저 액션으로는 승인 결과를 제출할 수 없다.
+  if (actionAsyncStorage.getStore()?.isAppRoute !== true || !input) {
+    return { ok: false, reason: "failed" };
+  }
+  const { orderNo, tno, amount } = input;
+  if (typeof orderNo !== "string" || !kcpOrderNoPattern.test(orderNo)) {
+    return { ok: false, reason: "not_found" };
+  }
+  if (
+    typeof tno !== "string" ||
+    !kcpTransactionNoPattern.test(tno) ||
+    readAmount(amount) === null
+  ) {
+    return { ok: false, reason: "failed" };
+  }
+
+  try {
+    const db = adminDb();
+    const order = await loadKcpPaymentOrder(db, orderNo);
+    if (typeof order === "string") return { ok: false, reason: order };
+    const state = kcpPaymentState(order, tno, amount);
+    if (state) return state;
+
+    const paidAt = new Date().toISOString();
+    const updated = await db
+      .from("saju_orders")
+      .update({
+        payment_status: "paid",
+        paid_at: paidAt,
+        expires_at: expiresAtFrom(paidAt),
+        kcp_tno: tno,
+      })
+      .eq("id", order.id)
+      .eq("payment_id", orderNo)
+      .eq("payment_method", order.paymentMethod)
+      .eq("payment_status", "pending")
+      .eq("amount", amount)
+      .select("id");
+    if (!updated.error && readUpdatedId(updated.data) === order.id) {
+      return { ok: true, orderId: order.id };
+    }
+    if (updated.error) {
+      console.error("saju-kcp-payment-update", errorCode(updated.error));
+    }
+    // 동시 승인이나 응답 오류 뒤에도 DB에 기록된 거래번호로 판정한다.
+    const again = await loadKcpPaymentOrder(db, orderNo);
+    return (
+      kcpPaymentState(again, tno, amount) ?? { ok: false, reason: "failed" }
+    );
+  } catch {
+    console.error("saju-kcp-payment", "unknown");
+    return { ok: false, reason: "failed" };
   }
 }
