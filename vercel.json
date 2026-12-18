@@ -11,6 +11,7 @@
       "schedule": "0 18 * * *"
     },
     { "path": "/api/cron/expire-saju-orders", "schedule": "30 * * * *" },
+    { "path": "/api/cron/expire-kcp-pending", "schedule": "45 * * * *" },
     {
       "path": "/api/cron/saju-retention",
       "schedule": "0 19 * * *"
