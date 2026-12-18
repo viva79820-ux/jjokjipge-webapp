@@ -2,6 +2,7 @@
 // 1700 파일이 아직 없으면 SAJU_TEST_CHAT_BANK_TRANSFER_REF에 해당 Git ref를 지정한다.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { setTimeout } from "node:timers/promises";
@@ -15,6 +16,7 @@ const filename = "20261209180000_saju_orders_bank_transfer.sql";
 const livePaymentMigration =
   "20261209160000_saju_orders_live_payment_method.sql";
 const chatMigration = "20261209170000_saju_chat_bank_transfer.sql";
+const kcpMigration = "20261218120000_kcp_payment_method.sql";
 const adminId = "00000000-0000-4000-8000-000000000001";
 const secondAdminId = "00000000-0000-4000-8000-000000000002";
 const memberId = "00000000-0000-4000-8000-000000000003";
@@ -595,6 +597,43 @@ test("결과지 무통장입금 마이그레이션을 격리 PostgreSQL에서 �
         await purgeRetention(writer, retentionAt),
         emptyPurgeCounts,
       );
+    },
+  );
+
+  await t.test(
+    "KCP 적용 뒤에도 무통장 입금 확인과 카드 주문은 분리된다",
+    async () => {
+      await db.query(migration);
+      await db.query(readMigration(kcpMigration));
+      const bank = await insertBankOrder(writer);
+      assert.equal(bank.kcp_tno, null);
+      assert.equal((await confirmDeposit(writer, bank.id)).newly_paid, true);
+      await assert.rejects(insertBankOrder(writer, { kcp_tno: "invalid" }), {
+        code: "23514",
+        constraint: "saju_orders_kcp_tno_check",
+      });
+
+      for (const paymentMethod of ["kcp_test", "kcp_live"]) {
+        const id = randomUUID();
+        const kcp = await insertOrder(writer, {
+          id,
+          payment_method: paymentMethod,
+          payment_id: `r${id.replaceAll("-", "")}`,
+        });
+        assert.equal(kcp.payment_id.length, 33);
+        assert.equal(kcp.kcp_tno, null);
+        assert.equal(kcp.kcp_approval_started_at, null);
+        await assert.rejects(confirmDeposit(writer, kcp.id), {
+          message: "SAJU_ORDER_INVALID_PAYMENT",
+        });
+        await assert.rejects(
+          writer.query(
+            "update public.saju_orders set depositor_name = '검수' where id = $1",
+            [id],
+          ),
+          { code: "23514", constraint: "saju_orders_deposit_payment_check" },
+        );
+      }
     },
   );
 });
