@@ -11,6 +11,8 @@ const approvedCounselorPhones: Record<string, string> = {
   "844985b4-cae5-4f06-84b1-0cf200698ab4": "010-3370-3388",
   "17ef0e63-60b6-4762-a48f-96e4c59a1643": "010-5918-6808",
   "0e05a4a0-1743-4c32-8965-d44a265ef2a8": "010-2834-4984",
+  "beee22f7-f07e-47f5-90a3-0445bd1001ff": "010-9489-5335",
+  "bce1881e-9854-469e-b83f-294097e3bdc4": "010-5446-0036",
 };
 
 const temporaryRepresentativeDigits = "01000000000";
