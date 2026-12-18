@@ -71,7 +71,7 @@ function loadModule(path) {
 }
 
 const pay = read("components/ai-saju/start/pay-step.tsx");
-const { orderIdFromPaymentId } = loadModule(
+const { readKcpPaymentReturn } = loadModule(
   "components/ai-saju/pay/payment-id.ts",
 );
 const canStartSajuPayment = exportedFunction(pay, "canStartSajuPayment");
@@ -80,13 +80,42 @@ const isElevenDigitPhone = exportedFunction(pay, "isElevenDigitPhone");
 const shortBirthLabel = exportedFunction(pay, "shortBirthLabel");
 const uuid = "00000000-0000-4000-8000-000000000000";
 
-test("결제 아이디에서 주문 아이디만 꺼낸다", () => {
-  assert.equal(orderIdFromPaymentId(`saju-${uuid}`), uuid);
-  assert.equal(orderIdFromPaymentId(`saju-${uuid.toUpperCase()}`), uuid);
-  assert.equal(orderIdFromPaymentId(uuid), null);
-  assert.equal(orderIdFromPaymentId("saju-not-a-uuid"), null);
-  assert.equal(orderIdFromPaymentId("saju-"), null);
-  assert.equal(orderIdFromPaymentId(""), null);
+test("KCP 복귀는 result와 유효한 주문 아이디를 사용하고 포트원 쿼리를 무시한다", () => {
+  const parse = (query) => readKcpPaymentReturn(new URLSearchParams(query));
+  assert.deepEqual(parse(`order=${uuid}&result=paid`), {
+    result: "paid",
+    orderId: uuid,
+  });
+  assert.deepEqual(parse(`order=${uuid}&result=paid&code=legacy`), {
+    result: "paid",
+    orderId: uuid,
+  });
+  for (const query of [
+    `paymentId=saju-${uuid}`,
+    `paymentId=saju-${uuid}&code=cancelled`,
+    `order=saju-${uuid}&result=paid`,
+    "result=paid",
+  ]) {
+    assert.deepEqual(parse(query), { result: "invalid" });
+  }
+});
+
+test("KCP 실패 코드는 정해진 안내만 표시한다", () => {
+  for (const [code, wording] of [
+    ["cancelled", /결제를 취소했어요/],
+    ["approve_failed", /승인하지 못했어요/],
+    ["amount_mismatch", /금액이 주문과 달라요/],
+    ["save_failed", /저장하지 못했어요/],
+    ["invalid", /정보를 확인하지 못했어요/],
+    ["toString", /정보를 확인하지 못했어요/],
+    ["외부 오류 메시지", /정보를 확인하지 못했어요/],
+  ]) {
+    const parsed = readKcpPaymentReturn(
+      new URLSearchParams({ order: uuid, result: "failed", code }),
+    );
+    assert.equal(parsed.result, "failed");
+    assert.match(parsed.message, wording);
+  }
 });
 
 test("두 필수 동의가 있어야 결제할 수 있고 휴대폰은 숫자 11자리다", () => {

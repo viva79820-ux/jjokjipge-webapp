@@ -1,20 +1,26 @@
 import type { ReactNode } from "react";
+import { reportPaymentNote } from "@/components/ai-saju/report/report-status-text";
 import { CharacterAvatar } from "@/components/ai-saju/shell/character-avatar";
 import type { AiSajuCharacterKey } from "@/components/ai-saju/shell/characters";
 import { Button } from "@/components/ui/button";
+import type { SajuPaymentMethod } from "@/lib/ai-saju/report-view";
 
 const actionClass =
   "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 px-4 pb-3 pc:max-w-pc @3xl/app:px-6";
 
 export function PaymentWaiting({
+  paymentMethod,
   productName,
   orderNo,
   character,
+  reportHref,
   children,
 }: {
+  paymentMethod: SajuPaymentMethod;
   productName?: string;
   orderNo?: string;
   character?: { key: AiSajuCharacterKey; name: string };
+  reportHref?: string;
   children?: ReactNode;
 }) {
   return (
@@ -56,12 +62,17 @@ export function PaymentWaiting({
             <p className="text-body font-extrabold">{productName}</p>
           ) : null}
           <p className="text-label text-muted">
-            테스트 결제 완료 · 실제 청구 없음
+            {reportPaymentNote(paymentMethod)}
           </p>
           {orderNo ? (
             <p className="text-label text-muted">주문번호 {orderNo}</p>
           ) : null}
         </section>
+        {reportHref ? (
+          <Button href={reportHref} className="mt-4 h-12 w-full">
+            결과지 보기
+          </Button>
+        ) : null}
         {children}
       </div>
       <div className={actionClass}>

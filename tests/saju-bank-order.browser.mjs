@@ -2,7 +2,7 @@
 // 별도 설치한 Playwright는 PLAYWRIGHT_MODULE에 패키지 경로를 지정한다.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHmac, generateKeyPairSync, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import {
   copyFileSync,
@@ -10,19 +10,23 @@ import {
   mkdtempSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { basename, dirname, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? "playwright");
 const root = fileURLToPath(new URL("../", import.meta.url));
 const tmp = resolve(root, "tmp");
-const screenshots = join(root, "screenshots", "saju-bank-order");
 const host = "127.0.0.1";
+const baselineRef = process.env.SAJU_BANK_ORDER_BASELINE;
+const mockPayUrl = "https://test-brpay.kcp.co.kr/mock?preserved=1";
+const accessSecret = "fixture-access-only-for-mock-orders";
+const registrations = [];
 const product = {
   id: "20000000-0000-4000-8000-000000000001",
   slug: "love-marriage",
@@ -71,6 +75,12 @@ function json(res, status, body) {
 
 const database = createServer(async (req, res) => {
   const url = new URL(req.url, "http://fixture.invalid");
+  if (url.pathname === "/kcp-registration" && req.method === "POST") {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    registrations.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    return json(res, 200, {});
+  }
   if (url.pathname === "/rest/v1/saju_products") {
     return json(res, 200, [product]);
   }
@@ -98,7 +108,9 @@ const database = createServer(async (req, res) => {
       res,
       200,
       orders.filter(
-        (order) => order.request_key === requestKey || order.id === id,
+        (order) =>
+          (!requestKey || order.request_key === requestKey) &&
+          (!id || order.id === id),
       ),
     );
   }
@@ -138,15 +150,29 @@ async function stop(child) {
   await stopped;
 }
 
-function copySource(target) {
-  const files = execFileSync("git", ["ls-files", "-z"], { cwd: root })
+function copySource(target, ref) {
+  const git = (...args) => execFileSync("git", args, { cwd: root });
+  const changed = ref
+    ? new Set(
+        git("diff", "--no-renames", "--name-only", "-z", ref, "--")
+          .toString("utf8")
+          .split("\0"),
+      )
+    : new Set();
+  const files = (
+    ref ? git("ls-tree", "-r", "--name-only", "-z", ref) : git("ls-files", "-z")
+  )
     .toString("utf8")
     .split("\0")
     .filter((file) => file && !/^\.env(?:\.|$)/i.test(basename(file)));
   for (const file of files) {
     const output = join(target, file);
     mkdirSync(dirname(output), { recursive: true });
-    copyFileSync(join(root, file), output);
+    if (changed.has(file)) {
+      writeFileSync(output, git("show", `${ref}:${file}`));
+    } else {
+      copyFileSync(join(root, file), output);
+    }
   }
   symlinkSync(
     join(root, "node_modules"),
@@ -222,6 +248,179 @@ async function fillOrder(page, startUrl, checkReportWording = false) {
   );
   await page.getByLabel("휴대폰 번호", { exact: true }).fill("01000000000");
   await page.getByRole("checkbox", { name: "모두 동의해요" }).check();
+}
+
+async function checkoutSnapshot(page) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  });
+  return page
+    .locator("form")
+    .filter({ has: page.locator("#saju-pay-name") })
+    .evaluate((form) => {
+      const box = (element) => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y + window.scrollY, width, height];
+      };
+      return {
+        text: form.innerText,
+        controls: [
+          ...form.querySelectorAll("section,input:not([type=hidden]),a,button"),
+        ]
+          .filter((element) => element.checkVisibility())
+          .map((element) => [element.tagName, box(element)]),
+        fine: matchMedia("(hover: hover) and (pointer: fine)").matches,
+        pageWidth: document.documentElement.scrollWidth,
+      };
+    });
+}
+
+function viewOptions(width) {
+  return {
+    viewport: { width, height: 850 },
+    isMobile: width <= 375,
+    hasTouch: width <= 375,
+    timezoneId: "America/Los_Angeles",
+  };
+}
+
+async function checkBankScreen(browser, base, startUrl, width) {
+  const context = await browser.newContext(viewOptions(width));
+  try {
+    await context.route("**/*", (route) =>
+      new URL(route.request().url()).origin === base
+        ? route.continue()
+        : route.abort(),
+    );
+    const page = await context.newPage();
+    await fillOrder(page, startUrl);
+    assert.equal(
+      await page.getByRole("radio", { name: "카드 결제" }).count(),
+      0,
+    );
+    const screen = await checkoutSnapshot(page);
+    assert.equal(screen.fine, width === 1440);
+    return screen;
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkKcp(browser, base, startUrl, width) {
+  const context = await browser.newContext(viewOptions(width));
+  try {
+    let capturePayment;
+    const payment = new Promise((resolve) => {
+      capturePayment = resolve;
+    });
+    await context.route("**/*", (route) => {
+      const request = route.request();
+      if (new URL(request.url()).origin === base) return route.continue();
+      if (request.url() === mockPayUrl) {
+        capturePayment({
+          method: request.method(),
+          fields: Object.fromEntries(new URLSearchParams(request.postData())),
+        });
+        return route.fulfill({
+          contentType: "text/plain",
+          body: "모형 결제창",
+        });
+      }
+      return route.abort();
+    });
+    const page = await context.newPage();
+    await fillOrder(page, startUrl);
+    await page.getByRole("radio", { name: "카드 결제" }).waitFor();
+    assert.equal(
+      await page.getByRole("radio", { name: "무통장입금" }).isChecked(),
+      true,
+    );
+    await page.getByRole("radio", { name: "카드 결제" }).check();
+    assert.equal(await page.getByLabel("입금자명", { exact: true }).count(), 0);
+    await page
+      .getByText("테스트 결제 · 실제 청구 없음", { exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: "카드 결제하기" }).click();
+    await page.waitForURL(mockPayUrl);
+    const order = orders.at(-1);
+    assert.equal(order.payment_method, "kcp_test");
+    assert.equal(order.depositor_name, null);
+    assert.equal(order.payment_id, `r${order.id.replaceAll("-", "")}`);
+    assert.deepEqual(await payment, {
+      method: "POST",
+      fields: {
+        approval_key: "fixture-approval",
+        ordr_idxx: order.payment_id,
+        shop_user_id: order.payment_id,
+      },
+    });
+    assert.deepEqual(registrations.at(-1), {
+      ordr_idxx: order.payment_id,
+      good_mny: String(order.amount),
+      good_name: order.product_name,
+      pay_method: "CARD",
+      reg_type: width === 375 ? "mobile" : "web",
+      ret_URL: "https://angelsaju.com/api/kcp/return",
+      fail_url: `https://angelsaju.com/ai-saju/pay/return?order=${order.id}&result=failed&code=approve_failed`,
+    });
+
+    const returnUrl = `${base}/ai-saju/pay/return?order=${order.id}`;
+    if (width === 375) {
+      await page.goto(`${returnUrl}&result=paid`);
+      await page.getByText("결제 완료를 확인하지 못했어요.").waitFor();
+      for (const [code, wording] of [
+        ["cancelled", /결제를 취소했어요/],
+        ["approve_failed", /승인하지 못했어요/],
+        ["amount_mismatch", /금액이 주문과 달라요/],
+        ["save_failed", /저장하지 못했어요/],
+        ["invalid", /정보를 확인하지 못했어요/],
+      ]) {
+        await page.goto(`${returnUrl}&result=failed&code=${code}`);
+        await page
+          .getByRole("alert")
+          .getByText("결제가 완료되지 않았어요.")
+          .waitFor();
+        await page.getByText(wording).waitFor();
+      }
+    }
+
+    // 다른 작업의 복귀 라우트 대신 모형 DB의 승인 상태와 서명된 열람 쿠키를 준비한다.
+    const live = width === 1440;
+    order.payment_method = live ? "kcp_live" : "kcp_test";
+    order.payment_status = "paid";
+    order.paid_at = new Date().toISOString();
+    order.expires_at = "2099-01-01T00:00:00.000Z";
+    const payload = encode({ ids: [order.id], exp: Date.now() + 60_000 });
+    const signature = createHmac("sha256", accessSecret)
+      .update(payload)
+      .digest("base64url");
+    await context.addCookies([
+      { name: "saju_access", value: `${payload}.${signature}`, url: base },
+    ]);
+    await page.goto(`${returnUrl}&result=paid`);
+    const report = page.getByRole("link", { name: "결과지 보기", exact: true });
+    await report.waitFor();
+    assert.equal(
+      await report.getAttribute("href"),
+      `/ai-saju/report/${order.id}`,
+    );
+    await page
+      .getByText(live ? "결제 완료" : "테스트 결제 · 실제 청구 없음", {
+        exact: true,
+      })
+      .waitFor();
+    if (live)
+      assert.equal(
+        await page.getByText("실제 청구 없음", { exact: false }).count(),
+        0,
+      );
+    console.log(
+      `${width}px 카드 결제창 모형 POST와 ${order.payment_method} 복귀 확인`,
+    );
+  } finally {
+    await context.close();
+  }
 }
 
 async function checkLookup(browser, base, member) {
@@ -307,8 +506,10 @@ async function checkLookup(browser, base, member) {
 }
 
 mkdirSync(tmp, { recursive: true });
-mkdirSync(screenshots, { recursive: true });
 const copy = mkdtempSync(join(tmp, "saju-bank-order-"));
+const baseline = baselineRef
+  ? mkdtempSync(join(tmp, "saju-bank-order-"))
+  : null;
 let app;
 let browser;
 try {
@@ -338,7 +539,7 @@ try {
     NEXT_PUBLIC_SUPABASE_URL: `http://${host}:${databasePort}`,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
     SUPABASE_SECRET_KEY: "fixture-secret",
-    SAJU_ACCESS_SECRET: "fixture-access-only-for-mock-orders",
+    SAJU_ACCESS_SECRET: accessSecret,
     NEXT_PUBLIC_PORTONE_STORE_ID: "mock-store",
     NEXT_PUBLIC_PORTONE_CHANNEL_KEY: "mock-channel",
     BANK_TRANSFER_BANK_NAME: mockAccount.bank,
@@ -346,46 +547,59 @@ try {
     BANK_TRANSFER_ACCOUNT_HOLDER: mockAccount.holder,
   };
   const windows = process.platform === "win32";
-  const build = spawn(
-    windows ? "cmd.exe" : "npm",
-    windows ? ["/d", "/c", "npm run build"] : ["run", "build"],
-    { cwd: copy, env, windowsHide: true, stdio: "inherit" },
-  );
-  assert.equal((await once(build, "exit"))[0], 0, "모형 빌드");
-  app = spawn(
-    process.execPath,
-    [
-      "node_modules/next/dist/bin/next",
-      "start",
-      "-H",
-      host,
-      "-p",
-      String(appPort),
-    ],
-    { cwd: copy, env, windowsHide: true, stdio: "inherit" },
-  );
-  for (let attempt = 0; ; attempt += 1) {
-    if (
-      await fetch(startUrl)
-        .then((res) => res.ok)
-        .catch(() => false)
-    )
-      break;
-    assert.ok(attempt < 80 && app.exitCode === null, "모형 서버 시작");
-    await delay(250);
+  async function buildApp(cwd) {
+    const build = spawn(
+      windows ? "cmd.exe" : "npm",
+      windows ? ["/d", "/c", "npm run build"] : ["run", "build"],
+      { cwd, env, windowsHide: true, stdio: "inherit" },
+    );
+    assert.equal((await once(build, "exit"))[0], 0, "모형 빌드");
+  }
+  async function startApp(cwd, extraEnv = {}, preload = []) {
+    app = spawn(
+      process.execPath,
+      [
+        ...preload,
+        "node_modules/next/dist/bin/next",
+        "start",
+        "-H",
+        host,
+        "-p",
+        String(appPort),
+      ],
+      {
+        cwd,
+        env: { ...env, ...extraEnv },
+        windowsHide: true,
+        stdio: "inherit",
+      },
+    );
+    for (let attempt = 0; ; attempt += 1) {
+      if (
+        await fetch(startUrl)
+          .then((res) => res.ok)
+          .catch(() => false)
+      )
+        return;
+      assert.ok(attempt < 80 && app.exitCode === null, "모형 서버 시작");
+      await delay(250);
+    }
   }
 
+  await buildApp(copy);
+  await startApp(copy);
   browser = await chromium.launch({
     channel: "chrome",
     headless: true,
     env: inherited,
   });
-  for (const width of [360, 560]) {
+  const screens = new Map();
+  for (const width of [375, 1440]) {
+    screens.set(width, await checkBankScreen(browser, base, startUrl, width));
+  }
+  for (const width of [360, 1440]) {
     const context = await browser.newContext({
-      viewport: { width, height: 850 },
-      isMobile: width === 360,
-      hasTouch: width === 360,
-      timezoneId: "America/Los_Angeles",
+      ...viewOptions(width),
     });
     await context.route("**/*", async (route) => {
       const url = route.request().url();
@@ -454,12 +668,11 @@ try {
     assert.equal(await page.evaluate(() => window.scrollY), 0);
     assert.deepEqual(pageErrors, []);
     assert.equal(cardRequests, 0);
-    await page.screenshot({ path: join(screenshots, `receipt-${width}.png`) });
 
-    if (width === 560) {
+    if (width === 1440) {
       order.payment_status = "paid";
       await page.goto(`${base}/ai-saju/pay/return?paymentId=saju-${order.id}`);
-      await page.getByText("이 주문은 카드 결제로 확인할 수 없어요.").waitFor();
+      await page.getByText("결제 정보를 찾지 못했어요.").waitFor();
       assert.equal(
         (await context.cookies()).some(({ name }) => name === "saju_access"),
         false,
@@ -477,25 +690,83 @@ try {
       assert.equal(card.totalAmount, product.price);
       assert.equal(orders.length, 2);
       assert.deepEqual(pageErrors, []);
+      usePreviousCardOrder = false;
     }
     await context.close();
     console.log(`${width}px 무료 풀이 → 무통장 주문 → 접수 안내 통과`);
   }
-  console.log(
-    "입금 확인 주문의 포트원 복귀 차단 및 기존 테스트 카드 분기 통과",
-  );
+  console.log("포트원 쿼리 완료 처리 차단 및 기존 테스트 카드 분기 통과");
   await checkLookup(browser, base, true);
   await checkLookup(browser, base, false);
+
+  await stop(app);
+  const mockFetch = join(copy, "mock-kcp-fetch.mjs");
+  writeFileSync(
+    mockFetch,
+    `
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (!url.hostname.endsWith(".kcp.co.kr")) return originalFetch(input, init);
+      if (url.href !== "https://stg-spl.kcp.co.kr/std/brpay/treg" || init.method !== "POST") {
+        throw new Error("Unexpected KCP request in local fixture");
+      }
+      const { ordr_idxx, good_mny, good_name, pay_method, reg_type, ret_URL, fail_url } =
+        JSON.parse(init.body);
+      await originalFetch("http://${host}:${databasePort}/kcp-registration", {
+        method: "POST",
+        body: JSON.stringify({ ordr_idxx, good_mny, good_name, pay_method, reg_type, ret_URL, fail_url }),
+      });
+      return Response.json({
+        Code: "0000", PayUrl: ${JSON.stringify(mockPayUrl)},
+        approvalKey: "fixture-approval", traceNo: "fixture-trace", paymentMethod: "CARD",
+      });
+    };
+  `,
+  );
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  await startApp(
+    copy,
+    {
+      KCP_ENV: "test",
+      KCP_SITE_CD: "T0000",
+      KCP_CERT_INFO: "-----BEGIN CERTIFICATE-----YWJj-----END CERTIFICATE-----",
+      KCP_PRIVATE_KEY: privateKey.export({ type: "pkcs8", format: "pem" }),
+      KCP_PRIVATE_KEY_PASSWORD: "",
+    },
+    ["--import", pathToFileURL(mockFetch).href],
+  );
+  for (const width of [375, 1440])
+    await checkKcp(browser, base, startUrl, width);
+  assert.equal(registrations.length, 2);
+
+  if (baseline) {
+    await stop(app);
+    copySource(baseline, baselineRef);
+    await buildApp(baseline);
+    await startApp(baseline);
+    for (const [width, screen] of screens) {
+      assert.deepEqual(
+        screen,
+        await checkBankScreen(browser, base, startUrl, width),
+      );
+      console.log(
+        `${width}px 무통장 결제 화면의 문구·배치가 ${baselineRef}와 일치`,
+      );
+    }
+  }
 } finally {
   await browser?.close();
   await stop(app);
   database.closeAllConnections();
   database.close();
-  assert.ok(resolve(copy).startsWith(`${tmp}${sep}saju-bank-order-`));
-  rmSync(copy, {
-    recursive: true,
-    force: true,
-    maxRetries: 5,
-    retryDelay: 200,
-  });
+  for (const directory of [copy, baseline].filter(Boolean)) {
+    assert.ok(resolve(directory).startsWith(`${tmp}${sep}saju-bank-order-`));
+    rmSync(directory, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 200,
+    });
+  }
 }
