@@ -606,7 +606,10 @@ test("송금 환불은 주문과 5년간 보관하고 되돌리기는 기존 정
   );
 
   await bankOrder();
-  const sql = readFileSync(new URL(filename, migrationDir), "utf8");
+  const sql = readFileSync(new URL(filename, migrationDir), "utf8").replaceAll(
+    "\r\n",
+    "\n",
+  );
   const rollback = sql
     .split("-- BEGIN ROLLBACK\n")[1]
     .split("-- END ROLLBACK")[0]
