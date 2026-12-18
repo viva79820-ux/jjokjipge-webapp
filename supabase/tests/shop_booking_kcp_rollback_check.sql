@@ -24,8 +24,10 @@ alter table public.orders
     end
   ),
   add constraint orders_kcp_tno_check check (
-    case when payment_method in ('kcp_test', 'kcp_live')
-      and status in ('payment_confirmed', 'shipping', 'completed') then
+    case when payment_method in ('kcp_test', 'kcp_live') and (
+      status in ('payment_confirmed', 'shipping', 'completed')
+      or (status = 'cancelled' and payment_confirmed_at is not null)
+    ) then
       kcp_tno is not null and char_length(kcp_tno) between 1 and 200
       and kcp_tno ~ '[^[:space:]]'
     else kcp_tno is null end
@@ -93,8 +95,10 @@ alter table public.reservations
     end
   ),
   add constraint reservations_kcp_tno_check check (
-    case when payment_method in ('kcp_test', 'kcp_live')
-      and status in ('confirmed', 'completed') then
+    case when payment_method in ('kcp_test', 'kcp_live') and (
+      status in ('confirmed', 'completed')
+      or (status = 'cancelled' and confirmed_at is not null)
+    ) then
       kcp_tno is not null and char_length(kcp_tno) between 1 and 200
       and kcp_tno ~ '[^[:space:]]'
     else kcp_tno is null end
@@ -382,7 +386,7 @@ begin
   if v_refunded = v_order.total then
     if p_cancel_receipt is not null then return false; end if;
     update public.orders
-    set status = 'cancelled', kcp_tno = null,
+    set status = 'cancelled',
         kcp_refunded_amount = v_refunded, kcp_cancel_receipt = null
     where id = v_order.id;
   else
@@ -622,6 +626,13 @@ begin
     ) <> 'rejected' then
     raise exception '취소된 카드 주문에는 승인을 저장할 수 없음';
   end if;
+  if not exists (
+    select 1 from public.orders where id = v_consult_order.order_id
+      and status = 'cancelled' and payment_confirmed_at is null and kcp_tno is null
+      and kcp_refunded_amount = 0
+  ) then
+    raise exception '결제 전 취소된 주문에는 거래번호가 없어야 함';
+  end if;
 
   if public.record_shop_kcp_refund(v_shop_no, 'kcp_test', v_shop_tno, 0, 1000, null)
     or public.record_shop_kcp_refund(v_shop_no, 'kcp_test', v_shop_tno, 0, 27001, null) then
@@ -663,12 +674,24 @@ begin
   if not exists (
     select 1 from public.orders where id = v_shop.order_id
       and status = 'cancelled' and cancelled_at is not null and kcp_order_no = v_shop_no
-      and kcp_tno is null and kcp_refunded_amount = 27000 and kcp_cancel_receipt is null
+      and payment_confirmed_at is not null and kcp_tno = v_shop_tno
+      and kcp_refunded_amount = 27000 and kcp_cancel_receipt is null
       and tracking_number = 'TEST-123'
   ) then
     raise exception 'SHOP_BOOKING_KCP_FULL_REFUND_FAILED';
   end if;
   reset role;
+
+  begin
+    update public.orders set kcp_tno = null where id = v_shop.order_id;
+    raise exception '전액 환불된 카드 주문의 거래번호를 지울 수 없음';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.orders set kcp_tno = 'unpaid-order-test-tno' where id = v_consult_order.order_id;
+    raise exception '결제 전 취소된 주문에는 거래번호를 쓸 수 없음';
+  exception when check_violation then null;
+  end;
 
   insert into public.counselors (id, slug, name, field, fields)
   values (v_counselor, 'test-kcp-' || v_counselor::text, '[테스트] 상담사', 'saju', array['saju']);
@@ -759,20 +782,44 @@ begin
   exception when unique_violation then null;
   end;
   update public.reservations
-  set status = 'cancelled', kcp_tno = null, kcp_refunded_amount = price
+  set status = 'cancelled', cancelled_at = now(), kcp_refunded_amount = price
   where id = v_hold;
   update public.reservations
   set starts_at = v_start, ends_at = v_start + interval '30 minutes'
   where id = v_next_hold;
   if not exists (
     select 1 from public.reservations where id = v_hold and status = 'cancelled'
-      and kcp_tno is null and kcp_refunded_amount = price and kcp_hold_until is null
-  ) or not exists (
+      and confirmed_at is not null and kcp_tno = v_booking_tno
+      and kcp_refunded_amount = price and kcp_hold_until is null
+  ) then
+    raise exception '전액 환불된 카드 예약의 거래번호를 보존해야 함';
+  end if;
+  if not exists (
     select 1 from public.reservations where id = v_next_hold
       and status = 'pending_payment' and starts_at = v_start and kcp_hold_until = v_hold_until
   ) then
     raise exception 'SHOP_BOOKING_KCP_SLOT_NOT_RELEASED';
   end if;
+  update public.reservations
+  set status = 'cancelled', cancelled_at = now(), kcp_hold_until = null
+  where id = v_next_hold;
+  if not exists (
+    select 1 from public.reservations where id = v_next_hold and status = 'cancelled'
+      and confirmed_at is null and kcp_tno is null
+      and kcp_refunded_amount = 0 and kcp_hold_until is null
+  ) then
+    raise exception '결제 전 취소된 예약에는 거래번호가 없어야 함';
+  end if;
+  begin
+    update public.reservations set kcp_tno = null where id = v_hold;
+    raise exception '전액 환불된 카드 예약의 거래번호를 지울 수 없음';
+  exception when check_violation then null;
+  end;
+  begin
+    update public.reservations set kcp_tno = 'unpaid-booking-test-tno' where id = v_next_hold;
+    raise exception '결제 전 취소된 예약에는 거래번호를 쓸 수 없음';
+  exception when check_violation then null;
+  end;
   reset role;
 end;
 $checks$;

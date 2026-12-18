@@ -35,9 +35,14 @@ test("무통장 기본값과 기존 예약 card를 유지하며 결제수단 제
 });
 
 test("상점 주문번호와 상태별 거래번호 검사에서 NULL을 명시하고 부분 유일 인덱스를 둔다", () => {
-  for (const [table, prefix, paidStates] of [
-    ["orders", "s", "'payment_confirmed', 'shipping', 'completed'"],
-    ["reservations", "b", "'confirmed', 'completed'"],
+  for (const [table, prefix, paidStates, paidAt] of [
+    [
+      "orders",
+      "s",
+      "'payment_confirmed', 'shipping', 'completed'",
+      "payment_confirmed_at",
+    ],
+    ["reservations", "b", "'confirmed', 'completed'", "confirmed_at"],
   ]) {
     const fields = check(`${table}_kcp_fields_check`);
     assert.ok(
@@ -50,7 +55,12 @@ test("상점 주문번호와 상태별 거래번호 검사에서 NULL을 명시�
       /else\s+kcp_order_no is null and kcp_approval_started_at is null/,
     );
     const tno = check(`${table}_kcp_tno_check`);
-    assert.ok(tno.includes(`and status in (${paidStates})`));
+    assert.match(
+      tno,
+      new RegExp(
+        `when payment_method in \\('kcp_test', 'kcp_live'\\) and \\(\\s+status in \\(${paidStates}\\)\\s+or \\(status = 'cancelled' and ${paidAt} is not null\\)\\s+\\) then`,
+      ),
+    );
     assert.match(
       tno,
       /kcp_tno is not null and char_length\(kcp_tno\) between 1 and 200/,
@@ -89,6 +99,13 @@ test("예약 시간 점유와 부분·전액 환불 증빙은 정해진 상태�
     );
     assert.match(refund, /kcp_cancel_receipt is not null/);
   }
+
+  const [fullRefund] = migration.match(
+    /if v_refunded = v_order\.total then[\s\S]*?(?=\n  else)/,
+  );
+  assert.match(fullRefund, /set status = 'cancelled'/);
+  assert.match(fullRefund, /kcp_cancel_receipt = null/);
+  assert.doesNotMatch(fullRefund, /\bkcp_tno\s*=/);
 });
 
 test("카드 RPC만 service_role로 열고 orders 직접 쓰기는 열지 않는다", () => {

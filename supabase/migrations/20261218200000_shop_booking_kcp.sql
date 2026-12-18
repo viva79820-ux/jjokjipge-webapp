@@ -16,8 +16,10 @@ alter table public.orders
     end
   ),
   add constraint orders_kcp_tno_check check (
-    case when payment_method in ('kcp_test', 'kcp_live')
-      and status in ('payment_confirmed', 'shipping', 'completed') then
+    case when payment_method in ('kcp_test', 'kcp_live') and (
+      status in ('payment_confirmed', 'shipping', 'completed')
+      or (status = 'cancelled' and payment_confirmed_at is not null)
+    ) then
       kcp_tno is not null and char_length(kcp_tno) between 1 and 200
       and kcp_tno ~ '[^[:space:]]'
     else kcp_tno is null end
@@ -85,8 +87,10 @@ alter table public.reservations
     end
   ),
   add constraint reservations_kcp_tno_check check (
-    case when payment_method in ('kcp_test', 'kcp_live')
-      and status in ('confirmed', 'completed') then
+    case when payment_method in ('kcp_test', 'kcp_live') and (
+      status in ('confirmed', 'completed')
+      or (status = 'cancelled' and confirmed_at is not null)
+    ) then
       kcp_tno is not null and char_length(kcp_tno) between 1 and 200
       and kcp_tno ~ '[^[:space:]]'
     else kcp_tno is null end
@@ -374,7 +378,7 @@ begin
   if v_refunded = v_order.total then
     if p_cancel_receipt is not null then return false; end if;
     update public.orders
-    set status = 'cancelled', kcp_tno = null,
+    set status = 'cancelled',
         kcp_refunded_amount = v_refunded, kcp_cancel_receipt = null
     where id = v_order.id;
   else
