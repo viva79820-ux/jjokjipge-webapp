@@ -66,7 +66,7 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 2. 운영 관리자 AI 사용량(`/admin/ai-usage`) 화면의 월 한도는 $10.00이다. Vercel의 `AI_MONTHLY_LIMIT_USD` 칸, OpenAI 잔액, 키 월 지출 한도는 보지 않았다.
 3. 운영 정기 파기는 2026-12-07 04:00:26 KST 성공 로그를 확인했다. 삭제 건수는 적지 않는다.
 4. 운영 배포 `5d0b5db4f2efee9f1a6891cea99326945f66c3cb`(`5d0b5db`)는 Ready다. 미리보기에서 쿼리 없는 결제 복귀 화면(`/ai-saju/pay/return`)의 공통 헤더가 숨는 것까지 확인했다. 실제 주문을 거치는 3절 여섯 단계 검수는 하지 않았다.
-5. 2026-12-07 기록: 그날 확인한 결제 환경변수는 포트원 4개였다. 2026-12-18 코드에는 포트원 SDK·웹훅·환경 변수 이름이 없다. 사용자가 같은 날 Vercel의 포트원 환경 변수 4개를 삭제했다고 했다. 이 작업에서 Vercel 목록은 열지 않아 콘솔 삭제는 `[확인 필요]`다. KCP 변수 5개의 등록 여부와, 운영에 `KCP_ENV`가 없는지도 `[확인 필요]`다.
+5. 2026-12-07 기록: 그날 확인한 결제 환경변수는 포트원 4개였다. 2026-12-18 코드에는 포트원 SDK·웹훅·환경 변수 이름이 없다. 사용자가 2026-12-18에 Vercel에서 `NEXT_PUBLIC_PORTONE_STORE_ID`, `NEXT_PUBLIC_PORTONE_CHANNEL_KEY`, `PORTONE_API_SECRET`, `PORTONE_WEBHOOK_SECRET`을 삭제했다. 2026-12-18 기준 운영(Production)에 KCP 환경 변수가 없다. 1번 터미널이 운영 화면에 카드 선택이 없는 것을 확인했다.
 
 ## 1. 공개 전 확인
 
@@ -87,7 +87,7 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 | `GEMINI_MODEL`                         | 칸 유무만 기록                                                                                                          | `[확인 필요]`                              |
 | `GEMINI_THINKING_LEVEL`                | 칸 유무만 기록                                                                                                          | `[확인 필요]`                              |
 | `AI_MONTHLY_LIMIT_USD`                 | 칸 유무만 기록. 비면 코드 기본 50. OpenAI 키 월 한도와 별개다                                                           | `[확인 필요]`                              |
-| `KCP_ENV`                              | `test` 또는 `live`. 그 밖이면 카드 선택이 없고 무통장만 보임. 운영 등록은 `[확인 필요]`                               | 2026-12-04에는 없었음                      |
+| `KCP_ENV`                              | `test` 또는 `live`. 그 밖이면 카드 선택이 없고 무통장만 보임. 2026-12-18 운영(Production)에 KCP 환경 변수가 없음. 1번 터미널이 운영 화면에 카드 선택이 없는 것을 확인함 | 2026-12-04에는 없었음                      |
 | `KCP_SITE_CD`                          | 칸이 있음. 값은 적지 않음. 코드에 테스트 사이트코드는 없음                                                              | 2026-12-04에는 없었음                      |
 | `KCP_CERT_INFO`                        | 서비스 인증서 칸이 있음. 값은 적지 않음. 테스트 인증서 수령처는 `[확인 필요]`                                           | 2026-12-04에는 없었음                      |
 | `KCP_PRIVATE_KEY`                      | 개인키 칸이 있음. 값은 적지 않음. 테스트 개인키 수령처는 `[확인 필요]`                                                  | 2026-12-04에는 없었음                      |
@@ -105,13 +105,13 @@ AI 사주가 닫혀 있으면 `/ai-saju`에 "AI 사주는 준비 중이에요"�
 
 새 카드 결제는 NHN KCP 직접 연동이다. 2026-12-18부터 결과지·상담권에 더해 천사샵과 전화상담 예약도 같은 복귀를 쓴다. 개발 기준은 LITE PAY이고, 계약 방식이 표준결제로 정해지면 결제창을 여는 부분만 바뀐다. 포트원 SDK와 `POST /api/portone/webhook`은 코드에 없다. 옛 `portone_test` 주문은 표시만 남는다. 웹훅은 없다. 값은 적지 않는다.
 
-1. `KCP_ENV`는 `test` 또는 `live`다. 그 밖이면 손님에게 카드 선택이 나오지 않고 무통장만 보인다. 지금 운영에 값이 없는지는 `[확인 필요]`다.
+1. `KCP_ENV`는 `test` 또는 `live`다. 그 밖이면 손님에게 카드 선택이 나오지 않고 무통장만 보인다. 2026-12-18 기준 운영(Production)에 KCP 환경 변수가 없다. 1번 터미널이 운영 화면에 카드 선택이 없는 것을 확인했다.
 2. `KCP_ENV=test`이면 서버는 `https://stg-spl.kcp.co.kr`이다. 테스트 인증서·개인키를 받는 곳과 테스트 사이트코드는 `[확인 필요]`다.
 3. 운영 전환은 계약 후 받은 사이트코드·인증서·개인키로 환경 변수를 바꾸고 `KCP_ENV=live`로 둔다.
 
 상점 주문번호 접두어는 결과지 `r`, 상담권 `c`, 천사샵 `s`, 예약 `b`다. 흐름은 주문 만들기 → `startSajuKcpCheckout`, `startSajuChatKcpCheckout`, `startShopKcpCheckout`, `startBookingKcpCheckout` → KCP 결제창 → `POST /api/kcp/return` → 승인·금액 대조·저장이다. 복귀 화면은 `/ai-saju/pay/return`, `/ai-saju/chat/pay/return`, `/shop/order/pay/return`, `/booking/pay/return`이다. 결제 시작 쿠키는 `shop_kcp_checkout`, `booking_kcp_checkout`이다. 예약 카드 대기는 20분이다. 금액이 다르거나 저장에 실패하면 자동 전액 취소한다 (`docs/ai-saju/operations.md` 6절).
 
-관리자 환불은 상담권 전액·부분, 천사샵 전액만(부분 환불은 선점 칸이 없어 보류), 예약 전액·부분이다. 결과지 관리자의 "환불 완료 표시"는 상태만 바꾸고 KCP를 호출하지 않는다. 결과지 카드의 전액·부분 환불은 `[확인 필요]`다. `/admin/kcp-check`는 거래번호가 없고 승인 시작이 10분 지난 대기와, 승인 시작이 최근 7일인 취소를 보여 준다.
+관리자 환불은 상담권 전액·부분, 천사샵 전액만(부분 환불은 선점 칸이 없어 보류), 예약 전액·부분이다. 결과지 카드 환불은 `origin/feat/saju-order-kcp-refund` `b1ca09c`에서 관리자 "카드 결제 전액 취소"가 KCP 전액 취소 뒤 `refunded`로 저장한다. 부분 환불은 없다. 방침은 열람 전 전액 환불만이다. 카드 주문에는 상태만 바꾸는 "환불 완료 표시"를 쓰지 않는다. 이 동작은 그 브랜치가 `main`에 들어갈 때 함께 들어간다. `/admin/kcp-check`는 거래번호가 없고 승인 시작이 10분 지난 대기와, 승인 시작이 최근 7일인 취소를 보여 준다.
 
 ### OpenAI 크레딧·한도
 
@@ -135,7 +135,7 @@ Vercel → Settings → Cron Jobs에서 `/api/cron/saju-retention`을 연다. �
 
 ### 카드 대기 취소 cron
 
-`vercel.json`의 `45 * * * *`가 `GET /api/cron/expire-kcp-pending`을 부른다. 매시 45분이다. DB 함수 `expire_saju_kcp_pending_orders`, `expire_saju_chat_kcp_pending_orders`, `expire_shop_kcp_pending_orders`가 결과지·상담권·천사샵 카드 대기를 만든 지 1시간 뒤에 취소한다. 승인 시작이 있거나 거래번호가 있는 건은 두지 않는다. 예약 카드 대기 20분은 이 cron이 취소하지 않는다. 운영 실행 로그는 `[확인 필요]`다 (`app/api/cron/expire-kcp-pending/route.ts`, `supabase/migrations/20261218230000_kcp_pending_expiry.sql`).
+결과지·상담권에서 결제창을 닫고 돌아온 대기 주문은 실패 화면에서 취소하지 않는다. 매시 45분 cron이 1시간 뒤에 취소한다. `vercel.json`의 `45 * * * *`가 `GET /api/cron/expire-kcp-pending`을 부른다. 매시 45분이다. DB 함수 `expire_saju_kcp_pending_orders`, `expire_saju_chat_kcp_pending_orders`, `expire_shop_kcp_pending_orders`가 결과지·상담권·천사샵 카드 대기를 만든 지 1시간 뒤에 취소한다. 승인 시작이 있거나 거래번호가 있는 건은 두지 않는다. 예약 카드 대기 20분은 이 cron이 취소하지 않는다. 운영 실행 로그는 `[확인 필요]`다 (`app/api/cron/expire-kcp-pending/route.ts`, `supabase/migrations/20261218230000_kcp_pending_expiry.sql`).
 
 ### 법적 문서 v1.2
 
