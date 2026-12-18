@@ -17,6 +17,7 @@ import { ChatPassPurchaseEntry } from "@/components/ai-saju/chat/chat-pass-purch
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
+import { MemberSajuProfilePanel } from "./member-saju-profile-panel";
 import { OrderList } from "./order-list";
 import {
   automaticReportPath,
@@ -76,12 +77,16 @@ export function LookupForm({
   phone,
   initialState = null,
   savedBirth = null,
+  savedProfile = null,
+  profileEnabled = false,
   passLabel = null,
   passPurchase = null,
 }: {
   phone: string;
   initialState?: SajuLookupState | null;
   savedBirth?: SavedBirth | null;
+  savedProfile?: SavedBirth | null;
+  profileEnabled?: boolean;
   passLabel?: { headline: string; hint: string } | null;
   passPurchase?: ChatPassPurchase | null;
 }) {
@@ -127,7 +132,12 @@ export function LookupForm({
           </p>
         ) : null}
       </div>
-      {savedBirth ? (
+      {profileEnabled ? (
+        <MemberSajuProfilePanel
+          key={savedProfile ? savedBirthLabel(savedProfile) : "none"}
+          initialProfile={savedProfile}
+        />
+      ) : savedBirth ? (
         <section
           aria-label="내 사주 정보"
           className="flex flex-col gap-2 rounded-card border border-border bg-surface px-4 py-4"

@@ -17,6 +17,10 @@ import { loadChatPassHistory } from "@/lib/ai-saju/chat/pass-history";
 import { loadChatHistory } from "@/lib/ai-saju/chat/service";
 import { isAiSajuChatEnabled, isAiSajuEnabled } from "@/lib/ai-saju/feature";
 import { loadLatestMemberBirth } from "@/lib/ai-saju/latest-member-birth";
+import {
+  isMemberSajuProfileEnabled,
+  loadMemberSajuProfile,
+} from "@/lib/ai-saju/member-saju-profile";
 import { getSajuMemberOrders } from "@/lib/ai-saju/lookup-actions";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
@@ -64,14 +68,16 @@ async function OrderLookup() {
   const initialState = await getSajuMemberOrders();
   const member = initialState !== null;
   const chatEnabled = isAiSajuChatEnabled();
-  const [savedBirth, passLabel] = member
+  const profileEnabled = member && isMemberSajuProfileEnabled();
+  const [savedBirth, savedProfile, passLabel] = member
     ? await Promise.all([
-        loadLatestMemberBirth(),
+        profileEnabled ? Promise.resolve(null) : loadLatestMemberBirth(),
+        profileEnabled ? loadMemberSajuProfile() : Promise.resolve(null),
         loadChatPassHistory().then((history) =>
           history.kind === "list" ? usablePassLabel(history.items) : null,
         ),
       ])
-    : [null, null];
+    : [null, null, null];
   const purchase =
     member && chatEnabled
       ? await Promise.all([getSajuCharacterNames(), recentMemberCharacter()])
@@ -81,6 +87,8 @@ async function OrderLookup() {
       phone={siteConfig.phone}
       initialState={initialState}
       savedBirth={savedBirth}
+      savedProfile={savedProfile}
+      profileEnabled={profileEnabled}
       passLabel={passLabel}
       passPurchase={
         purchase
