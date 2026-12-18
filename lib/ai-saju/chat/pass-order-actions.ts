@@ -38,6 +38,17 @@ type ChatPassOrderResult =
       error: "disabled" | "invalid_request" | "login_required" | "order_failed";
     };
 
+type CardPassPaymentMethod = "portone_test" | "kcp_test" | "kcp_live";
+type KcpPassOrderResult =
+  | {
+      ok: true;
+      orderId: string;
+      orderNo: string;
+      amount: number;
+      productName: string;
+    }
+  | Extract<ChatPassOrderResult, { ok: false }>;
+
 type BankPassOrderRow = { id: string; deposit_due_at: string };
 
 type BankPassOrderResult =
@@ -74,8 +85,9 @@ function validatedDepositorName(value: unknown) {
   return name;
 }
 
-export async function createSajuChatPassOrder(
+async function createCardPassOrder(
   requestKey: unknown,
+  paymentMethod: CardPassPaymentMethod | null,
 ): Promise<ChatPassOrderResult> {
   if (!isAiSajuChatEnabled()) return { ok: false, error: "disabled" };
   if (!isRequestKey(requestKey)) {
@@ -92,7 +104,12 @@ export async function createSajuChatPassOrder(
     if (authError || !user?.id || user.is_anonymous) {
       return { ok: false, error: "login_required" };
     }
+    if (!paymentMethod) return { ok: false, error: "disabled" };
 
+    const paymentIdFor = (id: string) =>
+      paymentMethod === "portone_test"
+        ? `saju-chat-${id}`
+        : `c${id.replaceAll("-", "")}`;
     const orders = createAdminClient().from("saju_chat_orders");
     const orderId = randomUUID();
     const { data: inserted, error: insertError } = await orders
@@ -101,10 +118,10 @@ export async function createSajuChatPassOrder(
           id: orderId,
           user_id: user.id,
           request_key: key,
-          payment_id: `saju-chat-${orderId}`,
+          payment_id: paymentIdFor(orderId),
           amount,
           currency,
-          payment_method: "portone_test",
+          payment_method: paymentMethod,
           payment_status: "pending",
         },
         { onConflict: "request_key", ignoreDuplicates: true },
@@ -120,7 +137,7 @@ export async function createSajuChatPassOrder(
         .select(orderColumns)
         .eq("request_key", key)
         .eq("user_id", user.id)
-        .eq("payment_method", "portone_test")
+        .eq("payment_method", paymentMethod)
         .eq("payment_status", "pending")
         .maybeSingle<ChatPassOrderRow>();
       if (error) return { ok: false, error: "order_failed" };
@@ -129,7 +146,7 @@ export async function createSajuChatPassOrder(
 
     if (
       !order ||
-      order.payment_id !== `saju-chat-${order.id}` ||
+      order.payment_id !== paymentIdFor(order.id) ||
       order.amount !== amount ||
       order.currency !== currency
     ) {
@@ -146,6 +163,30 @@ export async function createSajuChatPassOrder(
   } catch {
     return { ok: false, error: "order_failed" };
   }
+}
+
+export async function createSajuChatPassOrder(
+  requestKey: unknown,
+): Promise<ChatPassOrderResult> {
+  return createCardPassOrder(requestKey, "portone_test");
+}
+
+export async function createSajuChatKcpPassOrder(
+  requestKey: unknown,
+): Promise<KcpPassOrderResult> {
+  const env = process.env.KCP_ENV;
+  const order = await createCardPassOrder(
+    requestKey,
+    env === "test" ? "kcp_test" : env === "live" ? "kcp_live" : null,
+  );
+  if (!order.ok) return order;
+  return {
+    ok: true,
+    orderId: order.orderId,
+    orderNo: order.paymentId,
+    amount: order.amount,
+    productName: "AI 사주 대화 상담권",
+  };
 }
 
 export async function createSajuChatBankPassOrder(

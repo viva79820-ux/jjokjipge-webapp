@@ -9,6 +9,10 @@ const ts = require("typescript");
 const orderId = "10000000-0000-4000-8000-000000000001";
 const passId = "10000000-0000-4000-8000-000000000002";
 const paymentId = "saved-chat-payment";
+const orderNo = `c${orderId.replaceAll("-", "")}`;
+const tno = "12345678901234";
+const otherTno = "12345678901235";
+const approval = { orderNo, tno, amount: 9_900 };
 const paidAt = "2026-12-08T13:00:00.123456+09:00";
 const dbUrl = "https://chat-pass.example.test";
 
@@ -53,6 +57,7 @@ function model(options = {}) {
     ...options.payment,
   };
   const calls = [];
+  const saveRequests = [];
   const passes = new Map();
   let saved = 0;
   let failIssue = options.failIssue;
@@ -65,7 +70,13 @@ function model(options = {}) {
         if (url.pathname === "/rest/v1/saju_chat_orders") {
           const matches = [...url.searchParams]
             .filter(([column]) => column !== "select")
-            .every(([column, filter]) => filter === `eq.${order[column]}`);
+            .every(([column, filter]) => {
+              if (filter === "is.null") return order[column] === null;
+              if (filter.startsWith("in.(")) {
+                return filter.slice(4, -1).split(",").includes(order[column]);
+              }
+              return filter === `eq.${order[column]}`;
+            });
           if (init.method === "GET") {
             calls.push("read");
             return Response.json(matches ? [order] : []);
@@ -74,13 +85,26 @@ function model(options = {}) {
           assert.equal(init.method, "PATCH");
           calls.push("save");
           assert.equal(url.searchParams.get("payment_status"), "eq.pending");
-          assert.equal(url.searchParams.get("payment_id"), `eq.${paymentId}`);
-          if (!matches) return Response.json([]);
-          assert.deepEqual(JSON.parse(init.body), {
-            payment_status: "paid",
-            paid_at: payment.paidAt,
+          const update = JSON.parse(init.body);
+          saveRequests.push({
+            filters: Object.fromEntries(url.searchParams),
+            update,
           });
-          Object.assign(order, JSON.parse(init.body));
+          if (options.failSave) {
+            return Response.json({ code: "42501" }, { status: 403 });
+          }
+          if (!matches) return Response.json([]);
+          assert.equal(
+            url.searchParams.get("payment_id"),
+            `eq.${order.payment_id}`,
+          );
+          if (!url.searchParams.has("kcp_tno")) {
+            assert.deepEqual(update, {
+              payment_status: "paid",
+              paid_at: payment.paidAt,
+            });
+          }
+          Object.assign(order, update);
           saved += 1;
           if (options.loseSaveResponse && saved === 1) {
             throw new TypeError("Save response lost");
@@ -105,7 +129,7 @@ function model(options = {}) {
 
         // 발급 RPC의 주문별 잠금과 기존 상담권 반환을 모형으로 재현한다.
         if (!passes.has(orderId)) {
-          passes.set(orderId, { id: passId });
+          passes.set(orderId, { id: passId, payment_id: order.payment_id });
           if (options.loseIssueResponse) {
             throw new TypeError("Issue response lost");
           }
@@ -114,28 +138,48 @@ function model(options = {}) {
       },
     },
   });
-  const { confirmSajuChatPassPayment: confirm } = loadModule(
-    "../lib/ai-saju/chat/pass-payment.ts",
-    {
-      "@/lib/supabase/admin": { createAdminClient: () => db },
-      "@/lib/payments/portone": {
-        verifyPortonePaid: (id, amount) => {
-          assert.equal(id, paymentId);
-          assert.equal(amount, 9900);
-          return verifyPortonePaid(id, amount, {
-            env: { PORTONE_API_SECRET: "fixture-secret" },
-            async fetchImpl(url) {
-              assert.equal(url, `https://api.portone.io/payments/${paymentId}`);
-              calls.push("verify");
-              await options.onVerify?.(order);
-              return Response.json(payment);
-            },
-          });
-        },
+  const {
+    confirmSajuChatPassPayment: confirm,
+    confirmSajuChatKcpPassPayment: confirmKcp,
+  } = loadModule("../lib/ai-saju/chat/pass-payment.ts", {
+    "@/lib/supabase/admin": { createAdminClient: () => db },
+    "@/lib/payments/portone": {
+      verifyPortonePaid: (id, amount) => {
+        assert.equal(id, paymentId);
+        assert.equal(amount, 9900);
+        return verifyPortonePaid(id, amount, {
+          env: { PORTONE_API_SECRET: "fixture-secret" },
+          async fetchImpl(url) {
+            assert.equal(url, `https://api.portone.io/payments/${paymentId}`);
+            calls.push("verify");
+            await options.onVerify?.(order);
+            return Response.json(payment);
+          },
+        });
       },
     },
-  );
-  return { confirm, order, calls, passes, saved: () => saved };
+  });
+  return {
+    confirm,
+    confirmKcp,
+    order,
+    calls,
+    saveRequests,
+    passes,
+    saved: () => saved,
+  };
+}
+
+function kcpModel({ order, ...options } = {}) {
+  return model({
+    ...options,
+    order: {
+      payment_id: orderNo,
+      payment_method: "kcp_test",
+      kcp_tno: null,
+      ...order,
+    },
+  });
 }
 
 test("검증한 승인 시각을 대기 주문에 저장한 뒤 상담권을 발급한다", async () => {
@@ -308,4 +352,133 @@ test("발급 응답이 유실돼도 이미 발급한 상담권을 돌려준다",
   ]);
   assert.equal(db.saved(), 1);
   assert.equal(db.passes.size, 1);
+});
+
+test("KCP 승인 거래번호와 결제 시각을 한 번에 저장한 뒤 상담권을 발급한다", async () => {
+  for (const payment_method of ["kcp_test", "kcp_live"]) {
+    const db = kcpModel({ order: { payment_method } });
+    assert.deepEqual(await db.confirmKcp(approval), { ok: true, passId });
+    assert.deepEqual(db.calls, ["save", "issue"]);
+    assert.deepEqual(db.saveRequests, [
+      {
+        filters: {
+          payment_id: `eq.${orderNo}`,
+          payment_method: "in.(kcp_test,kcp_live)",
+          payment_status: "eq.pending",
+          amount: "eq.9900",
+          currency: "eq.KRW",
+          kcp_tno: "is.null",
+          select: "id",
+        },
+        update: {
+          payment_status: "paid",
+          paid_at: db.order.paid_at,
+          kcp_tno: tno,
+        },
+      },
+    ]);
+    assert.ok(Number.isFinite(Date.parse(db.order.paid_at)));
+    assert.equal(db.order.payment_status, "paid");
+    assert.equal(db.order.kcp_tno, tno);
+    assert.equal(db.order.payment_id, orderNo);
+    assert.deepEqual(db.passes.get(orderId), {
+      id: passId,
+      payment_id: orderNo,
+    });
+    assert.equal(db.saved(), 1);
+  }
+});
+
+test("KCP 승인액이나 주문 금액이 다르면 결제를 저장하거나 발급하지 않는다", async () => {
+  const db = kcpModel();
+  const mismatch = { ok: false, reason: "amount_mismatch" };
+  assert.deepEqual(await db.confirmKcp({ ...approval, amount: 100 }), mismatch);
+  assert.deepEqual(db.calls, []);
+
+  const wrongAmount = kcpModel({ order: { amount: 100 } });
+  assert.deepEqual(await wrongAmount.confirmKcp(approval), mismatch);
+  assert.deepEqual(wrongAmount.calls, ["save", "read"]);
+  assert.equal(wrongAmount.saved(), 0);
+  assert.equal(wrongAmount.order.payment_status, "pending");
+});
+
+test("KCP 주문번호로 찾을 수 없거나 기존 결제수단이면 발급하지 않는다", async () => {
+  for (const order of [
+    { payment_id: `c${passId.replaceAll("-", "")}` },
+    { payment_method: "bank_transfer" },
+    { payment_method: "portone_test" },
+  ]) {
+    const db = kcpModel({ order });
+    assert.deepEqual(await db.confirmKcp(approval), {
+      ok: false,
+      reason: "not_found",
+    });
+    assert.deepEqual(db.calls, ["save", "read"]);
+    assert.equal(db.saved(), 0);
+  }
+});
+
+test("이미 다른 KCP 거래번호로 결제된 주문은 덮어쓰거나 발급하지 않는다", async () => {
+  const db = kcpModel({
+    order: { payment_status: "paid", paid_at: paidAt, kcp_tno: otherTno },
+  });
+  assert.deepEqual(await db.confirmKcp(approval), {
+    ok: false,
+    reason: "already_paid_other",
+  });
+  assert.deepEqual(db.calls, ["save", "read"]);
+  assert.equal(db.saved(), 0);
+  assert.equal(db.order.kcp_tno, otherTno);
+  assert.equal(db.order.paid_at, paidAt);
+});
+
+test("같은 KCP 거래번호의 동시 요청과 재호출은 같은 상담권을 반환한다", async () => {
+  const db = kcpModel();
+  const success = { ok: true, passId };
+  assert.deepEqual(
+    await Promise.all([db.confirmKcp(approval), db.confirmKcp(approval)]),
+    [success, success],
+  );
+  const originalPaidAt = db.order.paid_at;
+  assert.deepEqual(await db.confirmKcp(approval), success);
+  assert.equal(db.saved(), 1);
+  assert.equal(db.passes.size, 1);
+  assert.equal(db.order.paid_at, originalPaidAt);
+});
+
+test("KCP 발급 실패 후 결제를 유지하고 같은 거래번호로 발급을 재시도한다", async () => {
+  const db = kcpModel({ failIssue: true });
+  assert.deepEqual(await db.confirmKcp(approval), {
+    ok: false,
+    reason: "issue_failed",
+  });
+  assert.equal(db.order.payment_status, "paid");
+  assert.equal(db.order.kcp_tno, tno);
+  assert.equal(db.passes.size, 0);
+  assert.deepEqual(await db.confirmKcp(approval), { ok: true, passId });
+  assert.equal(db.saved(), 1);
+});
+
+test("KCP 결제 저장 응답이 유실돼도 저장된 같은 거래를 확인해 발급한다", async () => {
+  const db = kcpModel({ loseSaveResponse: true });
+  assert.deepEqual(await db.confirmKcp(approval), { ok: true, passId });
+  assert.deepEqual(db.calls, ["save", "read", "issue"]);
+  assert.equal(db.saved(), 1);
+});
+
+test("KCP 결제가 저장되지 않았거나 종료된 주문에는 상담권을 발급하지 않는다", async () => {
+  for (const db of [
+    kcpModel({ failSave: true }),
+    kcpModel({ order: { payment_status: "cancelled" } }),
+    kcpModel({
+      order: { payment_status: "refunded", paid_at: paidAt, kcp_tno: tno },
+    }),
+  ]) {
+    assert.deepEqual(await db.confirmKcp(approval), {
+      ok: false,
+      reason: "failed",
+    });
+    assert.deepEqual(db.calls, ["save", "read"]);
+    assert.equal(db.saved(), 0);
+  }
 });
