@@ -77,7 +77,9 @@ function readSavedBirth(
 }
 
 /**
- * 로그인한 회원 본인의 가장 최근 대화방 생년월일만 읽는다.
+ * 로그인한 회원 본인의 사주 입력값을 읽는다.
+ * 저장 스위치가 켜져 있고 저장한 값이 있으면 그 값을 먼저 쓴다.
+ * 없거나 스위치가 꺼져 있으면 가장 최근 대화방 값을 읽는다.
  * 세션 user_id가 없으면 조회하지 않고, 비회원 방과 다른 회원 방은 조건에 넣지 않는다.
  */
 export async function loadLatestMemberBirth(): Promise<SavedBirth | null> {
@@ -90,6 +92,13 @@ export async function loadLatestMemberBirth(): Promise<SavedBirth | null> {
     if (error || !user || user.is_anonymous) return null;
     const userId = readUuid(user.id);
     if (!userId) return null;
+
+    if (process.env.MEMBER_SAJU_PROFILE_ENABLED === "1") {
+      const { readOwnMemberSajuProfile } =
+        await import("./member-saju-profile");
+      const saved = await readOwnMemberSajuProfile(supabase, userId);
+      if (saved) return saved;
+    }
 
     const db = createAdminClient();
     const { data, error: readError } = await db
