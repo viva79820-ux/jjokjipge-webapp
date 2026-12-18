@@ -2,7 +2,7 @@
 
 이 글은 계약 인도물 중 외부 구성요소·라이선스 목록의 초안이다. 패키지 표는 `package.json`의 `dependencies`와 `devDependencies` 전체다. 버전은 `package-lock.json`의 `packages["node_modules/<이름>"].version`이다. 라이선스는 그 패키지 설치본 `package.json`의 `license` 칸이다. 확인 일자는 2026-12-04이고, 기준 잠금 파일은 `main` `3db5df70e672fc408fde62e2e3e13c30466ae24d`에 포함된 잠금 파일이다.
 
-"AI 사주" 열은 이 기능의 화면·`lib/ai`·`lib/ai-saju`·`lib/saju`·`lib/payments`·관리자 사주 화면이 그 패키지를 불러 쓰거나, 그 화면의 글꼴·빌드에 쓰면 `사용`이다. 포트원의 계정 주체는 2026-12-04 콘솔 기준이다. OpenAI는 2026-12-07 콘솔에서 표시명과 프로젝트만 보았고, 회사 계정 소유권은 확인하지 않았다. 다른 서비스의 계정 주인은 코드에 없으므로 `[확인 필요]`다. 키와 비밀값은 적지 않는다.
+"AI 사주" 열은 이 기능의 화면·`lib/ai`·`lib/ai-saju`·`lib/saju`·`lib/payments`·관리자 사주 화면이 그 패키지를 불러 쓰거나, 그 화면의 글꼴·빌드에 쓰면 `사용`이다. 새 카드 결제는 NHN KCP 직접 연동이다. 아래 포트원 패키지는 코드 정리 때까지 잠금 파일에 남아 있고, 새 결제에는 쓰지 않는다. OpenAI는 2026-12-07 콘솔에서 표시명과 프로젝트만 보았고, 회사 계정 소유권은 확인하지 않았다. 다른 서비스의 계정 주인은 코드에 없으므로 `[확인 필요]`다. 키와 비밀값은 적지 않는다.
 
 ## 1. npm 패키지
 
@@ -12,8 +12,8 @@
 | ------------------------------- | -------- | ------------------- | ----------------------------------------------------------------------------------------------- | ---------- |
 | `@aws-sdk/client-s3`            | 3.1181.0 | Apache-2.0          | 강의 영상 버킷. `lib/lectures/video/railway.ts`                                                 | 사용 안 함 |
 | `@aws-sdk/s3-request-presigner` | 3.1181.0 | Apache-2.0          | 강의 영상 서명 주소. 같은 파일                                                                  | 사용 안 함 |
-| `@portone/browser-sdk`          | 0.2.1    | (MIT OR Apache-2.0) | 결과지 결제창. `lib/payments/portone-client.ts`가 `@portone/browser-sdk/v2`를 불러 씀           | 사용       |
-| `@portone/server-sdk`           | 0.20.4   | (Apache-2.0 OR MIT) | 웹훅 서명 검증. `lib/payments/portone-webhook.ts`가 `Webhook`을 불러 씀                         | 사용       |
+| `@portone/browser-sdk`          | 0.2.1    | (MIT OR Apache-2.0) | 옛 결제창 SDK. 새 결제는 KCP이며 이 패키지를 쓰지 않음. 코드 정리 때 제거                               | 정리 예정  |
+| `@portone/server-sdk`           | 0.20.4   | (Apache-2.0 OR MIT) | 옛 웹훅 서명 SDK. 새 결제에는 웹훅이 없음. 코드 정리 때 제거                                              | 정리 예정  |
 | `@supabase/ssr`                 | 0.12.7   | MIT                 | 로그인 세션 서버 클라이언트. 주문·결과지·관리자 사주가 `lib/supabase/server.ts`를 경유          | 사용       |
 | `@supabase/supabase-js`         | 2.118.0  | MIT                 | service role 클라이언트 `lib/supabase/admin.ts`. 주문·결과지·사용량·재조회                      | 사용       |
 | `embla-carousel-react`          | 8.6.0    | MIT                 | 홈 배너 `components/home/banner.tsx`, 관리자 드래그 행 `components/ui/drag-row.tsx`             | 사용 안 함 |
@@ -48,13 +48,13 @@
 
 ## 3. 외부 서비스
 
-코드가 부르는 서비스만 적는다. 포트원만 2026-12-04에 계정 주체를 적었다. OpenAI는 2026-12-07 콘솔에서 본 표시명과 프로젝트를 적고, 회사 계정 소유권은 확인하지 않았다. 다른 서비스의 계정 주인은 확인하지 않았다.
+코드가 부르는 서비스만 적는다. 새 카드 결제는 NHN KCP다. OpenAI는 2026-12-07 콘솔에서 본 표시명과 프로젝트를 적고, 회사 계정 소유권은 확인하지 않았다. 다른 서비스의 계정 주인은 확인하지 않았다.
 
 | 서비스            | 쓰는 곳                                                                                                                                                                                                                     | 계정 주인                                                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Supabase          | 인증, Postgres, 상품·주문·결과지·사용량. `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`                                                                                                        | `[확인 필요]`                                                                                                               |
 | Vercel            | 호스팅. `main`이 운영 배포. 함수 지역 `vercel.json`의 `icn1`. 운영 주소는 https://angelsaju.com                                                                                                                             | `[확인 필요]`                                                                                                               |
-| 포트원            | 결과지 테스트 결제. 브라우저는 `@portone/browser-sdk`, 서버 단건 조회는 `https://api.portone.io` (`lib/payments/portone.ts`). 웹훅은 `POST /api/portone/webhook` (`lib/payments/portone-webhook.ts`, `@portone/server-sdk`) | 2026-12-04 현재 회사(엠지미디어) 계정. 인도 때 고객(쪽집게천사) 계정으로 이전. 테스트 채널은 [포트원 결제 확인](portone.md) |
+| NHN KCP           | 새 카드 결제. 서버 `lib/payments/kcp.ts`. 거래등록 `startSajuKcpCheckout`, `startSajuChatKcpCheckout`. 복귀 `POST /api/kcp/return`. 테스트 서버 `stg-spl.kcp.co.kr`, 테스트 사이트코드 `T0000`. 웹훅 없음. 환경 변수 `KCP_ENV`, `KCP_SITE_CD`, `KCP_CERT_INFO`, `KCP_PRIVATE_KEY`, `KCP_PRIVATE_KEY_PASSWORD`. 값은 적지 않음 | 계약 후 받은 사이트코드·인증서로 운영 전환. 계정 주인은 `[확인 필요]` |
 | Google Gemini API | 개발용 JSON 호출. `https://generativelanguage.googleapis.com` (`lib/ai/gemini.ts`). 운영 결과지에는 쓰지 않음. 2026-12-03 확인은 [배포·운영](operations.md) 5장                                                             | `[확인 필요]`                                                                                                               |
 | OpenAI API        | JSON 호출. `https://api.openai.com/v1/responses` (`lib/ai/openai.ts`)는 `store: false`를 보낸다. 뜻은 아래 OpenAI 응답 저장. 2026-12-04 운영·미리보기는 `mock`이고, 공개할 때 OpenAI를 쓴다. [배포·운영](operations.md) 5장 | 2026-12-07 콘솔에서 표시명 Personal인 조직에 프로젝트 `angelsaju`가 보였다. 회사 계정 소유권과 운영 배포가 그 프로젝트에 연결되는지는 확인하지 않았다. 인도 때 고객(쪽집게천사) 계정에서 키를 새로 만들어 교체 |
 | Resend            | 예약 확정·문의 답변 메일. `https://api.resend.com/emails` (`lib/email/send-resend.ts`). AI 사주 결과지 메일은 이 코드에 없다                                                                                                | `[확인 필요]`                                                                                                               |
@@ -89,4 +89,4 @@ AI 사주 캐릭터 이미지. `components/ai-saju/shell/characters.ts`의 `char
 
 캐릭터는 마고할머니, 선녀보살, 토닥토닥천사다. 화면에는 AI 표시를 붙인다.
 
-근거: `package.json`, `package-lock.json`, `lib/payments/portone-client.ts`, `lib/payments/portone.ts`, `lib/payments/portone-webhook.ts`, `app/api/portone/webhook/route.ts`, `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`, `lib/lectures/video/railway.ts`, `lib/email/send-resend.ts`, `lib/ai/gemini.ts`, `lib/ai/openai.ts`, `lib/saju/calculate.ts`, `lib/saju/solar-terms.ts`, `components/home/banner.tsx`, `components/ui/drag-row.tsx`, `app/layout.tsx`, `app/fonts/Pretendard-LICENSE.txt`, `app/fonts/PretendardVariable.woff2`, `components/ai-saju/shell/characters.ts`, `public/images/ai-saju/mago-square.webp`, `public/images/ai-saju/mago-tall.webp`, `public/images/ai-saju/seonnyeo-square.webp`, `public/images/ai-saju/seonnyeo-tall.webp`, `public/images/ai-saju/todak-square.webp`, `public/images/ai-saju/todak-tall.webp`, `vercel.json`
+근거: `package.json`, `package-lock.json`, `lib/payments/kcp.ts`, `app/api/kcp/return/route.ts`, `lib/payments/portone-client.ts`, `lib/payments/portone.ts`, `lib/payments/portone-webhook.ts`, `app/api/portone/webhook/route.ts`, `lib/supabase/admin.ts`, `lib/supabase/server.ts`, `lib/supabase/public.ts`, `lib/lectures/video/railway.ts`, `lib/email/send-resend.ts`, `lib/ai/gemini.ts`, `lib/ai/openai.ts`, `lib/saju/calculate.ts`, `lib/saju/solar-terms.ts`, `components/home/banner.tsx`, `components/ui/drag-row.tsx`, `app/layout.tsx`, `app/fonts/Pretendard-LICENSE.txt`, `app/fonts/PretendardVariable.woff2`, `components/ai-saju/shell/characters.ts`, `public/images/ai-saju/mago-square.webp`, `public/images/ai-saju/mago-tall.webp`, `public/images/ai-saju/seonnyeo-square.webp`, `public/images/ai-saju/seonnyeo-tall.webp`, `public/images/ai-saju/todak-square.webp`, `public/images/ai-saju/todak-tall.webp`, `vercel.json`

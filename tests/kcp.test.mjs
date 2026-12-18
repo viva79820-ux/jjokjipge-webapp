@@ -285,14 +285,33 @@ test("전체 취소는 STSC에 서명하고 응답에 없는 취소 금액을 �
 
 test("부분 취소는 STPC에 서명하고 요청 잔액과 응답 잔액을 구분한다", async () => {
   const reason = "테스트 부분 취소";
-  respond({ res_cd: "0000", tno, mod_mny: "3000", rem_mny: "7000" });
+  respond({
+    res_cd: "0000",
+    res_msg: "정상처리",
+    tno,
+    mod_mny: "3000",
+    rem_mny: "7000",
+    mod_pcan_seq_no: "24071031943029",
+    canc_time: "20261218093100",
+    card_mod_mny: 3000,
+    coupon_mod_mny: "0",
+  });
   assert.deepEqual(
     await cancelKcpPayment({
       tno,
       reason,
       partial: { amount: 3000, remainingAmount: 10_000 },
     }),
-    { ok: true, canceledAmount: 3000, remainingAmount: 7000 },
+    {
+      ok: true,
+      canceledAmount: 3000,
+      remainingAmount: 7000,
+      tno,
+      cancelSeq: "24071031943029",
+      canceledAt: "20261218093100",
+      cardCanceledAmount: 3000,
+      couponCanceledAmount: 0,
+    },
   );
   const { kcp_sign_data: signature, ...body } =
     sentRequest("/gw/mod/v1/cancel");
@@ -306,6 +325,23 @@ test("부분 취소는 STPC에 서명하고 요청 잔액과 응답 잔액을 �
     rem_mny: "10000",
   });
   assertSignature(`T0000^${tno}^STPC`, signature);
+});
+
+test("부분 취소 성공 응답에 없거나 형식이 맞지 않는 영수증 값은 추정하지 않는다", async () => {
+  respond({
+    res_cd: "0000",
+    mod_pcan_seq_no: 24071031943029,
+    canc_time: "2026-12-18T09:31:00Z",
+    card_mod_mny: "-1000",
+  });
+  assert.deepEqual(
+    await cancelKcpPayment({
+      tno,
+      reason: "테스트 부분 취소",
+      partial: { amount: 3000, remainingAmount: 10_000 },
+    }),
+    { ok: true, canceledAmount: null },
+  );
 });
 
 test("잘못된 부분 취소를 전체 취소로 바꾸거나 요청하지 않는다", async () => {
