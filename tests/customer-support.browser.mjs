@@ -13,6 +13,10 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  lookupAttemptFixture,
+  lookupFixtureSecret,
+} from "./member-auth-mock.mjs";
 import { previewBypassValue } from "./notices-browser-tools.mjs";
 
 const chromePath = [
@@ -27,6 +31,8 @@ const chromePath = [
 if (!chromePath)
   throw new Error("Set SUPPORT_CHROME to an installed Chromium executable.");
 const profile = mkdtempSync(join(tmpdir(), "support-browser-"));
+const serviceKey = "fixture-server-key";
+const handleLookupAttempts = lookupAttemptFixture(serviceKey);
 const id = "11111111-1111-4111-8111-111111111111";
 const product = { id, name: "테스트 상담", minutes: 30, price: 1000 };
 const row = {
@@ -58,6 +64,8 @@ const fixture = createServer((req, res) => {
 async function handleFixture(req, res) {
   const url = new URL(req.url, "http://fixture.invalid");
   const table = url.pathname.split("/").at(-1);
+  if (table === "saju_lookup_attempts")
+    return handleLookupAttempts(req, res, url);
   calls.push({ method: req.method, table, params: url.searchParams });
   if (table === "faqs") {
     assert.equal(url.searchParams.get("is_active"), "eq.true");
@@ -183,7 +191,8 @@ const app = spawn(
       ...process.env,
       NEXT_PUBLIC_SUPABASE_URL: fakeUrl,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public-key",
-      SUPABASE_SECRET_KEY: "fixture-server-key",
+      SUPABASE_SECRET_KEY: serviceKey,
+      SAJU_ACCESS_SECRET: lookupFixtureSecret,
       NEXT_TELEMETRY_DISABLED: "1",
       CI: "1",
     },

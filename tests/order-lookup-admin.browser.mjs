@@ -5,12 +5,18 @@ import { createServer } from "node:http";
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  lookupAttemptFixture,
+  lookupFixtureSecret,
+} from "./member-auth-mock.mjs";
 import { browser, delay, stop, until } from "./notices-browser-tools.mjs";
 
 const adminId = "10000000-0000-4000-8000-000000000001";
 const orderId = "20000000-0000-4000-8000-000000000001";
 const orderNo = "O-20261125-0001";
 const customerEmail = "buyer@example.invalid";
+const serviceKey = "fixture-secret";
+const handleLookupAttempts = lookupAttemptFixture(serviceKey);
 const user = {
   id: adminId,
   aud: "authenticated",
@@ -120,6 +126,8 @@ async function handle(req, res) {
     return send(res, 200, user);
   }
   const table = url.pathname.split("/").at(-1);
+  if (table === "saju_lookup_attempts")
+    return handleLookupAttempts(req, res, url);
   const role = roleOf(req);
   if (table === "profiles") {
     return send(
@@ -188,7 +196,8 @@ const env = {
   NEXT_TELEMETRY_DISABLED: "1",
   NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${fixturePort}`,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
-  SUPABASE_SECRET_KEY: "fixture-secret",
+  SUPABASE_SECRET_KEY: serviceKey,
+  SAJU_ACCESS_SECRET: lookupFixtureSecret,
   NOTICES_MOCK_TRACE: process.env.ORDER_BROWSER_TRACE ? "1" : "",
 };
 let app;

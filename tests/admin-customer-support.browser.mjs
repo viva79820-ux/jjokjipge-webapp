@@ -8,6 +8,13 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createHmac } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  lookupAttemptFixture,
+  lookupFixtureSecret,
+} from "./member-auth-mock.mjs";
+
+const serviceKey = "fixture-secret";
+const handleLookupAttempts = lookupAttemptFixture(serviceKey);
 const id = "11111111-1111-4111-8111-111111111111";
 let seq = 1,
   admin = true,
@@ -69,6 +76,8 @@ async function handle(req, res) {
     return;
   }
   const table = u.pathname.split("/").at(-1);
+  if (table === "saju_lookup_attempts")
+    return handleLookupAttempts(req, res, u);
   if (table === "profiles") {
     res.end(JSON.stringify({ role: admin ? "admin" : "user" }));
     return;
@@ -138,7 +147,8 @@ const fixtureEnv = {
   RESEND_API_KEY: "",
   NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${fixture.address().port}`,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
-  SUPABASE_SECRET_KEY: "fixture-secret",
+  SUPABASE_SECRET_KEY: serviceKey,
+  SAJU_ACCESS_SECRET: lookupFixtureSecret,
 };
 const built = await runNextBuild(fixtureEnv);
 assert.equal(built.status, 0, built.stdout + built.stderr);

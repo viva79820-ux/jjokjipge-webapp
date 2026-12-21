@@ -209,6 +209,9 @@ test("로그인한 문의 접수는 세션 계정에 연결하고 조회 방식�
   const filters = [];
   const { createInquiry, lookupInquiry } = load("../lib/inquiries/actions.ts", {
     "server-only": {},
+    "@/lib/lookup-limit": {
+      readWithLookupLimit: (_kind, _number, read) => read(),
+    },
     "@/lib/supabase/admin": {
       createAdminClient() {
         return {

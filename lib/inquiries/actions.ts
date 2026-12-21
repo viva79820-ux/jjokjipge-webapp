@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { lookupLimitedMessage, readWithLookupLimit } from "@/lib/lookup-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import {
@@ -81,14 +82,18 @@ export async function lookupInquiry(
   if (Object.keys(errors).length)
     return { errors, message: "입력한 내용을 확인해 주세요." };
   try {
-    const { data, error } = await createAdminClient()
-      .from("inquiries")
-      .select(
-        "inquiry_no,category,created_at,status,reservation_no,content,answer,answered_at",
-      )
-      .eq("inquiry_no", values.inquiryNo)
-      .eq("customer_email", values.email)
-      .maybeSingle();
+    const lookup = await readWithLookupLimit("inquiry", values.inquiryNo, () =>
+      createAdminClient()
+        .from("inquiries")
+        .select(
+          "inquiry_no,category,created_at,status,reservation_no,content,answer,answered_at",
+        )
+        .eq("inquiry_no", values.inquiryNo)
+        .eq("customer_email", values.email)
+        .maybeSingle(),
+    );
+    if ("limited" in lookup) return { message: lookupLimitedMessage };
+    const { data, error } = lookup;
     if (error) return { message: lookupFailure };
     if (!data) return { message: lookupMismatch };
     return {
