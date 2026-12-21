@@ -92,7 +92,7 @@ test("상담사 또는 상품 대상을 구분하고 한국 날짜를 표시한�
     id,
     counselor_id: id,
     product_id: null,
-    author_name: "작성자",
+    author_name_masked: "작*자",
     rating: 5,
     body: "본문",
     is_published: true,
@@ -175,6 +175,20 @@ function actionHarness({ admin = true, data = { id }, error = null } = {}) {
     },
     "@/lib/admin/auth": {
       requireAdmin: async () => (admin ? { userId: id } : null),
+    },
+    "@/lib/supabase/admin": {
+      createAdminClient: () => ({
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { publish_consent: true },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }),
     },
     "@/lib/supabase/server": {
       createClient: async () => {
@@ -277,6 +291,7 @@ test("공개 목록은 공개 후기만 최신순으로 DB에서 나눈다", asy
   const data = load("../lib/reviews/data.ts", {
     "server-only": {},
     "@/lib/admin/auth": { requireAdmin: async () => ({}) },
+    "@/lib/supabase/admin": {},
     "@/lib/supabase/public": { createPublicClient: () => publicClient },
     "@/lib/supabase/server": { createClient: async () => publicClient },
     "./rules": rules,
@@ -307,7 +322,7 @@ function reviewRow(partial) {
     id,
     counselor_id: id,
     product_id: null,
-    author_name: "홍길동",
+    author_name_masked: "홍*동",
     rating: 5,
     body: "공개 후기",
     is_published: true,
@@ -355,6 +370,7 @@ function filteringReviews(rows, { count = undefined } = {}) {
   const data = load("../lib/reviews/data.ts", {
     "server-only": {},
     "@/lib/admin/auth": { requireAdmin: async () => ({}) },
+    "@/lib/supabase/admin": {},
     "@/lib/supabase/public": {
       createPublicClient: () => {
         created += 1;
@@ -426,7 +442,7 @@ test("상담사 후기는 그 상담사의 공개 글만 최신순으로 가져�
       created_at: "2026-11-24T00:00:00.000Z",
     }),
   ];
-  const listed = await filteringReviews(rows).reviewList(1, "", false, id);
+  const listed = await filteringReviews(rows).reviewList(1, id);
   assert.deepEqual(
     listed.data.map((row) => row.id),
     ["fifth", "fourth", "third", "second", "first"],
@@ -451,7 +467,7 @@ test("상담사 후기는 그 상담사의 공개 글만 최신순으로 가져�
 
   const two = await filteringReviews(
     rows.filter((row) => row.id === "first" || row.id === "second"),
-  ).reviewList(1, "", false, id);
+  ).reviewList(1, id);
   const twoPreview = rules.counselorReviewPreview(two.data, two.count);
   assert.deepEqual(
     twoPreview.reviews.map((row) => row.id),
@@ -459,7 +475,7 @@ test("상담사 후기는 그 상담사의 공개 글만 최신순으로 가져�
   );
   assert.equal(twoPreview.hasMore, false);
 
-  const other = await filteringReviews(rows).reviewList(1, "", false, otherId);
+  const other = await filteringReviews(rows).reviewList(1, otherId);
   assert.deepEqual(
     other.data.map((row) => row.id),
     ["other"],
@@ -471,7 +487,7 @@ test("상담사 후기는 그 상담사의 공개 글만 최신순으로 가져�
 
   const none = await filteringReviews(
     rows.filter((row) => row.counselor_id !== id || row.is_published === false),
-  ).reviewList(1, "", false, id);
+  ).reviewList(1, id);
   assert.deepEqual(none.data, []);
   assert.equal(none.count, 0);
   assert.deepEqual(rules.counselorReviewPreview(none.data, none.count), {
@@ -481,14 +497,14 @@ test("상담사 후기는 그 상담사의 공개 글만 최신순으로 가져�
 
   const invalid = filteringReviews(rows);
   await assert.rejects(
-    () => invalid.reviewList(1, "", false, "not-a-uuid"),
+    () => invalid.reviewList(1, "not-a-uuid"),
     /후기 목록 조건이 올바르지 않습니다/,
   );
   assert.equal(invalid.created, 0);
 
   const missingCount = await filteringReviews([reviewRow({ id: "only" })], {
     count: null,
-  }).reviewList(1, "", false, id);
+  }).reviewList(1, id);
   assert.equal(missingCount.data.length, 1);
   assert.equal(missingCount.count, 1);
 });
@@ -560,7 +576,7 @@ test("상담사 상세는 후기 카드와 없음 안내를 쓰고 준비 중 �
   assert.match(list, /Promise\.all\(\[/);
   assert.match(
     list,
-    /reviewList\(filters\.page, "", false, filters\.counselor\)/,
+    /reviewList\(filters\.page, filters\.counselor\)/,
   );
   assert.match(list, /getMember\(\)/);
   assert.equal(list.includes("await reviewList"), false);

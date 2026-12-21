@@ -2,19 +2,31 @@ export type ReviewTarget = {
   name: string;
 } | null;
 
-export type ReviewListItem = {
+type ReviewContent = {
   id: string;
   counselor_id: string | null;
   product_id: string | null;
-  author_name: string;
   rating: number;
   body: string;
-  is_published: boolean;
   created_at: string;
-  updated_at: string;
+};
+
+type ReviewTargets = {
   counselor: ReviewTarget;
   product: ReviewTarget;
 };
+
+export type ReviewListItem = ReviewContent &
+  ReviewTargets & { author_name_masked: string };
+
+export type AdminReviewRow = ReviewContent & {
+  author_name: string;
+  is_published: boolean;
+  publish_consent: boolean;
+  updated_at: string;
+};
+
+export type AdminReviewListItem = AdminReviewRow & ReviewTargets;
 
 export type ReviewQuery = Record<string, string | string[] | undefined>;
 
@@ -28,8 +40,13 @@ export function counselorReviewPreview<T>(items: readonly T[], total: number) {
   };
 }
 
+const reviewContentColumns =
+  "id,counselor_id,product_id,rating,body,created_at";
 export const reviewColumns =
-  "id,counselor_id,product_id,author_name,rating,body,is_published,created_at,updated_at,counselor:counselors(name),product:products(name)";
+  `${reviewContentColumns},author_name_masked,counselor:counselors(name),product:products(name)` as const;
+export const adminReviewColumns =
+  `${reviewContentColumns},author_name,is_published,publish_consent,updated_at` as const;
+export const reviewConsentRequired = "손님이 공개에 동의하지 않은 후기입니다.";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -77,7 +94,7 @@ export function reviewListUrl(
   return `${admin ? "/admin" : ""}/reviews${query ? `?${query}` : ""}`;
 }
 
-export function reviewTarget(review: ReviewListItem) {
+export function reviewTarget(review: ReviewContent & ReviewTargets) {
   if (review.counselor_id)
     return {
       kind: "상담",
@@ -89,6 +106,7 @@ export function reviewTarget(review: ReviewListItem) {
   };
 }
 
+// 1단계 마이그레이션의 마스킹 결과와 비교하는 기준. 화면은 DB의 값을 그대로 쓴다.
 export function maskReviewAuthor(name: string) {
   const characters = [...name.trim()];
   if (characters.length <= 1) return characters[0] ? `${characters[0]}*` : "*";

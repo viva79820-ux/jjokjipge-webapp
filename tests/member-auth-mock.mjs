@@ -492,6 +492,18 @@ export function startAuthMock() {
         writes += 1;
         return fail(res, 405, "no_write");
       }
+      const filter = url.searchParams.get("id");
+      if (req.method === "GET" && filter?.startsWith("in.")) {
+        if (apiKey !== publicKey) return fail(res, 401, "no_authorization");
+        if (!userFromRequest(req)) return fail(res, 401, "session_not_found");
+        if (url.searchParams.get("select") !== "id,author_name_masked")
+          return fail(res, 403, "invalid_review_projection");
+        const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+        return json(
+          res,
+          filter === `in.(${id})` ? [{ id, author_name_masked: "모*명" }] : [],
+        );
+      }
       res.setHeader("content-range", "*/0");
       return json(res, []);
     }

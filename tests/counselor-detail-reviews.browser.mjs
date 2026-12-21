@@ -39,7 +39,7 @@ function review(id, body, createdAt, options = {}) {
     id,
     counselor_id: options.counselorId ?? counselorId,
     product_id: null,
-    author_name: "홍길동",
+    author_name_masked: "홍*동",
     rating: 5,
     body,
     is_published: options.published ?? true,

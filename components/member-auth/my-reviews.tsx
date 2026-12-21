@@ -2,7 +2,7 @@ import { DeleteReviewButton } from "@/components/member-auth/delete-review-butto
 import { ReviewStars } from "@/components/reviews/card";
 import { Button } from "@/components/ui/button";
 import { counselorHeading } from "@/lib/counselors/rules";
-import type { MyReview } from "@/lib/reviews/member-data";
+import type { MyReviewWithAuthor } from "@/lib/reviews/member-data";
 import {
   noWritableReviewMessage,
   reviewWritePath,
@@ -15,7 +15,7 @@ export function MyReviews({
   unavailable = false,
   writableCount = 0,
 }: {
-  reviews: MyReview[];
+  reviews: MyReviewWithAuthor[];
   unavailable?: boolean;
   writableCount?: number;
 }) {
@@ -62,6 +62,12 @@ export function MyReviews({
                   </h3>
                   <ReviewStars rating={review.rating} />
                   <dl className="space-y-2 text-body">
+                    <div>
+                      <dt className="text-caption text-muted">작성자</dt>
+                      <dd className="mt-1 wrap-anywhere">
+                        {review.author_name_masked}
+                      </dd>
+                    </div>
                     <div>
                       <dt className="text-caption text-muted">작성일</dt>
                       <dd className="mt-1">

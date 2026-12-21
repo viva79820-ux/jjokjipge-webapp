@@ -16,6 +16,8 @@ const rows = [
     counselor_id: counselorId,
     product_id: null,
     author_name: "홍길동",
+    author_name_masked: "홍*동",
+    publish_consent: true,
     rating: 5,
     body: "공개 상담 후기입니다. 모바일에서도 자연스럽게 줄이 바뀌는 긴 문장을 확인합니다.".repeat(
       3,
@@ -31,6 +33,8 @@ const rows = [
     counselor_id: null,
     product_id: productId,
     author_name: "김천사",
+    author_name_masked: "김*사",
+    publish_consent: true,
     rating: 3,
     body: "관리자만 먼저 볼 수 있는 숨김 상품 후기입니다.",
     is_published: false,
@@ -89,6 +93,16 @@ async function handle(request, response) {
     response.end(JSON.stringify({ role: "admin" }));
     return;
   }
+  if (["counselors", "products"].includes(table) && url.searchParams.has("id")) {
+    assert.equal(request.headers.authorization, `Bearer ${token}`);
+    assert.equal(url.searchParams.get("select"), "id,name");
+    const targets =
+      table === "counselors"
+        ? [{ id: counselorId, name: "상담사 A" }]
+        : [{ id: productId, name: "테스트 타로 상품" }];
+    response.end(JSON.stringify(targets));
+    return;
+  }
   if (table !== "reviews") {
     const object = request.headers.accept?.includes("object+json");
     response.setHeader("Content-Range", "*/0");
@@ -134,6 +148,10 @@ async function handle(request, response) {
     `0-${Math.max(selected.length - 1, 0)}/${count}`,
   );
   const columns = url.searchParams.get("select")?.split(",");
+  const rawColumns = columns?.some((column) =>
+    ["author_name", "publish_consent"].includes(column),
+  );
+  if (rawColumns) assert.equal(request.headers.apikey, "fixture-server");
   let result =
     request.method === "PATCH"
       ? selected.map(({ id }) => ({ id }))
@@ -163,6 +181,7 @@ const env = {
   NEXT_TELEMETRY_DISABLED: "1",
   NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${fixture.address().port}`,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public",
+  SUPABASE_SECRET_KEY: "fixture-server",
 };
 let app;
 let page;

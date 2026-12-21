@@ -22,6 +22,8 @@ export type MyReview = {
   updated_at: string;
 };
 
+export type MyReviewWithAuthor = MyReview & { author_name_masked: string };
+
 export type EligibleReservation = ReviewEligibilityInput & {
   product_name: string;
   counselor_name: string | null;
@@ -57,12 +59,43 @@ function isMyReview(value: unknown): value is MyReview {
   );
 }
 
-export async function listMyReviews() {
-  const supabase = await createClient();
+async function readMyReviews(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+) {
   const { data, error } = await supabase.rpc("list_my_reviews");
   if (error || !Array.isArray(data) || !data.every(isMyReview))
     throw new Error("내 후기를 불러오지 못했습니다.");
   return data;
+}
+
+export async function listMyReviews() {
+  return readMyReviews(await createClient());
+}
+
+export async function listMyReviewsWithAuthors(): Promise<
+  MyReviewWithAuthor[]
+> {
+  const supabase = await createClient();
+  const reviews = await readMyReviews(supabase);
+  const names = new Map<string, string>();
+  const batchSize = 100;
+  for (let offset = 0; offset < reviews.length; offset += batchSize) {
+    const ids = reviews.slice(offset, offset + batchSize).map(({ id }) => id);
+    const { data, error } = await supabase
+      .from("reviews")
+      .select("id,author_name_masked")
+      .in("id", ids);
+    if (error || !data) throw new Error("내 후기를 불러오지 못했습니다.");
+    for (const { id, author_name_masked } of data)
+      names.set(id, author_name_masked);
+  }
+  return reviews.flatMap((review) => {
+    const author_name_masked = names.get(review.id);
+    // 두 조회 사이에 삭제된 후기는 표시하지 않는다.
+    return author_name_masked === undefined
+      ? []
+      : [{ ...review, author_name_masked }];
+  });
 }
 
 export async function getReviewReservation(

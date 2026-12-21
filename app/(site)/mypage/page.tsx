@@ -23,7 +23,7 @@ import { isTeacher } from "@/lib/lectures/data";
 import { getMemberInquiries } from "@/lib/member-auth/inquiries";
 import { getMemberOrders } from "@/lib/member-auth/orders";
 import { getMemberReservations } from "@/lib/member-auth/reservations";
-import { listMyReviews } from "@/lib/reviews/member-data";
+import { listMyReviewsWithAuthors } from "@/lib/reviews/member-data";
 import { canWriteReview } from "@/lib/reviews/member-rules";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
@@ -59,7 +59,7 @@ async function MemberPage({
       getAdmin(),
       getMemberOrders(member.id),
       getMemberReservations(member.id),
-      listMyReviews().then(
+      listMyReviewsWithAuthors().then(
         (rows) => ({ rows, unavailable: false }),
         () => ({ rows: [], unavailable: true }),
       ),

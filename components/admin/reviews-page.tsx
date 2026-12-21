@@ -6,15 +6,32 @@ import { ReviewCard, ReviewStars } from "@/components/reviews/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { requireAdmin } from "@/lib/admin/auth";
-import { reviewList } from "@/lib/reviews/data";
+import { adminReviewList } from "@/lib/reviews/data";
 import {
   formatReviewDate,
   pageSize,
   parseReviewQuery,
+  reviewConsentRequired,
   reviewListUrl,
   reviewTarget,
+  type AdminReviewListItem,
   type ReviewQuery,
 } from "@/lib/reviews/rules";
+
+function AdminReviewVisibility({ review }: { review: AdminReviewListItem }) {
+  if (!review.is_published && review.publish_consent !== true)
+    return (
+      <span className="text-caption text-muted">{reviewConsentRequired}</span>
+    );
+
+  return (
+    <ReviewVisibility
+      id={review.id}
+      version={review.updated_at}
+      isPublished={review.is_published}
+    />
+  );
+}
 
 export async function AdminReviewsPage({
   searchParams,
@@ -34,7 +51,7 @@ export async function AdminReviewsPage({
       </div>
     );
 
-  const result = await reviewList(filters.page, filters.status, true);
+  const result = await adminReviewList(filters.page, filters.status);
   if (!result) return <AdminAccessDenied />;
   const pages = Math.max(1, Math.ceil(result.count / pageSize));
   if (filters.page > pages)
@@ -141,11 +158,7 @@ export async function AdminReviewsPage({
                         </Badge>
                       </td>
                       <td className="relative z-10 px-5 py-3.5 align-middle">
-                        <ReviewVisibility
-                          id={review.id}
-                          version={review.updated_at}
-                          isPublished={review.is_published}
-                        />
+                        <AdminReviewVisibility review={review} />
                       </td>
                     </tr>
                   );
@@ -154,20 +167,14 @@ export async function AdminReviewsPage({
             </table>
           </div>
           <div className="space-y-3 desk:hidden">
-          {result.data.map((review) => (
-            <ReviewCard
-              key={review.id}
-              review={review}
-              admin
-              controls={
-                <ReviewVisibility
-                  id={review.id}
-                  version={review.updated_at}
-                  isPublished={review.is_published}
-                />
-              }
-            />
-          ))}
+            {result.data.map((review) => (
+              <ReviewCard
+                key={review.id}
+                review={review}
+                admin
+                controls={<AdminReviewVisibility review={review} />}
+              />
+            ))}
           </div>
         </>
       ) : (
