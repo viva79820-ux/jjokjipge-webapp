@@ -2,8 +2,8 @@ import { Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   formatReviewDate,
-  maskReviewAuthor,
   reviewTarget,
+  type AdminReviewListItem,
   type ReviewListItem,
 } from "@/lib/reviews/rules";
 
@@ -25,16 +25,16 @@ export function ReviewStars({ rating }: { rating: number }) {
   );
 }
 
-export function ReviewCard({
-  review,
-  admin = false,
-  controls,
-}: {
-  review: ReviewListItem;
-  admin?: boolean;
-  controls?: React.ReactNode;
-}) {
+type ReviewCardProps =
+  | { review: ReviewListItem; admin?: false }
+  | { review: AdminReviewListItem; admin: true; controls: React.ReactNode };
+
+export function ReviewCard(props: ReviewCardProps) {
+  const { review } = props;
   const target = reviewTarget(review);
+  const author = props.admin
+    ? props.review.author_name
+    : props.review.author_name_masked;
   return (
     <article
       data-review-card={review.id}
@@ -50,16 +50,14 @@ export function ReviewCard({
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
             <ReviewStars rating={review.rating} />
-            <span className="text-caption text-muted">
-              {admin
-                ? review.author_name
-                : maskReviewAuthor(review.author_name)}
+            <span className="text-caption wrap-anywhere text-muted">
+              {author}
             </span>
           </div>
         </div>
-        {admin ? (
-          <Badge tone={review.is_published ? "brand" : "soft"}>
-            {review.is_published ? "공개" : "숨김"}
+        {props.admin ? (
+          <Badge tone={props.review.is_published ? "brand" : "soft"}>
+            {props.review.is_published ? "공개" : "숨김"}
           </Badge>
         ) : null}
       </header>
@@ -70,7 +68,7 @@ export function ReviewCard({
         <time dateTime={review.created_at} className="text-caption text-muted">
           {formatReviewDate(review.created_at)}
         </time>
-        {controls}
+        {props.admin ? props.controls : null}
       </div>
     </article>
   );

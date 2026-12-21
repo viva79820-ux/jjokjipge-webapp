@@ -35,10 +35,9 @@ export async function PublicReviewPage({
     );
 
   const [result, member] = await Promise.all([
-    reviewList(filters.page, "", false, filters.counselor),
+    reviewList(filters.page, filters.counselor),
     getMember(),
   ]);
-  if (!result) throw Error("후기 목록을 불러오지 못했습니다.");
   const pages = Math.max(1, Math.ceil(result.count / pageSize));
   if (filters.page > pages)
     redirect(reviewListUrl(false, pages, "", filters.counselor));

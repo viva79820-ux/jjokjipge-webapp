@@ -121,6 +121,11 @@ const fixture = createServer((request, response) => {
     response.end(JSON.stringify(myReviews));
     return;
   }
+  if (table === "reviews" && url.searchParams.get("id") === `in.(${reviewId})`) {
+    assert.equal(url.searchParams.get("select"), "id,author_name_masked");
+    response.end(JSON.stringify([{ id: reviewId, author_name_masked: "가*명" }]));
+    return;
+  }
   response.end("[]");
 });
 
@@ -220,6 +225,7 @@ try {
   assert.match(narrow, /후기 쓰기/);
   assert.match(narrow, /내 후기/);
   assert.match(narrow, /상담사 B 선생님/);
+  assert.match(narrow, /가\*명/);
   assert.match(narrow, /관리자에 의해 숨겨짐/);
   assert.match(narrow, /2026년 11월 25일/);
   await screenshot("mypage-360.png");

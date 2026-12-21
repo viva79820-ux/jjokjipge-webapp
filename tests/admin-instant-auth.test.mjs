@@ -140,7 +140,7 @@ const pageGates = [
 ];
 
 const componentGates = [
-  ["components/admin/reviews-page.tsx", "AdminReviewsPage", ["reviewList"]],
+  ["components/admin/reviews-page.tsx", "AdminReviewsPage", ["adminReviewList"]],
   [
     "components/admin/support-list.tsx",
     "SupportList",
@@ -218,7 +218,7 @@ const dataFns = [
   ["lib/lectures/admin.ts", "listLecturesForAdmin"],
   ["lib/lectures/admin.ts", "lookupMember"],
   ["lib/lectures/admin.ts", "listTeachers"],
-  ["lib/reviews/data.ts", "reviewList"],
+  ["lib/reviews/data.ts", "adminReviewList"],
   ["lib/admin/support-data.ts", "getFaqList"],
   ["lib/admin/support-data.ts", "getInquiryList"],
   ["lib/admin/support-data.ts", "getFaqDetail"],
@@ -347,7 +347,7 @@ const probes = [
   ["lib/lectures/admin.ts", "listLecturesForAdmin", []],
   ["lib/lectures/admin.ts", "lookupMember", ["person@example.invalid"]],
   ["lib/lectures/admin.ts", "listTeachers", []],
-  ["lib/reviews/data.ts", "reviewList", [1, "", true]],
+  ["lib/reviews/data.ts", "adminReviewList", [1, ""]],
   ["lib/admin/support-data.ts", "getFaqList", [{}]],
   ["lib/admin/support-data.ts", "getInquiryList", [{}]],
   ["lib/admin/support-data.ts", "getFaqDetail", ["not-an-id"]],

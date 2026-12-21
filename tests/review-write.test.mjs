@@ -400,7 +400,8 @@ test("화면은 완료 예약에서 후기를 쓰고 공개 이름은 가린다"
   assert.match(reviews, /관리자에 의해 숨겨짐|reviewVisibilityLabel/);
   assert.match(reviews, /작성일/);
   assert.match(reviews, /공개 여부/);
-  assert.match(card, /maskReviewAuthor/);
+  assert.match(card, /props\.review\.author_name_masked/);
+  assert.doesNotMatch(card, /maskReviewAuthor/);
   assert.doesNotMatch(actions, /SUPABASE_SECRET_KEY|createAdminClient/);
 });
 
