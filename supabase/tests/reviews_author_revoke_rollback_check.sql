@@ -1,12 +1,24 @@
 -- 격리 PostgreSQL에서만 실행한다. 1단계 적용 뒤, 2단계 적용 전에 사용한다.
 begin;
 
+-- 시작 시점의 표·열 ACL을 기록해 기존 서비스 역할 권한까지 그대로 돌아오는지 비교한다.
+select pg_catalog.set_config('review_revoke_test.before_acl', (
+  select pg_catalog.jsonb_build_array(c.relacl, (
+    select pg_catalog.jsonb_agg(a.attacl order by a.attnum)
+    from pg_catalog.pg_attribute a
+    where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+  ))::text
+  from pg_catalog.pg_class c where c.oid = 'public.reviews'::regclass
+), true);
+
+savepoint before_phase_two;
+
 -- 기준 스키마의 열 단위 권한뿐 아니라 표 단위 권한도 철회되는지 검사한다.
 grant select on public.reviews to public, anon, authenticated;
 
 -- BEGIN EXACT MIGRATION
 -- 1단계 마이그레이션과 후기 화면 전환이 모두 운영에 반영된 뒤에만 적용한다.
--- 공개 화면은 마스킹 열을, 관리자·회원은 서버에서 권한을 확인한 원본 이름 조회를 사용해야 한다.
+-- 공개 화면과 내 후기는 마스킹 열을, 권한을 확인한 관리자 서버만 원본 이름을 사용한다.
 do $prerequisite$
 begin
   if not exists (
@@ -40,6 +52,20 @@ grant select (
   updated_at
 ) on public.reviews to anon, authenticated;
 
+-- 관리자 후기 목록과 공개 동의 확인에 필요한 열만 더한다. 기존 권한은 철회하지 않는다.
+grant select (
+  id,
+  counselor_id,
+  product_id,
+  rating,
+  body,
+  created_at,
+  author_name,
+  is_published,
+  publish_consent,
+  updated_at
+) on public.reviews to service_role;
+
 do $verify_grants$
 declare
   browser_role text;
@@ -56,6 +82,7 @@ $verify_grants$;
 
 -- 되돌리기: 1단계 적용 직후 권한으로 복원한다. 원본 이름이 다시 공개 조회 가능해진다.
 -- grant select (author_name) on public.reviews to anon, authenticated;
+-- service_role은 적용 전 권한 기록을 기준으로 이번에 새로 추가한 열 권한만 철회한다.
 -- END EXACT MIGRATION
 
 do $checks$
@@ -66,6 +93,7 @@ declare
   product_id constant uuid := '30adfd79-19ee-4d82-b15d-000000000004';
   reservation_id constant uuid := '30adfd79-19ee-4d82-b15d-000000000005';
   review_id uuid;
+  admin_review record;
   browser_role text;
   denied_query text;
 begin
@@ -132,6 +160,19 @@ begin
   reset role;
 
   perform pg_catalog.set_config('request.jwt.claim.sub', '', true);
+  set local role service_role;
+  select r.id, r.counselor_id, r.product_id, r.rating, r.body, r.created_at,
+    r.author_name, r.is_published, r.publish_consent, r.updated_at
+  into admin_review
+  from public.reviews r where r.id = review_id;
+  if not found or admin_review.author_name is distinct from '별가람'
+    or admin_review.is_published is distinct from false
+    or admin_review.publish_consent is distinct from false
+  then
+    raise exception 'REVIEWS_AUTHOR_REVOKE_SERVICE_SELECT_FAILED';
+  end if;
+  reset role;
+
   set local role anon;
   if exists (select 1 from public.reviews where id = review_id) then
     raise exception 'REVIEWS_AUTHOR_REVOKE_PRIVATE_ROW_VISIBLE';
@@ -151,6 +192,25 @@ begin
 end;
 $checks$;
 
+rollback to savepoint before_phase_two;
+
+do $verify_acl$
+declare
+  restored_acl jsonb;
+begin
+  select pg_catalog.jsonb_build_array(c.relacl, (
+    select pg_catalog.jsonb_agg(a.attacl order by a.attnum)
+    from pg_catalog.pg_attribute a
+    where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+  )) into restored_acl
+  from pg_catalog.pg_class c where c.oid = 'public.reviews'::regclass;
+
+  if restored_acl is distinct from pg_catalog.current_setting('review_revoke_test.before_acl')::jsonb then
+    raise exception 'REVIEWS_AUTHOR_REVOKE_ROLLBACK_ACL_NOT_RESTORED';
+  end if;
+end;
+$verify_acl$;
+
 rollback;
 
 do $verify_rollback$
@@ -159,6 +219,8 @@ begin
     or not pg_catalog.has_column_privilege('authenticated', 'public.reviews', 'author_name', 'SELECT')
     or exists (
       select 1 from public.reservations where id = '30adfd79-19ee-4d82-b15d-000000000005'
+    ) or exists (
+      select 1 from public.reviews where reservation_id = '30adfd79-19ee-4d82-b15d-000000000005'
     ) then
     raise exception 'REVIEWS_AUTHOR_REVOKE_ROLLBACK_NOT_RESTORED';
   end if;
