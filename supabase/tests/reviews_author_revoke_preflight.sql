@@ -33,13 +33,21 @@ with checks as (
           where acl.grantee = 'service_role'::regrole and acl.privilege_type = 'SELECT'
         )
     ) as service_role_direct_column_select
+), prerequisites as (
+  select checks.*,
+    service_role_direct_column_select ?& array[
+      'id', 'counselor_id', 'product_id', 'rating', 'body', 'created_at',
+      'author_name', 'is_published', 'publish_consent', 'updated_at'
+    ] as service_role_grant_ready
+  from checks
 )
-select pg_catalog.to_jsonb(checks) || pg_catalog.jsonb_build_object(
+select pg_catalog.to_jsonb(prerequisites) || pg_catalog.jsonb_build_object(
   'code', case
     when not phase_one_ready then 'REVIEWS_AUTHOR_REVOKE_PHASE_ONE_REQUIRED'
+    when not service_role_grant_ready then 'REVIEWS_AUTHOR_REVOKE_SERVICE_ROLE_GRANT_REQUIRED'
     when anon_raw_select and authenticated_raw_select then 'REVIEWS_AUTHOR_REVOKE_PREFLIGHT_OK'
     when not anon_raw_select and not authenticated_raw_select then 'REVIEWS_AUTHOR_REVOKE_ALREADY_APPLIED'
     else 'REVIEWS_AUTHOR_REVOKE_UNEXPECTED_GRANTS'
   end
 ) as result
-from checks;
+from prerequisites;
