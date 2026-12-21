@@ -55,9 +55,11 @@ export function HomeFooter() {
           href={ftcBusinessInfoUrl(siteConfig.business.registrationNumber)}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center font-bold text-foreground"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center whitespace-nowrap font-bold text-foreground"
         >
-          <span className="underline underline-offset-2">사업자정보 확인</span>
+          <span className="whitespace-nowrap underline underline-offset-2">
+            사업자정보 확인
+          </span>
         </a>
       </p>
       <p className="wrap-anywhere">주소 {siteConfig.business.address}</p>
