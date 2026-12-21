@@ -242,7 +242,7 @@ test("해시는 비밀값을 섞은 64자 hex이고 평문 SHA-256과 다르다"
   }
 });
 
-test("비밀값이 없으면 해시를 만들지 않고 조회 제한을 건너뛴다", async () => {
+test("비밀값이 없으면 해시를 만들지 않고 비회원 조회를 중단한다", async () => {
   const previous = process.env.SAJU_ACCESS_SECRET;
   resetMemory();
   const kept = "a".repeat(64);
@@ -271,7 +271,9 @@ test("비밀값이 없으면 해시를 만들지 않고 조회 제한을 건너�
     assert.deepEqual(empty.logged, [["client_key_secret_missing"]]);
 
     const callsBefore = memory.calls.length;
-    assert.equal(await limit.isLookupLocked(null, now), false);
+    await assert.rejects(limit.isLookupLocked(null, now), {
+      message: "lookup_key_missing",
+    });
     await limit.recordLookupFailure(null, now);
     assert.equal(await limit.remainingLookupAttempts(null, now), 5);
     await limit.clearLookupFailures(null);
@@ -492,7 +494,7 @@ test("남은 횟수는 최근 10분 실패를 빼고 조회 오류면 5다", asy
   assert.equal(JSON.stringify(thrown.logged).includes("1.2.3.4"), false);
 });
 
-test("조회 오류면 잠그지 않는다", async () => {
+test("조회 오류면 잠금 검사를 통과시키지 않는다", async () => {
   resetMemory();
   const hash = limit.hashClientKey("1.2.3.4");
   memory.rows = times(5, () => attempt(hash, 1));
@@ -500,16 +502,10 @@ test("조회 오류면 잠그지 않는다", async () => {
     code: "42501",
     message: "permission denied for table saju_lookup_attempts",
   };
-  const failed = await captureErrors(() => limit.isLookupLocked(hash, now));
-  assert.equal(failed.result, false);
-  assert.deepEqual(failed.logged, [["42501"]]);
-  assert.equal(JSON.stringify(failed.logged).includes("permission"), false);
+  await assert.rejects(limit.isLookupLocked(hash, now), { message: "42501" });
 
   resetMemory();
   memory.rows = times(5, () => attempt(hash, 1));
   memory.selectThrow = new Error("lookup failed 1.2.3.4");
-  const thrown = await captureErrors(() => limit.isLookupLocked(hash, now));
-  assert.equal(thrown.result, false);
-  assert.deepEqual(thrown.logged, [["UNKNOWN"]]);
-  assert.equal(JSON.stringify(thrown.logged).includes("1.2.3.4"), false);
+  await assert.rejects(limit.isLookupLocked(hash, now));
 });

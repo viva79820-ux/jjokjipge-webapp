@@ -1,10 +1,13 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { registerKcpLitePay } from "@/lib/payments/kcp";
+import {
+  hasKcpCheckoutCookie,
+  kcpCheckoutSessionUserId,
+  setKcpCheckoutCookie,
+} from "@/lib/payments/kcp-checkout-access";
 import { productionOrigin, publicAbsoluteOrigin } from "@/lib/site-origin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import { abandonShopKcpOrder } from "./kcp-confirm";
 import { createShopKcpOrder as placeShopKcpOrder } from "./kcp-order";
 
@@ -23,7 +26,7 @@ export type ShopKcpPayReceipt = {
 };
 
 export type ShopKcpPayReturnView = {
-  result: "paid" | "failed" | "unknown";
+  result: "paid" | "pending" | "failed" | "unknown";
   title: string;
   message: string;
   receipt: ShopKcpPayReceipt | null;
@@ -33,7 +36,6 @@ const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const orderNumberPattern =
   /^O-\d{8}-(?:\d{3}[1-9]|\d{2}[1-9]\d|\d[1-9]\d{2}|[1-9]\d{3,9})$/;
-const checkoutCookie = "shop_kcp_checkout";
 const unavailable = "카드 결제가 아직 준비되지 않았어요.";
 const invalidOrder = "카드 결제를 진행할 수 있는 주문을 찾지 못했어요.";
 const registrationFailed =
@@ -85,21 +87,6 @@ export async function createShopKcpOrder(form: FormData) {
   return placeShopKcpOrder(form);
 }
 
-async function sessionUserId() {
-  try {
-    const auth = await createClient();
-    const { data, error } = await auth.auth.getClaims();
-    if (error || !data?.claims) return null;
-    const subject = data.claims.sub;
-    return typeof subject === "string" &&
-      uuidPattern.test(subject.toLowerCase())
-      ? subject.toLowerCase()
-      : null;
-  } catch {
-    return null;
-  }
-}
-
 async function productName(
   db: ReturnType<typeof createAdminClient>,
   orderId: string,
@@ -148,19 +135,21 @@ export async function startShopKcpCheckout(input: {
       .maybeSingle();
     const orderNo = `s${orderId.replaceAll("-", "")}`;
     const amount = won(order?.total);
-    const owner =
-      typeof order?.user_id === "string" ? order.user_id.toLowerCase() : null;
     if (
       error ||
       !order ||
       order.payment_method !== method ||
       order.status !== "pending_payment" ||
       order.kcp_order_no !== orderNo ||
-      amount === null ||
-      (owner !== null && owner !== (await sessionUserId()))
+      amount === null
     ) {
       return { ok: false, message: error ? registrationFailed : invalidOrder };
     }
+    const canStart =
+      order.user_id === null
+        ? await hasKcpCheckoutCookie("shop", orderId)
+        : order.user_id === (await kcpCheckoutSessionUserId());
+    if (!canStart) return { ok: false, message: invalidOrder };
 
     const origin = publicAbsoluteOrigin() ?? productionOrigin;
     const failUrl = new URL("/shop/order/pay/return", origin);
@@ -181,22 +170,14 @@ export async function startShopKcpCheckout(input: {
     });
     if (!registration.ok) return { ok: false, message: registrationFailed };
 
-    (await cookies()).set(checkoutCookie, orderId, {
-      httpOnly: true,
-      sameSite: "lax",
-      // Vercel은 https라 Secure로 심는다. 로컬 http에서는 브라우저가 Secure 쿠키를 거절할 수 있다.
-      secure:
-        process.env.NODE_ENV === "production" && Boolean(process.env.VERCEL),
-      path: "/shop",
-      maxAge: 15 * 60,
-    });
+    await setKcpCheckoutCookie("shop", orderId);
     return {
       ok: true,
       payUrl: registration.payUrl,
       fields: {
         approval_key: registration.approvalKey,
         ordr_idxx: orderNo,
-        shop_user_id: owner ?? orderNo,
+        shop_user_id: orderNo,
       },
     };
   } catch {
@@ -219,18 +200,15 @@ function paidStatus(status: unknown) {
   );
 }
 
-function receiptFrom(
-  order: {
-    order_no?: unknown;
-    payment_method?: unknown;
-    subtotal?: unknown;
-    shipping_fee?: unknown;
-    requires_shipping?: unknown;
-    total?: unknown;
-  } | null,
-  visible: boolean,
-): ShopKcpPayReceipt | null {
-  if (!visible || !order || !orderNumberPattern.test(String(order.order_no))) {
+function receiptFrom(order: {
+  order_no?: unknown;
+  payment_method?: unknown;
+  subtotal?: unknown;
+  shipping_fee?: unknown;
+  requires_shipping?: unknown;
+  total?: unknown;
+}): ShopKcpPayReceipt | null {
+  if (!orderNumberPattern.test(String(order.order_no))) {
     return null;
   }
   const total = won(order.total);
@@ -261,20 +239,22 @@ export async function readShopKcpPayReturn(query: {
 }): Promise<ShopKcpPayReturnView> {
   const orderId =
     typeof query?.order === "string" ? query.order.toLowerCase() : "";
-  const result = query?.result;
-  if (!isUuid(orderId) || (result !== "paid" && result !== "failed")) {
-    return unknownView;
-  }
-
-  const cookieMatches =
-    (await cookies()).get(checkoutCookie)?.value === orderId;
-  // 주문 id는 복귀 주소에 보인다. 대기 취소는 결제창을 연 브라우저의 쿠키가 같을 때만 한다.
-  if (result === "failed" && cookieMatches) {
-    await abandonShopKcpOrder({ orderNo: `s${orderId.replaceAll("-", "")}` });
-  }
+  if (!isUuid(orderId)) return unknownView;
+  const failedReturn = query.result === "failed";
+  const hiddenView: ShopKcpPayReturnView = failedReturn
+    ? {
+        result: "failed",
+        title: failedTitle,
+        message: `${failureCopy(query.code)} ${hiddenOrder}`,
+        receipt: null,
+      }
+    : { ...unknownView, message: hiddenOrder };
 
   try {
-    const userId = await sessionUserId();
+    const cookieMatches = await hasKcpCheckoutCookie("shop", orderId);
+    const userId = cookieMatches ? null : await kcpCheckoutSessionUserId();
+    if (!cookieMatches && !userId) return hiddenView;
+
     const { data: order, error } = await createAdminClient()
       .from("orders")
       .select(
@@ -282,72 +262,49 @@ export async function readShopKcpPayReturn(query: {
       )
       .eq("id", orderId)
       .maybeSingle();
-    if (error) {
-      return result === "paid"
-        ? {
-            result,
-            title: "결제",
-            message: "결제 완료를 확인하지 못했어요.",
-            receipt: null,
-          }
-        : {
-            result,
-            title: failedTitle,
-            message: cookieMatches
-              ? failureCopy(query.code)
-              : `${failureCopy(query.code)} ${hiddenOrder}`,
-            receipt: null,
-          };
+    if (
+      error ||
+      !order ||
+      (order.payment_method !== "kcp_test" &&
+        order.payment_method !== "kcp_live") ||
+      (!cookieMatches && order.user_id !== userId)
+    ) {
+      return hiddenView;
     }
-    const owner =
-      typeof order?.user_id === "string" ? order.user_id.toLowerCase() : null;
-    const visible = cookieMatches || (owner !== null && owner === userId);
-    const kcpOrder =
-      order?.payment_method === "kcp_test" ||
-      order?.payment_method === "kcp_live";
-    if (result === "paid") {
-      const receipt =
-        visible && paidStatus(order?.status) && kcpOrder
-          ? receiptFrom(order, true)
-          : null;
-      if (!receipt) {
-        return {
-          result,
-          title: visible ? "결제" : paidTitle,
-          message: visible ? "결제 완료를 확인하지 못했어요." : hiddenOrder,
-          receipt: null,
-        };
-      }
+    const receipt = receiptFrom(order);
+    if (paidStatus(order.status)) {
       return {
-        result,
+        result: "paid",
         title: paidTitle,
         message: "카드 결제가 완료되었어요.",
         receipt,
       };
     }
-    return {
-      result,
-      title: failedTitle,
-      message: visible
-        ? failureCopy(query.code)
-        : `${failureCopy(query.code)} ${hiddenOrder}`,
-      receipt: receiptFrom(order, visible && kcpOrder),
-    };
-  } catch {
-    return result === "failed"
+    let status = order.status;
+    // 회원 조회 권한만으로는 결제 대기를 취소할 수 없다.
+    if (status === "pending_payment" && failedReturn && cookieMatches) {
+      const abandoned = await abandonShopKcpOrder({
+        orderNo: `s${orderId.replaceAll("-", "")}`,
+      });
+      if (abandoned) status = "cancelled";
+    }
+    if (status === "pending_payment") {
+      return {
+        result: "pending",
+        title: "결제 확인",
+        message: "결제를 확인하는 중이에요. 잠시 뒤 다시 확인해 주세요.",
+        receipt,
+      };
+    }
+    return status === "cancelled" && failedReturn
       ? {
-          result,
+          result: "failed",
           title: failedTitle,
-          message: cookieMatches
-            ? failureCopy(query.code)
-            : `${failureCopy(query.code)} ${hiddenOrder}`,
-          receipt: null,
+          message: failureCopy(query.code),
+          receipt,
         }
-      : {
-          result: "paid",
-          title: "결제",
-          message: "결제 완료를 확인하지 못했어요.",
-          receipt: null,
-        };
+      : { ...unknownView, receipt };
+  } catch {
+    return hiddenView;
   }
 }

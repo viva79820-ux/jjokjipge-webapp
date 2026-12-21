@@ -45,7 +45,7 @@ const orderInvalidMessage = "주문을 확인해 주세요.";
 const orderMissingMessage = "주문을 찾지 못했어요.";
 const methodMessage = "이 주문은 카드 결제로 확인할 수 없어요.";
 const slowMessage = "결제 확인이 늦어지고 있어요. 잠시 뒤 다시 시도해 주세요.";
-const notPaidMessage = "결제가 아직 끝나지 않았어요.";
+const portoneUnsupportedMessage = "포트원 결제 확인은 더 이상 지원하지 않아요.";
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -107,9 +107,7 @@ export type SajuOrderState =
       errors?: SajuOrderErrors;
     };
 
-export type SajuPaymentState =
-  | { ok: true; alreadyPaid: boolean }
-  | { ok: false; message: string; code?: "kcp" };
+export type SajuPaymentState = { ok: false; message: string; code?: "kcp" };
 
 type SajuKcpPaymentState =
   | { ok: true; orderId: string }
@@ -375,9 +373,13 @@ async function loadProduct(db: AdminDb, slug: SajuStartProductSlug) {
 }
 
 const savedOrderColumns =
-  "id, order_no, amount, product_name, request_key, payment_method, payment_status, payment_id, depositor_name, deposit_due_at";
+  "id, order_no, amount, product_name, request_key, payment_method, payment_status, payment_id, depositor_name, deposit_due_at, user_id";
 
-async function loadSavedOrder(db: AdminDb, requestKey: string) {
+async function loadSavedOrder(
+  db: AdminDb,
+  requestKey: string,
+  userId: string | null,
+) {
   const { data, error } = await db
     .from("saju_orders")
     .select(savedOrderColumns)
@@ -387,6 +389,9 @@ async function loadSavedOrder(db: AdminDb, requestKey: string) {
   if (data === null) return { status: "missing" as const };
   const order = readSavedOrder(data, requestKey);
   if (!order) return { status: "error" as const, error: null };
+  const ownerId = (data as Record<string, unknown>).user_id;
+  if (ownerId !== null && ownerId !== userId)
+    return { status: "forbidden" as const };
   return { status: "ok" as const, order };
 }
 
@@ -478,12 +483,16 @@ export async function createSajuOrder(
   }
 
   try {
+    const userId = await sessionUserId();
+    if (userId === "unavailable") return { ok: false, message: loginMessage };
     const db = adminDb();
     const account = readBankTransferAccount();
-    const existing = await loadSavedOrder(db, requestKey);
+    const existing = await loadSavedOrder(db, requestKey, userId);
     if (existing.status === "ok") {
       return checkoutResult(existing.order, expectedAmount, account);
     }
+    if (existing.status === "forbidden")
+      return { ok: false, message: failureMessage };
     if (existing.status === "error") {
       console.error("saju-order-read", errorCode(existing.error));
       return { ok: false, message: failureMessage };
@@ -530,9 +539,6 @@ export async function createSajuOrder(
       return { ok: false, message: bankAccountMessage };
     }
 
-    const userId = await sessionUserId();
-    if (userId === "unavailable") return { ok: false, message: loginMessage };
-
     const version = parsed.value.chart.version;
     if (
       typeof version !== "string" ||
@@ -576,7 +582,7 @@ export async function createSajuOrder(
 
     if (errorCode(error) === "23505") {
       console.error("saju-order-insert", "23505");
-      const duplicate = await loadSavedOrder(db, requestKey);
+      const duplicate = await loadSavedOrder(db, requestKey, userId);
       if (duplicate.status !== "ok") {
         console.error(
           "saju-order-insert",
@@ -602,11 +608,7 @@ export async function createSajuOrder(
   }
 }
 
-/**
- * 이미 결제된 포트원 테스트 주문은 그대로 결제 완료로 본다.
- * 대기 주문은 결제사에 다시 조회하지 않는다.
- * 결과지는 만들지 않는다.
- */
+// 옛 결제 확인으로 새 열람 권한을 만들지 않는다.
 export async function confirmSajuPayment(
   orderId: string,
 ): Promise<SajuPaymentState> {
@@ -626,16 +628,13 @@ export async function confirmSajuPayment(
     if (isKcpPaymentMethod(loaded.order.paymentMethod)) {
       return { ok: false, message: methodMessage, code: "kcp" };
     }
-    if (loaded.order.paymentMethod !== "portone_test") {
-      return { ok: false, message: methodMessage };
-    }
-    if (loaded.order.paymentStatus === "paid") {
-      return { ok: true, alreadyPaid: true };
-    }
-    if (loaded.order.paymentStatus !== "pending") {
-      return { ok: false, message: methodMessage };
-    }
-    return { ok: false, message: notPaidMessage };
+    return {
+      ok: false,
+      message:
+        loaded.order.paymentMethod === "portone_test"
+          ? portoneUnsupportedMessage
+          : methodMessage,
+    };
   } catch {
     console.error("saju-payment", "unknown");
     return { ok: false, message: slowMessage };

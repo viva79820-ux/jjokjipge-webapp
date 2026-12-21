@@ -26,6 +26,7 @@ function fixture(t, { env = "test", price = 30000, member = false } = {}) {
   t.mock.timers.enable({ apis: ["Date"], now });
   const rows = [];
   const inserts = [];
+  const cookies = [];
   function from(table) {
     const filters = [];
     let update, insert, selected;
@@ -127,6 +128,9 @@ function fixture(t, { env = "test", price = 30000, member = false } = {}) {
   const adapters = {
     "server-only": {},
     react: { cache: (fn) => fn },
+    "@/lib/payments/kcp-checkout-access": {
+      setKcpCheckoutCookie: async (kind, id) => cookies.push({ kind, id }),
+    },
     "@/lib/supabase/admin": { createAdminClient: () => ({ from }) },
     "@/lib/supabase/server": {
       createClient: async () => ({
@@ -174,6 +178,7 @@ function fixture(t, { env = "test", price = 30000, member = false } = {}) {
   return {
     rows,
     inserts,
+    cookies,
     ...fromReservations("kcp-reservation"),
     ...fromReservations("availability"),
     ...fromReservations("expire-reservations"),
@@ -232,6 +237,7 @@ for (const env of ["test", "live"])
       amount: 30000,
       productName,
     });
+    assert.deepEqual(f.cookies, [{ kind: "booking", id: row.id }]);
     assert.match(result.orderNo, /^b[0-9a-f]{32}$/);
     assert.equal(input.get("paymentMethod"), "card");
     assert.equal(row.payment_method, `kcp_${env}`);

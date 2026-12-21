@@ -7,6 +7,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { bookingConfig } from "@/lib/booking-config";
 import { calculateSlots, koreanDate } from "@/lib/booking-time";
+import { setKcpCheckoutCookie } from "@/lib/payments/kcp-checkout-access";
 import { won } from "@/lib/phone-consult-offer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -171,6 +172,7 @@ export async function createKcpReservation(
     if (saved.error?.code === "23P01")
       return { ok: false, error: duplicateMessage };
     if (saved.error || !saved.data) return { ok: false, error: failureMessage };
+    await setKcpCheckoutCookie("booking", id);
     return {
       ok: true,
       reservationId: id,
