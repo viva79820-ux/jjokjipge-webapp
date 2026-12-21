@@ -2,6 +2,10 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { PaymentReturn } from "@/components/ai-saju/pay/payment-return";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import {
+  abandonSajuKcpOrder,
+  type SajuKcpReturnQuery,
+} from "@/lib/ai-saju/kcp-abandon";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -10,7 +14,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function AiSajuPayReturnPage() {
+type Props = { searchParams: Promise<SajuKcpReturnQuery> };
+
+async function PaymentReturnContent({ searchParams }: Props) {
+  await abandonSajuKcpOrder("report", await searchParams);
+  return <PaymentReturn />;
+}
+
+export default function AiSajuPayReturnPage({ searchParams }: Props) {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   return (
     <Suspense
@@ -20,7 +31,7 @@ export default function AiSajuPayReturnPage() {
         </p>
       }
     >
-      <PaymentReturn />
+      <PaymentReturnContent searchParams={searchParams} />
     </Suspense>
   );
 }
