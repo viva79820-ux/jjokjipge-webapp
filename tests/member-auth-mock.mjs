@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 
 const publicKey = "fixture-member-public";
 const secretKey = "fixture-member-secret";
+export const lookupFixtureSecret = "fixture-lookup-secret-not-for-production";
 
 function json(res, value, status = 200) {
   const body = value === undefined ? "" : JSON.stringify(value);
@@ -40,6 +41,58 @@ function readBody(req) {
     req.on("error", reject);
   });
 }
+
+export function lookupAttemptFixture(serviceKey) {
+  const rows = new Map();
+  let sequence = 0;
+  return async (req, res, url) => {
+    if (req.headers.apikey !== serviceKey)
+      return fail(res, 401, "no_authorization");
+    const filter = url.searchParams;
+    if (req.method === "HEAD") {
+      const hash = /^eq\.([0-9a-f]{64})$/.exec(
+        filter.get("client_key_hash") ?? "",
+      );
+      const since = /^gte\.(.+)$/.exec(filter.get("created_at") ?? "");
+      if (!hash || !since || !Number.isFinite(Date.parse(since[1])))
+        return fail(res, 400, "invalid_attempt_filter");
+      return counted(
+        res,
+        req,
+        [...rows.values()].filter(
+          (row) =>
+            row.client_key_hash === hash[1] && row.created_at >= since[1],
+        ),
+      );
+    }
+    if (req.method === "POST") {
+      const body = await readBody(req);
+      if (
+        !Array.isArray(body) ||
+        body.some(
+          (row) =>
+            Object.keys(row).join() !== "client_key_hash" ||
+            !/^[0-9a-f]{64}$/.test(row.client_key_hash),
+        )
+      )
+        return fail(res, 400, "invalid_attempt");
+      const inserted = body.map(({ client_key_hash }) => {
+        const id = ++sequence;
+        rows.set(id, { client_key_hash, created_at: new Date().toISOString() });
+        return { id, client_key_hash };
+      });
+      return json(res, inserted, 201);
+    }
+    if (req.method === "DELETE") {
+      const id = /^eq\.(\d+)$/.exec(filter.get("id") ?? "");
+      if (!id) return fail(res, 400, "no_attempt_id");
+      rows.delete(Number(id[1]));
+      return json(res, undefined, 204);
+    }
+    return fail(res, 405, "no_write");
+  };
+}
+
 function challenge(verifier) {
   return createHash("sha256").update(verifier).digest("base64url");
 }
@@ -87,6 +140,7 @@ export function startAuthMock() {
   let delayMs = 0;
   let signupMode = "ok";
   let writes = 0;
+  const handleLookupAttempts = lookupAttemptFixture(secretKey);
 
   function remember(kind, body, extra = {}) {
     requests.push({
@@ -200,6 +254,8 @@ export function startAuthMock() {
     }
 
     const apiKey = req.headers.apikey;
+    if (url.pathname === "/rest/v1/saju_lookup_attempts")
+      return handleLookupAttempts(req, res, url);
     if (url.pathname === "/rest/v1/reservations") {
       if (req.method !== "GET" && req.method !== "HEAD") {
         writes += 1;

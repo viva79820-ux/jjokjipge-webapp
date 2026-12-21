@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { startAuthMock } from "./member-auth-mock.mjs";
+import { lookupFixtureSecret, startAuthMock } from "./member-auth-mock.mjs";
 
 const port = 4333;
 const password = "Test-Pass-88";
@@ -64,6 +64,7 @@ const app = spawn(
       NEXT_PUBLIC_SUPABASE_URL: mock.url,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: mock.publicKey,
       SUPABASE_SECRET_KEY: mock.secretKey,
+      SAJU_ACCESS_SECRET: lookupFixtureSecret,
       NEXT_TELEMETRY_DISABLED: "1",
       CI: "1",
     },

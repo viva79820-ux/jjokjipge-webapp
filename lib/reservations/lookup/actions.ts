@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { lookupLimitedMessage, readWithLookupLimit } from "@/lib/lookup-limit";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reservationLookupColumns, toPublicResult } from "./public-result";
@@ -15,12 +16,19 @@ export async function lookupReservation(form: FormData): Promise<LookupState> {
     return { errors, message: "입력한 내용을 확인해 주세요." };
   try {
     // 상담사 이름은 예약 행과 함께 읽는다. 공개 상담사 조회로 거르면 비공개 상담사의 과거 예약이 빠진다.
-    const { data, error } = await createAdminClient()
-      .from("reservations")
-      .select(reservationLookupColumns)
-      .eq("reservation_no", values.reservationNo)
-      .eq("customer_email", values.email)
-      .maybeSingle();
+    const lookup = await readWithLookupLimit(
+      "reservation",
+      values.reservationNo,
+      () =>
+        createAdminClient()
+          .from("reservations")
+          .select(reservationLookupColumns)
+          .eq("reservation_no", values.reservationNo)
+          .eq("customer_email", values.email)
+          .maybeSingle(),
+    );
+    if ("limited" in lookup) return { message: lookupLimitedMessage };
+    const { data, error } = lookup;
     if (error) return { message: lookupFailure };
     if (!data) return { message: lookupMismatch };
     const result = toPublicResult(data, values.reservationNo);

@@ -139,6 +139,9 @@ function harness({
   const actions = loadModule("../lib/reservations/lookup/actions.ts", {
     "server-only": {},
     "./validation": validation,
+    "@/lib/lookup-limit": {
+      readWithLookupLimit: (_kind, _number, read) => read(),
+    },
     "@/lib/supabase/admin": {
       createAdminClient() {
         dbCalls += 1;

@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { lookupLimitedMessage, readWithLookupLimit } from "@/lib/lookup-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { OrderStatus } from "../types";
 import type {
@@ -162,12 +163,16 @@ export async function lookupOrder(form: FormData): Promise<OrderLookupState> {
   if (Object.keys(errors).length)
     return { errors, message: "입력한 내용을 확인해 주세요." };
   try {
-    const { data, error } = await createAdminClient()
-      .from("orders")
-      .select(lookupColumns)
-      .eq("order_no", values.orderNo)
-      .eq("customer_email", values.email)
-      .maybeSingle();
+    const lookup = await readWithLookupLimit("order", values.orderNo, () =>
+      createAdminClient()
+        .from("orders")
+        .select(lookupColumns)
+        .eq("order_no", values.orderNo)
+        .eq("customer_email", values.email)
+        .maybeSingle(),
+    );
+    if ("limited" in lookup) return { message: lookupLimitedMessage };
+    const { data, error } = lookup;
     if (error) return { message: orderLookupFailure };
     if (!data) return { message: orderLookupMismatch };
     const result = toPublicResult(data, values.orderNo);

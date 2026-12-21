@@ -13,9 +13,15 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  lookupAttemptFixture,
+  lookupFixtureSecret,
+} from "./member-auth-mock.mjs";
 
 const port = 4373;
 const email = "test@example.invalid";
+const serviceKey = "fixture-server-key";
+const handleLookupAttempts = lookupAttemptFixture(serviceKey);
 const columns =
   "reservation_no,status,product_name,minutes,price,starts_at,ends_at,payment_method,cancel_reason,counselors(name)";
 const shotDir = resolve("tmp/reservation-lookup");
@@ -108,6 +114,8 @@ const fixture = createServer((req, res) => {
 async function handleFixture(req, res) {
   const url = new URL(req.url, "http://fixture.invalid");
   if (url.pathname.includes("/auth/")) return json(res, {}, 401);
+  if (url.pathname === "/rest/v1/saju_lookup_attempts")
+    return handleLookupAttempts(req, res, url);
   if (!url.pathname.endsWith("/reservations"))
     return json(res, { code: "UNEXPECTED" }, 404);
   if (req.method !== "GET") {
@@ -163,7 +171,8 @@ const app = spawn(
       ...process.env,
       NEXT_PUBLIC_SUPABASE_URL: fakeUrl,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "fixture-public-key",
-      SUPABASE_SECRET_KEY: "fixture-server-key",
+      SUPABASE_SECRET_KEY: serviceKey,
+      SAJU_ACCESS_SECRET: lookupFixtureSecret,
       NEXT_TELEMETRY_DISABLED: "1",
       CI: "1",
     },

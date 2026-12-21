@@ -498,9 +498,13 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
         },
       },
     });
+    const lookupLimit = {
+      readWithLookupLimit: (_kind, _number, read) => read(),
+    };
     const { lookupReservation } = loadTree(
       "../lib/reservations/lookup/actions.ts",
       {
+        "@/lib/lookup-limit": lookupLimit,
         "@/lib/supabase/admin": {
           createAdminClient: () => lookupDb(reservationRow()),
         },
@@ -566,12 +570,14 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
       },
     });
     const cardLookup = loadTree("../lib/reservations/lookup/actions.ts", {
+      "@/lib/lookup-limit": lookupLimit,
       "@/lib/supabase/admin": {
         createAdminClient: () =>
           lookupDb(reservationRow({ payment_method: "card" })),
       },
     });
     const confirmedLookup = loadTree("../lib/reservations/lookup/actions.ts", {
+      "@/lib/lookup-limit": lookupLimit,
       "@/lib/supabase/admin": {
         createAdminClient: () =>
           lookupDb(reservationRow({ status: "confirmed" })),

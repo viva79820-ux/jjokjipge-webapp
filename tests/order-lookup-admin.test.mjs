@@ -111,6 +111,9 @@ function lookupHarness({ row = storedOrder(), error = null } = {}) {
   };
   const action = load("lib/orders/lookup/actions.ts", {
     "server-only": {},
+    "@/lib/lookup-limit": {
+      readWithLookupLimit: (_kind, _number, read) => read(),
+    },
     "@/lib/supabase/admin": {
       createAdminClient() {
         dbCalls += 1;
