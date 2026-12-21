@@ -31,7 +31,7 @@ export function SiteFooter() {
               href={ftcBusinessInfoUrl(siteConfig.business.registrationNumber)}
               target="_blank"
               rel="noopener noreferrer"
-              className={`text-label font-semibold text-foreground ${linkFocus}`}
+              className={`inline-block whitespace-nowrap text-caption font-bold text-foreground underline underline-offset-2 ${linkFocus}`}
             >
               사업자정보 확인
             </a>
