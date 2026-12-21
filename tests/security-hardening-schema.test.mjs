@@ -13,10 +13,17 @@ const migration = read(
 const preflight = read("supabase/tests/security_hardening_preflight.sql");
 const rollback = read("supabase/tests/security_hardening_rollback_check.sql");
 
-test("PostgreSQL 트리거와 후기 카드의 실제 TS 함수가 같은 마스킹 사례를 통과한다", () => {
-  const card = read("components/reviews/card.tsx");
-  assert.match(card, /maskReviewAuthor\(review\.author_name\)/);
-  const cases = JSON.parse(rollback.split("$mask_cases$")[1]);
+test("PostgreSQL 트리거와 TypeScript 기준 함수의 마스킹 규칙이 같다", () => {
+  const rollbackChecks = rollback.split("-- END EXACT MIGRATION\n")[1];
+  assert.match(
+    rollbackChecks,
+    /on pg_temp\.security_hardening_mask_cases\s+for each row execute function private\.set_review_author_name_masked\(\)/,
+  );
+  assert.match(
+    rollbackChecks,
+    /from pg_temp\.security_hardening_mask_cases\s+where author_name_masked is distinct from expected/,
+  );
+  const cases = JSON.parse(rollbackChecks.split("$mask_cases$")[1]);
   assert.equal(cases.length, 12);
   for (const [name, expected] of cases) {
     assert.equal(maskReviewAuthor(name), expected, JSON.stringify(name));
