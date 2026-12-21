@@ -4,7 +4,7 @@ import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
 
-import { grantSajuAccess, hasSajuAccess } from "./access";
+import { hasSajuAccess } from "./access";
 import { confirmSajuPayment } from "./order-actions";
 import { generateSajuReport } from "./report";
 import {
@@ -199,46 +199,21 @@ export async function finalizeSajuPayment(
     return { ok: false, message: slowPaymentMessage };
   }
 
-  if (!payment.ok) {
-    if (payment.code !== "kcp") return { ok: false, message: payment.message };
-    // KCP 주문번호로 UUID를 알 수 있으므로 복귀에서 승인한 열람 쿠키나 본인 세션이 필요하다.
-    try {
-      const loaded = await loadAccessibleOrder(id, accessColumns);
-      if (!loaded.ok) return loaded;
-      if (
-        loaded.row.payment_method !== "kcp_test" &&
-        loaded.row.payment_method !== "kcp_live"
-      ) {
-        return { ok: false, message: noAccessMessage };
-      }
-    } catch {
-      logIssue(id, "unknown");
-      return { ok: false, message: slowPaymentMessage };
+  if (payment.code !== "kcp") return { ok: false, message: payment.message };
+  // KCP 주문번호로 UUID를 알 수 있으므로 복귀에서 승인한 열람 쿠키나 본인 세션이 필요하다.
+  try {
+    const loaded = await loadAccessibleOrder(id, accessColumns);
+    if (!loaded.ok) return loaded;
+    if (
+      loaded.row.payment_method !== "kcp_test" &&
+      loaded.row.payment_method !== "kcp_live"
+    ) {
+      return { ok: false, message: noAccessMessage };
     }
-  } else {
-    try {
-      const { data, error } = await readOrder(id, accessColumns);
-      if (error) {
-        logIssue(id, errorCode(error));
-        return { ok: false, message: slowPaymentMessage };
-      }
-      const row = orderRow(data);
-      if (
-        row?.payment_method !== "portone_test" ||
-        !readSajuReportPayment(row, Date.now()).ok
-      ) {
-        return { ok: false, message: noAccessMessage };
-      }
-    } catch {
-      logIssue(id, "unknown");
-      return { ok: false, message: slowPaymentMessage };
-    }
-
-    try {
-      await grantSajuAccess([id]);
-    } catch {
-      logIssue(id, "access");
-    }
+  } catch {
+    logIssue(id, "unknown");
+    // DB 조회 예외와 결제 확인 예외의 안내를 같게 유지한다.
+    return { ok: false, message: slowPaymentMessage };
   }
 
   try {

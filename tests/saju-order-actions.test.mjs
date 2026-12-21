@@ -28,7 +28,7 @@ const bankAccount = {
 const phone = "010-1234-5678";
 const productName = "연애·결혼 사주";
 const productMessage = "상품을 다시 골라 주세요.";
-const notPaidMessage = "결제가 아직 끝나지 않았어요.";
+const portoneUnsupportedMessage = "포트원 결제 확인은 더 이상 지원하지 않아요.";
 
 function load(specifier, adapters = {}) {
   const cache = new Map();
@@ -297,6 +297,7 @@ function savedRow(overrides = {}) {
     amount: 39800,
     product_name: productName,
     request_key: requestKey,
+    user_id: null,
     payment_method: "bank_transfer",
     payment_status: "pending",
     depositor_name: "홍길동",
@@ -305,7 +306,7 @@ function savedRow(overrides = {}) {
   };
 }
 
-function useSession(id) {
+function setMockSession(id) {
   session = id
     ? { data: { user: { id } }, error: null }
     : { data: { user: null }, error: { name: "AuthSessionMissingError" } };
@@ -361,7 +362,7 @@ for (const [seoulTime, expectedCurrentYear] of [
   test(`한국 시간 ${seoulTime}에 상품별 풀이 연도를 저장한다`, async (t) => {
     const now = new Date(seoulTime);
     t.mock.timers.enable({ apis: ["Date"], now });
-    useSession(null);
+    setMockSession(null);
 
     for (const [slug, character_key, name, expectedYear] of [
       ["newyear", "mago", "신년 종합운", 2027],
@@ -506,7 +507,7 @@ test("확인 금액은 유효한 원 단위 정수 하나만 받는다", async (
 });
 
 test("판매가가 바뀌면 주문을 쓰기 전에 현재 금액을 돌려준다", async () => {
-  useSession(null);
+  setMockSession(null);
   const fake = fakeDb((call) => {
     if (call.op === "insert")
       return { data: savedRow(call.payload), error: null };
@@ -610,7 +611,7 @@ test("결과지 상품으로 등록하지 않은 주소는 상품을 읽지 않�
 });
 
 test("정통 종합사주와 신년 상품은 저장된 금액과 입금 정보를 돌려준다", async () => {
-  useSession(null);
+  setMockSession(null);
   for (const [slug, character_key, name, price] of [
     ["traditional-saju", "dosa", "정통 종합사주", 12345],
     ["newyear", "mago", "신년 종합운", 23456],
@@ -660,7 +661,7 @@ test("정통 종합사주와 신년 상품은 저장된 금액과 입금 정보�
 });
 
 test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한다", async () => {
-  useSession(userId);
+  setMockSession(userId);
   const parsed = parseSajuOrderForm(fields());
   assert.equal(parsed.ok, true);
   const fake = fakeDb((call) => {
@@ -736,8 +737,8 @@ test("주문은 데이터베이스 가격과 로그인한 사용자로 저장한
 });
 
 test("동시에 같은 요청 키를 쓰면 먼저 저장된 주문을 돌려준다", async () => {
-  useSession(userId);
-  const existing = savedRow({ payment_status: "paid" });
+  setMockSession(userId);
+  const existing = savedRow({ payment_status: "paid", user_id: userId });
   let saved = null;
   const fake = fakeDb(
     (call) => {
@@ -767,7 +768,7 @@ test("동시에 같은 요청 키를 쓰면 먼저 저장된 주문을 돌려준
 });
 
 test("재시도는 상품이나 계좌 설정이 바뀌어도 저장된 주문과 기한을 그대로 읽는다", async (t) => {
-  useSession(userId);
+  setMockSession(userId);
   t.mock.timers.enable({
     apis: ["Date"],
     now: new Date("2026-12-10T00:00:00Z"),
@@ -776,7 +777,7 @@ test("재시도는 상품이나 계좌 설정이 바뀌어도 저장된 주문�
     account = bankAccount;
   });
   account = { status: "preparing", notice: "모형 계좌 준비 중" };
-  const existing = savedRow({ payment_status: "cancelled" });
+  const existing = savedRow({ payment_status: "cancelled", user_id: userId });
   const fake = fakeDb(
     () => {
       throw new Error(
@@ -802,6 +803,34 @@ test("재시도는 상품이나 계좌 설정이 바뀌어도 저장된 주문�
     account,
   });
   assert.equal(fake.calls.length, 1);
+});
+
+test("비회원과 다른 회원은 회원 주문을 재시도해도 기존 주문을 받지 못한다", async () => {
+  const existing = savedRow({ user_id: userId });
+  for (const sessionId of [null, browserUserId]) {
+    setMockSession(sessionId);
+    for (const duplicate of [false, true]) {
+      let saved = duplicate ? null : existing;
+      const fake = fakeDb(
+        (call) => {
+          if (duplicate && call.table === "saju_products")
+            return visibleProduct(call, [productRow()]);
+          assert.ok(duplicate && call.op === "insert");
+          saved = existing;
+          return { data: null, error: { code: "23505" } };
+        },
+        () => ({ data: saved, error: null }),
+      );
+      assert.deepEqual(await createSajuOrder(null, orderForm()), {
+        ok: false,
+        message: "주문을 접수하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      });
+      assert.deepEqual(
+        fake.calls.map((call) => call.op),
+        duplicate ? ["select", "select", "insert", "select"] : ["select"],
+      );
+    }
+  }
 });
 
 test("입금 정보가 비어 있는 기존 주문은 빈 값과 저장된 상태를 돌려준다", async () => {
@@ -855,7 +884,7 @@ test("기존 포트원 테스트 주문은 기존 결제 ID를 돌려준다", as
 });
 
 test("저장된 주문 금액이 확인 금액과 다르면 결제 정보를 돌려주지 않는다", async () => {
-  useSession(null);
+  setMockSession(null);
   const existing = savedRow({ amount: 10000 });
   for (const duplicate of [false, true]) {
     let saved = duplicate ? null : existing;
@@ -886,7 +915,7 @@ test("저장된 주문 금액이 확인 금액과 다르면 결제 정보를 돌
 });
 
 test("로그에 이름, 전화번호, 생년월일을 남기지 않는다", async () => {
-  useSession(userId);
+  setMockSession(userId);
   const logs = await withConsole(async () => {
     let duplicate = null;
     fakeDb((call) => {
@@ -957,12 +986,12 @@ function paymentDb(order, onUpdate) {
   });
 }
 
-test("이미 결제된 주문은 다시 확인하지 않는다", async () => {
+test("이미 결제된 포트원 주문도 더 이상 확인하지 않는다", async () => {
   const fake = paymentDb(paymentOrder({ payment_status: "paid" }), () => {
     throw new Error("update should not run");
   });
   const result = await confirmSajuPayment(orderId);
-  assert.deepEqual(result, { ok: true, alreadyPaid: true });
+  assert.deepEqual(result, { ok: false, message: portoneUnsupportedMessage });
   assert.equal(
     fake.calls.some((call) => call.op === "update"),
     false,
@@ -978,7 +1007,7 @@ test("대기 중인 포트원 주문은 결제사에 조회하거나 결제 완�
     throw new Error("update should not run");
   });
   const result = await confirmSajuPayment(orderId);
-  assert.deepEqual(result, { ok: false, message: notPaidMessage });
+  assert.deepEqual(result, { ok: false, message: portoneUnsupportedMessage });
   assert.equal(
     fake.calls.some((call) => call.op === "update"),
     false,
@@ -1018,7 +1047,7 @@ test("KCP 환경에 맞는 주문은 카드 거래등록 값과 저장한 주문
   const previousEnv = process.env.KCP_ENV;
   const previousAccount = account;
   account = { status: "unconfigured" };
-  useSession(null);
+  setMockSession(null);
   try {
     for (const env of ["test", "live"]) {
       process.env.KCP_ENV = env;
