@@ -58,9 +58,13 @@ function harness(
   });
   const calls = [];
   const reads = [];
+  const cookies = [];
   const modules = {
     "server-only": {},
     "@/lib/order-config": config,
+    "@/lib/payments/kcp-checkout-access": {
+      setKcpCheckoutCookie: async (kind, id) => cookies.push({ kind, id }),
+    },
     "@/lib/products/rules": products,
     "./rules": rules,
     "@/lib/supabase/admin": {
@@ -104,7 +108,7 @@ function harness(
     assert.ok(Object.hasOwn(modules, name), name);
     return modules[name];
   }, exports);
-  return { ...exports, calls, reads };
+  return { ...exports, calls, reads, cookies };
 }
 
 function form(patch = {}) {
@@ -194,7 +198,7 @@ test("배송 카드 주문은 서비스 RPC 한 번과 DB 총액을 사용한다
 });
 
 test("비회원 타로 상담 주문은 주소 없이 검증된 상담 정보만 보내며 live 수단을 쓴다", async (t) => {
-  const { createShopKcpOrder, calls } = harness(t, {
+  const { createShopKcpOrder, calls, cookies } = harness(t, {
     env: "live",
     subject: null,
     authError: { name: "AuthSessionMissingError" },
@@ -210,6 +214,7 @@ test("비회원 타로 상담 주문은 주소 없이 검증된 상담 정보만
     amount: 39000,
     productName: "타로 상담",
   });
+  assert.deepEqual(cookies, [{ kind: "shop", id: orderId }]);
   assert.deepEqual(calls, [
     {
       name: "create_shop_kcp_consult_order",

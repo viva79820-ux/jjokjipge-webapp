@@ -78,6 +78,82 @@ async function cancelApproval(
   return cancelled?.ok === true;
 }
 
+// KCP 승인 응답 중 미승인이 확실한 코드만 해제한다.
+// 네 자리여도 시스템·카드사 타임아웃, 중복 거래, 미확인 코드는 관리자 확인이 필요하다.
+// https://developer.kcp.co.kr/code/error
+const definiteDeclineCodes = new Set([
+  // 결제금액·수단·주문번호 검증 실패
+  "8059",
+  "8350",
+  "S006",
+  // 신용카드 정보·한도·사용 조건 거절
+  "8101",
+  "8108",
+  "8109",
+  "8122",
+  "8123",
+  "8124",
+  "8125",
+  "8126",
+  // 카드사 거절, 분실·정지·연체·만료, 한도·잔액·입력 오류
+  "CC03",
+  "CC04",
+  "CC07",
+  "CC08",
+  "CC10",
+  "CC14",
+  "CC43",
+  "CC44",
+  "CC45",
+  "CC47",
+  "CC54",
+  "CC55",
+  "CC61",
+  "CC63",
+  "CC64",
+  "CC65",
+]);
+
+async function releaseApproval(
+  db: ReturnType<typeof createAdminClient>,
+  kind: OrderKind,
+  orderId: string,
+  orderNo: string,
+  method: string,
+) {
+  try {
+    if (kind === "s") {
+      const { error } = await db.rpc("release_shop_kcp_approval", {
+        p_order_no: orderNo,
+      });
+      if (error) console.error("kcp-return release_failed", orderId);
+      return;
+    }
+
+    const booking = kind === "b";
+    const { error } = await db
+      .from(
+        booking
+          ? "reservations"
+          : kind === "c"
+            ? "saju_chat_orders"
+            : "saju_orders",
+      )
+      .update({ kcp_approval_started_at: null })
+      .eq("id", orderId)
+      .eq(booking ? "kcp_order_no" : "payment_id", orderNo)
+      .eq("payment_method", method)
+      .eq(
+        booking ? "status" : "payment_status",
+        booking ? "pending_payment" : "pending",
+      )
+      .is("kcp_tno", null);
+    if (error) console.error("kcp-return release_failed", orderId);
+  } catch {
+    console.error("kcp-return release_failed", orderId);
+  }
+}
+
 function isPaid(order: Order | null) {
   return (
     order?.payment_status === "paid" &&
@@ -174,11 +250,17 @@ async function completeCheckout(
   if (!approval?.ok) {
     if (approval?.needsCancel) return cancel(approval.tno, "amount_mismatch");
     if (approval?.tno) return cancel(approval.tno, "approve_failed");
-    if (
-      !approval ||
-      ["network", "http", "invalid_response"].includes(approval.code)
-    )
+    if (approval && definiteDeclineCodes.has(approval.code)) {
+      await releaseApproval(
+        db,
+        booking ? "b" : "s",
+        orderId,
+        orderNo,
+        order.payment_method,
+      );
+    } else {
       console.error("kcp-return approval_unknown", orderId);
+    }
     return "approve_failed";
   }
   if (approval.amount !== amount)
@@ -264,7 +346,7 @@ export async function POST(request: Request) {
       return result("approve_failed");
     }
 
-    // 승인 응답이 유실될 수도 있으므로 표시를 지우거나 만료시켜 재승인하지 않는다.
+    // 결과를 모르는 승인 요청은 다시 보내지 않도록 먼저 선점한다.
     const { data: claimed, error: claimError } = await orders()
       .update({ kcp_approval_started_at: new Date().toISOString() })
       .eq("id", orderId)
@@ -295,10 +377,9 @@ export async function POST(request: Request) {
       if (approval?.tno) {
         // KCP가 승인 번호를 줬지만 응답 필수값이 잘못된 경우도 청구를 되돌린다.
         await cancelApproval(orderId, approval.tno, "approve_failed");
-      } else if (
-        !approval ||
-        ["network", "http", "invalid_response"].includes(approval.code)
-      ) {
+      } else if (approval && definiteDeclineCodes.has(approval.code)) {
+        await releaseApproval(db, kind, orderId, orderNo, order.payment_method);
+      } else {
         console.error("kcp-return approval_unknown", orderId);
       }
       return result("approve_failed");

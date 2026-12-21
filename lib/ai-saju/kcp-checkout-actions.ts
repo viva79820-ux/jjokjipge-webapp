@@ -64,7 +64,7 @@ export async function createSajuKcpOrder(
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
-      path: "/ai-saju/start",
+      path: "/ai-saju",
       maxAge: 15 * 60,
     });
   }
@@ -103,6 +103,12 @@ export async function startSajuKcpCheckout(input: {
       !Number.isSafeInteger(order.amount) ||
       order.amount <= 0 ||
       typeof order.product_name !== "string"
+    ) {
+      return { ok: false, message: invalidOrder };
+    }
+    if (
+      order.user_id !== null &&
+      order.user_id !== (await getSajuSessionUserId())
     ) {
       return { ok: false, message: invalidOrder };
     }

@@ -104,7 +104,9 @@ export function BookingKcpReturn({ view }: { view: BookingKcpReturnView }) {
       ? "예약이 확정되었어요"
       : view.outcome === "failed"
         ? "결제가 완료되지 않았어요"
-        : "결제 정보를 확인하지 못했어요";
+        : view.outcome === "pending"
+          ? "결제 확인"
+          : "결제 정보를 확인하지 못했어요";
   return (
     <section
       className="space-y-7 @3xl/app:space-y-9"
@@ -114,6 +116,11 @@ export function BookingKcpReturn({ view }: { view: BookingKcpReturnView }) {
       {view.outcome === "failed" ? (
         <p role="alert" className="text-body">
           {kcpFailureMessages[view.failureCode ?? "invalid"]}
+        </p>
+      ) : null}
+      {view.outcome === "pending" ? (
+        <p role="status" className="text-body">
+          결제를 확인하는 중이에요. 잠시 뒤 다시 확인해 주세요.
         </p>
       ) : null}
       {view.testPayment ? (

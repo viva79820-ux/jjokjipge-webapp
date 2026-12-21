@@ -136,6 +136,18 @@ test("주문 UUID만으로는 다른 손님의 거래를 등록할 수 없다", 
   assert.deepEqual(calls.registrations, []);
 });
 
+test("회원 주문은 결제 시작 쿠키가 있어도 본인 세션으로만 거래등록한다", async () => {
+  const ownerId = "40000000-0000-4000-8000-000000000003";
+  const row = { ...order, user_id: ownerId };
+  for (const userId of [null, requestKey, ownerId]) {
+    const { startSajuKcpCheckout, calls } = fixture({ row, userId });
+    const result = await startSajuKcpCheckout({ orderId, device: "web" });
+    assert.equal(result.ok, userId === ownerId);
+    assert.equal(calls.registrations.length, userId === ownerId ? 1 : 0);
+    if (result.ok) assert.equal(result.fields.shop_user_id, ownerId);
+  }
+});
+
 test("저장된 금액과 상점 주문번호로 등록하고 결제창 필드만 반환한다", async () => {
   const { startSajuKcpCheckout, calls } = fixture();
   assert.deepEqual(

@@ -2,6 +2,10 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { ChatPassReturn } from "@/components/ai-saju/chat/chat-pass-return";
 import { isAiSajuEnabled } from "@/lib/ai-saju/feature";
+import {
+  abandonSajuKcpOrder,
+  type SajuKcpReturnQuery,
+} from "@/lib/ai-saju/kcp-abandon";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -10,7 +14,14 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function ChatPassReturnPage() {
+type Props = { searchParams: Promise<SajuKcpReturnQuery> };
+
+async function ChatPassReturnContent({ searchParams }: Props) {
+  await abandonSajuKcpOrder("chat", await searchParams);
+  return <ChatPassReturn />;
+}
+
+export default function ChatPassReturnPage({ searchParams }: Props) {
   if (!isAiSajuEnabled()) redirect("/ai-saju");
   return (
     <div className="flex flex-col gap-4 px-4 py-5 @3xl/app:px-6">
@@ -22,7 +33,7 @@ export default function ChatPassReturnPage() {
           </p>
         }
       >
-        <ChatPassReturn />
+        <ChatPassReturnContent searchParams={searchParams} />
       </Suspense>
     </div>
   );

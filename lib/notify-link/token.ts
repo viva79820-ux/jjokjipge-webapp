@@ -54,10 +54,17 @@ export function createNotifyToken(input: {
   const key = notifyLinkSecret();
   if (!key) return null;
   if (input.kind !== "inquiry" && input.kind !== "reservation") return null;
+  return signTimedToken({ ...input, ttlMs: notifyLinkTtlMs }, key);
+}
+
+export function signTimedToken(
+  input: { kind: string; id: string; ttlMs: number; now?: number },
+  key: string,
+): string | null {
   if (typeof input.id !== "string" || !uuidPattern.test(input.id)) return null;
   const now = input.now ?? Date.now();
   if (!Number.isSafeInteger(now)) return null;
-  const exp = now + notifyLinkTtlMs;
+  const exp = now + input.ttlMs;
   if (!Number.isSafeInteger(exp)) return null;
   const body = Buffer.from(
     JSON.stringify({ v: 1, kind: input.kind, id: input.id, exp }),
@@ -74,6 +81,15 @@ export function verifyNotifyToken(
 ): { id: string } | null {
   const key = notifyLinkSecret();
   if (!key || (kind !== "inquiry" && kind !== "reservation")) return null;
+  return verifyTimedToken(token, kind, key, now);
+}
+
+export function verifyTimedToken(
+  token: string,
+  kind: string,
+  key: string,
+  now: number,
+): { id: string } | null {
   if (
     typeof token !== "string" ||
     token.length === 0 ||

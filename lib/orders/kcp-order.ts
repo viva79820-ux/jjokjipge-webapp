@@ -7,6 +7,7 @@
 import "server-only";
 
 import { orderConfig } from "@/lib/order-config";
+import { setKcpCheckoutCookie } from "@/lib/payments/kcp-checkout-access";
 import { mixedShippingMessage, uuid } from "@/lib/products/rules";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -190,6 +191,7 @@ export async function createShopKcpOrder(
     // 이미 확정되거나 취소된 주문에는 결제창을 다시 열 수 있는 값을 주지 않는다.
     const order = pendingOrder(data);
     if (!order) return { ok: false, error: failureMessage };
+    await setKcpCheckoutCookie("shop", order.orderId);
     const productName = await checkoutProductName(
       db,
       order.orderId,

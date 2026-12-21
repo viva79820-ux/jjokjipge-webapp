@@ -18,11 +18,12 @@ const statusMessage =
 const missingOrderMessage = "주문을 찾지 못했어요.";
 const memberId = "22222222-2222-4222-8222-222222222222";
 const otherMemberId = "33333333-3333-4333-8333-333333333333";
+const kcpConfirmation = { ok: false, code: "kcp", message: "포트원 결제 아님" };
 
 function paidRow(overrides = {}) {
   return {
     user_id: null,
-    payment_method: "portone_test",
+    payment_method: "kcp_test",
     payment_status: "paid",
     paid_at: "2026-12-03T00:00:00.000Z",
     expires_at: "2099-12-03T00:00:00.000Z",
@@ -75,7 +76,7 @@ function loadTree(specifier, adapters = {}) {
 }
 
 const state = {
-  confirmResult: { ok: true, alreadyPaid: false },
+  confirmResult: kcpConfirmation,
   access: true,
   generateResult: { ok: true, status: "ready" },
   generateImpl: null,
@@ -85,7 +86,7 @@ const state = {
 };
 
 function reset(patch = {}) {
-  state.confirmResult = { ok: true, alreadyPaid: false };
+  state.confirmResult = kcpConfirmation;
   state.access = true;
   state.generateResult = { ok: true, status: "ready" };
   state.generateImpl = null;
@@ -208,7 +209,7 @@ test("결제 확인 실패 메시지는 그대로 돌려주고 권한과 생성�
   }
 });
 
-test("결제 확인이 성공하면 권한을 준 뒤 결과지를 만든다", async () => {
+test("권한을 확인한 KCP 결제 주문은 새 쿠키 없이 결과지를 만든다", async () => {
   reset();
   const logs = await withConsole(async () => {
     assert.deepEqual(await finalizeSajuPayment(orderId), {
@@ -216,24 +217,31 @@ test("결제 확인이 성공하면 권한을 준 뒤 결과지를 만든다", a
       reportStatus: "ready",
     });
   });
-  assert.deepEqual(names(), ["confirm", "admin", "read", "grant", "generate"]);
+  assert.deepEqual(names(), ["confirm", "access", "admin", "read", "generate"]);
   assert.equal(state.calls[0].orderId, orderId);
-  assert.deepEqual(state.calls[3].orderIds, [orderId]);
   assert.equal(state.calls[4].orderId, orderId);
   assert.deepEqual(logs, []);
 });
 
-test("이미 결제된 주문도 권한을 주고 결과지를 만든다", async () => {
+test("이미 결제된 포트원 확인은 거절하고 기존 열람권으로는 결과지를 다시 만들 수 있다", async () => {
+  const message = "포트원 결제 확인은 더 이상 지원하지 않아요.";
   reset({
-    confirmResult: { ok: true, alreadyPaid: true },
+    access: false,
+    confirmResult: { ok: false, message },
+    dbResult: {
+      data: paidRow({ payment_method: "portone_test" }),
+      error: null,
+    },
     generateResult: { ok: true, status: "already_ready" },
   });
-  assert.deepEqual(await finalizeSajuPayment(orderId), {
+  assert.deepEqual(await finalizeSajuPayment(orderId), { ok: false, message });
+  assert.deepEqual(names(), ["confirm"]);
+  state.access = true;
+  assert.deepEqual(await retrySajuReport(orderId), {
     ok: true,
     reportStatus: "ready",
   });
-  assert.deepEqual(names(), ["confirm", "admin", "read", "grant", "generate"]);
-  assert.deepEqual(state.calls[3].orderIds, [orderId]);
+  assert.deepEqual(names(), ["confirm", "access", "admin", "read", "generate"]);
 });
 
 test("결과지 생성 결과는 준비·생성 중·실패로 나눈다", async () => {
@@ -259,9 +267,9 @@ test("결과지 생성 결과는 준비·생성 중·실패로 나눈다", async
     });
     assert.deepEqual(names(), [
       "confirm",
+      "access",
       "admin",
       "read",
-      "grant",
       "generate",
     ]);
   }
@@ -279,7 +287,7 @@ test("결과지 생성이 예외면 실패로 돌려준다", async () => {
       reportStatus: "failed",
     });
   });
-  assert.deepEqual(names(), ["confirm", "admin", "read", "grant", "generate"]);
+  assert.deepEqual(names(), ["confirm", "access", "admin", "read", "generate"]);
   const text = JSON.stringify(logs);
   assert.equal(text.includes("010-1234-5678"), false);
   assert.equal(text.includes("홍길동"), false);
@@ -462,7 +470,7 @@ test("주문 아이디가 잘못되면 아무것도 부르지 않는다", async 
   reset();
   await finalizeSajuPayment(`  ${orderId.toUpperCase()}  `);
   assert.equal(state.calls[0].orderId, orderId);
-  assert.deepEqual(state.calls[3].orderIds, [orderId]);
+  assert.equal(state.calls[1].orderId, orderId);
   assert.equal(state.calls[4].orderId, orderId);
 });
 
@@ -474,7 +482,7 @@ test("액션은 서버 전용이고 구간 설정을 두지 않는다", () => {
   assert.match(source, /^"use server";/);
   assert.match(source, /import "server-only"/);
   assert.match(source, /confirmSajuPayment/);
-  assert.match(source, /grantSajuAccess/);
+  assert.doesNotMatch(source, /grantSajuAccess/);
   assert.match(source, /hasSajuAccess/);
   assert.match(source, /generateSajuReport/);
   assert.match(source, /createAdminClient/);
@@ -548,7 +556,7 @@ test("유효한 무통장 회원 주문은 본인 세션으로만 상태 확인�
   assert.equal(names().includes("generate"), false);
 });
 
-test("포트원 복귀로 무통장 주문이나 만료된 결제에 쿠키를 발급하지 않는다", async () => {
+test("KCP 결과지 확인은 무통장 주문이나 만료된 결제에 쿠키를 발급하지 않는다", async () => {
   for (const changes of [
     { payment_method: "bank_transfer" },
     { expires_at: "2000-01-01T00:00:00Z" },
@@ -558,7 +566,7 @@ test("포트원 복귀로 무통장 주문이나 만료된 결제에 쿠키를 �
       ok: false,
       message: noAccessMessage,
     });
-    assert.deepEqual(names(), ["confirm", "admin", "read"]);
+    assert.deepEqual(names(), ["confirm", "access", "admin", "read"]);
   }
 });
 

@@ -1,11 +1,14 @@
 "use server";
 
-import { cookies } from "next/headers";
 import { kcpFailureMessages } from "@/components/ai-saju/pay/payment-id";
 import { registerKcpLitePay } from "@/lib/payments/kcp";
+import {
+  hasKcpCheckoutCookie,
+  kcpCheckoutSessionUserId,
+  setKcpCheckoutCookie,
+} from "@/lib/payments/kcp-checkout-access";
 import { productionOrigin, publicAbsoluteOrigin } from "@/lib/site-origin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { createClient } from "@/lib/supabase/server";
 import {
   abandonKcpReservation,
   configuredKcpReservationMethod as reservationMethod,
@@ -17,7 +20,7 @@ type CheckoutResult =
   | { ok: false; message: string };
 
 export type BookingKcpReturnView = {
-  outcome: "paid" | "failed" | "unknown";
+  outcome: "paid" | "pending" | "failed" | "unknown";
   failureCode: keyof typeof kcpFailureMessages | null;
   testPayment: boolean;
   reservation: {
@@ -30,8 +33,6 @@ export type BookingKcpReturnView = {
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const checkoutCookie = "booking_kcp_checkout";
-const cookieMaxAge = 20 * 60;
 const unavailable = "카드 결제를 이용할 수 없어요.";
 const invalidReservation = "카드 결제를 진행할 수 있는 예약을 찾지 못했어요.";
 const expiredHold = "결제 시간이 지났어요. 다시 예약해 주세요.";
@@ -109,6 +110,11 @@ export async function startBookingKcpCheckout(input: {
     ) {
       return { ok: false, message: invalidReservation };
     }
+    const canStart =
+      row.user_id === null
+        ? await hasKcpCheckoutCookie("booking", reservationId)
+        : row.user_id === (await kcpCheckoutSessionUserId());
+    if (!canStart) return { ok: false, message: invalidReservation };
     if (holdExpired(row.kcp_hold_until, Date.now())) {
       return { ok: false, message: expiredHold };
     }
@@ -131,22 +137,14 @@ export async function startBookingKcpCheckout(input: {
     });
     if (!registration.ok) return { ok: false, message: registrationFailed };
 
-    // 주소의 예약 id만으로는 대기를 취소하지 않는다. 이 쿠키가 같을 때만 취소한다.
-    (await cookies()).set(checkoutCookie, reservationId, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: cookieMaxAge,
-    });
-    const userId = typeof row.user_id === "string" ? row.user_id : "";
+    await setKcpCheckoutCookie("booking", reservationId);
     return {
       ok: true,
       payUrl: registration.payUrl,
       fields: {
         approval_key: registration.approvalKey,
         ordr_idxx: orderNo,
-        shop_user_id: userId || orderNo,
+        shop_user_id: orderNo,
       },
     };
   } catch {
@@ -154,7 +152,6 @@ export async function startBookingKcpCheckout(input: {
   }
 }
 
-// result는 화면 분기다. 예약 확정은 복귀 경로가 이미 끝낸 뒤에만 보여 준다.
 export async function readBookingKcpReturn(input: {
   orderId: string | null;
   result: string | null;
@@ -166,57 +163,54 @@ export async function readBookingKcpReturn(input: {
     testPayment: false,
     reservation: null,
   };
-  const result = input?.result;
-  const outcome =
-    result === "paid" ? "paid" : result === "failed" ? "failed" : "unknown";
-  const view: BookingKcpReturnView = {
-    ...empty,
-    outcome,
-    failureCode: outcome === "failed" ? failureCode(input?.code ?? null) : null,
-  };
-  if (outcome === "unknown") return view;
+  const failedReturn = input?.result === "failed";
+  const hiddenView: BookingKcpReturnView = failedReturn
+    ? { ...empty, outcome: "failed", failureCode: failureCode(input.code) }
+    : empty;
   const rawId = input?.orderId;
   const reservationId =
     typeof rawId === "string" && isReservationId(rawId.toLowerCase())
       ? rawId.toLowerCase()
       : null;
-  if (!reservationId) return view;
-
-  const cookie = (await cookies()).get(checkoutCookie)?.value ?? "";
-  const cookieMatch = cookie === reservationId;
-  if (outcome === "failed" && cookieMatch) {
-    try {
-      await abandonKcpReservation({ orderNo: orderNoFor(reservationId) });
-    } catch {
-      // 취소가 실패해도 실패 화면은 연다. 남은 대기는 점유 만료가 닫는다.
-    }
-  }
+  if (!reservationId) return hiddenView;
 
   try {
+    const cookieMatches = await hasKcpCheckoutCookie("booking", reservationId);
+    const userId = cookieMatches ? null : await kcpCheckoutSessionUserId();
+    if (!cookieMatches && !userId) return hiddenView;
+
     const { data: row, error } = await createAdminClient()
       .from("reservations")
       .select(
-        "reservation_no, starts_at, ends_at, payment_method, user_id, counselors(name)",
+        "reservation_no, starts_at, ends_at, payment_method, user_id, status, kcp_tno, counselors(name)",
       )
       .eq("id", reservationId)
       .maybeSingle();
-    if (error || !row) return view;
-    const method = row.payment_method;
-    if (method !== "kcp_test" && method !== "kcp_live") return view;
-
-    let userId = "";
-    try {
-      const auth = await createClient();
-      const { data, error: authError } = await auth.auth.getClaims();
-      if (!authError || authError.name === "AuthSessionMissingError") {
-        const sub = data?.claims?.sub;
-        if (typeof sub === "string") userId = sub;
-      }
-    } catch {
-      userId = "";
+    if (error || !row || (!cookieMatches && row.user_id !== userId)) {
+      return hiddenView;
     }
-    const owns = userId !== "" && row.user_id === userId;
-    if (!cookieMatch && !owns) return view;
+    const method = row.payment_method;
+    if (method !== "kcp_test" && method !== "kcp_live") return hiddenView;
+
+    let status = row.status;
+    if (status === "pending_payment" && failedReturn && cookieMatches) {
+      const abandoned = await abandonKcpReservation({
+        orderNo: orderNoFor(reservationId),
+      }).catch(() => false);
+      if (abandoned) status = "cancelled";
+    }
+    const view: BookingKcpReturnView = {
+      ...empty,
+      testPayment: method === "kcp_test",
+    };
+    if (status === "confirmed" && row.kcp_tno?.trim()) {
+      view.outcome = "paid";
+    } else if (status === "pending_payment") {
+      view.outcome = "pending";
+    } else if (status === "cancelled" && failedReturn) {
+      view.outcome = "failed";
+      view.failureCode = failureCode(input.code);
+    }
 
     const name = counselorName(row.counselors);
     if (
@@ -241,6 +235,6 @@ export async function readBookingKcpReturn(input: {
       },
     };
   } catch {
-    return view;
+    return hiddenView;
   }
 }
