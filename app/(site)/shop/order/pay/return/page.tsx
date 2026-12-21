@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { ShopKcpPayReturn } from "@/components/orders/order-complete";
 import { readShopKcpPayReturn } from "@/lib/orders/kcp-checkout";
 import { siteConfig } from "@/lib/site-config";
@@ -20,6 +21,7 @@ type Search = {
 };
 
 async function PayReturn({ searchParams }: { searchParams: Promise<Search> }) {
+  await connection();
   const query = await searchParams;
   const view = await readShopKcpPayReturn({
     order: one(query.order),
