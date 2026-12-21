@@ -181,7 +181,7 @@ export function ShopKcpPayReturn({ view }: { view: ShopKcpPayReturnView }) {
             {view.title}
           </h1>
           <p
-            role={view.result === "paid" ? "status" : "alert"}
+            role={view.result === "failed" ? "alert" : "status"}
             className="text-body"
           >
             {view.message}
@@ -223,7 +223,9 @@ export function ShopKcpPayReturn({ view }: { view: ShopKcpPayReturnView }) {
                 </dd>
               </div>
               <div>
-                <dt className="text-caption text-muted">결제 금액</dt>
+                <dt className="text-caption text-muted">
+                  {view.result === "paid" ? "결제 금액" : "주문 금액"}
+                </dt>
                 <dd className="text-price font-extrabold text-pink desk:text-[24px] desk:leading-8">
                   {formatWon(receipt.total)}
                 </dd>

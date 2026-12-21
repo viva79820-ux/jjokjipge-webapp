@@ -88,15 +88,11 @@ function fixture({
     return builder;
   }
   const modules = {
-    "next/headers": {
-      cookies: async () => ({
-        get: (name) =>
-          name === "shop_kcp_checkout" && checkoutId
-            ? { value: checkoutId }
-            : undefined,
-        set: (name, value, options) =>
-          calls.sets.push({ name, value, options }),
-      }),
+    "@/lib/payments/kcp-checkout-access": {
+      hasKcpCheckoutCookie: async (kind, id) =>
+        kind === "shop" && id === checkoutId,
+      kcpCheckoutSessionUserId: async () => userId,
+      setKcpCheckoutCookie: async (kind, id) => calls.sets.push({ kind, id }),
     },
     "@/lib/payments/kcp": {
       registerKcpLitePay: async (registration) => {
@@ -113,19 +109,6 @@ function fixture({
         from: (table) => {
           assert.ok(table === "orders" || table === "order_items", table);
           return query(table);
-        },
-      }),
-    },
-    "@/lib/supabase/server": {
-      createClient: async () => ({
-        auth: {
-          getClaims: async () =>
-            userId
-              ? { data: { claims: { sub: userId } }, error: null }
-              : {
-                  data: null,
-                  error: { name: "AuthSessionMissingError" },
-                },
         },
       }),
     },
@@ -202,8 +185,8 @@ test("다른 회원의 대기 주문은 거래등록하지 않는다", async () 
   assert.deepEqual(calls.sets, []);
 });
 
-test("저장된 금액으로 등록하고 주문 id 쿠키를 심는다", async () => {
-  const { startShopKcpCheckout, calls } = fixture();
+test("저장된 금액으로 등록하고 서명 쿠키를 갱신한다", async () => {
+  const { startShopKcpCheckout, calls } = fixture({ checkoutId: orderId });
   assert.deepEqual(
     await startShopKcpCheckout({
       orderId,
@@ -232,19 +215,7 @@ test("저장된 금액으로 등록하고 주문 id 쿠키를 심는다", async 
       failUrl: `https://angelsaju.com/shop/order/pay/return?order=${orderId}&result=failed&code=approve_failed`,
     },
   ]);
-  assert.deepEqual(calls.sets, [
-    {
-      name: "shop_kcp_checkout",
-      value: orderId,
-      options: {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: false,
-        path: "/shop",
-        maxAge: 15 * 60,
-      },
-    },
-  ]);
+  assert.deepEqual(calls.sets, [{ kind: "shop", id: orderId }]);
   assert.equal(
     calls.selects.some(([, columns]) => String(columns).includes("customer_")),
     false,
@@ -253,6 +224,7 @@ test("저장된 금액으로 등록하고 주문 id 쿠키를 심는다", async 
 
 test("거래등록에 실패하면 쿠키를 심지 않는다", async () => {
   const { startShopKcpCheckout, calls } = fixture({
+    checkoutId: orderId,
     result: { ok: false, code: "network", message: "내부 오류 원문" },
   });
   assert.deepEqual(await startShopKcpCheckout({ orderId, device: "web" }), {
@@ -291,7 +263,7 @@ test("쿠키가 맞은 결제 완료만 주문 내용을 보여주고 포기는 
   }
 });
 
-test("쿠키가 달라도 회원 본인 주문은 보여주고 실패여도 포기하지 않는다", async () => {
+test("회원 본인 주문은 쿠키와 결과값이 달라도 저장된 결제 상태를 보여 준다", async () => {
   const { readShopKcpPayReturn, calls } = fixture({
     row: { ...paid, user_id: memberId },
     userId: memberId,
@@ -303,7 +275,8 @@ test("쿠키가 달라도 회원 본인 주문은 보여주고 실패여도 포�
     code: "cancelled",
   });
   assert.equal(view.receipt.orderNo, paid.order_no);
-  assert.equal(view.message, failureMessages.cancelled);
+  assert.equal(view.result, "paid");
+  assert.equal(view.message, "카드 결제가 완료되었어요.");
   assert.deepEqual(calls.abandon, []);
 });
 
@@ -377,8 +350,8 @@ test("주문 id가 없거나 결과값이 아니면 포기하지 않는다", asy
   );
   assert.equal(
     (await readShopKcpPayReturn({ order: orderId, result: "pending" })).result,
-    "unknown",
+    "pending",
   );
   assert.deepEqual(calls.abandon, []);
-  assert.deepEqual(calls.db, []);
+  assert.deepEqual(calls.db, [["orders", "id", orderId]]);
 });

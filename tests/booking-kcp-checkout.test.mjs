@@ -32,6 +32,8 @@ const returnRow = {
   starts_at: "2026-12-20T03:00:00.000Z",
   ends_at: "2026-12-20T03:30:00.000Z",
   payment_method: "kcp_test",
+  status: "confirmed",
+  kcp_tno: "10000000000001",
   user_id: memberId,
   counselors: { name: "상담사 A" },
 };
@@ -67,16 +69,12 @@ function fixture({
     maybeSingle: async () => ({ data: row, error: null }),
   };
   const modules = {
-    "next/headers": {
-      cookies: async () => ({
-        get: (name) =>
-          name === "booking_kcp_checkout" && cookie
-            ? { value: cookie }
-            : undefined,
-        set: (name, value, options) => {
-          calls.cookies.push({ name, value, options });
-        },
-      }),
+    "@/lib/payments/kcp-checkout-access": {
+      hasKcpCheckoutCookie: async (kind, id) =>
+        kind === "booking" && id === cookie,
+      kcpCheckoutSessionUserId: async () => userId,
+      setKcpCheckoutCookie: async (kind, id) =>
+        calls.cookies.push({ kind, id }),
     },
     "@/lib/payments/kcp": {
       registerKcpLitePay: async (registration) => {
@@ -93,19 +91,6 @@ function fixture({
         from: (table) => {
           assert.equal(table, "reservations");
           return query;
-        },
-      }),
-    },
-    "@/lib/supabase/server": {
-      createClient: async () => ({
-        auth: {
-          getClaims: async () =>
-            userId
-              ? { data: { claims: { sub: userId } }, error: null }
-              : {
-                  data: { claims: null },
-                  error: { name: "AuthSessionMissingError" },
-                },
         },
       }),
     },
@@ -165,8 +150,8 @@ for (const [label, row] of [
   });
 }
 
-test("저장된 금액과 상품명으로 등록하고 예약 쿠키를 심는다", async () => {
-  const { startBookingKcpCheckout, calls } = fixture();
+test("저장된 금액과 상품명으로 등록하고 서명 쿠키를 갱신한다", async () => {
+  const { startBookingKcpCheckout, calls } = fixture({ cookie: reservationId });
   assert.deepEqual(
     await startBookingKcpCheckout({
       reservationId,
@@ -195,23 +180,12 @@ test("저장된 금액과 상품명으로 등록하고 예약 쿠키를 심는�
       failUrl: `https://angelsaju.com/booking/pay/return?order=${reservationId}&result=failed&code=approve_failed`,
     },
   ]);
-  assert.deepEqual(calls.cookies, [
-    {
-      name: "booking_kcp_checkout",
-      value: reservationId,
-      options: {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: false,
-        path: "/",
-        maxAge: 20 * 60,
-      },
-    },
-  ]);
+  assert.deepEqual(calls.cookies, [{ kind: "booking", id: reservationId }]);
 });
 
 test("거래등록에 실패하면 쿠키를 심지 않는다", async () => {
   const { startBookingKcpCheckout, calls } = fixture({
+    cookie: reservationId,
     result: { ok: false, code: "config" },
   });
   assert.deepEqual(
@@ -280,15 +254,18 @@ test("복귀 화면은 쿠키가 같은 예약만 자세히 보여주고 실패�
       code: "approve_failed",
     }),
     {
-      outcome: "failed",
-      failureCode: "approve_failed",
+      outcome: "paid",
+      failureCode: null,
       testPayment: false,
       reservation: shown,
     },
   );
   assert.deepEqual(owner.calls.abandons, []);
 
-  const failed = fixture({ row: returnRow, cookie: reservationId });
+  const failed = fixture({
+    row: { ...returnRow, status: "pending_payment", kcp_tno: null },
+    cookie: reservationId,
+  });
   assert.equal(
     (
       await failed.readBookingKcpReturn({
@@ -309,7 +286,7 @@ test("복귀 화면은 쿠키가 같은 예약만 자세히 보여주고 실패�
   });
   assert.equal(hidden.reservation, null);
   assert.equal(hidden.testPayment, false);
-  assert.deepEqual(missing.calls.abandons, [{ orderNo }]);
+  assert.deepEqual(missing.calls.abandons, []);
 });
 
 test("예약 화면은 카드가 꺼져 있으면 무통장 문구를 유지한다", () => {
