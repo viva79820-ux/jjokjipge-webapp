@@ -126,8 +126,23 @@ function setup(options = {}) {
           return Response.json(matches ? [row] : []);
         }
 
-        calls.push("claim");
         assert.equal(init.method, "PATCH");
+        const update = JSON.parse(init.body);
+        assert.deepEqual(Object.keys(update), ["kcp_approval_started_at"]);
+        if (update.kcp_approval_started_at === null) {
+          calls.push("release");
+          assert.deepEqual(Object.fromEntries(filters), {
+            id: `eq.${id}`,
+            payment_id: `eq.${orderNo}`,
+            payment_method: `eq.${order.payment_method}`,
+            payment_status: "eq.pending",
+            kcp_tno: "is.null",
+          });
+          if (matches) Object.assign(order, update);
+          return new Response(null, { status: 204 });
+        }
+
+        calls.push("claim");
         assert.deepEqual(Object.fromEntries(filters), {
           id: `eq.${id}`,
           payment_id: `eq.${orderNo}`,
@@ -136,8 +151,6 @@ function setup(options = {}) {
           amount: `eq.${order.amount}`,
           kcp_approval_started_at: "is.null",
         });
-        const update = JSON.parse(init.body);
-        assert.deepEqual(Object.keys(update), ["kcp_approval_started_at"]);
         assert.ok(Number.isFinite(Date.parse(update.kcp_approval_started_at)));
         if (!matches) return Response.json([]);
         Object.assign(order, update);
@@ -269,21 +282,58 @@ test("결제창 인증 실패·손님 취소는 암호문 없이 받고 승인�
   }
 });
 
-test("승인 거절 또는 통신 실패 뒤 같은 주문의 승인 요청을 반복하지 않는다", async () => {
-  for (const code of ["8350", "network"]) {
+const unresolvedApprovalCodes = [
+  null, // 승인 호출 자체가 시간 초과
+  "network",
+  "http",
+  "invalid_response",
+  "8044", // KCP가 외부 서버 응답을 받기 전에 시간 초과
+  "CC72", // 카드사 시간 초과
+  "8128", // 중복 거래는 원래 결제 결과를 알려 주지 않는다.
+  "ZZZZ",
+  "V000", // 가상계좌 발급 성공
+];
+
+for (const chat of [false, true]) {
+  const name = chat ? "상담권" : "결과지";
+
+  test(`${name}: 명확한 승인 거절 뒤 선점을 풀고 다음 승인을 허용한다`, async () => {
+    let first = true;
     const { submit, calls, order } = setup({
-      approve: () => ({
-        ok: false,
-        code,
-        message: "unsanitized gateway message",
-      }),
+      chat,
+      approve: () => {
+        if (!first) return { ok: true, tno, amount: order.amount };
+        first = false;
+        return { ok: false, code: chat ? "CC07" : "8350" };
+      },
     });
-    assertRedirect(await submit(), { code: "approve_failed" });
-    assertRedirect(await submit(), { code: "approve_failed" });
+    assertRedirect(await submit(), { chat, code: "approve_failed" });
     assert.equal(order.payment_status, "pending");
-    assert.deepEqual(calls, ["read", "claim", "approve", "read"]);
-  }
-});
+    assert.equal(order.kcp_approval_started_at, null);
+    assert.deepEqual(calls, ["read", "claim", "approve", "release"]);
+    assertRedirect(await submit(), { chat });
+    assert.equal(order.payment_status, "paid");
+  });
+
+  test(`${name}: 거절을 확정할 수 없는 응답은 선점을 유지한다`, async () => {
+    for (const code of unresolvedApprovalCodes) {
+      const { submit, calls, order } = setup({
+        chat,
+        approve: () => {
+          if (code === null) throw new DOMException("timeout", "TimeoutError");
+          return { ok: false, code };
+        },
+      });
+      assertRedirect(await submit(), { chat, code: "approve_failed" });
+      const claim = order.kcp_approval_started_at;
+      assert.ok(claim);
+      assertRedirect(await submit(), { chat, code: "approve_failed" });
+      assert.equal(order.payment_status, "pending");
+      assert.equal(order.kcp_approval_started_at, claim);
+      assert.deepEqual(calls, ["read", "claim", "approve", "read"]);
+    }
+  });
+}
 
 test("승인 금액이 다르면 DB에 저장하지 않고 전체 취소한다", async () => {
   for (const approve of [
@@ -507,6 +557,7 @@ function setupCheckout(booking, options = {}) {
     payment_method: `kcp_${env}`,
     status: "pending_payment",
     kcp_tno: null,
+    kcp_approval_started_at: null,
     kcp_hold_until: booking ? "2026-12-18T04:30:00Z" : null,
     [booking ? "price" : "total"]: booking ? amount : `${amount}.00`,
     ...options.row,
@@ -517,13 +568,43 @@ function setupCheckout(booking, options = {}) {
     db: { retry: false },
     global: {
       async fetch(input, init) {
-        calls.push("read");
         const url = new URL(input);
         assert.equal(url.origin, dbOrigin);
+        if (url.pathname === "/rest/v1/rpc/release_shop_kcp_approval") {
+          assert.equal(booking, false);
+          assert.equal(init.method, "POST");
+          assert.deepEqual(JSON.parse(init.body), { p_order_no: orderNo });
+          calls.push("release");
+          if (options.releaseError)
+            return Response.json({ code: "PGRST202" }, { status: 404 });
+          const pending =
+            row.status === "pending_payment" && row.kcp_tno === null;
+          if (pending) row.kcp_approval_started_at = null;
+          return Response.json(pending);
+        }
         assert.equal(
           url.pathname,
           `/rest/v1/${booking ? "reservations" : "orders"}`,
         );
+        if (init.method === "PATCH") {
+          assert.equal(booking, true);
+          assert.deepEqual(JSON.parse(init.body), {
+            kcp_approval_started_at: null,
+          });
+          assert.deepEqual(Object.fromEntries(url.searchParams), {
+            id: `eq.${id}`,
+            kcp_order_no: `eq.${orderNo}`,
+            payment_method: `eq.kcp_${env}`,
+            status: "eq.pending_payment",
+            kcp_tno: "is.null",
+          });
+          calls.push("release");
+          if (row.status === "pending_payment" && row.kcp_tno === null)
+            row.kcp_approval_started_at = null;
+          return new Response(null, { status: 204 });
+        }
+
+        calls.push("read");
         assert.equal(init.method, "GET");
         assert.deepEqual(Object.fromEntries(url.searchParams), {
           select: `amount:${booking ? "price" : "total"},payment_method,status,kcp_tno`,
@@ -543,7 +624,6 @@ function setupCheckout(booking, options = {}) {
       },
     },
   });
-  let claimed = false;
   const settled = () =>
     Object.assign(row, {
       status: paidStatus,
@@ -555,8 +635,8 @@ function setupCheckout(booking, options = {}) {
     assert.equal(expectedKind, kind);
     assert.deepEqual(input, { orderNo });
     if (options.claim) return options.claim(row, settled);
-    if (claimed) return false;
-    claimed = true;
+    if (row.kcp_approval_started_at) return false;
+    row.kcp_approval_started_at = new Date().toISOString();
     return true;
   };
   const confirm = (expectedKind) => async (input) => {
@@ -599,7 +679,7 @@ function setupCheckout(booking, options = {}) {
       "@/lib/payments/kcp": {
         async approveKcpPayment(input) {
           calls.push("approve");
-          assert.ok(claimed);
+          assert.ok(row.kcp_approval_started_at);
           assert.deepEqual(input, {
             orderNo,
             amount,
@@ -636,6 +716,17 @@ function setupCheckout(booking, options = {}) {
   };
 }
 
+test("천사샵 선점 해제 함수가 없으면 결제 실패 화면과 주문 식별자 로그만 남긴다", async () => {
+  const { submit, id, row, calls, logs } = setupCheckout(false, {
+    releaseError: true,
+    approve: () => ({ ok: false, code: "8350" }),
+  });
+  await submit("approve_failed");
+  assert.ok(row.kcp_approval_started_at);
+  assert.deepEqual(calls, ["read", "claim s", "approve", "release"]);
+  assert.deepEqual(logs, [["kcp-return release_failed", id]]);
+});
+
 for (const booking of [false, true]) {
   const name = booking ? "예약" : "천사샵";
 
@@ -666,14 +757,37 @@ for (const booking of [false, true]) {
     assert.deepEqual(calls, []);
   });
 
-  test(`${name}: 승인 거절이나 TNO 없는 통신 오류는 재승인·취소하지 않는다`, async () => {
-    for (const code of ["8350", "network"]) {
+  test(`${name}: 명확한 승인 거절 뒤 선점을 풀고 다음 승인을 허용한다`, async () => {
+    let first = true;
+    const { submit, calls, kind, row } = setupCheckout(booking, {
+      approve: (amount) => {
+        if (!first) return { ok: true, tno, amount };
+        first = false;
+        return { ok: false, code: booking ? "S006" : "8059" };
+      },
+    });
+    await submit("approve_failed");
+    assert.equal(row.kcp_approval_started_at, null);
+    assert.equal(row.status, "pending_payment");
+    assert.deepEqual(calls, ["read", `claim ${kind}`, "approve", "release"]);
+    await submit();
+    assert.equal(row.kcp_tno, tno);
+  });
+
+  test(`${name}: 거절을 확정할 수 없는 응답은 선점을 유지한다`, async () => {
+    for (const code of unresolvedApprovalCodes) {
       const { submit, calls, kind, row } = setupCheckout(booking, {
-        approve: () => ({ ok: false, code, message: "fixture-card" }),
+        approve: () => {
+          if (code === null) throw new DOMException("timeout", "TimeoutError");
+          return { ok: false, code };
+        },
       });
       await submit("approve_failed");
+      const claim = row.kcp_approval_started_at;
+      assert.ok(claim);
       await submit("approve_failed");
       assert.equal(row.status, "pending_payment");
+      assert.equal(row.kcp_approval_started_at, claim);
       assert.deepEqual(calls, [
         "read",
         `claim ${kind}`,

@@ -106,6 +106,12 @@ export async function startSajuKcpCheckout(input: {
     ) {
       return { ok: false, message: invalidOrder };
     }
+    if (
+      order.user_id !== null &&
+      order.user_id !== (await getSajuSessionUserId())
+    ) {
+      return { ok: false, message: invalidOrder };
+    }
 
     const origin = publicAbsoluteOrigin() ?? productionOrigin;
     const failUrl = new URL("/ai-saju/pay/return", origin);
