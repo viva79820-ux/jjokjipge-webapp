@@ -5,7 +5,7 @@ export const siteConfig = {
     name: "쪽집게천사",
     representative: "구정미",
     registrationNumber: "272-30-01498",
-    mailOrderNumber: "신고 준비 중",
+    mailOrderNumber: "제2026-대구중구-0850호",
     address: "대구광역시 중구 공평로4길 23-10",
     returnAddress: "대구광역시 중구 동성로3길 39 (쪽집게천사 1호점)",
     privacyOfficer: "구정미",
@@ -18,6 +18,11 @@ export const siteConfig = {
     youtube: "https://www.youtube.com/channel/UCQW1dFMrN1ndpsT77BK-9KA",
   },
 } as const;
+
+export function ftcBusinessInfoUrl(registrationNumber: string) {
+  const workerNo = registrationNumber.replaceAll("-", "");
+  return `https://www.ftc.go.kr/bizCommPop.do?wrkr_no=${workerNo}`;
+}
 
 // 고객 확정 전의 임시 대표번호. 이 번호이거나 쓸 수 있는 번호가 없으면 전화로 연결하지 않는다.
 const temporaryRepresentativeDigits = "01000000000";

@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { siteConfig } from "@/lib/site-config";
+import { ftcBusinessInfoUrl, siteConfig } from "@/lib/site-config";
 
 export function HomeFooter() {
   return (
@@ -50,7 +50,15 @@ export function HomeFooter() {
         상호 {siteConfig.business.name} · 대표{" "}
         {siteConfig.business.representative} · 사업자등록번호{" "}
         {siteConfig.business.registrationNumber} · 통신판매업 신고번호{" "}
-        {siteConfig.business.mailOrderNumber}
+        {siteConfig.business.mailOrderNumber}{" "}
+        <a
+          href={ftcBusinessInfoUrl(siteConfig.business.registrationNumber)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center font-bold text-foreground"
+        >
+          <span className="underline underline-offset-2">사업자정보 확인</span>
+        </a>
       </p>
       <p className="wrap-anywhere">주소 {siteConfig.business.address}</p>
     </footer>

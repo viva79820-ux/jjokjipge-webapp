@@ -685,7 +685,17 @@ try {
   assert.equal(home.footer.includes("대구광역시 중구 공평로4길 23-10"), true);
   assert.equal(home.footer.includes("민원·환불 처리방침"), true);
   assert.equal(home.footer.includes("[대표자명]"), false);
-  assert.equal(home.footer.includes("통신판매업 신고번호 신고 준비 중"), true);
+  assert.equal(
+    home.footer.includes("통신판매업 신고번호 제2026-대구중구-0850호"),
+    true,
+  );
+  assert.equal(home.footer.includes("사업자정보 확인"), true);
+  assert.equal(
+    home.footerLinks.includes(
+      "https://www.ftc.go.kr/bizCommPop.do?wrkr_no=2723001498",
+    ),
+    true,
+  );
   assert.equal(home.footer.includes("["), false);
   assert.equal(home.footerLinks.includes("/terms"), true);
   assert.equal(home.footerLinks.includes("/privacy"), true);

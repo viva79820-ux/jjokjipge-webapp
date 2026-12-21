@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { siteConfig } from "@/lib/site-config";
+import { ftcBusinessInfoUrl, siteConfig } from "@/lib/site-config";
 
 const linkFocus =
   "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
@@ -26,7 +26,15 @@ export function SiteFooter() {
             상호 {siteConfig.business.name} · 대표{" "}
             {siteConfig.business.representative} · 사업자등록번호{" "}
             {siteConfig.business.registrationNumber} · 통신판매업 신고번호{" "}
-            {siteConfig.business.mailOrderNumber}
+            {siteConfig.business.mailOrderNumber}{" "}
+            <a
+              href={ftcBusinessInfoUrl(siteConfig.business.registrationNumber)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`text-label font-semibold text-foreground ${linkFocus}`}
+            >
+              사업자정보 확인
+            </a>
             <br />
             주소 {siteConfig.business.address}
           </p>

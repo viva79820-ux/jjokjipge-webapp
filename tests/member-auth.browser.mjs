@@ -650,7 +650,9 @@ try {
   assert.ok((await textOf()).includes("대표자 구정미"));
   assert.ok((await textOf()).includes("272-30-01498"));
   assert.equal((await textOf()).includes("[대표자명]"), false);
-  assert.ok((await textOf()).includes("통신판매업 신고번호 신고 준비 중"));
+  assert.ok(
+    (await textOf()).includes("통신판매업 신고번호 제2026-대구중구-0850호"),
+  );
   assert.equal((await textOf()).includes("["), false);
   await assertWidths("terms", {
     tabs: true,
