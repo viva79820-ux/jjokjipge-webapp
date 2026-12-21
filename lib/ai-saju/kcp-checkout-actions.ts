@@ -64,7 +64,7 @@ export async function createSajuKcpOrder(
       httpOnly: true,
       sameSite: "lax",
       secure: process.env.NODE_ENV === "production",
-      path: "/ai-saju/start",
+      path: "/ai-saju",
       maxAge: 15 * 60,
     });
   }
