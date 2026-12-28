@@ -13,6 +13,7 @@ import {
 import Link from "next/link";
 import { unstable_isUnrecognizedActionError } from "next/navigation";
 import { PhoneInput } from "@/components/booking/phone-input";
+import { AddressSearch } from "@/components/orders/address-search";
 import { OrderComplete } from "@/components/orders/order-complete";
 import { ShopPolicyNotice } from "@/components/products/policy-notice";
 import { Button } from "@/components/ui/button";
@@ -898,6 +899,14 @@ export function OrderCheckout() {
                   className={inputClass}
                 />
               </Field>
+              <AddressSearch
+                onSelect={({ postalCode, addressLine1 }) => {
+                  commitDraft({ postalCode, addressLine1 });
+                  window.setTimeout(() => {
+                    document.getElementById("order-address-line2")?.focus();
+                  }, 0);
+                }}
+              />
               <Field
                 id="order-address-line1"
                 label="기본 주소"
