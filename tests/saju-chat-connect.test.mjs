@@ -866,6 +866,20 @@ test("KCP가 없으면 상담권 버튼은 무통장 주문만 연다", async ()
 test("KCP 상담권은 카드 결제창으로만 보내고 무통장 주문 창을 같이 열지 않는다", async () => {
   const orderId = "10000000-0000-4000-8000-000000000009";
   const orderNo = `c${orderId.replaceAll("-", "")}`;
+  const payUrl = "https://payment.example.invalid/mock?preserved=%3D";
+  const fields = {
+    site_cd: "T0000",
+    ordr_idxx: orderNo,
+    good_mny: "9900",
+    good_name: "AI 사주 대화 상담권",
+    currency: "410",
+    pay_method: "CARD",
+    approval_key: "fixture-approval",
+    Ret_URL: "https://angelsaju.com/api/kcp/return",
+    PayUrl: payUrl,
+    shop_name: "쪽집게천사",
+    shop_user_id: "member",
+  };
   const view = await mount(room({ state: "free_used" }), undefined, () => {
     harness.kcpMethod = "kcp_test";
     harness.kcpOrderResult = {
@@ -875,15 +889,7 @@ test("KCP 상담권은 카드 결제창으로만 보내고 무통장 주문 창�
       amount: 9900,
       productName: "AI 사주 대화 상담권",
     };
-    harness.kcpCheckoutResult = {
-      ok: true,
-      payUrl: "https://test-brpay.kcp.co.kr/mock",
-      fields: {
-        approval_key: "fixture-approval",
-        ordr_idxx: orderNo,
-        shop_user_id: "member",
-      },
-    };
+    harness.kcpCheckoutResult = { ok: true, payUrl, fields };
   });
   window.matchMedia = () => ({
     matches: false,
@@ -907,15 +913,7 @@ test("KCP 상담권은 카드 결제창으로만 보내고 무통장 주문 창�
     assert.equal(view.text().includes("상담권 무통장입금 주문"), false);
     assert.equal(view.text().includes("무통장입금"), false);
     assert.deepEqual(harness.formPosts, [
-      {
-        action: "https://test-brpay.kcp.co.kr/mock",
-        method: "POST",
-        fields: {
-          approval_key: "fixture-approval",
-          ordr_idxx: orderNo,
-          shop_user_id: "member",
-        },
-      },
+      { action: payUrl, method: "POST", fields },
     ]);
   } finally {
     await view.unmount();

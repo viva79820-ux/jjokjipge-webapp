@@ -38,6 +38,18 @@ const returnRow = {
   counselors: { name: "상담사 A" },
 };
 const payUrl = "https://test-brpay.kcp.co.kr/mock";
+const checkoutFields = {
+  site_cd: "T0000",
+  ordr_idxx: orderNo,
+  good_mny: String(checkoutRow.price),
+  good_name: checkoutRow.product_name,
+  currency: "410",
+  pay_method: "CARD",
+  approval_key: "fixture-approval",
+  Ret_URL: "https://angelsaju.com/api/kcp/return",
+  PayUrl: payUrl,
+  shop_name: "쪽집게천사",
+};
 const shown = {
   reservationNumber: returnRow.reservation_no,
   startsAt: returnRow.starts_at,
@@ -54,7 +66,12 @@ function read(file) {
 
 function fixture({
   row = checkoutRow,
-  result = { ok: true, payUrl, approvalKey: "fixture-approval" },
+  result = {
+    ok: true,
+    payUrl,
+    approvalKey: "fixture-approval",
+    fields: checkoutFields,
+  },
   mode = "test",
   cookie = null,
   userId = null,
@@ -163,20 +180,19 @@ test("저장된 금액과 상품명으로 등록하고 서명 쿠키를 갱신�
       ok: true,
       payUrl,
       fields: {
-        approval_key: "fixture-approval",
-        ordr_idxx: orderNo,
+        ...checkoutFields,
         shop_user_id: orderNo,
       },
     },
   );
   assert.deepEqual(calls.registrations, [
     {
-      orderNo,
-      amount: checkoutRow.price,
-      productName: checkoutRow.product_name,
-      payMethod: "CARD",
+      orderNo: checkoutFields.ordr_idxx,
+      amount: Number(checkoutFields.good_mny),
+      productName: checkoutFields.good_name,
+      payMethod: checkoutFields.pay_method,
       regType: "mobile",
-      returnUrl: "https://angelsaju.com/api/kcp/return",
+      returnUrl: checkoutFields.Ret_URL,
       failUrl: `https://angelsaju.com/booking/pay/return?order=${reservationId}&result=failed&code=approve_failed`,
     },
   ]);

@@ -37,6 +37,18 @@ const paid = {
 };
 const items = [{ product_name: "모형 부적" }];
 const payUrl = "https://test-brpay.kcp.co.kr/mock";
+const checkoutFields = {
+  site_cd: "T0000",
+  ordr_idxx: orderNo,
+  good_mny: "15000",
+  good_name: items[0].product_name,
+  currency: "410",
+  pay_method: "CARD",
+  approval_key: "fixture-approval",
+  Ret_URL: "https://angelsaju.com/api/kcp/return",
+  PayUrl: payUrl,
+  shop_name: "쪽집게천사",
+};
 const failureMessages = {
   cancelled: "결제를 취소했어요.",
   approve_failed: "카드 결제를 승인하지 못했어요. 결제 내역을 확인해 주세요.",
@@ -49,7 +61,12 @@ const failureMessages = {
 function fixture({
   row = pending,
   itemRows = items,
-  result = { ok: true, payUrl, approvalKey: "fixture-approval" },
+  result = {
+    ok: true,
+    payUrl,
+    approvalKey: "fixture-approval",
+    fields: checkoutFields,
+  },
   userId = null,
   checkoutId = undefined,
   readError = false,
@@ -198,20 +215,19 @@ test("저장된 금액으로 등록하고 서명 쿠키를 갱신한다", async 
       ok: true,
       payUrl,
       fields: {
-        approval_key: "fixture-approval",
-        ordr_idxx: orderNo,
+        ...checkoutFields,
         shop_user_id: orderNo,
       },
     },
   );
   assert.deepEqual(calls.registrations, [
     {
-      orderNo,
-      amount: 15000,
-      productName: "모형 부적",
-      payMethod: "CARD",
+      orderNo: checkoutFields.ordr_idxx,
+      amount: Number(checkoutFields.good_mny),
+      productName: checkoutFields.good_name,
+      payMethod: checkoutFields.pay_method,
       regType: "mobile",
-      returnUrl: "https://angelsaju.com/api/kcp/return",
+      returnUrl: checkoutFields.Ret_URL,
       failUrl: `https://angelsaju.com/shop/order/pay/return?order=${orderId}&result=failed&code=approve_failed`,
     },
   ]);

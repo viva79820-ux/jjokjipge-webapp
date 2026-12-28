@@ -99,8 +99,7 @@ export async function startSajuChatKcpCheckout(input: {
       ok: true,
       payUrl: registration.payUrl,
       fields: {
-        approval_key: registration.approvalKey,
-        ordr_idxx: order.payment_id,
+        ...registration.fields,
         shop_user_id: user.id,
       },
     };

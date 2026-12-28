@@ -37,6 +37,7 @@ type KcpLiteRegistration =
       approvalKey: string;
       traceNo: string;
       paymentMethod: string;
+      fields: Record<string, string>;
     };
 
 function normalizePem(value?: string): string {
@@ -387,11 +388,14 @@ export async function registerKcpLitePay({
   }
 
   const goodMny = String(amount);
-  const result = await postKcp(config, "/std/brpay/treg", {
+  const orderFields = {
     ordr_idxx: orderNo,
     good_mny: goodMny,
     good_name: productName,
     pay_method: payMethod,
+  };
+  const result = await postKcp(config, "/std/brpay/treg", {
+    ...orderFields,
     reg_type: regType,
     ret_URL: returnUrl,
     fail_url: failUrl,
@@ -419,5 +423,27 @@ export async function registerKcpLitePay({
   ) {
     return invalidResponse();
   }
-  return { ok: true, payUrl: PayUrl, approvalKey, traceNo, paymentMethod };
+  const useEncodingFilter =
+    regType === "mobile" && new URL(PayUrl).pathname === "/pay/mobileGW.kcp";
+  const payUrl = useEncodingFilter
+    ? new URL("jsp/encodingFilter/encodingFilter.jsp", PayUrl).href
+    : PayUrl;
+
+  return {
+    ok: true,
+    payUrl,
+    approvalKey,
+    traceNo,
+    paymentMethod,
+    fields: {
+      site_cd: config.siteCd,
+      ...orderFields,
+      currency: "410",
+      approval_key: approvalKey,
+      Ret_URL: returnUrl,
+      PayUrl,
+      shop_name: "쪽집게천사",
+      ...(useEncodingFilter ? { encoding_trans: "UTF-8" } : {}),
+    },
+  };
 }

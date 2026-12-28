@@ -27,10 +27,27 @@ const order = {
   user_id: null,
 };
 const payUrl = "https://test-brpay.kcp.co.kr/mock";
+const checkoutFields = {
+  site_cd: "T0000",
+  ordr_idxx: orderNo,
+  good_mny: String(order.amount),
+  good_name: order.product_name,
+  currency: "410",
+  pay_method: "CARD",
+  approval_key: "fixture-approval",
+  Ret_URL: "https://angelsaju.com/api/kcp/return",
+  PayUrl: payUrl,
+  shop_name: "쪽집게천사",
+};
 
 function fixture({
   row = order,
-  result = { ok: true, payUrl, approvalKey: "fixture-approval" },
+  result = {
+    ok: true,
+    payUrl,
+    approvalKey: "fixture-approval",
+    fields: checkoutFields,
+  },
   hasCheckout = true,
   hasAccess = false,
   userId = null,
@@ -161,8 +178,7 @@ test("저장된 금액과 상점 주문번호로 등록하고 결제창 필드�
       ok: true,
       payUrl,
       fields: {
-        approval_key: "fixture-approval",
-        ordr_idxx: orderNo,
+        ...checkoutFields,
         shop_user_id: orderNo,
       },
     },
@@ -173,12 +189,12 @@ test("저장된 금액과 상점 주문번호로 등록하고 결제창 필드�
   ]);
   assert.deepEqual(calls.registrations, [
     {
-      orderNo,
-      amount: order.amount,
-      productName: order.product_name,
-      payMethod: "CARD",
+      orderNo: checkoutFields.ordr_idxx,
+      amount: Number(checkoutFields.good_mny),
+      productName: checkoutFields.good_name,
+      payMethod: checkoutFields.pay_method,
       regType: "mobile",
-      returnUrl: "https://angelsaju.com/api/kcp/return",
+      returnUrl: checkoutFields.Ret_URL,
       failUrl: `https://angelsaju.com/ai-saju/pay/return?order=${orderId}&result=failed&code=approve_failed`,
     },
   ]);

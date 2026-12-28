@@ -24,7 +24,7 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const tmp = resolve(root, "tmp");
 const host = "127.0.0.1";
 const baselineRef = process.env.SAJU_BANK_ORDER_BASELINE;
-const mockPayUrl = "https://test-brpay.kcp.co.kr/mock?preserved=1";
+const mockPayUrl = "https://payment.example.invalid/mock?preserved=%3D";
 const accessSecret = "fixture-access-only-for-mock-orders";
 const registrations = [];
 const product = {
@@ -101,6 +101,7 @@ const database = createServer(async (req, res) => {
           amount: product.price,
           payment_method: "portone_test",
           payment_status: "pending",
+          user_id: null,
         },
       ]);
     }
@@ -347,15 +348,9 @@ async function checkKcp(browser, base, startUrl, width) {
     assert.equal(order.payment_method, "kcp_test");
     assert.equal(order.depositor_name, null);
     assert.equal(order.payment_id, `r${order.id.replaceAll("-", "")}`);
-    assert.deepEqual(await payment, {
-      method: "POST",
-      fields: {
-        approval_key: "fixture-approval",
-        ordr_idxx: order.payment_id,
-        shop_user_id: order.payment_id,
-      },
-    });
-    assert.deepEqual(registrations.at(-1), {
+    const registration = registrations.at(-1);
+    assert.deepEqual(registration, {
+      site_cd: "T0000",
       ordr_idxx: order.payment_id,
       good_mny: String(order.amount),
       good_name: order.product_name,
@@ -363,6 +358,22 @@ async function checkKcp(browser, base, startUrl, width) {
       reg_type: width === 375 ? "mobile" : "web",
       ret_URL: "https://angelsaju.com/api/kcp/return",
       fail_url: `https://angelsaju.com/ai-saju/pay/return?order=${order.id}&result=failed&code=approve_failed`,
+    });
+    assert.deepEqual(await payment, {
+      method: "POST",
+      fields: {
+        site_cd: registration.site_cd,
+        ordr_idxx: registration.ordr_idxx,
+        good_mny: registration.good_mny,
+        good_name: registration.good_name,
+        currency: "410",
+        pay_method: registration.pay_method,
+        approval_key: "fixture-approval",
+        Ret_URL: registration.ret_URL,
+        PayUrl: mockPayUrl,
+        shop_name: "쪽집게천사",
+        shop_user_id: order.payment_id,
+      },
     });
 
     const returnUrl = `${base}/ai-saju/pay/return?order=${order.id}`;
@@ -706,11 +717,11 @@ try {
       if (url.href !== "https://stg-spl.kcp.co.kr/std/brpay/treg" || init.method !== "POST") {
         throw new Error("Unexpected KCP request in local fixture");
       }
-      const { ordr_idxx, good_mny, good_name, pay_method, reg_type, ret_URL, fail_url } =
+      const { site_cd, ordr_idxx, good_mny, good_name, pay_method, reg_type, ret_URL, fail_url } =
         JSON.parse(init.body);
       await originalFetch("http://${host}:${databasePort}/kcp-registration", {
         method: "POST",
-        body: JSON.stringify({ ordr_idxx, good_mny, good_name, pay_method, reg_type, ret_URL, fail_url }),
+        body: JSON.stringify({ site_cd, ordr_idxx, good_mny, good_name, pay_method, reg_type, ret_URL, fail_url }),
       });
       return Response.json({
         Code: "0000", PayUrl: ${JSON.stringify(mockPayUrl)},
