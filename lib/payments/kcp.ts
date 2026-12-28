@@ -423,9 +423,15 @@ export async function registerKcpLitePay({
   ) {
     return invalidResponse();
   }
+  const useEncodingFilter =
+    regType === "mobile" && new URL(PayUrl).pathname === "/pay/mobileGW.kcp";
+  const payUrl = useEncodingFilter
+    ? new URL("jsp/encodingFilter/encodingFilter.jsp", PayUrl).href
+    : PayUrl;
+
   return {
     ok: true,
-    payUrl: PayUrl,
+    payUrl,
     approvalKey,
     traceNo,
     paymentMethod,
@@ -437,6 +443,7 @@ export async function registerKcpLitePay({
       Ret_URL: returnUrl,
       PayUrl,
       shop_name: "쪽집게천사",
+      ...(useEncodingFilter ? { encoding_trans: "UTF-8" } : {}),
     },
   };
 }
