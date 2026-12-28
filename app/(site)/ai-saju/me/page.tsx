@@ -90,6 +90,7 @@ async function OrderLookup() {
       savedProfile={savedProfile}
       profileEnabled={profileEnabled}
       passLabel={passLabel}
+      chatEnabled={chatEnabled}
       passPurchase={
         purchase
           ? {

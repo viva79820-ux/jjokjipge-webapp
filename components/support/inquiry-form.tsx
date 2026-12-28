@@ -291,7 +291,7 @@ export function InquiryForm() {
                 경우)
               </p>
               <p>목적: 문의 접수·처리와 답변 확인</p>
-              <p>보관 기간: 문의 처리 기록 3년 (현재 임시 기준)</p>
+              <p>보관 기간: 문의 처리 기록 3년</p>
               <p>동의를 거부할 수 있으며, 거부 시 문의 접수가 어렵습니다.</p>
             </div>
             {errorFor("privacyConsent")}

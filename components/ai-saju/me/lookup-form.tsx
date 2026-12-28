@@ -43,11 +43,16 @@ const fieldClass = `h-13 w-full min-w-0 rounded-input border border-border bg-su
 function ChatTicket({
   passLabel,
   purchase,
+  chatEnabled,
+  member,
 }: {
   passLabel: { headline: string; hint: string } | null;
   purchase: ChatPassPurchase | null;
+  chatEnabled: boolean;
+  member: boolean;
 }) {
   const canBuy = purchase ? showsMemberChatPassPurchase(purchase) : false;
+  const guestLogin = !member && chatEnabled;
   return (
     <section
       data-chat-pass-ticket=""
@@ -60,6 +65,15 @@ function ChatTicket({
             {passLabel.headline}
           </p>
           <p className="text-caption text-muted">{passLabel.hint}</p>
+        </>
+      ) : guestLogin ? (
+        <>
+          <p className="text-label">
+            로그인하면 상담권으로 이어서 물어볼 수 있어요
+          </p>
+          <Button href="/login?next=/ai-saju/me" className="mt-2 self-start">
+            로그인
+          </Button>
         </>
       ) : canBuy ? null : (
         <span>
@@ -80,6 +94,7 @@ export function LookupForm({
   savedProfile = null,
   profileEnabled = false,
   passLabel = null,
+  chatEnabled = false,
   passPurchase = null,
 }: {
   phone: string;
@@ -88,6 +103,7 @@ export function LookupForm({
   savedProfile?: SavedBirth | null;
   profileEnabled?: boolean;
   passLabel?: { headline: string; hint: string } | null;
+  chatEnabled?: boolean;
   passPurchase?: ChatPassPurchase | null;
 }) {
   const [state, formAction, pending] = useActionState(
@@ -292,7 +308,12 @@ export function LookupForm({
         </section>
       ) : null}
       {!failure && !moving ? (
-        <ChatTicket passLabel={passLabel} purchase={passPurchase} />
+        <ChatTicket
+          passLabel={passLabel}
+          purchase={passPurchase}
+          chatEnabled={chatEnabled}
+          member={member}
+        />
       ) : null}
     </div>
   );

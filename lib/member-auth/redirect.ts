@@ -19,6 +19,7 @@ const allowedNext = new Set([
   "/auth/update-password",
   "/auth/verify",
   "/ai-saju/chat",
+  "/ai-saju/me",
   ...CHAT_CHARACTER_KEYS.map((key) => `/ai-saju/chat/${key}`),
 ]);
 

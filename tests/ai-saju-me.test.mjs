@@ -176,11 +176,18 @@ test("이름과 번호를 저장소나 주소에 남기지 않는다", () => {
   assert.match(form, /aria-label="내 사주 정보"/);
   assert.match(form, /다른 정보로 새 상담/);
   assert.match(form, /href="\/ai-saju\/chat"/);
-  assert.match(form, /상담사를 고른 뒤 새 정보를 입력하면 다음부터 그 정보로 채워져요/);
+  assert.match(
+    form,
+    /상담사를 고른 뒤 새 정보를 입력하면 다음부터 그 정보로 채워져요/,
+  );
   assert.match(form, /기존 대화방은 그대로예요/);
   assert.equal(form.includes("바꾸기"), false);
   assert.match(form, /passLabel/);
   assert.match(form, /준비 중/);
+  assert.match(form, /로그인하면 상담권으로 이어서 물어볼 수 있어요/);
+  assert.match(form, /href="\/login\?next=\/ai-saju\/me"/);
+  assert.match(form, /!member && chatEnabled/);
+  assert.match(page, /chatEnabled=\{chatEnabled\}/);
   assert.equal(list.includes("내 사주"), false);
   assert.match(page, /title: `AI 사주 내 정보 \| \$\{siteConfig\.name\}`/);
 });
