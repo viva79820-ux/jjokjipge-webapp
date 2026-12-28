@@ -299,6 +299,18 @@ const checkoutOrderId = "30000000-0000-4000-8000-000000000001";
 const checkoutMember = "30000000-0000-4000-8000-000000000002";
 const checkoutOrderNo = `c${checkoutOrderId.replaceAll("-", "")}`;
 const checkoutPayUrl = "https://test-brpay.kcp.co.kr/mock";
+const checkoutFields = {
+  site_cd: "T0000",
+  ordr_idxx: checkoutOrderNo,
+  good_mny: "9900",
+  good_name: "AI 사주 대화 상담권",
+  currency: "410",
+  pay_method: "CARD",
+  approval_key: "fixture-approval",
+  Ret_URL: "https://angelsaju.com/api/kcp/return",
+  PayUrl: checkoutPayUrl,
+  shop_name: "쪽집게천사",
+};
 
 function checkoutFixture({
   row = {
@@ -316,6 +328,7 @@ function checkoutFixture({
     ok: true,
     payUrl: checkoutPayUrl,
     approvalKey: "fixture-approval",
+    fields: checkoutFields,
   },
 } = {}) {
   const source = read("lib/ai-saju/chat/kcp-checkout-actions.ts");
@@ -432,7 +445,7 @@ test("이미 결제된 상담권 주문은 거래등록하지 않는다", async 
   assert.deepEqual(calls.registrations, []);
 });
 
-test("상담권 결제창은 저장된 금액과 상점 주문번호만 등록한다", async () => {
+test("상담권 결제창은 저장된 주문 정보로 거래등록하고 같은 값을 돌려준다", async () => {
   const { startSajuChatKcpCheckout, calls } = checkoutFixture();
   assert.deepEqual(
     await startSajuChatKcpCheckout({
@@ -446,20 +459,19 @@ test("상담권 결제창은 저장된 금액과 상점 주문번호만 등록�
       ok: true,
       payUrl: checkoutPayUrl,
       fields: {
-        approval_key: "fixture-approval",
-        ordr_idxx: checkoutOrderNo,
+        ...checkoutFields,
         shop_user_id: checkoutMember,
       },
     },
   );
   assert.deepEqual(calls.registrations, [
     {
-      orderNo: checkoutOrderNo,
-      amount: 9900,
-      productName: "AI 사주 대화 상담권",
-      payMethod: "CARD",
+      orderNo: checkoutFields.ordr_idxx,
+      amount: Number(checkoutFields.good_mny),
+      productName: checkoutFields.good_name,
+      payMethod: checkoutFields.pay_method,
       regType: "web",
-      returnUrl: "https://angelsaju.com/api/kcp/return",
+      returnUrl: checkoutFields.Ret_URL,
       failUrl: `https://angelsaju.com/ai-saju/chat/pay/return?order=${checkoutOrderId}&result=failed&code=approve_failed`,
     },
   ]);

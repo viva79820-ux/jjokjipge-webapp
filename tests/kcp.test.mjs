@@ -356,15 +356,14 @@ test("잘못된 부분 취소를 전체 취소로 바꾸거나 요청하지 않�
   assert.equal(fetch.mock.callCount(), 0);
 });
 
-test("LITE PAY 등록은 콜백 주소 두 개와 공식 서명을 보내고 네 필드만 반환한다", async () => {
-  respond({ ...registered, unexpected: fixtureEnv.KCP_CERT_INFO });
-  assert.deepEqual(await registerKcpLitePay(registrationInput), {
-    ok: true,
-    payUrl: registered.PayUrl,
-    approvalKey: registered.approvalKey,
-    traceNo: registered.traceNo,
-    paymentMethod: "CARD",
+test("LITE PAY 등록은 요청과 일치하는 결제창 필드만 돌려준다", async () => {
+  respond({
+    ...registered,
+    kcp_cert_info: oneLineCert,
+    kcp_sign_data: "fixture-signature",
+    privateKey: privatePem,
   });
+  const registration = await registerKcpLitePay(registrationInput);
   const { kcp_sign_data: signature, ...body } = sentRequest("/std/brpay/treg");
   assert.deepEqual(body, {
     site_cd: "T0000",
@@ -378,6 +377,25 @@ test("LITE PAY 등록은 콜백 주소 두 개와 공식 서명을 보내고 네
     fail_url: registrationInput.failUrl,
   });
   assertSignature("T0000^10000^CARD^mobile^R-FIXTURE-1", signature);
+  assert.deepEqual(registration, {
+    ok: true,
+    payUrl: registered.PayUrl,
+    approvalKey: registered.approvalKey,
+    traceNo: registered.traceNo,
+    paymentMethod: "CARD",
+    fields: {
+      site_cd: body.site_cd,
+      ordr_idxx: body.ordr_idxx,
+      good_mny: body.good_mny,
+      good_name: body.good_name,
+      currency: "410",
+      pay_method: body.pay_method,
+      approval_key: registered.approvalKey,
+      Ret_URL: body.ret_URL,
+      PayUrl: registered.PayUrl,
+      shop_name: "쪽집게천사",
+    },
+  });
 });
 
 test("LITE PAY 등록은 Code가 0000이 아니면 거절하고, 수단 불일치도 거절한다", async () => {

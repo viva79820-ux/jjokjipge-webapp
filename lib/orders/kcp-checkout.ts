@@ -175,8 +175,7 @@ export async function startShopKcpCheckout(input: {
       ok: true,
       payUrl: registration.payUrl,
       fields: {
-        approval_key: registration.approvalKey,
-        ordr_idxx: orderNo,
+        ...registration.fields,
         shop_user_id: orderNo,
       },
     };
