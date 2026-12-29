@@ -5,6 +5,10 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { isPointsEnabled } from "@/lib/points/feature";
 import { getMemberPointSummary } from "@/lib/points/member";
+import {
+  getWithdrawCharges,
+  type WithdrawCharges,
+} from "@/lib/points/withdraw-check";
 import { createClient } from "@/lib/supabase/server";
 import { logAuthFailure, messages } from "./errors";
 import { getConfirmedUser } from "./session";
@@ -22,6 +26,7 @@ export type WithdrawPoints =
 export type WithdrawState = {
   message?: string;
   points?: WithdrawPoints;
+  charges?: WithdrawCharges;
 };
 
 const withdrawFailure = "탈퇴를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
@@ -82,10 +87,25 @@ export async function withdrawAccount(
     const supabase = await createClient();
     if (isPointsEnabled()) {
       const summary = await getMemberPointSummary(member.id);
-      if (!summary.ok) return { points: "unavailable" };
+      const charges = await getWithdrawCharges(member.id);
+      const points: WithdrawPoints = summary.ok
+        ? {
+            paidBalance: summary.data.paidBalance,
+            freeBalance: summary.data.freeBalance,
+          }
+        : "unavailable";
+      const noDeposit = formData.getAll("noDeposit");
 
-      const { paidBalance, freeBalance } = summary.data;
-      if (paidBalance > 0) return { points: { paidBalance, freeBalance } };
+      if (
+        points === "unavailable" ||
+        points.paidBalance > 0 ||
+        charges.pendingRefund !== false ||
+        charges.pendingOrder === "unavailable" ||
+        (charges.pendingOrder &&
+          (noDeposit.length !== 1 || noDeposit[0] !== "confirmed"))
+      ) {
+        return { points, charges };
+      }
     }
     const { error } = await supabase.rpc("delete_own_account");
     if (error) {
