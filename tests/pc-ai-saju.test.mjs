@@ -44,6 +44,38 @@ test("desk 하위 탭은 헤더 아래 52px이고 모바일 하단 탭 클래스
   assert.match(desk, /padding-bottom:\s*0/);
 });
 
+test("desk에서 PC 헤더가 없으면 AI 사주 탭은 맨 위에 붙는다", () => {
+  const deskMedia = css.slice(
+    css.indexOf(
+      "@media (hover: hover) and (pointer: fine) and (min-width: 1024px)",
+    ),
+    css.indexOf(
+      "@media (hover: hover) and (pointer: fine) and (min-width: 1280px)",
+    ),
+  );
+  const tabsRule = deskMedia.indexOf("[data-ai-saju-tabs] {");
+  const hiddenHeaderRule = deskMedia.indexOf(
+    "[data-ai-saju-tabs][data-pc-header-hidden]",
+  );
+  assert.ok(tabsRule >= 0);
+  assert.ok(hiddenHeaderRule > tabsRule);
+  assert.match(
+    deskMedia.slice(hiddenHeaderRule),
+    /\[data-ai-saju-tabs\]\[data-pc-header-hidden\]\s*\{\s*top:\s*0;/,
+  );
+  assert.equal(
+    css.includes(
+      "[data-site-shell]:not(:has(> [data-pc-header])) [data-ai-saju-tabs]",
+    ),
+    false,
+  );
+  assert.match(tabs, /hidesPcSiteHeader\(pathname\)/);
+  assert.match(
+    tabs,
+    /data-pc-header-hidden=\{hidesPcSiteHeader\(pathname\) \? "" : undefined\}/,
+  );
+});
+
 test("AI 사주 홈은 넓은 화면에서 상품·잠긴 항목 2열, 상담사는 4열 다음 5열이다", () => {
   assert.match(home, /data-pc-wide/);
   assert.match(home, /data-ai-saju-panel="home"/);

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BookOpen, MessageCircle, UserRound } from "lucide-react";
 import { appFixedBarClass } from "@/lib/app-frame";
+import { hidesPcSiteHeader } from "@/lib/site-path";
 import { useAiSajuBottomChrome } from "./use-ai-saju-bottom-chrome";
 
 const tabs = [
@@ -26,6 +27,7 @@ export function AiSajuTabs({ pathname }: { pathname: string | null }) {
   return (
     <nav
       data-ai-saju-tabs=""
+      data-pc-header-hidden={hidesPcSiteHeader(pathname) ? "" : undefined}
       aria-label="AI 사주 메뉴"
       className={`${appFixedBarClass} grid h-[calc(4.5rem+env(safe-area-inset-bottom))] grid-cols-3 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]`}
     >
