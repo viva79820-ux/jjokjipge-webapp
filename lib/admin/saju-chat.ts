@@ -106,7 +106,7 @@ type ChatOrderRow = {
   id: string;
   payment_id: string | null;
   kcp_tno: string | null;
-  payment_method: SajuPaymentMethod;
+  payment_method: SajuPaymentMethod | "points";
   payment_status: string;
   depositor_name: string | null;
   deposit_due_at: string | null;
@@ -304,7 +304,8 @@ async function readPartialRefundDetails(
   const inRefund =
     isSajuChatPartialRefundStatus(order.payment_status) ||
     isSajuChatPartialRefundStatus(pass.payment_status) ||
-    (order.payment_method === "bank_transfer" &&
+    ((order.payment_method === "bank_transfer" ||
+      order.payment_method === "points") &&
       order.payment_status === "refunded");
   if (
     !inRefund &&
