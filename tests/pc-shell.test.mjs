@@ -135,10 +135,15 @@ test("PC 푸터 문구는 홈 푸터와 같은 설정 값이다", () => {
     "siteConfig.business.registrationNumber",
     "siteConfig.business.mailOrderNumber",
     "siteConfig.business.address",
+    "siteConfig.phone",
   ]) {
     assert.match(home, new RegExp(field.replace(/\./g, "\\.")));
     assert.match(footer, new RegExp(field.replace(/\./g, "\\.")));
   }
+  assert.match(home, /전화/);
+  assert.match(footer, /전화/);
+  assert.match(home, /tel:\$\{siteConfig\.phone\.replace\(\/\\D\/g, ""\)\}/);
+  assert.match(footer, /tel:\$\{siteConfig\.phone\.replace\(\/\\D\/g, ""\)\}/);
   for (const href of ["/terms", "/privacy", "/refund-policy"]) {
     assert.match(home, new RegExp(`href="${href}"`));
     assert.match(footer, new RegExp(`href="${href}"`));

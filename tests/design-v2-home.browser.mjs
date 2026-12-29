@@ -683,6 +683,11 @@ try {
   assert.equal(home.footer.includes("구정미"), true);
   assert.equal(home.footer.includes("272-30-01498"), true);
   assert.equal(home.footer.includes("대구광역시 중구 공평로4길 23-10"), true);
+  assert.equal(
+    home.footer.replace(/\s+/g, " ").includes("전화 0507-1498-0232"),
+    true,
+  );
+  assert.equal(home.footerLinks.includes("tel:050714980232"), true);
   assert.equal(home.footer.includes("민원·환불 처리방침"), true);
   assert.equal(home.footer.includes("[대표자명]"), false);
   assert.equal(
