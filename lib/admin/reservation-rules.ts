@@ -37,6 +37,10 @@ export function isKcpReservation(paymentMethod: string) {
   return paymentMethod === "kcp_test" || paymentMethod === "kcp_live";
 }
 
+export function isPointReservation(paymentMethod: string) {
+  return paymentMethod === "points";
+}
+
 export function readPartialRefundAmount(value: FormDataEntryValue | null) {
   if (typeof value !== "string" || !/^[1-9]\d{0,9}$/.test(value)) return null;
   return Number(value);
@@ -210,6 +214,10 @@ export function transitionPatch(
   if (action === "cancel") {
     if (row.status !== "pending_payment" && row.status !== "confirmed")
       return { error: "입금 대기 또는 확정된 예약만 취소할 수 있습니다." };
+    if (isPointReservation(row.payment_method))
+      return {
+        error: "포인트 결제 예약은 포인트를 돌려주는 방식으로 취소해 주세요.",
+      };
     const kcp = isKcpReservation(row.payment_method);
     if (kcp && row.status === "confirmed")
       return { error: "카드 결제가 확정된 예약은 전액 환불로 취소해 주세요." };
