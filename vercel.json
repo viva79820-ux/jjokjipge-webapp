@@ -25,7 +25,7 @@
       "schedule": "20 * * * *"
     },
     {
-      "path": "/api/cron/expire-point-charge-orders",
+      "path": "/api/cron/expire-point-charges",
       "schedule": "25 * * * *"
     }
   ],
