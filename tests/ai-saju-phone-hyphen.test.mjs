@@ -115,7 +115,7 @@ test("결제와 내 정보 입력칸이 같은 안내와 숫자 키보드를 쓴
   assert.match(pay, /\{phone\.length\} \/ 11/);
   assert.match(pay, /isElevenDigitPhone\(phone\)/);
   assert.match(pay, /canStartSajuPayment\(withdrawalAgreed, privacyAgreed\)/);
-  assert.match(pay, /disabled=\{!ready \|\| pending\}/);
+  assert.match(pay, /disabled=\{\s*!ready\s*\|\|\s*pending\s*\|\|/);
   assert.match(lookup, /disabled=\{pending\}/);
   assert.equal(lookup.includes("maxLength={11}"), false);
 });
