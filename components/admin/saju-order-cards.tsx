@@ -49,6 +49,15 @@ function depositDue(row: AdminSajuOrderSummary) {
   return due ? due[1] : "없음";
 }
 
+function orderAmountLabel(
+  amount: number,
+  paymentMethod: AdminSajuOrderSummary["payment_method"],
+) {
+  if (paymentMethod === "points")
+    return `${amount.toLocaleString("ko-KR")}포인트`;
+  return formatWon(amount);
+}
+
 export function SajuOrderCards({
   rows,
   returnTo,
@@ -81,8 +90,8 @@ export function SajuOrderCards({
               <Fact label="이름">{row.customer_name}</Fact>
               <Fact label="연락처">{row.customer_phone}</Fact>
               <Fact label="금액">
-                <span className="font-extrabold text-pink">
-                  {formatWon(row.amount)}
+                <span className="font-extrabold whitespace-nowrap text-pink">
+                  {orderAmountLabel(row.amount, row.payment_method)}
                 </span>
               </Fact>
               <Fact label="결제 방식">
@@ -154,7 +163,7 @@ export function SajuOrderCards({
                 <td className={cellClass}>{row.customer_name}</td>
                 <td className={cellClass}>{row.customer_phone}</td>
                 <td className={`${cellClass} font-bold whitespace-nowrap`}>
-                  {formatWon(row.amount)}
+                  {orderAmountLabel(row.amount, row.payment_method)}
                 </td>
                 <td className={cellClass}>
                   {sajuLabel(sajuPaymentMethodLabels, row.payment_method)}

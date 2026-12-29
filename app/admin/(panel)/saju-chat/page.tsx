@@ -359,6 +359,12 @@ function orderAmount(order: ChatOrder) {
     : `${order.amount.toLocaleString("ko-KR")} ${order.currency}`;
 }
 
+function passAmount(row: SajuChatPassSummary) {
+  if (row.paymentMethod === "points")
+    return `${row.amount.toLocaleString("ko-KR")}포인트`;
+  return formatWon(row.amount);
+}
+
 function OrderDetails({ order }: { order: ChatOrder }) {
   const pass = order.saju_chat_passes;
   return (
@@ -575,8 +581,8 @@ function PassCards({
               </Fact>
               <Fact label="회원">{row.memberLabel}</Fact>
               <Fact label="금액">
-                <span className="font-extrabold text-pink">
-                  {formatWon(row.amount)}
+                <span className="font-extrabold whitespace-nowrap text-pink">
+                  {passAmount(row)}
                 </span>
               </Fact>
               <div className="min-w-0">
@@ -647,7 +653,7 @@ function PassCards({
                   {row.memberLabel}
                 </td>
                 <td className="border-t border-border px-4 py-3.5 align-middle font-extrabold whitespace-nowrap text-pink">
-                  {formatWon(row.amount)}
+                  {passAmount(row)}
                 </td>
                 <td className="border-t border-border px-4 py-3.5 align-middle">
                   <Badge>{sajuChatPaymentStatusLabel(row.paymentStatus)}</Badge>

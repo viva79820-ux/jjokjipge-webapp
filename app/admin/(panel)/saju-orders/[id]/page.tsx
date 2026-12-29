@@ -104,7 +104,12 @@ async function Detail({ params, searchParams }: Props) {
           "대상 연도",
           row.target_year === null ? "없음" : String(row.target_year),
         ],
-        ["금액", formatWon(row.amount)],
+        [
+          "금액",
+          row.payment_method === "points"
+            ? `${row.amount.toLocaleString("ko-KR")}포인트`
+            : formatWon(row.amount),
+        ],
       ],
     },
     {
