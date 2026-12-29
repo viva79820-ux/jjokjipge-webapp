@@ -60,8 +60,9 @@ async function refundPointReservation(
     return failure("확정된 포인트 결제 예약만 취소할 수 있습니다.");
   if (row.status === "confirmed" && row.updated_at !== version)
     return failure(conflictMessage);
+  const invalidReason = "취소 사유를 1~500자로 입력해 주세요.";
   const cancelReason = readCancellationReason(reason);
-  if (!cancelReason) return failure("취소 사유를 1~500자로 입력해 주세요.");
+  if (!cancelReason) return failure(invalidReason);
 
   const { createAdminClient } = await import("@/lib/supabase/admin");
   const { data, error } = await createAdminClient()
@@ -70,17 +71,24 @@ async function refundPointReservation(
       p_admin_id: adminId,
       p_cancel_reason: cancelReason,
     })
-    .single<{ restored_amount: number; replayed: boolean }>();
+    .single<{
+      reservation_id: string;
+      restored_amount: number;
+      replayed: boolean;
+    }>();
   if (error?.message === "POINT_ADMIN_REQUIRED")
     return failure("관리자 권한이 필요합니다.");
+  if (error?.message === "POINT_INVALID_INPUT") return failure(invalidReason);
   if (error?.message === "POINT_RESERVATION_INVALID_STATE")
     return failure(conflictMessage);
+  if (error?.message === "POINT_SPEND_NOT_FOUND")
+    return failure("포인트 결제 내역을 찾지 못해 예약을 취소하지 않았습니다.");
   if (error || !data)
     return failure(
       "포인트 반환을 확인하지 못했습니다. 새로고침 후 예약 상태를 확인해 주세요.",
     );
 
-  refreshReservation(id);
+  refreshReservation(data.reservation_id);
   const points = data.restored_amount.toLocaleString("ko-KR");
   return {
     success: true,
