@@ -300,6 +300,19 @@ test("desk 목록 제목과 상태 배지는 시안 값만 더한다", () => {
   assert.match(rules, /export function sajuStatusBadgeTone/);
   assert.match(reservationCards, /reservationStatusTone/);
   assert.match(reservationCards, /<Badge>\{statusText\(row\)\}<\/Badge>/);
+  assert.match(reservationCards, /카드 결제 대기/);
+  assert.match(
+    reservationCards,
+    /label === "입금 대기" \|\| label === "카드 결제 대기"/,
+  );
+  assert.match(
+    read("components/admin/dashboard-desk.tsx"),
+    /statusText\(row\)/,
+  );
+  assert.equal(
+    read("components/admin/dashboard-desk.tsx").includes("카드 결제 대기"),
+    false,
+  );
   assert.match(sajuCards, /text-fine font-bold text-muted/);
   assert.match(sajuCards, /sajuStatusBadgeTone/);
   assert.match(orderCards, /tone="quiet"/);
