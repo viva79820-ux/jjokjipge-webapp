@@ -44,11 +44,12 @@ async function ChargeContent() {
   // 미리 만든 화면 틀을 쓰는 경우에도 주문 정보는 요청 시 스위치를 확인한다.
   await connection();
   if (!isPointChargeEnabled()) notFound();
-  if (!(await gateMemberPage())) redirect("/login");
+  const member = await gateMemberPage();
+  if (!member) redirect("/login");
 
   const [options, orders] = await Promise.all([
     getPointChargeOptions(),
-    getPointChargeOrders(),
+    getPointChargeOrders(member.id),
   ]);
   const account = readBankTransferAccount();
 

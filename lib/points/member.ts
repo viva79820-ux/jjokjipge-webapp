@@ -32,7 +32,14 @@ export type PointHistoryPage = {
 
 export type PointReadResult<T> = { ok: true; data: T } | { ok: false };
 
-type PointTransactionType = "grant" | "spend" | "restore" | "revoke" | "expire";
+type PointTransactionType =
+  | "grant"
+  | "spend"
+  | "restore"
+  | "revoke"
+  | "expire"
+  | "refund"
+  | "refund_cancel";
 
 const userIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,6 +52,8 @@ const typeLabels: Record<PointTransactionType, string> = {
   restore: "돌려받음",
   revoke: "회수",
   expire: "기간 만료",
+  refund: "환불",
+  refund_cancel: "환불 취소",
 };
 const refLabels: Record<string, string> = {
   reservation: "전화상담",
@@ -54,8 +63,17 @@ const refLabels: Record<string, string> = {
   signup: "회원가입",
   review: "후기 작성",
 };
-const hiddenReasonTypes = new Set<PointTransactionType>(["spend", "expire"]);
-const plusTypes = new Set<PointTransactionType>(["grant", "restore"]);
+const hiddenReasonTypes = new Set<PointTransactionType>([
+  "spend",
+  "expire",
+  "refund",
+  "refund_cancel",
+]);
+const plusTypes = new Set<PointTransactionType>([
+  "grant",
+  "restore",
+  "refund_cancel",
+]);
 const seoulPointDate = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",
   year: "numeric",
@@ -138,7 +156,9 @@ function isTransactionType(value: unknown): value is PointTransactionType {
     value === "spend" ||
     value === "restore" ||
     value === "revoke" ||
-    value === "expire"
+    value === "expire" ||
+    value === "refund" ||
+    value === "refund_cancel"
   );
 }
 

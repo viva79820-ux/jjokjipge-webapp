@@ -123,6 +123,7 @@ function fixture(pointsFlag = "1", chargeFlag = "1") {
   const sessionDb = {
     async createClient() {
       calls.push(["sessionDb"]);
+      let ownerId;
       const query = {
         from(table) {
           calls.push(["from", table]);
@@ -130,6 +131,12 @@ function fixture(pointsFlag = "1", chargeFlag = "1") {
         },
         select(columns) {
           calls.push(["select", columns]);
+          return this;
+        },
+        eq(column, value) {
+          assert.equal(column, "user_id");
+          calls.push(["eq", column, value]);
+          ownerId = value;
           return this;
         },
         order(column, options) {
@@ -141,7 +148,11 @@ function fixture(pointsFlag = "1", chargeFlag = "1") {
           return this;
         },
         async overrideTypes() {
-          return { data: state.orders, error: state.ordersError };
+          // 관리자 세션처럼 소유자 조건이 없으면 모든 행이 보인다.
+          const data = state.orders.filter(
+            (row) => ownerId === undefined || row.user_id === ownerId,
+          );
+          return { data, error: state.ordersError };
         },
       };
       return query;
@@ -194,11 +205,15 @@ function fixture(pointsFlag = "1", chargeFlag = "1") {
       },
     },
     "@/components/member-auth/point-charge-form": {},
-    "@/components/member-auth/point-charge-orders": {},
+    "@/components/member-auth/point-charge-orders": {
+      PointChargeOrders: "PointChargeOrders",
+    },
     "@/components/ui/button": {},
     "@/lib/payments/bank-account": bank,
     "@/lib/points/charge": charge,
-    "@/lib/site-config": { siteConfig: { name: "모형 사이트" } },
+    "@/lib/site-config": {
+      siteConfig: { name: "모형 사이트", phone: "000-0000-0000" },
+    },
   });
   return { ...charge, ...action, page: page.default, calls, state, env };
 }
@@ -390,6 +405,7 @@ test("최근 주문 10건 요청은 회원 세션으로 읽고 조회 실패와 
   const app = fixture();
   const row = {
     id: input.requestKey,
+    user_id: memberId,
     order_no: "P-20261229-0001",
     amount: 30_000,
     bonus_points: 900,
@@ -400,11 +416,12 @@ test("최근 주문 10건 요청은 회원 세션으로 읽고 조회 실패와 
     created_at: "1999-12-31T04:00:00Z",
   };
   app.state.orders = [
+    { ...row, user_id: otherId, depositor_name: "다른 회원 입금자" },
     row,
     { ...row, payment_status: "paid", paid_at: row.deposit_due_at },
     { ...row, payment_status: "cancelled" },
   ];
-  const orders = await app.getPointChargeOrders();
+  const orders = await app.getPointChargeOrders(memberId);
   assert.deepEqual(
     orders.map(({ status, overdue }) => [status, overdue]),
     [
@@ -421,12 +438,20 @@ test("최근 주문 10건 요청은 회원 세션으로 읽고 조회 실패와 
       "select",
       "id,order_no,amount,bonus_points,payment_status,depositor_name,deposit_due_at,paid_at,created_at",
     ],
+    ["eq", "user_id", memberId],
     ["order", "created_at", false],
     ["order", "id", false],
     ["limit", 10],
   ]);
+  const content = await deferredContent(app.page())();
+  const list = content.props.children.find(
+    (child) => child.type === "PointChargeOrders",
+  );
+  assert.deepEqual(list.props.orders, orders);
+  assert.doesNotMatch(JSON.stringify(list.props.orders), /다른 회원 입금자/);
+
   app.state.orders = [];
-  assert.deepEqual(await app.getPointChargeOrders(), []);
+  assert.deepEqual(await app.getPointChargeOrders(memberId), []);
   app.state.ordersError = { message: "lookup failure" };
-  assert.equal(await app.getPointChargeOrders(), null);
+  assert.equal(await app.getPointChargeOrders(memberId), null);
 });

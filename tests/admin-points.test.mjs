@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import { renderToStaticMarkup } from "react-dom/server";
 import * as jsxRuntime from "react/jsx-runtime";
 import ts from "typescript";
 
@@ -346,6 +347,52 @@ test("선택한 회원의 잔액·30일 내 만료분과 최신순 내역을 20�
       p_user_id: memberId,
     },
   );
+});
+
+test("관리자 내역에 충전 환불과 환불 취소의 이름·부호를 표시한다", async () => {
+  const { state, getAdminPointDetails } = mockPoints();
+  state.history = ["refund", "refund_cancel"].map((type, index) => ({
+    ...state.history[index],
+    type,
+    paid_amount: 30_000,
+    free_amount: 900,
+    reason: index === 0 ? "관리자 전용 환불 사유" : null,
+  }));
+  const empty = () => null;
+  const page = {};
+  const imports = {
+    "react/jsx-runtime": jsxRuntime,
+    react: { Suspense: "div" },
+    "@/components/admin/access-denied": { AdminAccessDenied: empty },
+    "@/components/admin/admin-skeleton": {
+      AdminPageSkeleton: empty,
+      gateAdminPage: async () => true,
+    },
+    "@/components/ui/button": { Button: empty },
+    "@/lib/admin/points": { getAdminPointDetails, pointHistoryPageSize: 20 },
+    "@/lib/admin/reservation-rules": { formatTime: (value) => value },
+    "./adjustment-form": { PointAdjustmentForm: empty },
+    "./member-search": { PointMemberSearch: empty },
+  };
+  compile("app/admin/(panel)/points/page.tsx")(
+    (name) => {
+      assert.ok(Object.hasOwn(imports, name), name);
+      return imports[name];
+    },
+    page,
+    Date,
+  );
+  const content = page.default({
+    searchParams: Promise.resolve({ member: memberId }),
+  }).props.children;
+  const html = renderToStaticMarkup(await content.type(content.props));
+  assert.match(html, />환불<\/p>/);
+  assert.match(html, />환불 취소<\/p>/);
+  assert.match(html, /충전 −30,000 포인트/);
+  assert.match(html, /무료 −900 포인트/);
+  assert.match(html, /충전 \+30,000 포인트/);
+  assert.match(html, /무료 \+900 포인트/);
+  assert.match(html, /관리자 전용 환불 사유/);
 });
 
 test("조회 실패는 0포인트나 빈 내역으로 바뀌지 않고 거래 없는 회원만 빈 내역을 받는다", async () => {

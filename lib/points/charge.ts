@@ -93,17 +93,18 @@ export async function getPointChargeOptions(): Promise<
   }
 }
 
-export async function getPointChargeOrders(): Promise<
-  PointChargeOrder[] | null
-> {
+export async function getPointChargeOrders(
+  userId: string,
+): Promise<PointChargeOrder[] | null> {
   try {
-    // 회원의 인증 세션과 RLS로 자기 주문만 읽는다.
+    // 관리자 세션도 회원 화면에서는 자기 주문만 읽는다.
     const db = await createClient();
     const { data, error } = await db
       .from("point_charge_orders")
       .select(
         "id,order_no,amount,bonus_points,payment_status,depositor_name,deposit_due_at,paid_at,created_at",
       )
+      .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(10)
