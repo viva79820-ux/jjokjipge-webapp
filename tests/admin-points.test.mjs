@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import { renderToStaticMarkup } from "react-dom/server";
 import * as jsxRuntime from "react/jsx-runtime";
 import ts from "typescript";
 
@@ -33,6 +34,7 @@ function compile(file, ...globals) {
 }
 
 const runDetails = compile("lib/admin/points.ts");
+const runMemberPoints = compile("lib/points/member.ts");
 const runActions = compile("lib/admin/point-actions.ts");
 const runAdjustmentForm = compile(
   "app/admin/(panel)/points/adjustment-form.tsx",
@@ -183,6 +185,7 @@ function mockPoints() {
     options,
   );
   const details = {};
+  const memberPoints = {};
   const actions = {};
   const modules = {
     "server-only": {},
@@ -205,6 +208,7 @@ function mockPoints() {
     },
     "./points": details,
     "@/lib/member-auth/validation": validation,
+    "@/lib/points/member": memberPoints,
     "@/lib/supabase/admin": {
       createAdminClient: () => {
         state.calls.push({ endpoint: "service-client" });
@@ -227,6 +231,7 @@ function mockPoints() {
       super(...(args.length ? args : [state.now]));
     }
   }
+  runMemberPoints(resolveModule, memberPoints, FixtureDate);
   runDetails(resolveModule, details, FixtureDate);
   runActions(resolveModule, actions, FixtureDate);
   return { state, ...details, ...actions };
@@ -346,6 +351,65 @@ test("선택한 회원의 잔액·30일 내 만료분과 최신순 내역을 20�
       p_user_id: memberId,
     },
   );
+});
+
+test("관리자 내역에 충전 환불과 환불 취소의 이름·부호를 표시한다", async () => {
+  const { state, getAdminPointDetails } = mockPoints();
+  state.history = [
+    ...["refund", "refund_cancel"].map((type, index) => ({
+      ...state.history[index + 1],
+      type,
+      paid_amount: 30_000,
+      free_amount: 900,
+      reason: index === 0 ? "관리자 전용 환불 사유" : "포인트 충전 환불 취소",
+    })),
+    state.history[0],
+  ];
+  const empty = () => null;
+  const page = {};
+  const imports = {
+    "react/jsx-runtime": jsxRuntime,
+    react: { Suspense: "div" },
+    "@/components/admin/access-denied": { AdminAccessDenied: empty },
+    "@/components/admin/admin-skeleton": {
+      AdminPageSkeleton: empty,
+      gateAdminPage: async () => true,
+    },
+    "@/components/ui/button": { Button: empty },
+    "@/lib/admin/points": { getAdminPointDetails, pointHistoryPageSize: 20 },
+    "@/lib/admin/reservation-rules": { formatTime: (value) => value },
+    "./adjustment-form": { PointAdjustmentForm: empty },
+    "./member-search": { PointMemberSearch: empty },
+  };
+  compile("app/admin/(panel)/points/page.tsx")(
+    (name) => {
+      assert.ok(Object.hasOwn(imports, name), name);
+      return imports[name];
+    },
+    page,
+    Date,
+  );
+  const content = page.default({
+    searchParams: Promise.resolve({ member: memberId }),
+  }).props.children;
+  const html = renderToStaticMarkup(await content.type(content.props));
+  assert.match(html, />충전 환불<\/p>/);
+  assert.match(html, />환불 취소<\/p>/);
+  assert.match(html, />지급<\/p>/);
+  assert.match(html, /충전 −30,000 포인트/);
+  assert.match(html, /무료 −900 포인트/);
+  assert.match(html, /충전 \+30,000 포인트/);
+  assert.match(html, /무료 \+900 포인트/);
+  assert.match(html, /관리자 전용 환불 사유/);
+  assert.match(html, /포인트 충전 환불 취소/);
+});
+
+test("정말 모르는 거래 종류는 관리자 내역의 조회 오류로 표시한다", async () => {
+  const { state, getAdminPointDetails } = mockPoints();
+  for (const type of ["future_transaction", "constructor"]) {
+    state.history[1].type = type;
+    assert.deepEqual(await getAdminPointDetails(memberId), { status: "error" });
+  }
 });
 
 test("조회 실패는 0포인트나 빈 내역으로 바뀌지 않고 거래 없는 회원만 빈 내역을 받는다", async () => {

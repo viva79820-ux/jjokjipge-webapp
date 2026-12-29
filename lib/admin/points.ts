@@ -1,5 +1,9 @@
 import "server-only";
 
+import {
+  isPointTransactionType,
+  type PointTransactionType,
+} from "@/lib/points/member";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
@@ -18,7 +22,7 @@ type PointSummary = {
 
 type PointTransaction = {
   id: string;
-  type: "grant" | "spend" | "restore" | "revoke" | "expire";
+  type: PointTransactionType;
   paid_amount: number;
   free_amount: number;
   reason: string | null;
@@ -104,11 +108,16 @@ export async function getAdminPointDetails(
       rows = history.data;
     }
 
+    const pageRows = rows.slice(0, pointHistoryPageSize);
+    if (pageRows.some((row) => !isPointTransactionType(row.type))) {
+      return { status: "error" };
+    }
+
     return {
       status: "found",
       member: { id: userId, name: profile.data.name, email: user.email },
       summary: summary.data,
-      history: rows.slice(0, pointHistoryPageSize).map((row) => ({
+      history: pageRows.map((row) => ({
         ...row,
         reason:
           row.type === "spend" || row.type === "expire" ? null : row.reason,
