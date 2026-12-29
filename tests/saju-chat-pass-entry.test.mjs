@@ -77,8 +77,10 @@ function load(specifier, adapters = {}) {
 }
 
 const orders = [];
+const pointActions = { getChatPassPointOption: async () => null };
 const text = load("../components/ai-saju/me/me-text.ts");
 const ui = load("../components/ai-saju/chat/chat-pass-purchase-entry.tsx", {
+  "@/lib/ai-saju/chat/point-pass-actions": pointActions,
   "next/navigation": {
     useRouter: () => ({ push() {} }),
   },
@@ -195,6 +197,7 @@ async function renderForm(props) {
   const { BankPassOrderForm } = load(
     "../components/ai-saju/chat/bank-pass-order-form.tsx",
     {
+      "@/lib/ai-saju/chat/point-pass-actions": pointActions,
       "next/navigation": {
         useRouter: () => ({
           push(href) {

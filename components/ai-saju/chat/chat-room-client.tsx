@@ -15,6 +15,11 @@ import {
   startSajuChatKcpCheckout,
 } from "@/lib/ai-saju/chat/kcp-checkout-actions";
 import { createSajuChatKcpPassOrder } from "@/lib/ai-saju/chat/pass-order-actions";
+import {
+  getChatPassPointOption,
+  getChatPassRemainingBeforeFreeQuestion,
+  type ChatPassPointOption,
+} from "@/lib/ai-saju/chat/point-pass-actions";
 import { suggestedQuestions } from "@/lib/ai-saju/chat/suggested";
 import type { ChatRoomData } from "@/lib/ai-saju/chat/service";
 import type { SajuInput } from "@/lib/saju/types";
@@ -96,6 +101,7 @@ export function ChatRoomClient({
   paymentMethod?: "bank_transfer" | "portone_test";
 }) {
   const [room, setRoom] = useState(initial);
+  const [roomSource, setRoomSource] = useState(initial);
   const [draft, setDraft] = useState("");
   const [alert, setAlert] = useState<ChatAlert | null>(null);
   const [birthError, setBirthError] = useState<string | null>(null);
@@ -110,9 +116,43 @@ export function ChatRoomClient({
   const [kcpMethod, setKcpMethod] = useState<KcpMethod>(null);
   const [checkoutPending, setCheckoutPending] = useState(false);
   const [checkoutMessage, setCheckoutMessage] = useState<string | null>(null);
-  const [bankOrderOpen, setBankOrderOpen] = useState(false);
+  const [directOrder, setDirectOrder] = useState<"bank" | "points" | null>(
+    null,
+  );
   const [choiceOpen, setChoiceOpen] = useState(false);
   const [kcpOrderStarted, setKcpOrderStarted] = useState(false);
+  const [pointOption, setPointOption] = useState<ChatPassPointOption | null>(
+    null,
+  );
+  const [openingPurchase, startOpeningPurchase] = useTransition();
+  const [earlyPass, setEarlyPass] = useState<{
+    source: ChatRoomData;
+    count: number | null;
+  } | null>(null);
+  const earlyRoom =
+    room.isMember && (room.state === "need_birth" || room.state === "ready");
+  const earlyPassCount =
+    earlyRoom && earlyPass?.source === initial ? earlyPass.count : null;
+  const passMessage = earlyPassCount ? `남은 질문 ${earlyPassCount}개` : null;
+
+  // 결제 후 서버에서 갱신된 방을 받되, 입력 중인 질문은 그대로 둔다.
+  if (initial !== roomSource) {
+    setRoomSource(initial);
+    setRoom(initial);
+  }
+
+  useEffect(() => {
+    if (!earlyRoom) return;
+    let active = true;
+    void getChatPassRemainingBeforeFreeQuestion()
+      .then((count) => {
+        if (active) setEarlyPass({ source: initial, count });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [earlyRoom, initial]);
 
   useEffect(() => {
     if (paymentMethod !== "bank_transfer") return;
@@ -153,23 +193,31 @@ export function ChatRoomClient({
 
   function openBankPurchase() {
     setChoiceOpen(false);
-    setBankOrderOpen(true);
+    setDirectOrder("bank");
   }
 
-  async function openPurchase() {
-    if (await knownKcpMethod()) {
-      setBankOrderOpen(false);
-      setChoiceOpen(true);
-      return;
-    }
-    openBankPurchase();
+  function openPurchase() {
+    if (!room.isMember || checkoutInFlight.current) return;
+    startOpeningPurchase(async () => {
+      const [card, points] = await Promise.all([
+        knownKcpMethod(),
+        getChatPassPointOption().catch(() => null),
+      ]);
+      setPointOption(points);
+      if (card) {
+        setDirectOrder(null);
+        setChoiceOpen(true);
+        return;
+      }
+      openBankPurchase();
+    });
   }
 
   async function purchaseWithKcp() {
     if (!room.isMember || checkoutInFlight.current) return;
     checkoutInFlight.current = true;
     setChoiceOpen(false);
-    setBankOrderOpen(false);
+    setDirectOrder(null);
     setCheckoutPending(true);
     setCheckoutMessage(null);
 
@@ -248,7 +296,13 @@ export function ChatRoomClient({
         }
         setDraft(question);
         const { error } = result;
-        if (error === "released") retryQuestion.current = null;
+        if (
+          error === "released" ||
+          error === "pass_empty" ||
+          error === "free_used"
+        ) {
+          retryQuestion.current = null;
+        }
         if (
           room.state === "pass_active" &&
           (error === "pass_empty" || error === "free_used")
@@ -322,6 +376,14 @@ export function ChatRoomClient({
 
   return (
     <>
+      {room.state === "need_birth" && passMessage ? (
+        <p
+          role="status"
+          className="mx-4 mt-4 text-caption font-bold text-brand-deep desk:mx-auto desk:w-full desk:max-w-[720px]"
+        >
+          {passMessage}
+        </p>
+      ) : null}
       <ChatRoom
         character={room.characterKey}
         characterName={characterName}
@@ -345,27 +407,30 @@ export function ChatRoomClient({
             ? {
                 start: declineLegacyCardPurchase,
                 pending: checkoutPending,
-                message: checkoutMessage,
+                message: checkoutMessage ?? passMessage,
               }
             : {
-                start: () => void openPurchase(),
-                pending: checkoutPending,
-                message: checkoutMessage,
+                start: openPurchase,
+                pending: checkoutPending || openingPurchase,
+                message: checkoutMessage ?? passMessage,
               }
         }
         onBirthSubmit={submitBirth}
         birthPending={isPending}
         birthError={birthError}
       />
-      {paymentMethod === "bank_transfer" &&
-      room.isMember &&
-      !kcpOrderStarted &&
-      !choiceOpen &&
-      !checkoutPending ? (
+      {paymentMethod === "bank_transfer" && room.isMember ? (
         <BankPassOrderForm
           characterKey={room.characterKey}
-          open={bankOrderOpen}
-          onClose={() => setBankOrderOpen(false)}
+          pointOption={pointOption}
+          initialMethod={directOrder ?? "bank"}
+          bankAllowed={!kcpOrderStarted}
+          open={directOrder !== null && !choiceOpen && !checkoutPending}
+          onClose={() => setDirectOrder(null)}
+          onPointPurchase={() => {
+            setAlert(null);
+            setCheckoutMessage(null);
+          }}
         />
       ) : null}
       {choiceOpen ? (
@@ -384,6 +449,18 @@ export function ChatRoomClient({
                   무통장입금
                 </Button>
               )}
+              {pointOption ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setChoiceOpen(false);
+                    setDirectOrder("points");
+                  }}
+                >
+                  포인트
+                </Button>
+              ) : null}
               <Button type="button" onClick={() => void purchaseWithKcp()}>
                 카드 결제
               </Button>
