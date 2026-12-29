@@ -7,7 +7,13 @@ export const reservationStatuses = [
   "cancelled",
 ] as const;
 export type ReservationStatus = (typeof reservationStatuses)[number];
-export const paymentMethods = ["bank_transfer", "card"] as const;
+export const paymentMethods = [
+  "bank_transfer",
+  "card",
+  "kcp_test",
+  "kcp_live",
+  "points",
+] as const;
 export type PaymentMethod = (typeof paymentMethods)[number];
 export type LookupValues = { reservationNo: string; email: string };
 export type LookupErrors = Partial<Record<keyof LookupValues, string>>;

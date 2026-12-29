@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  startTransition,
   useActionState,
   useEffect,
   useRef,
@@ -19,6 +20,10 @@ import {
   createKcpReservation,
   startBookingKcpCheckout,
 } from "@/lib/reservations/kcp-checkout";
+import {
+  createPointReservation,
+  getBookingPointOption,
+} from "@/lib/reservations/point-reservation";
 import { honeypotField, openedAtField } from "@/lib/reservations/abuse-guard";
 import type { BookingState } from "@/lib/reservations/types";
 import type { Counselor } from "@/lib/data/counselors";
@@ -98,12 +103,29 @@ export function BookingForm({
   const slots = calendar.find((day) => day.date === date)?.slots ?? [];
   const [errors, setErrors] = useState<NonNullable<BookingState["errors"]>>({});
   const invalidFields = useRef(new Set<ContactField>());
+  const pointRequestId = useRef<string | null>(null);
+  const pointLock = useRef(false);
   const [startsAt, setStartsAt] = useState("");
   const [state, action, pending] = useActionState<BookingState, FormData>(
     async (previous, form) => {
-      const result = await createReservation(previous, form);
+      let result: BookingState;
+      if (form.get("paymentChoice") === "points") {
+        try {
+          result = await createPointReservation(form);
+        } catch {
+          result = {
+            message:
+              "결제 결과를 확인하지 못했어요. 입력을 바꾸지 않고 다시 시도해 주세요.",
+          };
+        } finally {
+          pointLock.current = false;
+        }
+      } else {
+        result = await createReservation(previous, form);
+      }
       const review = result.priceReview;
       if (review) {
+        pointRequestId.current = null;
         setReviewedPrices((current) =>
           current[review.productId] === review.price
             ? current
@@ -115,6 +137,7 @@ export function BookingForm({
         if (result.errors?.[field]) invalidFields.current.add(field);
       }
       if (result.errors?.startsAt === duplicateMessage) {
+        pointRequestId.current = null;
         setStartsAt("");
         router.refresh();
       }
@@ -130,10 +153,22 @@ export function BookingForm({
   });
   const [sameDepositor, setSameDepositor] = useState(true);
   const [cardReady, setCardReady] = useState(false);
-  const [payChoice, setPayChoice] = useState<"bank" | "card">("bank");
+  const [pointBalance, setPointBalance] = useState<number | null>(null);
+  const [payChoice, setPayChoice] = useState<"bank" | "card" | "points">(
+    "bank",
+  );
   const [cardBusy, setCardBusy] = useState(false);
   const [cardMessage, setCardMessage] = useState("");
   const cardLock = useRef(false);
+  const payWithCard = cardReady && payChoice === "card";
+  const payWithPoints = payChoice === "points";
+  const pointsLeft =
+    pointBalance === null ? null : pointBalance - summary.payable;
+  const pointCanPay =
+    pointsLeft !== null && pointsLeft >= 0 && summary.payable > 0;
+  const payableLabel = payWithPoints
+    ? `${summary.payable.toLocaleString("ko-KR")}포인트`
+    : summary.payableLabel;
   const [consent, setConsent] = useState({
     refundConsent: false,
     privacyConsent: false,
@@ -159,6 +194,13 @@ export function BookingForm({
       .catch(() => {
         if (active) setCardReady(false);
       });
+    void getBookingPointOption()
+      .then((balance) => {
+        if (active) setPointBalance(balance);
+      })
+      .catch(() => {
+        if (active) setPointBalance(null);
+      });
     return () => {
       active = false;
     };
@@ -177,6 +219,7 @@ export function BookingForm({
     selectDate(nextDate);
   }
   function selectDate(nextDate: string) {
+    pointRequestId.current = null;
     setDate(nextDate);
     setStartsAt("");
     setErrors((previous) => ({ ...previous, startsAt: undefined }));
@@ -206,6 +249,8 @@ export function BookingForm({
     setErrors((previous) => ({ ...previous, [field]: error }));
   }
   function changeContact(field: ContactField, value: string) {
+    if (field !== "depositor" && value !== contact[field])
+      pointRequestId.current = null;
     const next = {
       ...contact,
       [field]: value,
@@ -228,7 +273,8 @@ export function BookingForm({
       depositor: sameDepositor ? "" : contact.depositor,
     });
     // The hidden depositor uses the server's fallback to the reservation name.
-    if (sameDepositor || payChoice === "card") delete nextErrors.depositor;
+    if (sameDepositor || payWithCard || payWithPoints)
+      delete nextErrors.depositor;
     if (!startsAt) nextErrors.startsAt = "상담 시간을 선택해 주세요.";
     if (!consent.refundConsent)
       nextErrors.refundConsent = "환불 규정을 확인하고 동의해 주세요.";
@@ -250,7 +296,18 @@ export function BookingForm({
         ?.focus();
       return;
     }
-    if (!(cardReady && payChoice === "card")) return;
+    if (payWithPoints) {
+      event.preventDefault();
+      if (!pointCanPay || pointLock.current) return;
+      const body = new FormData(event.currentTarget);
+      // 같은 화면에서 응답을 못 받아 다시 눌러도 이 예약 ID로 결제를 확인한다.
+      pointRequestId.current ??= crypto.randomUUID();
+      body.set("reservationId", pointRequestId.current);
+      pointLock.current = true;
+      startTransition(() => action(body));
+      return;
+    }
+    if (!payWithCard) return;
     event.preventDefault();
     if (cardLock.current) return;
     cardLock.current = true;
@@ -298,10 +355,10 @@ export function BookingForm({
     ) : null;
   }
   const busy = pending || cardBusy;
-  const payWithCard = cardReady && payChoice === "card";
   if (state.success) return <BookingComplete reservation={state.success} />;
   const submitLabel = busy ? "예약 중..." : "예약하기";
-  const depositNotice = payWithCard ? (
+  const submitDisabled = !startsAt || busy || (payWithPoints && !pointCanPay);
+  const depositNotice = payWithPoints ? null : payWithCard ? (
     <p className="mt-3 text-caption text-muted">{payWindowNote}</p>
   ) : (
     // prettier-ignore
@@ -442,6 +499,8 @@ export function BookingForm({
                   disabled={!slot.available}
                   aria-pressed={startsAt === slot.startsAt}
                   onClick={() => {
+                    if (startsAt !== slot.startsAt)
+                      pointRequestId.current = null;
                     setStartsAt(slot.startsAt);
                     setErrors((previous) => ({
                       ...previous,
@@ -554,7 +613,7 @@ export function BookingForm({
           </fieldset>
           <fieldset disabled={busy} className={deskCard}>
             <legend className="mb-3 text-lg font-bold">결제 방법</legend>
-            {cardReady ? (
+            {cardReady || pointBalance !== null ? (
               <div className="space-y-2">
                 <label
                   className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-card border bg-surface p-3 ${payChoice === "bank" ? "border-brand" : "border-border"}`}
@@ -571,18 +630,64 @@ export function BookingForm({
                   />
                   무통장입금
                 </label>
-                <label
-                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-card border bg-surface p-3 ${payChoice === "card" ? "border-brand" : "border-border"}`}
-                >
-                  <input
-                    type="radio"
-                    name="paymentChoice"
-                    value="card"
-                    checked={payChoice === "card"}
-                    onChange={() => setPayChoice("card")}
-                  />
-                  카드
-                </label>
+                {cardReady ? (
+                  <label
+                    className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-card border bg-surface p-3 ${payChoice === "card" ? "border-brand" : "border-border"}`}
+                  >
+                    <input
+                      type="radio"
+                      name="paymentChoice"
+                      value="card"
+                      checked={payChoice === "card"}
+                      onChange={() => setPayChoice("card")}
+                    />
+                    카드
+                  </label>
+                ) : null}
+                {pointBalance !== null && pointsLeft !== null ? (
+                  <div
+                    className={`rounded-card border bg-surface px-3 pb-3 ${payWithPoints && pointCanPay ? "border-brand" : "border-border"}`}
+                  >
+                    <label
+                      className={`flex min-h-11 items-center gap-2 ${pointCanPay ? "cursor-pointer" : ""}`}
+                    >
+                      <input
+                        type="radio"
+                        name="paymentChoice"
+                        value="points"
+                        checked={payWithPoints && pointCanPay}
+                        disabled={!pointCanPay}
+                        aria-describedby="booking-point-balance"
+                        onChange={() => {
+                          setPayChoice("points");
+                          setCardMessage("");
+                        }}
+                      />
+                      포인트
+                    </label>
+                    <div
+                      id="booking-point-balance"
+                      className="space-y-1 text-caption text-muted"
+                    >
+                      <p>
+                        보유 포인트 {pointBalance.toLocaleString("ko-KR")}포인트
+                      </p>
+                      {pointsLeft < 0 ? (
+                        <p className="font-semibold text-error">
+                          포인트가 {(-pointsLeft).toLocaleString("ko-KR")}{" "}
+                          부족해요.
+                        </p>
+                      ) : pointCanPay ? (
+                        <p>
+                          결제 후 남는 포인트{" "}
+                          {pointsLeft.toLocaleString("ko-KR")}포인트
+                        </p>
+                      ) : (
+                        <p>이 상품은 포인트로 결제할 수 없어요.</p>
+                      )}
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : (
               <label className="flex min-h-11 items-center gap-2 rounded-card border border-brand bg-surface p-3">
@@ -591,7 +696,7 @@ export function BookingForm({
               </label>
             )}
             {errorFor("paymentMethod")}
-            {payWithCard ? null : (
+            {payWithCard || payWithPoints ? null : (
               <>
                 <label className="mt-3 flex min-h-11 items-center gap-2 font-medium">
                   <input
@@ -705,7 +810,7 @@ export function BookingForm({
                 {` ${summary.offer.percent}% 할인`}
               </p>
             ) : null}
-            <p className="mt-1 font-bold">{summary.payableLabel}</p>
+            <p className="mt-1 font-bold">{payableLabel}</p>
             {depositNotice}
             <p className="mt-3 text-body text-foreground">
               상담이 시작된 뒤에는 환불되지 않아요. 상담 시작 전 취소는 전액
@@ -721,7 +826,7 @@ export function BookingForm({
             </Link>
             <Button
               type="submit"
-              disabled={!startsAt || busy}
+              disabled={submitDisabled}
               className="mt-3 w-full disabled:opacity-50 desk:hidden!"
             >
               {submitLabel}
@@ -761,14 +866,14 @@ export function BookingForm({
         <div className="flex items-baseline justify-between gap-3 border-t border-border pt-3">
           <span className="text-body font-bold">결제 금액</span>
           <span className="text-[24px] leading-8 font-extrabold text-pink">
-            {summary.payableLabel}
+            {payableLabel}
           </span>
         </div>
         {summaryNotes}
         <Button
           type="submit"
           form="booking-form"
-          disabled={!startsAt || busy}
+          disabled={submitDisabled}
           className="mt-2 h-[52px] w-full text-base! disabled:opacity-50"
         >
           {submitLabel}
