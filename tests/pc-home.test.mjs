@@ -144,6 +144,8 @@ test("매장 메뉴·선생님 목록·공지·푸터·로딩 자리도 desk 열
   assert.equal(notice.includes("desk:w-full"), true);
   assert.equal(footer.includes("desk:hidden"), true);
   assert.equal(footer.includes("1호점 · 2호점 · 3호점 · 5호점"), true);
+  assert.equal(footer.includes("siteConfig.phone"), true);
+  assert.equal(footer.includes("min-h-11"), true);
   assert.equal(skeleton.includes("min-h-[228px]"), true);
   assert.equal(skeleton.includes("desk:h-[360px]"), true);
   assert.equal(skeleton.includes("w-[148px]"), true);

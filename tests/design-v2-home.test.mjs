@@ -66,12 +66,18 @@ test("배너 경력은 두 줄로 제한하고 푸터는 1·2·3·5호점을 적
   assert.equal(banner.includes("line-clamp-2"), true);
   assert.equal(banner.includes(".slice("), false);
   assert.equal(footer.includes("1호점 · 2호점 · 3호점 · 5호점"), true);
-  assert.equal((footer.match(/min-w-11/g) || []).length, 4);
+  assert.equal((footer.match(/min-w-11/g) || []).length, 5);
   assert.equal(footer.includes("siteConfig.business.representative"), true);
   assert.equal(footer.includes("siteConfig.business.registrationNumber"), true);
   assert.equal(footer.includes("siteConfig.business.mailOrderNumber"), true);
   assert.equal(footer.includes("통신판매업 신고번호"), true);
   assert.equal(footer.includes("siteConfig.business.address"), true);
+  assert.equal(footer.includes("siteConfig.phone"), true);
+  assert.equal(footer.includes("전화"), true);
+  assert.equal(
+    footer.includes('tel:${siteConfig.phone.replace(/\\D/g, "")}'),
+    true,
+  );
   assert.equal(footer.includes('href="/terms"'), true);
   assert.equal(footer.includes('href="/privacy"'), true);
   assert.equal(footer.includes('href="/refund-policy"'), true);
