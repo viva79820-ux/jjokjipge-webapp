@@ -92,6 +92,10 @@ html[data-ai-saju-field-focus="1"]
     transform: none;
   }
 
+  [data-site-shell]:not(:has(> [data-pc-header])) [data-ai-saju-tabs] {
+    top: 0;
+  }
+
   [data-ai-saju-tab-row] {
     display: flex;
     box-sizing: content-box;
