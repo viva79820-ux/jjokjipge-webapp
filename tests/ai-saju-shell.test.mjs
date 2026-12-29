@@ -193,6 +193,7 @@ test("AI 사주 하단 탭의 선택 표시와 밑줄은 현재 화면 경로를
   const tabs = load("components/ai-saju/shell/ai-saju-tabs.tsx", {
     "next/link": { default: (props) => createElement("a", props) },
     "@/lib/app-frame": load("lib/app-frame.ts"),
+    "@/lib/site-path": sitePaths,
     "./use-ai-saju-bottom-chrome": { useAiSajuBottomChrome() {} },
   });
   let pathname = "/ai-saju";
@@ -248,6 +249,27 @@ test("AI 사주 하단 탭의 선택 표시와 밑줄은 현재 화면 경로를
         pathname,
       );
     }
+  }
+});
+
+test("PC 헤더 숨김 속성은 결제 복귀 탭에만 붙는다", () => {
+  const { AiSajuTabs } = load("components/ai-saju/shell/ai-saju-tabs.tsx", {
+    "next/link": { default: (props) => createElement("a", props) },
+    "@/lib/app-frame": load("lib/app-frame.ts"),
+    "@/lib/site-path": sitePaths,
+    "./use-ai-saju-bottom-chrome": { useAiSajuBottomChrome() {} },
+  });
+
+  const hidden = renderToStaticMarkup(
+    createElement(AiSajuTabs, { pathname: "/ai-saju/pay/return" }),
+  );
+  assert.match(hidden, /<nav\b[^>]*data-pc-header-hidden=""/);
+
+  for (const pathname of ["/ai-saju", "/ai-saju/chat", "/ai-saju/me"]) {
+    const markup = renderToStaticMarkup(
+      createElement(AiSajuTabs, { pathname }),
+    );
+    assert.equal(markup.includes("data-pc-header-hidden"), false, pathname);
   }
 });
 

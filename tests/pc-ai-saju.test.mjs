@@ -54,14 +54,25 @@ test("desk에서 PC 헤더가 없으면 AI 사주 탭은 맨 위에 붙는다", 
     ),
   );
   const tabsRule = deskMedia.indexOf("[data-ai-saju-tabs] {");
-  const noHeaderRule = deskMedia.indexOf(
-    "[data-site-shell]:not(:has(> [data-pc-header])) [data-ai-saju-tabs]",
+  const hiddenHeaderRule = deskMedia.indexOf(
+    "[data-ai-saju-tabs][data-pc-header-hidden]",
   );
   assert.ok(tabsRule >= 0);
-  assert.ok(noHeaderRule > tabsRule);
+  assert.ok(hiddenHeaderRule > tabsRule);
   assert.match(
-    deskMedia.slice(noHeaderRule),
-    /\[data-site-shell\]:not\(:has\(> \[data-pc-header\]\)\) \[data-ai-saju-tabs\]\s*\{\s*top:\s*0;/,
+    deskMedia.slice(hiddenHeaderRule),
+    /\[data-ai-saju-tabs\]\[data-pc-header-hidden\]\s*\{\s*top:\s*0;/,
+  );
+  assert.equal(
+    css.includes(
+      "[data-site-shell]:not(:has(> [data-pc-header])) [data-ai-saju-tabs]",
+    ),
+    false,
+  );
+  assert.match(tabs, /hidesPcSiteHeader\(pathname\)/);
+  assert.match(
+    tabs,
+    /data-pc-header-hidden=\{hidesPcSiteHeader\(pathname\) \? "" : undefined\}/,
   );
 });
 

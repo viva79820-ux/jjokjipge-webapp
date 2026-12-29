@@ -92,7 +92,7 @@ html[data-ai-saju-field-focus="1"]
     transform: none;
   }
 
-  [data-site-shell]:not(:has(> [data-pc-header])) [data-ai-saju-tabs] {
+  [data-ai-saju-tabs][data-pc-header-hidden] {
     top: 0;
   }
 
