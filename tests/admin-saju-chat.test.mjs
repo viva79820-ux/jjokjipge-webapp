@@ -1278,8 +1278,11 @@ test("상담권 주문 조회 화면은 KCP 거래번호와 환불 폼을 보여
   assert.match(page, /주문 UUID, 상점 주문번호 또는 KCP 거래번호/);
   assert.equal(page.includes("주문 UUID 또는 포트원 결제 ID"), false);
   assert.match(page, /label="KCP 거래번호"/);
-  assert.match(page, /isSajuKcpPaymentMethod\(order\.payment_method\)/);
-  assert.match(page, /paymentMethod=\{order\.payment_method\}/);
+  assert.match(
+    page,
+    /const cardPaymentMethod =\s*order && isSajuKcpPaymentMethod\(order\.payment_method\)\s*\? order\.payment_method\s*:\s*null/,
+  );
+  assert.equal(page.match(/paymentMethod=\{cardPaymentMethod\}/g)?.length, 2);
   assert.match(page, /method === "bank_transfer"\) return "무통장입금"/);
   assert.match(page, /return sajuPaymentMethodLabels\[method\]/);
   assert.match(page, /label="포트원 결제 ID"/);
