@@ -40,6 +40,11 @@ export function ReviewCard(props: ReviewCardProps) {
       data-review-card={review.id}
       className="min-w-0 space-y-3 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
     >
+      {review.point_rewarded === true ? (
+        <div className="flex min-w-0 flex-wrap">
+          <Badge>포인트 지급</Badge>
+        </div>
+      ) : null}
       <header className="flex min-w-0 flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-2">

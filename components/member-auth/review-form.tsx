@@ -31,6 +31,7 @@ export function ReviewForm({
   defaultBody,
   defaultConsent,
   hiddenByAdmin,
+  rewardPoints = 0,
 }: {
   mode: "create" | "edit";
   reservationId?: string;
@@ -42,6 +43,7 @@ export function ReviewForm({
   defaultBody?: string;
   defaultConsent?: boolean;
   hiddenByAdmin?: boolean;
+  rewardPoints?: number;
 }) {
   const [state, action, pending] = useActionState(
     mode === "create" ? createMyReview : updateMyReview,
@@ -145,6 +147,11 @@ export function ReviewForm({
         </p>
       ) : null}
       {state.message ? <p className={alertClass}>{state.message}</p> : null}
+      {mode === "create" && rewardPoints > 0 ? (
+        <p className={noteClass}>
+          {`후기를 쓰면 ${rewardPoints.toLocaleString("ko-KR")}포인트를 드려요. 별점과 상관없이 예약 하나에 한 번만 드려요. 공개 후기에는 ‘포인트 지급’이 표시돼요.`}
+        </p>
+      ) : null}
       <Button
         type="submit"
         disabled={pending}

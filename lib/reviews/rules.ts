@@ -17,13 +17,17 @@ type ReviewTargets = {
 };
 
 export type ReviewListItem = ReviewContent &
-  ReviewTargets & { author_name_masked: string };
+  ReviewTargets & {
+    author_name_masked: string;
+    point_rewarded?: boolean;
+  };
 
 export type AdminReviewRow = ReviewContent & {
   author_name: string;
   is_published: boolean;
   publish_consent: boolean;
   updated_at: string;
+  point_rewarded?: boolean;
 };
 
 export type AdminReviewListItem = AdminReviewRow & ReviewTargets;
@@ -46,6 +50,17 @@ export const reviewColumns =
   `${reviewContentColumns},author_name_masked,counselor:counselors(name),product:products(name)` as const;
 export const adminReviewColumns =
   `${reviewContentColumns},author_name,is_published,publish_consent,updated_at` as const;
+
+export function reviewColumnsFor(pointsEnabled: boolean) {
+  return pointsEnabled ? `${reviewColumns},point_rewarded` : reviewColumns;
+}
+
+export function adminReviewColumnsFor(pointsEnabled: boolean) {
+  return pointsEnabled
+    ? `${adminReviewColumns},point_rewarded`
+    : adminReviewColumns;
+}
+
 export const reviewConsentRequired = "손님이 공개에 동의하지 않은 후기입니다.";
 
 const uuidPattern =

@@ -2,15 +2,16 @@ import "server-only";
 
 import { cacheLife, cacheTag } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
+import { isPointsEnabled } from "@/lib/points/feature";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import {
-  adminReviewColumns,
+  adminReviewColumnsFor,
   counselorReviewPreviewLimit,
   isUuid,
   pageSize,
-  reviewColumns,
+  reviewColumnsFor,
   type AdminReviewRow,
   type ReviewListItem,
 } from "./rules";
@@ -63,28 +64,35 @@ async function queryReviewPage<Row>(
   };
 }
 
-async function loadPublicReviewList(page: number, counselorId: string) {
+async function loadPublicReviewList(
+  page: number,
+  counselorId: string,
+  columns: string,
+) {
   "use cache";
   cacheLife("hours");
   cacheTag(REVIEWS_TAG);
   if (counselorId) cacheTag(counselorReviewsTag(counselorId));
   return queryReviewPage<ReviewListItem>(
     createPublicClient(),
-    reviewColumns,
+    columns,
     page,
     "public",
     counselorId,
   );
 }
 
-async function loadCounselorReviewPreview(counselorId: string) {
+async function loadCounselorReviewPreview(
+  counselorId: string,
+  columns: string,
+) {
   "use cache";
   cacheLife("hours");
   cacheTag(REVIEWS_TAG, counselorReviewsTag(counselorId));
   const probe = counselorReviewPreviewLimit + 1;
   const { data, error } = await createPublicClient()
     .from("reviews")
-    .select(reviewColumns)
+    .select(columns)
     .eq("is_published", true)
     .eq("counselor_id", counselorId)
     .order("created_at", { ascending: false })
@@ -103,7 +111,10 @@ async function loadCounselorReviewPreview(counselorId: string) {
 
 export async function counselorPublicReviewPreview(counselorId: string) {
   if (!isUuid(counselorId)) throw Error("후기 목록 조건이 올바르지 않습니다.");
-  return loadCounselorReviewPreview(counselorId);
+  return loadCounselorReviewPreview(
+    counselorId,
+    reviewColumnsFor(isPointsEnabled()),
+  );
 }
 
 function validPage(page: number) {
@@ -113,7 +124,11 @@ function validPage(page: number) {
 export async function reviewList(page: number, counselorId = "") {
   if (!validPage(page) || (counselorId !== "" && !isUuid(counselorId)))
     throw Error("후기 목록 조건이 올바르지 않습니다.");
-  return loadPublicReviewList(page, counselorId);
+  return loadPublicReviewList(
+    page,
+    counselorId,
+    reviewColumnsFor(isPointsEnabled()),
+  );
 }
 
 export async function adminReviewList(page: number, status: string) {
@@ -123,7 +138,7 @@ export async function adminReviewList(page: number, status: string) {
 
   const result = await queryReviewPage<AdminReviewRow>(
     createAdminClient(),
-    adminReviewColumns,
+    adminReviewColumnsFor(isPointsEnabled()),
     page,
     status,
   );
