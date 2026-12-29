@@ -13,7 +13,13 @@ type Props = Extract<
   { kind: "ready" }
 >;
 
-export function PointChargeList({ status, page, orders, hasNext }: Props) {
+export function PointChargeList({
+  status,
+  orderNo,
+  page,
+  orders,
+  hasNext,
+}: Props) {
   return (
     <>
       {orders.length ? (
@@ -38,18 +44,21 @@ export function PointChargeList({ status, page, orders, hasNext }: Props) {
                           : "quiet"
                     }
                   >
-                    {pointChargeStatuses[order.payment_status]}
+                    {order.pastDue
+                      ? "기한 지남"
+                      : pointChargeStatuses[order.payment_status]}
                   </Badge>
                 </div>
                 <dl className="grid gap-3 text-body @3xl/app:grid-cols-3">
+                  <div className="min-w-0">
+                    <dt className="text-caption text-muted">회원 이름</dt>
+                    <dd className="wrap-anywhere">{order.memberName}</dd>
+                  </div>
                   <div className="min-w-0">
                     <dt className="text-caption text-muted">입금자명</dt>
                     <dd className="font-bold wrap-anywhere">
                       {order.depositor_name}
                     </dd>
-                    {order.user_id === null && (
-                      <dd className="text-caption text-muted">탈퇴한 회원</dd>
-                    )}
                   </div>
                   <div>
                     <dt className="text-caption text-muted">입금액</dt>
@@ -73,15 +82,18 @@ export function PointChargeList({ status, page, orders, hasNext }: Props) {
                     <OrderTime label="취소 시각" value={order.cancelled_at} />
                   )}
                 </dl>
-                <PointChargeControls
-                  orderId={order.id}
-                  orderNo={order.order_no}
-                  depositorName={order.depositor_name}
-                  amount={order.amount}
-                  bonusPoints={order.bonus_points}
-                  pending={pending}
-                  hasMember={order.user_id !== null}
-                />
+                {pending && (
+                  <PointChargeControls
+                    key={order.updated_at}
+                    orderId={order.id}
+                    orderNo={order.order_no}
+                    depositorName={order.depositor_name}
+                    amount={order.amount}
+                    bonusPoints={order.bonus_points}
+                    updatedAt={order.updated_at}
+                    hasMember={order.user_id !== null}
+                  />
+                )}
               </li>
             );
           })}
@@ -100,7 +112,7 @@ export function PointChargeList({ status, page, orders, hasNext }: Props) {
         >
           {page > 1 && (
             <Button
-              href={pointChargesUrl(status, page - 1)}
+              href={pointChargesUrl(status, page - 1, orderNo)}
               variant="secondary"
             >
               이전
@@ -109,7 +121,7 @@ export function PointChargeList({ status, page, orders, hasNext }: Props) {
           <span className="text-label">{page}쪽</span>
           {hasNext && (
             <Button
-              href={pointChargesUrl(status, page + 1)}
+              href={pointChargesUrl(status, page + 1, orderNo)}
               variant="secondary"
             >
               다음

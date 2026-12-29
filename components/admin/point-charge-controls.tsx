@@ -1,6 +1,13 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import {
+  createContext,
+  useContext,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import {
@@ -14,9 +21,32 @@ type Props = {
   depositorName: string;
   amount: number;
   bonusPoints: number;
-  pending: boolean;
+  updatedAt: string;
   hasMember: boolean;
 };
+
+const Feedback = createContext<((message: string) => void) | null>(null);
+
+export function PointChargeFeedback({ children }: { children: ReactNode }) {
+  const [notice, setNotice] = useState("");
+  return (
+    <Feedback.Provider value={setNotice}>
+      <div className="space-y-4">
+        <p
+          role="status"
+          className={
+            notice
+              ? "rounded-card border border-border bg-brand-soft p-3 text-label wrap-anywhere text-brand-deep"
+              : "sr-only"
+          }
+        >
+          {notice}
+        </p>
+        {children}
+      </div>
+    </Feedback.Provider>
+  );
+}
 
 export function PointChargeControls({
   orderId,
@@ -24,28 +54,37 @@ export function PointChargeControls({
   depositorName,
   amount,
   bonusPoints,
-  pending,
+  updatedAt,
   hasMember,
 }: Props) {
   const [operation, setOperation] = useState<"confirm" | "cancel" | null>(null);
+  const [checked, setChecked] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const notify = useContext(Feedback);
   const [busy, startTransition] = useTransition();
   const submitting = useRef(false);
   const confirm = operation === "confirm";
 
   function review(next: "confirm" | "cancel") {
+    setChecked(false);
     setError("");
+    notify?.("");
     setOperation(next);
   }
 
   function submit() {
-    if (!pending || !operation || submitting.current || (confirm && !hasMember))
+    if (
+      !operation ||
+      submitting.current ||
+      (confirm && (!checked || !hasMember))
+    )
       return;
     submitting.current = true;
     setError("");
     const form = new FormData();
     form.set("orderId", orderId);
+    form.set("updatedAt", updatedAt);
+    if (confirm) form.set("depositChecked", "on");
     startTransition(async () => {
       try {
         const action = confirm
@@ -53,7 +92,7 @@ export function PointChargeControls({
           : cancelPointChargeOrder;
         const result = await action(form);
         if (result.success) {
-          setNotice(result.message);
+          notify?.(`${orderNo} · ${result.message}`);
           setOperation(null);
         } else {
           setError(result.message);
@@ -70,28 +109,24 @@ export function PointChargeControls({
 
   return (
     <>
-      {pending && !notice && (
-        <div className="flex flex-wrap gap-2">
-          {hasMember && (
-            <Button type="button" onClick={() => review("confirm")}>
-              입금 확인
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => review("cancel")}
-          >
-            주문 취소
-          </Button>
-        </div>
-      )}
-      {notice && (
-        <p role="status" className="text-label text-brand-deep">
-          {notice}
-        </p>
-      )}
-      {pending && operation && (
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          disabled={!hasMember}
+          className="disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={() => review("confirm")}
+        >
+          입금 확인
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => review("cancel")}
+        >
+          주문 취소
+        </Button>
+      </div>
+      {operation && (
         <Modal
           title={confirm ? "입금 확인" : "충전 주문 취소"}
           busy={busy}
@@ -108,21 +143,64 @@ export function PointChargeControls({
               >
                 닫기
               </Button>
-              <Button type="button" disabled={busy} onClick={submit}>
+              <Button
+                type="button"
+                disabled={busy || (confirm && !checked)}
+                className="disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={submit}
+              >
                 {busy ? "처리 중…" : confirm ? "포인트 지급" : "취소 확정"}
               </Button>
             </>
           }
         >
-          <p className="text-body font-bold wrap-anywhere">{orderNo}</p>
-          <p className="text-body wrap-anywhere">
-            입금자명 {depositorName} · {amount.toLocaleString("ko-KR")}원
-          </p>
-          <p className="text-body text-muted">
-            {confirm
-              ? `실제 입금을 확인했나요? 충전 ${amount.toLocaleString("ko-KR")}포인트와 보너스 ${bonusPoints.toLocaleString("ko-KR")}포인트를 지급합니다.`
-              : "입금하지 않은 주문만 취소해 주세요. 포인트는 지급되지 않으며 취소한 주문은 다시 확인할 수 없습니다."}
-          </p>
+          <dl className="grid gap-2 text-body wrap-anywhere">
+            <div>
+              <dt className="text-caption text-muted">주문번호</dt>
+              <dd className="font-bold">{orderNo}</dd>
+            </div>
+            <div>
+              <dt className="text-caption text-muted">입금자명</dt>
+              <dd>{depositorName}</dd>
+            </div>
+            <div>
+              <dt className="text-caption text-muted">입금 금액</dt>
+              <dd>{amount.toLocaleString("ko-KR")}원</dd>
+            </div>
+            {confirm && (
+              <div>
+                <dt className="text-caption text-muted">지급 포인트</dt>
+                <dd className="font-bold">
+                  {(amount + bonusPoints).toLocaleString("ko-KR")}포인트
+                </dd>
+                <dd className="text-caption text-muted">
+                  충전 {amount.toLocaleString("ko-KR")}포인트 + 보너스{" "}
+                  {bonusPoints.toLocaleString("ko-KR")}포인트
+                </dd>
+              </div>
+            )}
+          </dl>
+          {confirm ? (
+            <>
+              <p className="text-body text-muted">
+                확인하면 포인트를 바로 주며 이 화면에서 되돌릴 수 없습니다.
+              </p>
+              <label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-input border border-border p-3 text-label">
+                <input
+                  type="checkbox"
+                  checked={checked}
+                  disabled={busy}
+                  onChange={(event) => setChecked(event.target.checked)}
+                  className="size-4 shrink-0 accent-brand"
+                />
+                통장에서 입금자명과 금액을 확인했습니다.
+              </label>
+            </>
+          ) : (
+            <p className="text-body text-muted">
+              이미 입금한 손님에게는 돈을 따로 돌려줘야 합니다.
+            </p>
+          )}
           {error && (
             <p role="alert" className="text-label text-error">
               {error}
