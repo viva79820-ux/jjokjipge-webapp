@@ -63,6 +63,7 @@ export type SajuChatPassSummary = {
   passNo: string;
   memberLabel: string;
   amount: number;
+  paymentMethod: SajuPaymentMethod | "points" | null;
   paymentStatus: string;
   questionsUsed: number;
   questionsTotal: number;
@@ -100,6 +101,11 @@ type PassRow = {
 type ProfileName = {
   id: string;
   name: string | null;
+};
+
+type ChatOrderPaymentRow = {
+  id: string;
+  payment_method: SajuPaymentMethod | "points";
 };
 
 type ChatOrderRow = {
@@ -415,6 +421,9 @@ export async function getSajuChatPassList(filters: SajuChatFilters) {
     db,
     data.flatMap((row) => (row.user_id ? [row.user_id] : [])),
   );
+  const paymentMethods = await readPassOrderPaymentMethods(
+    data.flatMap((row) => (row.order_id ? [row.order_id] : [])),
+  );
   const now = new Date();
   return {
     data: data.map((row) => ({
@@ -426,6 +435,9 @@ export async function getSajuChatPassList(filters: SajuChatFilters) {
         row.user_id ? (members.get(row.user_id) ?? null) : null,
       ),
       amount: row.amount,
+      paymentMethod: row.order_id
+        ? (paymentMethods.get(row.order_id) ?? null)
+        : null,
       paymentStatus: row.payment_status,
       questionsUsed: row.questions_used,
       questionsTotal: row.questions_total,
@@ -476,6 +488,27 @@ async function readCount(query: PromiseLike<unknown>) {
   };
   if (result.error || result.count === null) throw new Error(summaryReadError);
   return result.count;
+}
+
+async function readPassOrderPaymentMethods(orderIds: string[]) {
+  const methods = new Map<string, SajuPaymentMethod | "points">();
+  const ids = [...new Set(orderIds)];
+  if (!ids.length) return methods;
+  // 상담권 주문은 기존 DB 권한상 서비스 역할로만 읽을 수 있다.
+  const db = createAdminClient();
+  const { data, error } = await db
+    .from("saju_chat_orders")
+    .select("id,payment_method")
+    .in("id", ids)
+    .returns<ChatOrderPaymentRow[]>();
+  if (error || !data) throw new Error(passReadError);
+  for (const row of data) {
+    if (typeof row.id !== "string" || typeof row.payment_method !== "string")
+      throw new Error(passReadError);
+    methods.set(row.id, row.payment_method);
+  }
+  if (ids.some((id) => !methods.has(id))) throw new Error(passReadError);
+  return methods;
 }
 
 async function readMembers(

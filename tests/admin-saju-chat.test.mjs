@@ -1606,3 +1606,206 @@ for (const [kind, amount] of [
     assert.deepEqual(fixture.refund(), record);
   });
 }
+
+function passListQuery(result) {
+  const api = {
+    select() {
+      return api;
+    },
+    eq() {
+      return api;
+    },
+    in() {
+      return api;
+    },
+    order() {
+      return api;
+    },
+    range() {
+      return api;
+    },
+    returns() {
+      return api;
+    },
+    then(resolve, reject) {
+      return Promise.resolve(result).then(resolve, reject);
+    },
+  };
+  return api;
+}
+
+function loadPassList({
+  admin = { userId: "admin" },
+  passes = [],
+  count = passes.length,
+  passError = null,
+  orders = [],
+  orderError = null,
+} = {}) {
+  const calls = [];
+  const loaded = load("lib/admin/saju-chat.ts", {
+    "server-only": {},
+    "@/lib/supabase/server": {
+      async createClient() {
+        calls.push("client");
+        return {
+          from(table) {
+            calls.push(["session", table]);
+            if (table === "saju_chat_passes")
+              return passListQuery({
+                data: passError ? null : passes,
+                error: passError,
+                count: passError ? null : count,
+              });
+            if (table === "profiles")
+              return passListQuery({
+                data: passes.flatMap((row) =>
+                  row.user_id ? [{ id: row.user_id, name: "가상회원" }] : [],
+                ),
+                error: null,
+              });
+            assert.fail(`회원용 조회 ${table}`);
+          },
+        };
+      },
+    },
+    "@/lib/supabase/admin": {
+      createAdminClient() {
+        calls.push("service");
+        return {
+          from(table) {
+            calls.push(["service", table]);
+            assert.equal(table, "saju_chat_orders");
+            return {
+              select(columns) {
+                calls.push(["select", columns]);
+                return this;
+              },
+              in(column, ids) {
+                calls.push(["in", column, ids]);
+                return passListQuery({
+                  data: orderError ? null : orders,
+                  error: orderError,
+                });
+              },
+            };
+          },
+          auth: {
+            admin: {
+              async getUserById() {
+                assert.fail("이름이 있으면 이메일을 읽지 않는다");
+              },
+            },
+          },
+        };
+      },
+    },
+    "./auth": {
+      async requireAdmin() {
+        calls.push("admin");
+        return admin;
+      },
+    },
+    "./saju-order-rules": orderRules,
+  });
+  return { loaded, calls };
+}
+
+const passFixture = {
+  id: "aaaaaaaa-0000-4000-8000-000000000001",
+  order_id: "bbbbbbbb-0000-4000-8000-000000000001",
+  user_id: "cccccccc-0000-4000-8000-000000000001",
+  amount: 9900,
+  questions_total: 10,
+  questions_used: 1,
+  payment_status: "paid",
+  paid_at: "2026-12-08T13:00:00+09:00",
+  expires_at: "2026-12-22T13:00:00+09:00",
+  created_at: "2026-12-08T13:00:00+09:00",
+};
+
+test("상담권 목록은 이 페이지 주문의 결제 방식만 읽고 포인트면 목록에 넘긴다", async () => {
+  const { loaded, calls } = loadPassList({
+    passes: [passFixture],
+    orders: [{ id: passFixture.order_id, payment_method: "points" }],
+  });
+  const result = await loaded.getSajuChatPassList({ status: "", page: 1 });
+  assert.equal(result.data[0].paymentMethod, "points");
+  assert.equal(result.data[0].amount, 9900);
+  assert.deepEqual(calls, [
+    "admin",
+    "client",
+    ["session", "saju_chat_passes"],
+    ["session", "profiles"],
+    "service",
+    ["service", "saju_chat_orders"],
+    ["select", "id,payment_method"],
+    ["in", "id", [passFixture.order_id]],
+  ]);
+});
+
+test("상담권 0건과 연결 주문이 없는 목록은 주문 결제 방식을 읽지 않는다", async () => {
+  const empty = loadPassList({ passes: [], count: 0 });
+  assert.deepEqual(
+    await empty.loaded.getSajuChatPassList({ status: "", page: 1 }),
+    {
+      data: [],
+      count: 0,
+    },
+  );
+  assert.equal(empty.calls.includes("service"), false);
+
+  const unlinked = loadPassList({
+    passes: [{ ...passFixture, order_id: null }],
+  });
+  const result = await unlinked.loaded.getSajuChatPassList({
+    status: "",
+    page: 1,
+  });
+  assert.equal(result.data[0].paymentMethod, null);
+  assert.equal(result.data[0].orderId, null);
+  assert.equal(unlinked.calls.includes("service"), false);
+});
+
+test("상담권 결제 방식을 읽지 못하면 목록 오류로 처리한다", async () => {
+  const failed = loadPassList({
+    passes: [passFixture],
+    orderError: { message: "fail" },
+  });
+  await assert.rejects(
+    () => failed.loaded.getSajuChatPassList({ status: "", page: 1 }),
+    /AI 대화 상담권 목록을 불러오지 못했습니다/,
+  );
+
+  const missing = loadPassList({
+    passes: [passFixture],
+    orders: [],
+  });
+  await assert.rejects(
+    () => missing.loaded.getSajuChatPassList({ status: "", page: 1 }),
+    /AI 대화 상담권 목록을 불러오지 못했습니다/,
+  );
+});
+
+test("상담권 목록 금액은 연결 주문이 포인트일 때만 포인트로 보인다", () => {
+  const page = read("app/admin/(panel)/saju-chat/page.tsx");
+  assert.match(
+    page,
+    /function passAmount\(row: SajuChatPassSummary\) \{\s*if \(row\.paymentMethod === "points"\)\s*return `\$\{row\.amount\.toLocaleString\("ko-KR"\)\}포인트`;\s*return formatWon\(row\.amount\);/,
+  );
+  assert.equal(page.match(/passAmount\(row\)/g)?.length, 2);
+  assert.equal(page.includes("{formatWon(row.amount)}"), false);
+  assert.match(page, /return formatWon\(row\.amount\);/);
+  assert.match(
+    page,
+    /총 \{passes\.count\}건 · 페이지당 \{SAJU_CHAT_PAGE_SIZE\}건/,
+  );
+  assert.match(page, /aria-label="AI 대화 상담권 목록 페이지"/);
+  assert.match(page, /formatWon\(order\.amount\)/);
+  const source = read("lib/admin/saju-chat.ts");
+  const body = functionBody(source, "getSajuChatPassList");
+  const guard = body.search(/requireAdmin\s*\(/);
+  const service = body.search(/readPassOrderPaymentMethods\s*\(/);
+  assert.ok(guard >= 0 && service > guard);
+  assert.match(source, /select\("id,payment_method"\)/);
+});
