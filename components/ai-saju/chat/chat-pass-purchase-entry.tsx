@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { BankPassOrderForm } from "@/components/ai-saju/chat/bank-pass-order-form";
 import {
   showsGuestChatPassPrompt,
@@ -8,6 +8,10 @@ import {
 } from "@/components/ai-saju/me/me-text";
 import { Button } from "@/components/ui/button";
 import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
+import {
+  getChatPassPointOption,
+  type ChatPassPointOption,
+} from "@/lib/ai-saju/chat/point-pass-actions";
 
 const loginHref = "/login?next=/ai-saju/chat";
 const guestCopy = "로그인하면 상담권으로 이어서 물어볼 수 있어요";
@@ -30,6 +34,10 @@ export function ChatPassPurchaseEntry({
   characterOptions: { key: SajuChatCharacterKey; name: string }[];
 }) {
   const [open, setOpen] = useState(false);
+  const [loading, startTransition] = useTransition();
+  const [pointOption, setPointOption] = useState<ChatPassPointOption | null>(
+    null,
+  );
   const canBuy = showsMemberChatPassPurchase({
     isMember,
     paymentMethod,
@@ -42,12 +50,23 @@ export function ChatPassPurchaseEntry({
     <BankPassOrderForm
       characterKey={characterKey}
       characterOptions={characterOptions}
+      pointOption={pointOption}
       open={open}
       onClose={() => setOpen(false)}
     />
   ) : null;
   const buyButton = (
-    <Button type="button" className="self-start" onClick={() => setOpen(true)}>
+    <Button
+      type="button"
+      className="self-start"
+      disabled={loading}
+      onClick={() =>
+        startTransition(async () => {
+          setPointOption(await getChatPassPointOption().catch(() => null));
+          setOpen(true);
+        })
+      }
+    >
       상담권 구매
     </Button>
   );
