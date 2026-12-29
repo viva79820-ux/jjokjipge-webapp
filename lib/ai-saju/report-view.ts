@@ -40,7 +40,12 @@ const pillarFields = [
 
 type SajuReportStatus = "none" | "generating" | "ready" | "failed";
 export type SajuPaymentMethod =
-  "bank_transfer" | "portone_test" | "portone_live" | "kcp_test" | "kcp_live";
+  | "bank_transfer"
+  | "portone_test"
+  | "portone_live"
+  | "kcp_test"
+  | "kcp_live"
+  | "points";
 type PillarPosition = (typeof pillarFields)[number][0];
 type ViewError = "invalid" | "no_access" | "not_found" | "not_paid" | "expired";
 
@@ -427,7 +432,8 @@ export function readSajuReportPayment(
       paymentMethod !== "portone_test" &&
       paymentMethod !== "portone_live" &&
       paymentMethod !== "kcp_test" &&
-      paymentMethod !== "kcp_live") ||
+      paymentMethod !== "kcp_live" &&
+      paymentMethod !== "points") ||
     typeof status !== "string" ||
     !paymentStatuses.has(status)
   ) {
@@ -461,6 +467,8 @@ export function canAccessSajuOrder(
   cookieAccess: boolean,
 ) {
   if (userId !== null && readUuid(row.user_id) === userId) return true;
+  // 탈퇴로 회원 연결이 사라져도 포인트 주문은 열람 쿠키로 열지 않는다.
+  if (row.payment_method === "points") return false;
   // 카드 결제 복귀는 열람 쿠키를 사용한다. 회원 무통장 주문은 세션으로만 연다.
   return (
     cookieAccess &&
