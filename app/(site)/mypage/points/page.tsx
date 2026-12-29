@@ -8,6 +8,7 @@ import {
 } from "@/components/member-auth/point-history";
 import { gateMemberPage } from "@/components/member-auth/mypage-skeleton";
 import { Button } from "@/components/ui/button";
+import { isPointChargeEnabled } from "@/lib/points/charge";
 import { isPointsEnabled } from "@/lib/points/feature";
 import {
   getMemberPointHistory,
@@ -70,6 +71,11 @@ async function PointPage({
   ]);
   return (
     <>
+      {isPointChargeEnabled() && (
+        <Button href="/mypage/points/charge" className="mt-5 w-full">
+          충전하기
+        </Button>
+      )}
       {summary.ok && history.ok ? (
         <>
           <div className="mt-5">

@@ -350,7 +350,7 @@ test("내역은 최근 순 20개씩 읽고 다음 쪽이 있는지 표시한다"
   assert.deepEqual(historyQuery.range, [20, 40]);
 });
 
-test("포인트 화면과 마이페이지는 스위치와 세션만 쓰고 충전 버튼을 두지 않는다", () => {
+test("포인트 화면은 세션을 쓰고 충전 스위치가 켜졌을 때만 버튼을 둔다", () => {
   const page = read("../app/(site)/mypage/points/page.tsx");
   const loading = read("../app/(site)/mypage/points/loading.tsx");
   const mypage = read("../app/(site)/mypage/page.tsx");
@@ -370,7 +370,11 @@ test("포인트 화면과 마이페이지는 스위치와 세션만 쓰고 충�
   assert.match(mypage, /getMemberPointOverview\(member\.id\)/);
   assert.match(mypage, /href="\/mypage\/points"/);
   assert.match(mypage, /pointsEnabled\s*\?/);
-  assert.doesNotMatch(page + mypage + history, /충전하기|충전 예정/);
+  assert.match(
+    page,
+    /isPointChargeEnabled\(\) && \(\s*<Button href="\/mypage\/points\/charge"/,
+  );
+  assert.doesNotMatch(mypage + history, /충전하기|충전 예정/);
   assert.match(history, /다음 쪽 보기/);
   assert.match(history, /30일 안에 끝나는 포인트/);
   assert.match(history, /이용 내역이 없어요/);
