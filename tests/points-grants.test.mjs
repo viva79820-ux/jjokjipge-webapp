@@ -14,13 +14,19 @@ const sqlTests = new URL("../supabase/tests/", import.meta.url);
 const read = (dir, name) =>
   readFileSync(new URL(name, dir), "utf8").replaceAll("\r\n", "\n");
 const migration = read(migrations, filename);
+const withdrawal = read(
+  migrations,
+  "20261229110000_review_author_withdrawal.sql",
+);
 const preflight = read(sqlTests, "points_grants_preflight.sql");
 const rollbackCheck = read(sqlTests, "points_grants_rollback_check.sql");
 const include = `\\ir ../migrations/${filename}`;
-const rollback = migration
-  .split("-- BEGIN ROLLBACK SQL\n")[1]
-  ?.split("-- END ROLLBACK SQL")[0]
-  .replace(/^-- ?/gm, "");
+const extractRollback = (sql) =>
+  sql
+    .split("-- BEGIN ROLLBACK SQL\n")[1]
+    .split("-- END ROLLBACK SQL")[0]
+    .replace(/^-- ?/gm, "");
+const rollback = extractRollback(migration);
 const canRunPostgres =
   process.env.SAJU_TEST_POSTGRES_BIN && process.env.SAJU_TEST_PG_MODULE;
 const denied = { code: "42501" };
@@ -43,6 +49,10 @@ test("포인트 지급 검사는 원본 마이그레이션을 적용하고 되�
   assert.match(rollback, /^begin;\n[\s\S]+\ncommit;\n$/);
   assert.match(rollback, /POINT_GRANTS_ROLLBACK_HAS_REWARDS/);
   assert.doesNotMatch(rollback, /\bcascade\b/i);
+  assert.doesNotMatch(
+    migration,
+    /create (?:or replace )?function private\.protect_review_row\(/i,
+  );
 });
 
 test(
@@ -222,6 +232,11 @@ test(
 
     const oldReservation = await reservation(oldMember);
     const oldReview = await write(oldReservation, oldMember);
+    const protection = () =>
+      value(
+        db,
+        "select pg_get_functiondef('private.protect_review_row()'::regprocedure) as value",
+      );
     const checkBefore = async () => {
       const rows = (await db.query(preflight)).at(-1).rows;
       assert.deepEqual(rows, [
@@ -233,15 +248,30 @@ test(
       ]);
     };
     await t.test(
-      "사전 검사 및 실제 되돌리기: 지급 전에는 원래 구조를 복원한다",
+      "탈퇴 수정이 없으면 사전 검사와 지급 적용을 중단한다",
+      async () => {
+        const fixedProtection = await protection();
+        await db.query(extractRollback(withdrawal));
+        try {
+          assert.notEqual(await protection(), fixedProtection);
+          const missing = {
+            message: "POINT_GRANTS_REVIEW_WITHDRAWAL_REQUIRED",
+          };
+          await assert.rejects(db.query(preflight), missing);
+          await assert.rejects(db.query(migration), missing);
+        } finally {
+          await db.query(withdrawal);
+        }
+        assert.equal(await protection(), fixedProtection);
+        await checkBefore();
+      },
+    );
+
+    await t.test(
+      "사전 검사와 지급 되돌리기는 선행 탈퇴 수정을 유지한다",
       async () => {
         await checkBefore();
-        const protection = () =>
-          value(
-            db,
-            "select pg_get_functiondef('private.protect_review_row()'::regprocedure) as value",
-          );
-        const originalProtection = await protection();
+        const fixedProtection = await protection();
         const smoke = await db.query(
           rollbackCheck.replace(include, () => migration),
         );
@@ -262,13 +292,14 @@ test(
         await checkBefore();
 
         await db.query(migration);
+        assert.equal(await protection(), fixedProtection);
         await assert.rejects(db.query(preflight), {
           message: "POINT_GRANTS_OBJECT_ALREADY_EXISTS",
         });
         assert.equal(await rewarded(service, oldReview), false);
         await db.query(rollback);
         await checkBefore();
-        assert.equal(await protection(), originalProtection);
+        assert.equal(await protection(), fixedProtection);
       },
     );
     await db.query(migration);

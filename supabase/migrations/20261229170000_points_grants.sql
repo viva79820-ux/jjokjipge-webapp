@@ -1,3 +1,15 @@
+do $prerequisite$
+begin
+  -- 20261229110000의 탈퇴 수정이 먼저 적용되어 있어야 한다.
+  if pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(
+    pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure('private.protect_review_row()')),
+    E'\r\n', E'\n'
+  ), 'UTF8')), 'hex') is distinct from 'ef511b2611b19b8d26a21853d8ee5a658a014c2e137685d662731d50440818d9' then
+    raise exception 'POINT_GRANTS_REVIEW_WITHDRAWAL_REQUIRED';
+  end if;
+end;
+$prerequisite$;
+
 alter table public.reviews add column point_rewarded boolean not null default false;
 
 do $review_acl$
@@ -129,93 +141,6 @@ from public, anon, authenticated, service_role;
 grant execute on function public.grant_signup_points(uuid), public.grant_missing_signup_points(integer)
 to service_role;
 
-create or replace function private.protect_review_row()
-returns trigger
-language plpgsql
-security invoker
-set search_path = ''
-as $$
-begin
-  if tg_op = 'INSERT' then
-    if new.author_id is distinct from (select auth.uid())
-      or new.product_id is not null
-      or new.counselor_id is null
-      or new.reservation_id is null
-    then
-      raise exception using
-        errcode = '42501',
-        message = 'REVIEW_INSERT_FORBIDDEN';
-    end if;
-
-    if not exists (
-      select 1
-      from public.reservations as reservation
-      where reservation.id = new.reservation_id
-        and reservation.user_id = (select auth.uid())
-        and reservation.status = 'completed'
-        and reservation.counselor_id = new.counselor_id
-        and reservation.customer_name = new.author_name
-    ) then
-      raise exception using
-        errcode = '42501',
-        message = 'REVIEW_NOT_ELIGIBLE';
-    end if;
-
-    new.hidden_by_admin := false;
-    new.is_published := new.publish_consent;
-    return new;
-  end if;
-
-  -- 프로필 삭제의 FK 동작만 허용한다. 후기 본문과 지급 표시는 유지한다.
-  if pg_catalog.pg_trigger_depth() > 1
-    and old.author_id is not null and new.author_id is null
-    and pg_catalog.to_jsonb(new) - 'author_id' = pg_catalog.to_jsonb(old) - 'author_id'
-    and not exists (select 1 from public.profiles p where p.id = old.author_id)
-  then
-    return new;
-  end if;
-
-  if new.counselor_id is distinct from old.counselor_id
-    or new.product_id is distinct from old.product_id
-    or new.author_id is distinct from old.author_id
-    or new.author_name is distinct from old.author_name
-    or new.reservation_id is distinct from old.reservation_id
-    or new.created_at is distinct from old.created_at
-    or new.hidden_by_admin is distinct from old.hidden_by_admin
-  then
-    raise exception using
-      errcode = '42501',
-      message = 'REVIEW_COLUMN_FORBIDDEN';
-  end if;
-
-  if (select private.is_admin())
-    and new.is_published is distinct from old.is_published
-    and new.publish_consent is not distinct from old.publish_consent
-    and new.rating is not distinct from old.rating
-    and new.body is not distinct from old.body
-  then
-    new.hidden_by_admin := not new.is_published;
-    return new;
-  end if;
-
-  if old.author_id is distinct from (select auth.uid()) then
-    raise exception using
-      errcode = '42501',
-      message = 'REVIEW_UPDATE_FORBIDDEN';
-  end if;
-
-  new.hidden_by_admin := old.hidden_by_admin;
-  if new.hidden_by_admin then
-    new.is_published := false;
-  elsif new.publish_consent is distinct from old.publish_consent then
-    new.is_published := new.publish_consent;
-  else
-    new.is_published := old.is_published;
-  end if;
-  return new;
-end;
-$$;
-
 create function private.reward_review_points()
 returns trigger
 language plpgsql
@@ -309,82 +234,5 @@ for each row execute function private.reward_review_points();
 -- drop function private.reward_review_points();
 -- drop function public.grant_missing_signup_points(integer), public.grant_signup_points(uuid);
 -- alter table public.reviews drop column point_rewarded;
--- create or replace function private.protect_review_row()
--- returns trigger
--- language plpgsql
--- security invoker
--- set search_path = ''
--- as $$
--- begin
---   if tg_op = 'INSERT' then
---     if new.author_id is distinct from (select auth.uid())
---       or new.product_id is not null
---       or new.counselor_id is null
---       or new.reservation_id is null
---     then
---       raise exception using
---         errcode = '42501',
---         message = 'REVIEW_INSERT_FORBIDDEN';
---     end if;
---
---     if not exists (
---       select 1
---       from public.reservations as reservation
---       where reservation.id = new.reservation_id
---         and reservation.user_id = (select auth.uid())
---         and reservation.status = 'completed'
---         and reservation.counselor_id = new.counselor_id
---         and reservation.customer_name = new.author_name
---     ) then
---       raise exception using
---         errcode = '42501',
---         message = 'REVIEW_NOT_ELIGIBLE';
---     end if;
---
---     new.hidden_by_admin := false;
---     new.is_published := new.publish_consent;
---     return new;
---   end if;
---
---   if new.counselor_id is distinct from old.counselor_id
---     or new.product_id is distinct from old.product_id
---     or new.author_id is distinct from old.author_id
---     or new.author_name is distinct from old.author_name
---     or new.reservation_id is distinct from old.reservation_id
---     or new.created_at is distinct from old.created_at
---     or new.hidden_by_admin is distinct from old.hidden_by_admin
---   then
---     raise exception using
---       errcode = '42501',
---       message = 'REVIEW_COLUMN_FORBIDDEN';
---   end if;
---
---   if (select private.is_admin())
---     and new.is_published is distinct from old.is_published
---     and new.publish_consent is not distinct from old.publish_consent
---     and new.rating is not distinct from old.rating
---     and new.body is not distinct from old.body
---   then
---     new.hidden_by_admin := not new.is_published;
---     return new;
---   end if;
---
---   if old.author_id is distinct from (select auth.uid()) then
---     raise exception using
---       errcode = '42501',
---       message = 'REVIEW_UPDATE_FORBIDDEN';
---   end if;
---
---   new.hidden_by_admin := old.hidden_by_admin;
---   if new.hidden_by_admin then
---     new.is_published := false;
---   elsif new.publish_consent is distinct from old.publish_consent then
---     new.is_published := new.publish_consent;
---   else
---     new.is_published := old.is_published;
---   end if;
---   return new;
--- end;
--- $$;
 -- commit;
 -- END ROLLBACK SQL

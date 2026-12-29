@@ -34,6 +34,14 @@ begin
     raise exception 'POINT_GRANTS_PREREQUISITE_FAILED';
   end if;
 
+  -- 20261229110000의 탈퇴 수정이 먼저 적용되어 있어야 한다.
+  if pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.replace(
+    pg_catalog.pg_get_functiondef(pg_catalog.to_regprocedure('private.protect_review_row()')),
+    E'\r\n', E'\n'
+  ), 'UTF8')), 'hex') is distinct from 'ef511b2611b19b8d26a21853d8ee5a658a014c2e137685d662731d50440818d9' then
+    raise exception 'POINT_GRANTS_REVIEW_WITHDRAWAL_REQUIRED';
+  end if;
+
   if (select count(*) from public.point_settings where key in ('signup_points', 'review_points')) <> 2 then
     raise exception 'POINT_GRANTS_SETTINGS_MISSING';
   end if;
