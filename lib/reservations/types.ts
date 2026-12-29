@@ -7,9 +7,10 @@ export type BookingSuccess = {
   startsAt: string;
   endsAt: string;
   price: number;
-  paymentMethod: "bank_transfer";
-  bank: BankTransferConfig;
-};
+} & (
+  | { paymentMethod: "bank_transfer"; bank: BankTransferConfig }
+  | { paymentMethod: "points" }
+);
 export type BookingState = {
   errors?: Partial<
     Record<

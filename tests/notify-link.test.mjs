@@ -490,6 +490,7 @@ test("a valid token reads that one row and a bad token does not", async () => {
     },
     "@/lib/reservations/lookup/public-result": loadModule(
       "../lib/reservations/lookup/public-result.ts",
+      { "./types": loadModule("../lib/reservations/lookup/types.ts") },
     ),
     "@/lib/payments/bank-account": {
       readBankTransferAccount() {
