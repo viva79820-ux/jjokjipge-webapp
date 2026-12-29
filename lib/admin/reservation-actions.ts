@@ -9,6 +9,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   conflictMessage,
   isKcpReservation,
+  isPointReservation,
   isUuid,
   kcpPartialClaim,
   kcpPartialNeedsReview,
@@ -44,6 +45,58 @@ function refreshReservation(id: string) {
   revalidatePath("/admin");
   revalidatePath("/admin/reservations");
   revalidatePath(`/admin/reservations/${id}`);
+}
+
+async function refundPointReservation(
+  id: string,
+  adminId: string,
+  row: ConfirmationSource,
+  version: string,
+  reason: string,
+): Promise<ActionResult> {
+  if (!isPointReservation(row.payment_method))
+    return failure("포인트로 결제한 예약만 포인트를 돌려줄 수 있습니다.");
+  // 응답을 못 받아 다시 보낸 취소 요청은 DB에 기존 반환 여부를 확인한다.
+  if (row.status !== "cancelled" && row.updated_at !== version)
+    return failure(conflictMessage);
+  if (row.status !== "confirmed" && row.status !== "cancelled")
+    return failure("확정된 포인트 결제 예약만 취소할 수 있습니다.");
+  const invalidReason = "취소 사유를 1~500자로 입력해 주세요.";
+  const cancelReason = readCancellationReason(reason);
+  if (!cancelReason) return failure(invalidReason);
+
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { data, error } = await createAdminClient()
+    .rpc("cancel_point_reservation", {
+      p_reservation_id: id,
+      p_admin_id: adminId,
+      p_cancel_reason: cancelReason,
+    })
+    .single<{
+      reservation_id: string;
+      restored_amount: number;
+      replayed: boolean;
+    }>();
+  if (error?.message === "POINT_ADMIN_REQUIRED")
+    return failure("관리자 권한이 필요합니다.");
+  if (error?.message === "POINT_INVALID_INPUT") return failure(invalidReason);
+  if (error?.message === "POINT_RESERVATION_INVALID_STATE")
+    return failure(conflictMessage);
+  if (error?.message === "POINT_SPEND_NOT_FOUND")
+    return failure("포인트 결제 내역을 찾지 못해 예약을 취소하지 않았습니다.");
+  if (error || !data)
+    return failure(
+      "포인트 반환을 확인하지 못했습니다. 새로고침 후 예약 상태를 확인해 주세요.",
+    );
+
+  refreshReservation(data.reservation_id);
+  const points = data.restored_amount.toLocaleString("ko-KR");
+  return {
+    success: true,
+    message: data.replayed
+      ? "이미 취소하고 포인트를 돌려준 예약입니다."
+      : `예약을 취소하고 ${points}포인트를 돌려드렸습니다.`,
+  };
 }
 
 async function refundCardReservation(
@@ -209,8 +262,8 @@ export async function changeReservation(
   _previous: ActionResult,
   form: FormData,
 ): Promise<ActionResult> {
-  if (!(await requireAdmin()))
-    return { success: false, message: "관리자 권한이 필요합니다." };
+  const admin = await requireAdmin();
+  if (!admin) return { success: false, message: "관리자 권한이 필요합니다." };
   const id = form.get("id"),
     action = form.get("action"),
     version = form.get("version"),
@@ -225,6 +278,7 @@ export async function changeReservation(
       "cancel",
       "refund_full",
       "refund_partial",
+      "refund_points",
     ].includes(action) ||
     typeof version !== "string" ||
     version.length > 50 ||
@@ -258,6 +312,14 @@ export async function changeReservation(
         message: "예약을 확인하지 못했습니다. 다시 시도해 주세요.",
       };
     if (!row) return { success: false, message: "예약을 찾을 수 없습니다." };
+    if (action === "refund_points")
+      return await refundPointReservation(
+        id,
+        admin.userId,
+        row,
+        version,
+        typeof reason === "string" ? reason : "",
+      );
     if (action === "refund_full" || action === "refund_partial")
       return await refundCardReservation(db, id, row, action, version, form);
     if (row.updated_at !== version)

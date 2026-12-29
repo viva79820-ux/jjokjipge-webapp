@@ -13,6 +13,7 @@ import { Modal } from "@/components/ui/modal";
 import { changeReservation } from "@/lib/admin/reservation-actions";
 import {
   kcpPartialNeedsReview,
+  pointRefundLabel,
   type ReservationStatus,
 } from "@/lib/admin/reservation-rules";
 
@@ -22,6 +23,7 @@ const labels = {
   cancel: "예약 취소",
   refund_full: "전액 환불",
   refund_partial: "부분 환불",
+  refund_points: pointRefundLabel,
 };
 type Choice = keyof typeof labels;
 export function ReservationControls({
@@ -30,6 +32,7 @@ export function ReservationControls({
   status,
   reservationNo,
   bankTransfer,
+  pointRefundAmount,
   cardRefund,
 }: {
   id: string;
@@ -37,12 +40,14 @@ export function ReservationControls({
   status: ReservationStatus;
   reservationNo: string;
   bankTransfer: boolean;
+  pointRefundAmount: number | null;
   cardRefund: { remainingAmount: number; needsReview: boolean } | null;
 }) {
   // Capture the displayed version when opening. Never refresh it behind an open dialog.
   const [selection, setSelection] = useState<{
     choice: Choice;
     version: string;
+    pointRefundAmount: number | null;
   } | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -52,6 +57,8 @@ export function ReservationControls({
   const noticeRef = useRef<HTMLParagraphElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const formId = useId();
+  const pointPayment = pointRefundAmount !== null;
+  const cancelChoice = pointPayment ? "refund_points" : "cancel";
   useEffect(() => {
     if (!notice) return;
     noticeRef.current?.focus();
@@ -64,7 +71,11 @@ export function ReservationControls({
   }, [error]);
   function open(choice: Choice) {
     if (pending || submitting.current) return;
-    setSelection({ choice, version });
+    setSelection({
+      choice,
+      version,
+      pointRefundAmount: choice === "refund_points" ? pointRefundAmount : null,
+    });
     setReason("");
     setError("");
     setNotice("");
@@ -156,14 +167,16 @@ export function ReservationControls({
               </Button>
             </>
           ) : (
-            <Button
-              variant="secondary"
-              disabled={pending}
-              className="desk:h-12 desk:min-h-12"
-              onClick={() => open("cancel")}
-            >
-              {labels.cancel}
-            </Button>
+            (!pointPayment || status === "confirmed") && (
+              <Button
+                variant="secondary"
+                disabled={pending}
+                className="desk:h-12 desk:min-h-12"
+                onClick={() => open(cancelChoice)}
+              >
+                {labels[cancelChoice]}
+              </Button>
+            )
           )}
         </div>
       )}
@@ -197,8 +210,16 @@ export function ReservationControls({
             <input type="hidden" name="version" value={selection.version} />
             <input type="hidden" name="action" value={selection.choice} />
             <p className="break-words font-semibold">
-              {reservationNo} 예약을 ‘{labels[selection.choice]}’ 하시겠습니까?
+              {selection.choice === "refund_points"
+                ? `${reservationNo} 예약을 취소하고 포인트를 돌려줄까요?`
+                : `${reservationNo} 예약을 ‘${labels[selection.choice]}’ 하시겠습니까?`}
             </p>
+            {selection.pointRefundAmount !== null && (
+              <p className="text-sm text-muted">
+                돌려줄 포인트:{" "}
+                {selection.pointRefundAmount.toLocaleString("ko-KR")}포인트
+              </p>
+            )}
             {selection.choice === "confirm" && (
               <p className="text-sm text-muted">
                 실제 입금 내역을 확인한 뒤 확정해 주세요. 상담 시작 전 예약만
@@ -239,7 +260,8 @@ export function ReservationControls({
               </>
             )}
             {(selection.choice === "cancel" ||
-              selection.choice === "refund_full") && (
+              selection.choice === "refund_full" ||
+              selection.choice === "refund_points") && (
               <>
                 <label
                   className="block text-sm font-semibold"
@@ -266,7 +288,9 @@ export function ReservationControls({
                 <p className="text-sm text-muted">
                   {selection.choice === "refund_full"
                     ? "KCP에서 카드 취소를 확인한 뒤 예약을 취소하고 상담 시간을 비웁니다."
-                    : "예약 상태만 취소되며, 환불이 필요한 경우 별도로 처리해야 합니다."}
+                    : selection.choice === "refund_points"
+                      ? "쓴 포인트를 원래 종류로 돌려주고 상담 시간을 비웁니다."
+                      : "예약 상태만 취소되며, 환불이 필요한 경우 별도로 처리해야 합니다."}
                 </p>
               </>
             )}

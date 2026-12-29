@@ -12,6 +12,7 @@ import { getReservationDetail } from "@/lib/admin/reservations";
 import {
   formatTime,
   isKcpReservation,
+  isPointReservation,
   kcpPartialClaim,
   safeReturn,
   statusLabels,
@@ -51,6 +52,7 @@ async function Detail({ params, searchParams }: Props) {
   const kcp = isKcpReservation(row.payment_method)
     ? await getKcpDetails(row.id, row.updated_at)
     : null;
+  const pointPayment = isPointReservation(row.payment_method);
   const cancelReason = row.status === "cancelled" ? row.cancel_reason : null;
   const groups = [
     {
@@ -75,16 +77,21 @@ async function Detail({ params, searchParams }: Props) {
     {
       title: "결제 정보",
       fields: [
-        ["예약 당시 금액", `${row.price.toLocaleString("ko-KR")}원`],
+        [
+          "예약 당시 금액",
+          `${row.price.toLocaleString("ko-KR")}${pointPayment ? "포인트" : "원"}`,
+        ],
         [
           "결제 방식",
-          row.payment_method === "kcp_test"
-            ? "KCP 테스트"
-            : row.payment_method === "kcp_live"
-              ? "KCP 카드"
-              : row.payment_method === "bank_transfer"
-                ? "무통장입금"
-                : "카드결제",
+          pointPayment
+            ? "포인트"
+            : row.payment_method === "kcp_test"
+              ? "KCP 테스트"
+              : row.payment_method === "kcp_live"
+                ? "KCP 카드"
+                : row.payment_method === "bank_transfer"
+                  ? "무통장입금"
+                  : "카드결제",
         ],
         ...(kcp
           ? [
@@ -94,7 +101,9 @@ async function Detail({ params, searchParams }: Props) {
                 `${kcp.kcp_refunded_amount.toLocaleString("ko-KR")}원`,
               ],
             ]
-          : [["입금자명", row.depositor_name ?? "기록 없음"]]),
+          : pointPayment
+            ? []
+            : [["입금자명", row.depositor_name ?? "기록 없음"]]),
       ],
     },
     {
@@ -174,6 +183,7 @@ async function Detail({ params, searchParams }: Props) {
           status={row.status}
           reservationNo={row.reservation_no}
           bankTransfer={row.payment_method === "bank_transfer"}
+          pointRefundAmount={pointPayment ? row.price : null}
           cardRefund={
             kcp && row.status === "confirmed" && kcp.kcp_tno
               ? {
