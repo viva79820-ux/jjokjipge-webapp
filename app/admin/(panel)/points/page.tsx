@@ -27,8 +27,6 @@ const transactionLabels = {
   restore: "돌려줌",
   revoke: "회수",
   expire: "기간 만료",
-  refund: "환불",
-  refund_cancel: "환불 취소",
 } as const;
 
 const readMessages = {
@@ -130,11 +128,7 @@ function PointHistory({ details }: { details: PointDetails }) {
         <ul className="divide-y divide-border rounded-card border border-border bg-surface">
           {history.map((row) => {
             const sign =
-              row.type === "grant" ||
-              row.type === "restore" ||
-              row.type === "refund_cancel"
-                ? "+"
-                : "−";
+              row.type === "grant" || row.type === "restore" ? "+" : "−";
             return (
               <li
                 key={row.id}

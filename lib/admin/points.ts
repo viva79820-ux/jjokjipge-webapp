@@ -18,14 +18,7 @@ type PointSummary = {
 
 type PointTransaction = {
   id: string;
-  type:
-    | "grant"
-    | "spend"
-    | "restore"
-    | "revoke"
-    | "expire"
-    | "refund"
-    | "refund_cancel";
+  type: "grant" | "spend" | "restore" | "revoke" | "expire";
   paid_amount: number;
   free_amount: number;
   reason: string | null;

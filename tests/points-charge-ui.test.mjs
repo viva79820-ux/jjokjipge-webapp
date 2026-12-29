@@ -64,7 +64,7 @@ function fixture(pointsFlag = "1", chargeFlag = "1") {
   const state = {
     account,
     settings,
-    user: { status: "ok", id: memberId },
+    user: { status: "ok", id: memberId, role: "user" },
     orders: [],
     writes: saved,
   };
@@ -148,9 +148,11 @@ function fixture(pointsFlag = "1", chargeFlag = "1") {
           return this;
         },
         async overrideTypes() {
-          // 관리자 세션처럼 소유자 조건이 없으면 모든 행이 보인다.
+          // 실제 RLS처럼 일반 회원만 DB 정책에서 자기 주문으로 제한한다.
           const data = state.orders.filter(
-            (row) => ownerId === undefined || row.user_id === ownerId,
+            (row) =>
+              (state.user.role === "admin" || row.user_id === state.user.id) &&
+              (ownerId === undefined || row.user_id === ownerId),
           );
           return { data, error: state.ordersError };
         },
@@ -401,8 +403,9 @@ test("알려진 RPC 오류만 확정 거절로 안내하고 모르는 오류는 
   assert.doesNotMatch(response.message, /internal details/);
 });
 
-test("최근 주문 10건 요청은 회원 세션으로 읽고 조회 실패와 빈 목록을 구분한다", async () => {
+test("관리자도 회원 화면에서는 본인 주문만 읽으며 빈 목록과 조회 실패를 구분한다", async () => {
   const app = fixture();
+  app.state.user.role = "admin";
   const row = {
     id: input.requestKey,
     user_id: memberId,
@@ -416,11 +419,36 @@ test("최근 주문 10건 요청은 회원 세션으로 읽고 조회 실패와 
     created_at: "1999-12-31T04:00:00Z",
   };
   app.state.orders = [
-    { ...row, user_id: otherId, depositor_name: "다른 회원 입금자" },
+    {
+      ...row,
+      user_id: otherId,
+      order_no: "P-20261229-0002",
+      depositor_name: "다른 회원 입금자",
+    },
     row,
     { ...row, payment_status: "paid", paid_at: row.deposit_due_at },
     { ...row, payment_status: "cancelled" },
   ];
+  for (const role of ["admin", "user"]) {
+    app.state.user.role = role;
+    const page = app.page({
+      searchParams: Promise.resolve({ user_id: otherId }),
+    });
+    const content = await deferredContent(page)();
+    const list = content.props.children.find(
+      (child) => child.type === "PointChargeOrders",
+    );
+    assert.doesNotMatch(
+      JSON.stringify(list.props.orders),
+      /P-20261229-0002|다른 회원 입금자/,
+    );
+    assert.equal(list.props.orders.length, 3);
+    assert.deepEqual(
+      app.calls.find(([operation]) => operation === "eq"),
+      ["eq", "user_id", memberId],
+    );
+    app.calls.length = 0;
+  }
   const orders = await app.getPointChargeOrders(memberId);
   assert.deepEqual(
     orders.map(({ status, overdue }) => [status, overdue]),
@@ -443,13 +471,6 @@ test("최근 주문 10건 요청은 회원 세션으로 읽고 조회 실패와 
     ["order", "id", false],
     ["limit", 10],
   ]);
-  const content = await deferredContent(app.page())();
-  const list = content.props.children.find(
-    (child) => child.type === "PointChargeOrders",
-  );
-  assert.deepEqual(list.props.orders, orders);
-  assert.doesNotMatch(JSON.stringify(list.props.orders), /다른 회원 입금자/);
-
   app.state.orders = [];
   assert.deepEqual(await app.getPointChargeOrders(memberId), []);
   app.state.ordersError = { message: "lookup failure" };

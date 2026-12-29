@@ -329,43 +329,6 @@ test("사용과 만료 사유는 숨기고 나머지 이름과 부호를 맞춘�
   );
 });
 
-test("충전 환불과 환불 취소의 부호를 구분하고 내부 사유는 숨긴다", async () => {
-  const rows = [
-    tx({
-      type: "refund",
-      paid_amount: 30_000,
-      free_amount: 900,
-      reason: "관리자 전용 환불 사유",
-      ref_type: "point_charge",
-    }),
-    tx({
-      id: otherId,
-      type: "refund_cancel",
-      paid_amount: 30_000,
-      free_amount: 900,
-      reason: "포인트 충전 환불 취소",
-      ref_type: "point_charge",
-    }),
-    tx({ id: accountId }),
-  ];
-  const points = memberModule(mockDb({ transactions: rows }).client);
-  const history = await points.getMemberPointHistory(memberId, "1");
-  assert.equal(history.ok, true);
-  assert.deepEqual(
-    history.data.items.map(({ typeLabel, amountLabel, refLabel, reason }) => [
-      typeLabel,
-      amountLabel,
-      refLabel,
-      reason,
-    ]),
-    [
-      ["환불", "-30,900포인트", "포인트 충전", null],
-      ["환불 취소", "+30,900포인트", "포인트 충전", null],
-      ["받음", "+1,000포인트", "회원가입", "가입 축하"],
-    ],
-  );
-});
-
 test("내역은 최근 순 20개씩 읽고 다음 쪽이 있는지 표시한다", async () => {
   const rows = Array.from({ length: 21 }, (_, index) =>
     tx({
