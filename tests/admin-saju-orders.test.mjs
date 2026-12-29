@@ -493,7 +493,7 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴에 /admin/sa
   );
   assert.match(
     controls,
-    /paymentStatus === "paid" && !isKcp && !legacyPortoneTest/,
+    /paymentStatus === "paid"\s*&&\s*!isKcp\s*&&\s*!legacyPortoneTest\s*&&\s*!canRefundPoints/,
   );
   const menu = read("components/admin/menu-tabs.tsx");
   assert.equal(menu.includes("/admin/saju-orders"), true);

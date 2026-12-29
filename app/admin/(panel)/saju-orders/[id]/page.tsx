@@ -85,7 +85,9 @@ async function Detail({ params, searchParams }: Props) {
                 ["KCP 거래번호", row.kcp_tno ?? "없음"],
                 ["상점 주문번호", row.payment_id ?? "없음"],
               ]
-            : [["결제 번호", row.payment_id ?? "없음"]]),
+            : row.payment_method === "points"
+              ? []
+              : [["결제 번호", row.payment_id ?? "없음"]]),
           ["결제 시각", formatTime(row.paid_at)],
         ];
   const groups = [

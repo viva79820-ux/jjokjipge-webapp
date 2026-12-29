@@ -12,6 +12,8 @@ import {
   sajuKcpApprovalStartedMessage,
   sajuOrderConflictMessage,
   sajuOrderTransition,
+  sajuPointRefundReplayedMessage,
+  sajuPointRefundRetryMessage,
   sajuReportRetryMessage,
   type SajuTransitionRow,
 } from "./saju-order-rules";
@@ -24,6 +26,7 @@ const successMessages = {
   refund:
     "환불 완료로 표시했습니다. 실제 환불은 이 화면에서 처리하지 않습니다.",
   refund_full: "카드 결제를 전액 취소하고 주문을 환불 처리했습니다.",
+  refund_points: "환불하고 포인트를 돌려줬습니다.",
 };
 
 type SajuOrderActionRow = SajuTransitionRow & {
@@ -37,6 +40,25 @@ type SajuDepositConfirmation = {
   payment_status: string;
   newly_paid: boolean;
 };
+
+type SajuPointRefund = {
+  order_id: string;
+  restored_amount: number;
+  replayed: boolean;
+};
+
+function pointRefundErrorMessage(error?: string) {
+  switch (error) {
+    case "POINT_ADMIN_REQUIRED":
+      return "관리자 권한이 필요합니다.";
+    case "POINT_SAJU_ORDER_INVALID_STATE":
+      return sajuOrderConflictMessage;
+    case "POINT_SPEND_NOT_FOUND":
+      return "사용한 포인트 내역을 찾지 못했습니다. 포인트 내역을 확인해 주세요.";
+    default:
+      return sajuPointRefundRetryMessage;
+  }
+}
 
 function isSajuOrderAction(
   value: string,
@@ -84,6 +106,15 @@ export async function changeSajuOrder(
         message: "주문을 확인하지 못했습니다. 다시 시도해 주세요.",
       };
     if (!row) return { success: false, message: "주문을 찾을 수 없습니다." };
+    if (action === "refund" && row.payment_method === "points")
+      return {
+        success: false,
+        message: "포인트 주문은 ‘환불하고 포인트 돌려주기’로 처리해 주세요.",
+      };
+    const alreadyRefundedPoints =
+      action === "refund_points" &&
+      row.payment_method === "points" &&
+      row.payment_status === "refunded";
     const cancelPendingCard =
       action === "cancel" &&
       row.payment_status === "pending" &&
@@ -92,6 +123,7 @@ export async function changeSajuOrder(
       return { success: false, message: sajuKcpApprovalStartedMessage };
     if (
       row.updated_at !== version &&
+      !alreadyRefundedPoints &&
       !(action === "confirm" && row.payment_status === "paid")
     )
       return { success: false, message: sajuOrderConflictMessage };
@@ -128,6 +160,29 @@ export async function changeSajuOrder(
         });
       } else {
         message = "이미 입금이 확인된 주문입니다.";
+      }
+    } else if (action === "refund_points") {
+      if (alreadyRefundedPoints) {
+        message = sajuPointRefundReplayedMessage;
+      } else {
+        if (row.payment_method !== "points" || row.payment_status !== "paid")
+          return {
+            success: false,
+            message: "결제 완료된 포인트 주문만 환불할 수 있습니다.",
+          };
+        const { data, error: refundError } = await createAdminClient()
+          .rpc("refund_point_saju_order", {
+            p_order_id: id,
+            p_admin_id: admin.userId,
+          })
+          .returns<SajuPointRefund[]>()
+          .single();
+        if (refundError || !data)
+          return {
+            success: false,
+            message: pointRefundErrorMessage(refundError?.message),
+          };
+        if (data.replayed) message = sajuPointRefundReplayedMessage;
       }
     } else if (action === "refund_full") {
       const {
@@ -214,7 +269,9 @@ export async function changeSajuOrder(
     return {
       success: false,
       message:
-        "처리 중 연결 오류가 발생했습니다. 새로고침하여 주문 상태를 확인해 주세요.",
+        action === "refund_points"
+          ? sajuPointRefundRetryMessage
+          : "처리 중 연결 오류가 발생했습니다. 새로고침하여 주문 상태를 확인해 주세요.",
     };
   }
 
