@@ -56,10 +56,11 @@ async function refundPointReservation(
 ): Promise<ActionResult> {
   if (!isPointReservation(row.payment_method))
     return failure("포인트로 결제한 예약만 포인트를 돌려줄 수 있습니다.");
+  // 응답을 못 받아 다시 보낸 취소 요청은 DB에 기존 반환 여부를 확인한다.
+  if (row.status !== "cancelled" && row.updated_at !== version)
+    return failure(conflictMessage);
   if (row.status !== "confirmed" && row.status !== "cancelled")
     return failure("확정된 포인트 결제 예약만 취소할 수 있습니다.");
-  if (row.status === "confirmed" && row.updated_at !== version)
-    return failure(conflictMessage);
   const invalidReason = "취소 사유를 1~500자로 입력해 주세요.";
   const cancelReason = readCancellationReason(reason);
   if (!cancelReason) return failure(invalidReason);
@@ -93,7 +94,7 @@ async function refundPointReservation(
   return {
     success: true,
     message: data.replayed
-      ? `이미 취소되어 ${points}포인트를 돌려준 예약입니다.`
+      ? "이미 취소하고 포인트를 돌려준 예약입니다."
       : `예약을 취소하고 ${points}포인트를 돌려드렸습니다.`,
   };
 }

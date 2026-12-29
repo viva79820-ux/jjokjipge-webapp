@@ -84,7 +84,7 @@ async function Detail({ params, searchParams }: Props) {
         [
           "결제 방식",
           pointPayment
-            ? "포인트 결제"
+            ? "포인트"
             : row.payment_method === "kcp_test"
               ? "KCP 테스트"
               : row.payment_method === "kcp_live"
@@ -183,7 +183,7 @@ async function Detail({ params, searchParams }: Props) {
           status={row.status}
           reservationNo={row.reservation_no}
           bankTransfer={row.payment_method === "bank_transfer"}
-          pointPayment={pointPayment}
+          pointRefundAmount={pointPayment ? row.price : null}
           cardRefund={
             kcp && row.status === "confirmed" && kcp.kcp_tno
               ? {

@@ -174,17 +174,15 @@ test("관리자가 아니거나 요청 형식이 잘못되면 예약을 조회�
   }
 });
 
-test("잘못된 결제수단·예약 상태·버전·사유와 일반 취소는 포인트 반환으로 처리하지 않는다", async () => {
+test("잘못된 결제수단·예약 상태·사유와 카드 환불은 포인트 반환으로 처리하지 않는다", async () => {
   for (const [options, fields] of [
     [{ row: { payment_method: "bank_transfer" } }, {}],
     [{ row: { payment_method: "kcp_test" } }, {}],
     [{ row: { status: "pending_payment" } }, {}],
     [{ row: { status: "completed" } }, {}],
-    [{}, { version: "2026-12-29T04:00:01+00:00" }],
     [{}, { reason: undefined }],
     [{}, { reason: "  \t\n" }],
     [{}, { reason: "가".repeat(501) }],
-    [{}, { action: "cancel" }],
     [{}, { action: "refund_full" }],
     [{}, { action: "refund_partial" }],
   ]) {
@@ -196,6 +194,51 @@ test("잘못된 결제수단·예약 상태·버전·사유와 일반 취소는 
   }
 });
 
+test("다른 작업으로 바뀐 미취소 예약은 새로고침을 안내하고 RPC를 호출하지 않는다", async () => {
+  for (const status of ["confirmed", "completed"]) {
+    const h = harness({
+      row: { status, updated_at: "2026-12-29T04:01:00+00:00" },
+    });
+    assert.deepEqual(await h.run(), {
+      success: false,
+      message: rules.conflictMessage,
+    });
+    assert.ok(!h.events.includes("admin client"));
+    assert.deepEqual(h.calls, []);
+    assert.deepEqual(h.invalidations, []);
+  }
+});
+
+test("포인트 예약에 일반 취소를 요청하면 전용 버튼을 안내한다", async () => {
+  const h = harness();
+  assert.deepEqual(await h.run({ action: "cancel" }), {
+    success: false,
+    message:
+      "포인트 결제 예약은 ‘취소하고 포인트 돌려주기’ 버튼으로 취소해 주세요.",
+  });
+  assert.deepEqual(h.calls, []);
+  assert.deepEqual(h.invalidations, []);
+});
+
+test("포인트 예약도 기존과 같이 종료 시각 이후 완료할 수 있다", () => {
+  const row = {
+    status: "confirmed",
+    payment_method: "points",
+    starts_at: "2026-12-29T03:30:00+00:00",
+    ends_at: version,
+  };
+  assert.ok(
+    rules.transitionPatch(row, "complete", "", new Date(row.starts_at)).error,
+  );
+  const completed = rules.transitionPatch(
+    row,
+    "complete",
+    "",
+    new Date(version),
+  );
+  assert.equal(completed.patch?.status, "completed");
+});
+
 test("취소 직전 화면에서 다시 요청하면 DB의 기존 반환 결과를 표시한다", async () => {
   const h = harness({
     row: { status: "cancelled", updated_at: "2026-12-29T04:01:00+00:00" },
@@ -204,7 +247,7 @@ test("취소 직전 화면에서 다시 요청하면 DB의 기존 반환 결과�
 
   assert.deepEqual(await h.run(), {
     success: true,
-    message: "이미 취소되어 8,000포인트를 돌려준 예약입니다.",
+    message: "이미 취소하고 포인트를 돌려준 예약입니다.",
   });
   assert.equal(h.calls.length, 1);
   assert.ok(h.invalidations.includes(`/admin/reservations/${id}`));
