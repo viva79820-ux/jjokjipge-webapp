@@ -123,11 +123,26 @@ select 'chat', pg_temp.points_all_apply('chat', 'POINTS_SAJU_CHAT_PREFLIGHT_OK')
 \copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229170000_points_grants.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
 select 'grants', pg_temp.points_all_apply('grants', 'POINT_GRANTS_PREFLIGHT_OK');
 
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_charge_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229180000_points_charge.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'charge', pg_temp.points_all_apply('charge', 'POINT_CHARGE_PREFLIGHT_OK');
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_charge_refund_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229190000_points_charge_refund.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'charge_refund', pg_temp.points_all_apply('charge_refund', 'POINT_CHARGE_REFUND_PREFLIGHT_OK');
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_charge_purge_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229200000_points_charge_purge.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'charge_purge', pg_temp.points_all_apply('charge_purge', 'POINT_CHARGE_PURGE_PREFLIGHT_OK');
+
 do $verify$
 declare
   r record;
+  anon_role oid := 'anon'::regrole;
   service oid := 'service_role'::regrole;
   member oid := 'authenticated'::regrole;
+  charge_orders regclass := 'public.point_charge_orders'::regclass;
+  charge_counters regclass := 'private.point_charge_order_counters'::regclass;
   caller oid;
   rpcs integer := 0;
   private_functions integer := 0;
@@ -135,7 +150,8 @@ begin
   for r in
     select c.oid, c.relowner, c.relacl, c.relrowsecurity
     from unnest(array['public.point_accounts', 'public.point_lots', 'public.point_transactions',
-      'public.point_transaction_lots', 'public.point_settings', 'public.point_setting_changes']) x(name)
+      'public.point_transaction_lots', 'public.point_settings', 'public.point_setting_changes',
+      'public.point_charge_refunds']) x(name)
     left join pg_class c on c.oid = to_regclass(x.name)
   loop
     if r.relrowsecurity is distinct from true
@@ -148,12 +164,63 @@ begin
       or has_table_privilege(service, r.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
       or exists (
         select from aclexplode(coalesce(r.relacl, acldefault('r', r.relowner))) a
-        where a.grantee not in (r.relowner, service)
+        where a.grantee <> r.relowner and
+          (a.grantee <> service or a.privilege_type <> 'SELECT' or a.is_grantable)
+      )
+      or exists (
+        select from unnest(array[anon_role, member, service]) x(role_id)
+        where (x.role_id <> service and has_any_column_privilege(x.role_id, r.oid, 'SELECT'))
+          or has_any_column_privilege(x.role_id, r.oid, 'INSERT, UPDATE, REFERENCES')
       )
     then
       raise exception 'rls %', coalesce(r.oid::regclass::text, 'missing');
     end if;
   end loop;
+
+  -- 충전 주문은 회원에게 일부 열만, 날짜 카운터는 소유자에게만 공개한다.
+  if (select count(*) from pg_class where oid in (charge_orders, charge_counters) and relrowsecurity) <> 2
+    or (select count(*) from pg_policy where polrelid in (charge_orders, charge_counters)) <> 2
+    or not exists (
+      select from pg_policy p where p.polrelid = charge_orders and p.polcmd = 'r'
+        and p.polpermissive and p.polroles = array[service] and pg_get_expr(p.polqual, p.polrelid) = 'true'
+    )
+    or not exists (
+      select from pg_policy p where p.polrelid = charge_orders and p.polcmd = 'r'
+        and p.polpermissive and p.polroles = array[member]
+        and regexp_replace(pg_get_expr(p.polqual, p.polrelid), '\s+', '', 'g')
+          = '((user_id=(SELECTauth.uid()ASuid))OR(SELECTprivate.is_admin()ASis_admin))'
+    )
+    or not has_table_privilege(service, charge_orders, 'SELECT')
+    or has_table_privilege(service, charge_orders, 'SELECT WITH GRANT OPTION')
+    or has_any_column_privilege(anon_role, charge_orders, 'SELECT')
+    or (
+      select array_agg(a.attname::text order by a.attname) from pg_attribute a
+      where a.attrelid = charge_orders and a.attnum > 0 and not a.attisdropped
+        and has_column_privilege(member, charge_orders, a.attnum, 'SELECT')
+    ) is distinct from array['amount', 'bonus_percent', 'bonus_points', 'cancelled_at', 'created_at',
+      'deposit_due_at', 'depositor_name', 'id', 'order_no', 'paid_at', 'payment_method',
+      'payment_status', 'updated_at', 'user_id']
+    or exists (
+      select from unnest(array[anon_role, member, service]) x(role_id)
+      where has_any_column_privilege(x.role_id, charge_orders, 'INSERT, UPDATE, REFERENCES')
+        or has_table_privilege(x.role_id, charge_orders, 'DELETE, TRUNCATE, TRIGGER')
+        or has_any_column_privilege(x.role_id, charge_counters, 'SELECT, INSERT, UPDATE, REFERENCES')
+        or has_table_privilege(x.role_id, charge_counters, 'DELETE, TRUNCATE, TRIGGER')
+    )
+  then
+    raise exception 'charge_table_acl';
+  end if;
+
+  if not exists (
+    select from pg_index i
+    where i.indexrelid = to_regclass('public.point_charge_orders_cancelled_created_idx')
+      and i.indrelid = charge_orders and i.indisvalid and i.indisready and i.indnatts = 2
+      and pg_get_indexdef(i.indexrelid, 1, false) = 'created_at'
+      and pg_get_indexdef(i.indexrelid, 2, false) = 'id'
+      and pg_get_expr(i.indpred, i.indrelid) = '(payment_status = ''cancelled''::text)'
+  ) then
+    raise exception 'charge_purge_index';
+  end if;
 
   for r in
     select p.*, n.nspname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -171,7 +238,9 @@ begin
     end if;
     if r.proconfig is distinct from array['search_path=""']
       or r.prosecdef is distinct from (r.proname not in (
-        'guard_point_reservation_admin_update', 'saju_order_payment_status_unchanged'
+        'guard_point_reservation_admin_update', 'saju_order_payment_status_unchanged',
+        'is_valid_point_charge_depositor_name', 'normalize_point_charge_bank_reference',
+        'point_charge_refund_account', 'lock_point_charge_refund_order', 'calculate_point_charge_refund'
       ))
       or (caller is not null and (
         not has_schema_privilege(caller, r.pronamespace, 'USAGE')
@@ -189,7 +258,7 @@ begin
       raise exception 'execute %', r.proname;
     end if;
   end loop;
-  if (rpcs, private_functions) <> (17, 7) then
+  if (rpcs, private_functions) <> (26, 12) then
     raise exception 'function_count % %', rpcs, private_functions;
   end if;
 
@@ -288,7 +357,16 @@ begin
         cross join unnest(array[true,null]) applied_by
         cross join unnest(array['x',null]) portone_cancellation_id
         cross join unnest(array['x',' x',' ',null]) bank_refund_reference
-        cross join unnest(array[true,null]) point_restore_id$$)
+        cross join unnest(array[true,null]) point_restore_id$$),
+    ('public.point_transactions', 'point_transactions_type_check',
+      $$select type, type <> 'invalid' as expected
+        from unnest(array['grant','spend','restore','revoke','expire','refund','refund_cancel','invalid']) type$$),
+    ('public.point_transactions', 'point_transactions_charge_refund_ref_check',
+      $$select type, ref_type, ref_id,
+          type not in ('refund','refund_cancel') or (ref_type is not distinct from 'point_charge' and ref_id is not null) as expected
+        from unnest(array['grant','spend','restore','revoke','expire','refund','refund_cancel']) type
+        cross join unnest(array['point_charge','reservation',null]) ref_type
+        cross join unnest(array['00000000-0000-0000-0000-000000000001'::uuid,null]) ref_id$$)
   ) x(relation, constraint_name, inputs)
   loop
     select pg_get_expr(c.conbin, c.conrelid) into expression from pg_constraint c
@@ -365,6 +443,31 @@ begin
     ('apply_saju_chat_point_refund', 'public.saju_chat_partial_refunds', 'SELECT LOCK UPDATE:applied_at,point_restore_id,applied_by'),
     ('grant_signup_points grant_missing_signup_points', 'public.reviews', 'SELECT:point_rewarded'),
     ('private.reward_review_points', 'public.reviews', 'SELECT:id UPDATE:point_rewarded'),
+    ('create_point_charge_order confirm_point_charge_deposit prepare_point_charge_refund complete_point_charge_refund cancel_point_charge_refund', 'auth.users', 'SELECT:id LOCK'),
+    ('confirm_point_charge_deposit cancel_point_charge_order prepare_point_charge_refund complete_point_charge_refund cancel_point_charge_refund', 'public.profiles', 'SELECT:id,role'),
+    ('create_point_charge_order', 'public.point_settings', 'SELECT:key,value LOCK'),
+    ('create_point_charge_order', 'private.point_charge_order_counters', 'SELECT:day,last_no INSERT:day,last_no UPDATE:last_no'),
+    ('create_point_charge_order', 'public.point_charge_orders', 'SELECT INSERT'),
+    ('confirm_point_charge_deposit cancel_point_charge_order expire_point_charge_orders', 'public.point_charge_orders', 'SELECT LOCK UPDATE:payment_status,updated_at'),
+    ('confirm_point_charge_deposit', 'public.point_charge_orders', 'UPDATE:paid_at,deposit_confirmed_by'),
+    ('cancel_point_charge_order expire_point_charge_orders', 'public.point_charge_orders', 'UPDATE:cancelled_at'),
+    ('purge_point_charge_orders', 'public.point_charge_orders', 'SELECT:id,payment_status,created_at LOCK DELETE'),
+    ('get_point_charge_refund_quote', 'public.point_charge_orders', 'SELECT:id,payment_status,payment_method'),
+    ('prepare_point_charge_refund complete_point_charge_refund cancel_point_charge_refund', 'public.point_charge_orders', 'SELECT:id,user_id,payment_status,payment_method LOCK'),
+    ('prepare_point_charge_refund complete_point_charge_refund cancel_point_charge_refund', 'public.point_accounts', 'SELECT:id LOCK'),
+    ('get_point_charge_refund_quote prepare_point_charge_refund cancel_point_charge_refund', 'public.point_transactions', 'SELECT'),
+    ('complete_point_charge_refund', 'public.point_transactions', 'SELECT:id,account_id,type,paid_amount,ref_type,ref_id'),
+    ('get_point_charge_refund_quote prepare_point_charge_refund cancel_point_charge_refund', 'public.point_lots', 'SELECT'),
+    ('get_point_charge_refund_quote prepare_point_charge_refund cancel_point_charge_refund', 'public.point_transaction_lots', 'SELECT'),
+    ('prepare_point_charge_refund cancel_point_charge_refund', 'public.point_transactions', 'INSERT'),
+    ('prepare_point_charge_refund cancel_point_charge_refund', 'public.point_transaction_lots', 'INSERT'),
+    ('prepare_point_charge_refund cancel_point_charge_refund', 'public.point_lots', 'UPDATE:remaining'),
+    ('cancel_point_charge_refund', 'public.point_lots', 'INSERT'),
+    ('get_point_charge_refund_quote', 'public.point_charge_refunds', 'SELECT:order_id,status,bonus_deducted'),
+    ('prepare_point_charge_refund complete_point_charge_refund cancel_point_charge_refund', 'public.point_charge_refunds', 'SELECT'),
+    ('prepare_point_charge_refund', 'public.point_charge_refunds', 'INSERT'),
+    ('complete_point_charge_refund', 'public.point_charge_refunds', 'UPDATE:status,bank_reference,completed_by,completed_at,updated_at'),
+    ('cancel_point_charge_refund', 'public.point_charge_refunds', 'UPDATE:status,cancelled_at,updated_at'),
     -- Invoker: 환불 준비/검증은 서버 역할, 결과지 RLS와 후기 보호는 회원 역할로 실행된다.
     ('service_role', 'public.saju_chat_orders', 'SELECT LOCK'),
     ('service_role', 'public.saju_chat_passes', 'SELECT LOCK UPDATE:payment_status'),
@@ -413,8 +516,8 @@ begin
 end;
 $privileges$;
 
-select * from (values ('rls', 6), ('rpc', 17), ('private', 7), ('signup', 0), ('review', 0),
-  ('payment_checks', 6), ('triggers', 4), ('table_acl', 1)) checks(check_name, value);
+select * from (values ('rls', 9), ('rpc', 26), ('private', 12), ('signup', 0), ('review', 0),
+  ('payment_checks', 8), ('triggers', 4), ('table_acl', 1), ('charge_purge_index', 1)) checks(check_name, value);
 
 rollback to savepoint points_all_apply;
 

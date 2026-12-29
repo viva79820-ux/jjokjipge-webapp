@@ -19,7 +19,7 @@ import {
 const root = fileURLToPath(new URL("../", import.meta.url));
 const file = "supabase/tests/points_all_rollback_check.sql";
 const withdrawal = "20261229110000_review_author_withdrawal.sql";
-const middle = "supabase/migrations/20261229140000_points_reservations.sql";
+const purge = "supabase/migrations/20261229200000_points_charge_purge.sql";
 const read = (path) =>
   readFileSync(join(root, path), "utf8").replaceAll("\r\n", "\n");
 const template = read(file);
@@ -44,7 +44,7 @@ function bundleSql(load = read) {
 select line from string_to_table($points_all_source$${source}$points_all_source$, E'\\n')
 with ordinality as source(line, line_no) order by line_no;`;
     });
-  assert.equal(count, 14);
+  assert.equal(count, 20);
   assert.doesNotMatch(bundled, /^\\/m);
   return bundled;
 }
@@ -58,7 +58,7 @@ if (process.argv[2] === "--bundle") {
   );
   console.log("tmp/points_all_rollback_check.sql");
 } else {
-  test("통합 검사는 일곱 원본 사전 검사와 마이그레이션만 순서대로 불러온다", () => {
+  test("통합 검사는 탈퇴 1개와 포인트 9개의 원본 사전 검사·마이그레이션을 순서대로 불러온다", () => {
     const steps = [
       "review_author_withdrawal",
       "points_ledger",
@@ -67,12 +67,21 @@ if (process.argv[2] === "--bundle") {
       "points_saju_orders",
       "points_saju_chat",
       "points_grants",
+      "points_charge",
+      "points_charge_refund",
+      "points_charge_purge",
     ];
     assert.deepEqual(
-      Array.from(template.matchAll(includes), ([, , path]) => path),
+      Array.from(template.matchAll(includes), ([, column, path]) => [
+        column,
+        path,
+      ]),
       steps.flatMap((step, index) => [
-        `supabase/tests/${step}_preflight.sql`,
-        `supabase/migrations/20261229${11 + index}0000_${step}.sql`,
+        ["preflight", `supabase/tests/${step}_preflight.sql`],
+        [
+          "migration",
+          `supabase/migrations/20261229${11 + index}0000_${step}.sql`,
+        ],
       ]),
     );
     assert.match(template, /set local lock_timeout = '2s';/);
@@ -169,10 +178,8 @@ if (process.argv[2] === "--bundle") {
         assert.equal(rows[0].removed, true);
       }
 
-      for (const applied of [0, 1]) {
-        if (applied) await db.query(read(`supabase/migrations/${withdrawal}`));
-        const before = await fingerprint();
-        const expected = [
+      function appliedSteps(applied) {
+        return [
           `withdrawal|${1 - applied}`,
           "ledger|1",
           "settings|1",
@@ -180,14 +187,26 @@ if (process.argv[2] === "--bundle") {
           "report|1",
           "chat|1",
           "grants|1",
-          "rls|6",
-          "rpc|17",
-          "private|7",
+          "charge|1",
+          "charge_refund|1",
+          "charge_purge|1",
+        ];
+      }
+
+      for (const applied of [0, 1]) {
+        if (applied) await db.query(read(`supabase/migrations/${withdrawal}`));
+        const before = await fingerprint();
+        const expected = [
+          ...appliedSteps(applied),
+          "rls|9",
+          "rpc|26",
+          "private|12",
           "signup|0",
           "review|0",
-          "payment_checks|6",
+          "payment_checks|8",
           "triggers|4",
           "table_acl|1",
+          "charge_purge_index|1",
           "rollback_diff|0",
         ];
         const native = runPsql(file);
@@ -206,26 +225,22 @@ if (process.argv[2] === "--bundle") {
       }
 
       const before = await fingerprint();
-      const failMigration = `${read(middle)}\nselect points_all_missing_function();\n`;
+      const failMigration = `${read(purge)}\nselect points_all_missing_function();\n`;
       const brokenMigration = join(scratch, "broken_migration.sql");
       writeFileSync(brokenMigration, failMigration, "utf8");
       const brokenScript = join(scratch, "broken_check.sql");
       writeFileSync(
         brokenScript,
         template.replace(
-          middle,
+          purge,
           relative(root, brokenMigration).replaceAll("\\", "/"),
         ),
         "utf8",
       );
       const broken = runPsql(brokenScript);
       assert.equal(broken.status, 3);
-      assert.match(broken.stderr, /reservations_migration 42883/);
-      assert.deepEqual(broken.lines, [
-        "withdrawal|0",
-        "ledger|1",
-        "settings|1",
-      ]);
+      assert.match(broken.stderr, /charge_purge_migration 42883/);
+      assert.deepEqual(broken.lines, appliedSteps(1).slice(0, -1));
       await unchanged(before);
 
       async function failsAndRollsBack(sql, error) {
@@ -235,16 +250,30 @@ if (process.argv[2] === "--bundle") {
         await unchanged(before);
       }
       await failsAndRollsBack(
-        bundleSql((path) => (path === middle ? failMigration : read(path))),
-        { code: "42883", message: "reservations_migration 42883" },
+        bundleSql((path) => (path === purge ? failMigration : read(path))),
+        { code: "42883", message: "charge_purge_migration 42883" },
       );
       await failsAndRollsBack(
         bundleSql((path) =>
-          path.endsWith("points_reservations_preflight.sql")
+          path.endsWith("points_charge_refund_preflight.sql")
             ? `select '{"code":"NOT_READY"}'::jsonb as result;`
             : read(path),
         ),
-        { message: "reservations_preflight P0001" },
+        { message: "charge_refund_preflight P0001" },
+      );
+      await failsAndRollsBack(
+        bundleSql().replace(
+          "do $verify$",
+          "grant select (request_key) on public.point_charge_orders to authenticated;\ndo $verify$",
+        ),
+        { message: "charge_table_acl" },
+      );
+      await failsAndRollsBack(
+        bundleSql().replace(
+          "do $verify$",
+          "drop index public.point_charge_orders_cancelled_created_idx;\ndo $verify$",
+        ),
+        { message: "charge_purge_index" },
       );
 
       // SELECT만 있어서는 KEY SHARE를 쓸 수 없다. 슈퍼유저가 아닌 소유자로 검증한다.
