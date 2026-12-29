@@ -1,0 +1,437 @@
+-- 저장소 루트에서 psql -X -qAt -f supabase/tests/points_all_rollback_check.sql
+-- psql 없는 연결: 저장소 루트에서 node tests/points-db-all.test.mjs --bundle
+-- 생성된 tmp/points_all_rollback_check.sql 전체를 한 연결에서 실행한다. 생성본은 커밋하지 않는다.
+-- 진행 중인 트랜잭션이 없는 전용 연결을 사용한다.
+-- 실패 시 연결을 닫거나 ROLLBACK한다. 성공 출력은 검사 이름과 숫자뿐이다.
+-- 업무 행을 조회·삽입하지 않는다. 원본 마이그레이션의 제약 검증과 설정 초기화는 실행한다.
+\set ON_ERROR_STOP on
+begin;
+set local lock_timeout = '2s';
+set local statement_timeout = '60s';
+set local search_path = pg_catalog, public, extensions;
+set local client_min_messages = warning;
+
+-- 전후 비교는 행 데이터 대신 스키마 정의와 ACL을 같은 쿼리로 수집한다.
+create temporary view points_all_catalog as
+with namespaces as (
+  select oid, nspname, nspowner, nspacl from pg_namespace
+  where nspname in ('public', 'private', 'auth', 'storage', 'extensions')
+), relations as (
+  select c.* from pg_class c join namespaces n on n.oid = c.relnamespace
+  where c.relkind in ('r', 'p', 'f', 'v', 'm', 'S')
+)
+select 'schema' as kind, n.oid::text as object_id,
+  jsonb_build_array(n.nspname, n.nspowner, n.nspacl) as definition
+from namespaces n
+union all
+select 'default_acl', d.oid::text, to_jsonb(d)
+from pg_default_acl d where d.defaclnamespace = 0 or d.defaclnamespace in (select oid from namespaces)
+union all
+select 'relation', c.oid::text,
+  jsonb_build_array(c.relname, c.relnamespace, c.relkind, c.relowner, c.relacl,
+    c.relrowsecurity, c.relforcerowsecurity, c.reloptions, c.relpersistence,
+    case when c.relkind in ('v', 'm') then pg_get_viewdef(c.oid) end)
+from relations c
+union all
+select 'column', concat(a.attrelid, ':', a.attnum),
+  jsonb_build_array(to_jsonb(a), pg_get_expr(d.adbin, d.adrelid))
+from pg_attribute a join relations c on c.oid = a.attrelid
+left join pg_attrdef d on (d.adrelid, d.adnum) = (a.attrelid, a.attnum)
+where a.attnum > 0 and not a.attisdropped
+union all
+select 'constraint', c.oid::text, jsonb_build_array(to_jsonb(c), pg_get_constraintdef(c.oid))
+from pg_constraint c join namespaces n on n.oid = c.connamespace
+union all
+select 'index', i.indexrelid::text, jsonb_build_array(to_jsonb(i), pg_get_indexdef(i.indexrelid))
+from pg_index i join relations r on r.oid = i.indrelid
+union all
+select 'policy', p.oid::text, to_jsonb(p)
+from pg_policy p join relations r on r.oid = p.polrelid
+union all
+select 'trigger', t.oid::text, jsonb_build_array(to_jsonb(t), pg_get_triggerdef(t.oid))
+from pg_trigger t join relations r on r.oid = t.tgrelid
+union all
+select 'function', p.oid::text,
+  jsonb_build_array(to_jsonb(p), case when p.prokind <> 'a' then pg_get_functiondef(p.oid) end)
+from pg_proc p join namespaces n on n.oid = p.pronamespace;
+
+create temporary table points_all_before as select * from pg_temp.points_all_catalog;
+create temporary table points_all_source (
+  line_no bigint generated always as identity,
+  preflight text,
+  migration text
+);
+
+-- 두 실행 방식 모두 같은 원본과 검사 함수를 쓴다. CSV 구분자·인용자는 원본에 없는 제어 문자다.
+create function pg_temp.points_all_apply(step text, expected text)
+returns integer language plpgsql as $apply$
+declare
+  checked record;
+  outcome jsonb;
+  phase text := 'preflight';
+begin
+  if step = 'withdrawal' and encode(sha256(convert_to(replace(
+    pg_get_functiondef(to_regprocedure('private.protect_review_row()')), E'\r\n', E'\n'
+  ), 'UTF8')), 'hex') = 'ef511b2611b19b8d26a21853d8ee5a658a014c2e137685d662731d50440818d9' then
+    truncate pg_temp.points_all_source;
+    return 0;
+  end if;
+
+  execute (select string_agg(preflight, E'\n' order by line_no) from pg_temp.points_all_source) into checked;
+  outcome := to_jsonb(checked)->'result';
+  if coalesce(outcome->>'code', outcome #>> '{}') is distinct from expected then
+    raise exception 'preflight_result';
+  end if;
+
+  phase := 'migration';
+  execute (select string_agg(migration, E'\n' order by line_no) from pg_temp.points_all_source);
+  truncate pg_temp.points_all_source;
+  return 1;
+exception when others or query_canceled then
+  -- 제약 오류의 DETAIL이나 원본 문장을 출력하지 않는다.
+  raise exception using errcode = sqlstate, message = concat(step, '_', phase, ' ', sqlstate);
+end;
+$apply$;
+
+savepoint points_all_apply;
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/review_author_withdrawal_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229110000_review_author_withdrawal.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'withdrawal' as check_name, pg_temp.points_all_apply('withdrawal', 'REVIEW_AUTHOR_WITHDRAWAL_PREFLIGHT_OK') as value;
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_ledger_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229120000_points_ledger.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'ledger', pg_temp.points_all_apply('ledger', 'POINTS_LEDGER_PREFLIGHT_OK');
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_settings_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229130000_points_settings.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'settings', pg_temp.points_all_apply('settings', 'POINT_SETTINGS_PREFLIGHT_OK');
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_reservations_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229140000_points_reservations.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'reservations', pg_temp.points_all_apply('reservations', 'POINTS_RESERVATIONS_PREFLIGHT_OK');
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_saju_orders_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229150000_points_saju_orders.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'report', pg_temp.points_all_apply('report', 'POINTS_SAJU_ORDERS_PREFLIGHT_OK');
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_saju_chat_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229160000_points_saju_chat.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'chat', pg_temp.points_all_apply('chat', 'POINTS_SAJU_CHAT_PREFLIGHT_OK');
+
+\copy pg_temp.points_all_source(preflight) from 'supabase/tests/points_grants_preflight.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+\copy pg_temp.points_all_source(migration) from 'supabase/migrations/20261229170000_points_grants.sql' with (format csv, delimiter E'\x01', quote E'\x02', null E'\x03', encoding 'UTF8')
+select 'grants', pg_temp.points_all_apply('grants', 'POINT_GRANTS_PREFLIGHT_OK');
+
+do $verify$
+declare
+  r record;
+  service oid := 'service_role'::regrole;
+  member oid := 'authenticated'::regrole;
+  caller oid;
+  rpcs integer := 0;
+  private_functions integer := 0;
+begin
+  for r in
+    select c.oid, c.relowner, c.relacl, c.relrowsecurity
+    from unnest(array['public.point_accounts', 'public.point_lots', 'public.point_transactions',
+      'public.point_transaction_lots', 'public.point_settings', 'public.point_setting_changes']) x(name)
+    left join pg_class c on c.oid = to_regclass(x.name)
+  loop
+    if r.relrowsecurity is distinct from true
+      or (select count(*) from pg_policy where polrelid = r.oid) <> 1
+      or not exists (
+        select from pg_policy p where p.polrelid = r.oid and p.polcmd = 'r'
+          and p.polroles = array[service] and pg_get_expr(p.polqual, p.polrelid) = 'true'
+      )
+      or not has_table_privilege(service, r.oid, 'SELECT')
+      or has_table_privilege(service, r.oid, 'INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
+      or exists (
+        select from aclexplode(coalesce(r.relacl, acldefault('r', r.relowner))) a
+        where a.grantee not in (r.relowner, service)
+      )
+    then
+      raise exception 'rls %', coalesce(r.oid::regclass::text, 'missing');
+    end if;
+  end loop;
+
+  for r in
+    select p.*, n.nspname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and not exists (
+      select from pg_temp.points_all_before b where b.kind = 'function' and b.object_id = p.oid::text
+    )
+  loop
+    if r.nspname = 'public' then
+      caller := service;
+      rpcs := rpcs + 1;
+    else
+      -- 결과지 관리자 RLS 도우미만 회원 실행이 필요하다. 나머지는 내부 호출/트리거용이다.
+      caller := case when r.proname = 'saju_order_payment_status_unchanged' then member end;
+      private_functions := private_functions + 1;
+    end if;
+    if r.proconfig is distinct from array['search_path=""']
+      or r.prosecdef is distinct from (r.proname not in (
+        'guard_point_reservation_admin_update', 'saju_order_payment_status_unchanged'
+      ))
+      or (caller is not null and (
+        not has_schema_privilege(caller, r.pronamespace, 'USAGE')
+        or not has_function_privilege(caller, r.oid, 'EXECUTE')
+      ))
+      or exists (
+        select from unnest(array['anon'::regrole::oid, member, service]) x(role_id)
+        where x.role_id is distinct from caller and has_function_privilege(x.role_id, r.oid, 'EXECUTE')
+      )
+      or exists (
+        select from aclexplode(coalesce(r.proacl, acldefault('f', r.proowner))) a
+        where a.grantee <> r.proowner and (a.grantee is distinct from caller or a.is_grantable)
+      )
+    then
+      raise exception 'execute %', r.proname;
+    end if;
+  end loop;
+  if (rpcs, private_functions) <> (17, 7) then
+    raise exception 'function_count % %', rpcs, private_functions;
+  end if;
+
+  if (select count(*) from public.point_settings where key in ('signup_points', 'review_points') and value = 0) <> 2 then
+    raise exception 'reward_defaults';
+  end if;
+  if not exists (
+    select from pg_attribute a join pg_attrdef d on (d.adrelid, d.adnum) = (a.attrelid, a.attnum)
+    where a.attrelid = 'public.reviews'::regclass and a.attname = 'point_rewarded'
+      and not a.attisdropped and a.attnotnull and pg_get_expr(d.adbin, d.adrelid) = 'false'
+  ) or exists (
+    select from unnest(array['anon'::regrole::oid, member, service]) x(role_id)
+    where not has_column_privilege(x.role_id, 'public.reviews', 'point_rewarded', 'SELECT')
+      or has_column_privilege(x.role_id, 'public.reviews', 'point_rewarded', 'INSERT, UPDATE, REFERENCES')
+  ) then
+    raise exception 'reward_column';
+  end if;
+
+  for r in select * from (values
+    ('public.reservations', 'reservations_guard_points_admin_update', 'private.guard_point_reservation_admin_update()', 19),
+    ('public.reviews', 'reviews_reward_member_lock', 'private.reward_review_points()', 7),
+    ('public.reviews', 'reviews_reward_points', 'private.reward_review_points()', 5),
+    ('public.saju_chat_partial_refunds', 'saju_chat_refund_payment_method_check', 'private.check_saju_chat_refund_payment_method()', 23)
+  ) x(relation, trigger_name, fn, event_mask)
+  loop
+    if not exists (
+      select from pg_trigger t where t.tgrelid = to_regclass(r.relation)
+        and t.tgname = r.trigger_name and t.tgfoid = to_regprocedure(r.fn)
+        and not t.tgisinternal and t.tgenabled in ('O', 'A') and t.tgtype = r.event_mask
+        and (r.trigger_name <> 'saju_chat_refund_payment_method_check'
+          or pg_get_triggerdef(t.oid) like '%point_restore_id%')
+    ) then
+      raise exception 'trigger %', r.trigger_name;
+    end if;
+  end loop;
+end;
+$verify$;
+
+-- CHECK 식을 카탈로그에서 꺼내 상수만으로 평가한다. 업무 표는 읽거나 쓰지 않는다.
+do $payments$
+declare
+  r record;
+  expression text;
+  correct boolean;
+begin
+  for r in select * from (values
+    ('public.reservations', 'reservations_payment_method_check',
+      $$select payment_method, payment_method <> 'invalid' as expected
+        from unnest(array['bank_transfer','card','kcp_test','kcp_live','points','invalid']) payment_method$$),
+    ('public.reservations', 'reservations_points_check',
+      $$select payment_method, status, confirmed_at, depositor_name,
+          payment_method <> 'points' or (status <> 'pending_payment' and confirmed_at is not null and depositor_name is null) as expected
+        from unnest(array['points','bank_transfer']) payment_method
+        cross join unnest(array['confirmed','completed','cancelled','pending_payment']) status
+        cross join unnest(array[now(),null]) confirmed_at
+        cross join unnest(array['x',null]) depositor_name$$),
+    ('public.saju_orders', 'saju_orders_payment_method_check',
+      $$select payment_method, payment_id,
+          payment_method <> 'invalid' and (payment_method not like 'kcp_%' or payment_id is not null) as expected
+        from unnest(array['portone_test','portone_live','bank_transfer','kcp_test','kcp_live','points','invalid']) payment_method
+        cross join unnest(array['x',null]) payment_id$$),
+    ('public.saju_orders', 'saju_orders_points_check',
+      $$select payment_method, payment_status, payment_id, paid_at, expires_at,
+          payment_method <> 'points' or (payment_status <> 'pending' and payment_id is null and paid_at is not null and expires_at is not null) as expected
+        from unnest(array['points','bank_transfer']) payment_method
+        cross join unnest(array['paid','refunded','pending']) payment_status
+        cross join unnest(array['x',null]) payment_id
+        cross join unnest(array[now(),null]) paid_at
+        cross join unnest(array[now(),null]) expires_at$$),
+    ('public.saju_chat_orders', 'saju_chat_orders_payment_method_check',
+      $$select payment_method, payment_status, payment_id, depositor_name, deposit_due_at, character_key, deposit_confirmed_by,
+          case
+            when payment_method = 'points' then payment_status <> 'pending'
+              and num_nonnulls(payment_id, depositor_name, deposit_due_at, deposit_confirmed_by) = 0
+            when payment_method like 'portone_%' then payment_id is not null
+            when payment_method like 'kcp_%' then payment_id is not null
+              and num_nonnulls(depositor_name, deposit_due_at, deposit_confirmed_by) = 0
+            when payment_method = 'bank_transfer' then payment_id is null
+              and coalesce(depositor_name = 'x', false) and deposit_due_at is not null and character_key is not null
+              and (deposit_confirmed_by is not null) = (payment_status <> 'pending')
+            else false end as expected
+        from unnest(array['points','bank_transfer','portone_test','portone_live','kcp_test','kcp_live','invalid']) payment_method
+        cross join unnest(array['paid','refunded','pending']) payment_status
+        cross join unnest(array['x',null]) payment_id
+        cross join unnest(array['x',' ',null]) depositor_name
+        cross join unnest(array[now(),null]) deposit_due_at
+        cross join unnest(array['x',null]) character_key
+        cross join unnest(array[true,null]) deposit_confirmed_by$$),
+    ('public.saju_chat_partial_refunds', 'saju_chat_partial_refunds_payment_evidence_check',
+      $$select applied_at, applied_by, portone_cancellation_id, bank_refund_reference, point_restore_id,
+          case when applied_at is null then num_nonnulls(portone_cancellation_id, bank_refund_reference, point_restore_id) = 0
+            else num_nonnulls(portone_cancellation_id, bank_refund_reference, point_restore_id) = 1
+              and (bank_refund_reference is null or (bank_refund_reference = 'x' and applied_by is not null))
+              and (point_restore_id is null or applied_by is not null) end as expected
+        from unnest(array[now(),null]) applied_at
+        cross join unnest(array[true,null]) applied_by
+        cross join unnest(array['x',null]) portone_cancellation_id
+        cross join unnest(array['x',' x',' ',null]) bank_refund_reference
+        cross join unnest(array[true,null]) point_restore_id$$)
+  ) x(relation, constraint_name, inputs)
+  loop
+    select pg_get_expr(c.conbin, c.conrelid) into expression from pg_constraint c
+    where c.conrelid = to_regclass(r.relation) and c.conname = r.constraint_name and c.contype = 'c' and c.convalidated;
+    if expression is null then
+      raise exception 'constraint %', r.constraint_name;
+    end if;
+    execute format('select bool_and(((%s) is not false) = expected) from (%s) inputs', expression, r.inputs) into correct;
+    if correct is distinct from true then
+      raise exception 'constraint %', r.constraint_name;
+    end if;
+  end loop;
+end;
+$payments$;
+
+-- 실제 보안 주체별 의존 권한. LOCK은 SELECT 외에 어느 한 열의 UPDATE 권한을 요구한다.
+-- FOR UPDATE뿐 아니라 FOR KEY SHARE/SHARE/NO KEY UPDATE도 같은 ACL 규칙을 쓴다.
+do $privileges$
+declare
+  r record;
+  permission text;
+  col text;
+  action text;
+  actor oid;
+  allowed boolean;
+begin
+  for r in with requirements(subject, relation, permissions) as (values
+    ('private.lock_point_account', 'auth.users', 'SELECT:id LOCK'),
+    ('restore_points expire_points cancel_point_reservation refund_point_saju_order apply_saju_chat_point_refund consume_saju_chat_pass_use issue_saju_chat_pass private.reward_review_points', 'auth.users', 'SELECT:id LOCK'),
+    ('private.delete_own_account', 'auth.users', 'SELECT:id LOCK DELETE'),
+    ('grant_signup_points grant_missing_signup_points', 'auth.users', 'SELECT:id,email,email_confirmed_at,is_anonymous LOCK'),
+    ('find_point_member', 'auth.users', 'SELECT:id,email'),
+    ('find_point_member', 'public.profiles', 'SELECT:id,name'),
+    ('cancel_point_reservation refund_point_saju_order apply_saju_chat_point_refund grant_signup_points grant_missing_signup_points', 'public.profiles', 'SELECT:id,role'),
+    ('private.delete_own_account', 'public.profiles', 'SELECT:id'),
+    ('private.delete_own_account', 'public.reservations', 'SELECT:user_id UPDATE:user_id'),
+    ('private.delete_own_account', 'public.orders', 'SELECT:user_id UPDATE:user_id'),
+    ('private.delete_own_account', 'public.inquiries', 'SELECT:user_id UPDATE:user_id'),
+    ('private.lock_point_account', 'public.point_accounts', 'SELECT:id,user_id INSERT:user_id LOCK'),
+    ('restore_points expire_points grant_missing_signup_points', 'public.point_accounts', 'SELECT:id,user_id LOCK'),
+    ('get_point_summary apply_saju_chat_point_refund', 'public.point_accounts', 'SELECT:id,user_id'),
+    ('private.point_existing_request restore_points cancel_point_reservation', 'public.point_transactions', 'SELECT'),
+    ('refund_point_saju_order apply_saju_chat_point_refund grant_signup_points grant_missing_signup_points private.reward_review_points', 'public.point_transactions', 'SELECT'),
+    ('grant_points private.take_points restore_points expire_points', 'public.point_transactions', 'INSERT SELECT:id'),
+    ('private.point_existing_request restore_points', 'public.point_transaction_lots', 'SELECT'),
+    ('grant_points private.take_points restore_points expire_points', 'public.point_transaction_lots', 'INSERT'),
+    ('private.point_existing_request private.check_point_credit get_point_summary', 'public.point_lots', 'SELECT'),
+    ('grant_points', 'public.point_lots', 'INSERT SELECT:id'),
+    ('private.take_points restore_points expire_points', 'public.point_lots', 'SELECT UPDATE:remaining'),
+    ('restore_points', 'public.point_lots', 'INSERT'),
+    ('get_point_settings grant_signup_points grant_missing_signup_points private.reward_review_points', 'public.point_settings', 'SELECT:key,value'),
+    ('update_point_settings', 'public.point_settings', 'SELECT:key,value LOCK UPDATE:value,updated_at,updated_by'),
+    ('update_point_settings', 'public.point_setting_changes', 'INSERT'),
+    ('create_point_reservation', 'public.reservations', 'SELECT INSERT'),
+    ('cancel_point_reservation', 'public.reservations', 'SELECT LOCK UPDATE:status,cancelled_at,cancel_reason'),
+    ('create_point_reservation', 'public.counselors', 'SELECT:id,is_active,approval_status LOCK'),
+    ('create_point_reservation', 'public.consult_products', 'SELECT LOCK'),
+    ('create_point_saju_order', 'public.saju_products', 'SELECT LOCK'),
+    ('create_point_saju_order', 'public.saju_orders', 'SELECT INSERT'),
+    ('refund_point_saju_order', 'public.saju_orders', 'SELECT LOCK UPDATE:payment_status'),
+    ('create_point_saju_chat_pass', 'public.saju_chat_orders', 'SELECT INSERT'),
+    ('issue_saju_chat_pass', 'public.saju_chat_orders', 'SELECT LOCK'),
+    ('consume_saju_chat_pass release_saju_chat_pass', 'public.saju_chat_orders', 'SELECT:id,payment_method'),
+    ('apply_saju_chat_point_refund', 'public.saju_chat_orders', 'SELECT LOCK UPDATE:payment_status'),
+    ('create_point_saju_chat_pass issue_saju_chat_pass apply_saju_chat_point_refund', 'public.saju_chat_passes', 'SELECT'),
+    ('issue_saju_chat_pass', 'public.saju_chat_passes', 'INSERT'),
+    ('apply_saju_chat_point_refund', 'public.saju_chat_passes', 'LOCK UPDATE:payment_status'),
+    ('consume_saju_chat_pass release_saju_chat_pass consume_saju_chat_pass_use', 'public.saju_chat_passes', 'SELECT UPDATE:questions_used'),
+    ('issue_saju_chat_pass', 'public.saju_chat_partial_refunds', 'SELECT:order_id,voided_at,applied_at'),
+    ('consume_saju_chat_pass_use', 'public.saju_chat_partial_refunds', 'SELECT:order_id,voided_at'),
+    ('consume_saju_chat_pass_use', 'public.saju_chat_pass_uses', 'SELECT LOCK INSERT:request_id,pass_id,user_id,thread_id'),
+    ('consume_saju_chat_pass_use', 'public.saju_chat_threads', 'SELECT:id,user_id LOCK'),
+    ('apply_saju_chat_point_refund', 'public.saju_chat_pass_uses', 'SELECT:pass_id,status'),
+    ('apply_saju_chat_point_refund', 'public.saju_chat_partial_refunds', 'SELECT LOCK UPDATE:applied_at,point_restore_id,applied_by'),
+    ('grant_signup_points grant_missing_signup_points', 'public.reviews', 'SELECT:point_rewarded'),
+    ('private.reward_review_points', 'public.reviews', 'SELECT:id UPDATE:point_rewarded'),
+    -- Invoker: 환불 준비/검증은 서버 역할, 결과지 RLS와 후기 보호는 회원 역할로 실행된다.
+    ('service_role', 'public.saju_chat_orders', 'SELECT LOCK'),
+    ('service_role', 'public.saju_chat_passes', 'SELECT LOCK UPDATE:payment_status'),
+    ('service_role', 'public.saju_chat_partial_refunds', 'SELECT INSERT UPDATE'),
+    ('service_role', 'public.saju_chat_pass_uses', 'SELECT:pass_id,status'),
+    ('authenticated', 'public.saju_orders', 'SELECT:id,payment_status'),
+    ('authenticated', 'public.reservations', 'SELECT:id,user_id,status,counselor_id,customer_name')
+  )
+  select s.subject, c.oid as relation, c.relnamespace, c.relrowsecurity, c.relforcerowsecurity,
+    c.relowner, x.permissions, roles.oid as invoker, p.proowner, p.prosecdef
+  from requirements x cross join lateral unnest(string_to_array(x.subject, ' ')) s(subject)
+  left join pg_roles roles on roles.rolname = s.subject and s.subject in ('service_role', 'authenticated')
+  left join pg_proc p on p.proname = coalesce(nullif(split_part(s.subject, '.', 2), ''), s.subject)
+    and p.pronamespace = case when s.subject like 'private.%' then 'private'::regnamespace else 'public'::regnamespace end
+  left join pg_class c on c.oid = to_regclass(x.relation)
+  loop
+    actor := coalesce(r.invoker, r.proowner);
+    if actor is null or r.relation is null or (r.invoker is null and not r.prosecdef)
+      or not has_schema_privilege(actor, r.relnamespace, 'USAGE')
+    then
+      raise exception 'subject %', r.subject;
+    end if;
+    if r.invoker is null and r.relrowsecurity
+      and not (select rolsuper or rolbypassrls from pg_roles where oid = actor)
+      and (r.relforcerowsecurity or not pg_has_role(actor, r.relowner, 'USAGE'))
+    then
+      raise exception 'owner_rls % %', r.subject, r.relation::regclass;
+    end if;
+    foreach permission in array string_to_array(r.permissions, ' ') loop
+      action := split_part(permission, ':', 1);
+      if action = 'LOCK' then
+        allowed := has_any_column_privilege(actor, r.relation, 'UPDATE');
+      elsif strpos(permission, ':') = 0 then
+        allowed := has_table_privilege(actor, r.relation, action);
+      else
+        allowed := true;
+        foreach col in array string_to_array(split_part(permission, ':', 2), ',') loop
+          allowed := allowed and has_column_privilege(actor, r.relation, col, action);
+        end loop;
+      end if;
+      if allowed is distinct from true then
+        raise exception 'table_acl % % %', r.subject, r.relation::regclass, action;
+      end if;
+    end loop;
+  end loop;
+end;
+$privileges$;
+
+select * from (values ('rls', 6), ('rpc', 17), ('private', 7), ('signup', 0), ('review', 0),
+  ('payment_checks', 6), ('triggers', 4), ('table_acl', 1)) checks(check_name, value);
+
+rollback to savepoint points_all_apply;
+
+do $compare$
+declare
+  differences integer;
+begin
+  select count(*) into differences from (
+    (select * from pg_temp.points_all_catalog except all select * from pg_temp.points_all_before)
+    union all
+    (select * from pg_temp.points_all_before except all select * from pg_temp.points_all_catalog)
+  ) delta;
+  if differences <> 0 then
+    raise exception 'rollback_diff %', differences;
+  end if;
+end;
+$compare$;
+
+select 'rollback_diff' as check_name, 0 as value;
+rollback;
