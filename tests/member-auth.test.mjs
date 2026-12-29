@@ -652,7 +652,7 @@ test("legal documents keep the approved terms and match signup collection fields
   ).replaceAll("\r\n", "\n");
   assert.equal(
     createHash("sha256").update(terms).digest("hex"),
-    "badc3040edb80878e3e9d289cb49f408d895910292386ce66cca89161d063fe0",
+    "90e31f18c6185e530f140225477fbe21fefbc553b46fe44154fedd35783e5ec2",
   );
   assert.match(terms, /대표자 \{\{representative\}\}/);
   assert.match(terms, /사업자등록번호 \{\{registrationNumber\}\}/);

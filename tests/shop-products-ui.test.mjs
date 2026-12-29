@@ -513,15 +513,15 @@ test("고객 분류는 상품명으로 나누고 배송 안내는 환불 방침�
     new URL("../content/legal/refund-policy.md", import.meta.url),
     "utf8",
   ).replaceAll("\r\n", "\n");
-  assert.match(refund, /^버전 1\.2 · 시행일 2027년 1월 1일$/m);
-  assert.match(refund, /이 방침은 2027년 1월 1일부터 시행합니다\./);
+  assert.match(refund, /^버전 1\.3 · 시행일 \[카드 시작일\]$/m);
+  assert.match(refund, /이 방침은 \[카드 시작일\]부터 시행합니다\./);
   const shippingAt = refund.indexOf("## 천사샵 배송");
   const returnsAt = refund.indexOf("## 타로카드 등 실물 상품");
   assert.ok(shippingAt > 0 && returnsAt > shippingAt);
   assert.equal(refund.includes(policy.shopShippingLines[0]), true);
   assert.equal(
     refund.includes(
-      "입금이 확인된 날부터 3영업일 안에 발송해요(전자상거래법 제15조 선지급식 통신판매 공급 기한).",
+      "입금이 확인된 날(카드는 결제한 날)부터 3영업일 안에 발송해요(전자상거래법 제15조 선지급식 통신판매 공급 기한).",
     ),
     true,
   );
