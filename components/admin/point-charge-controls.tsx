@@ -23,6 +23,7 @@ type Props = {
   bonusPoints: number;
   updatedAt: string;
   hasMember: boolean;
+  confirmClosed: boolean;
 };
 
 const Feedback = createContext<((message: string) => void) | null>(null);
@@ -56,6 +57,7 @@ export function PointChargeControls({
   bonusPoints,
   updatedAt,
   hasMember,
+  confirmClosed,
 }: Props) {
   const [operation, setOperation] = useState<"confirm" | "cancel" | null>(null);
   const [checked, setChecked] = useState(false);
@@ -66,6 +68,7 @@ export function PointChargeControls({
   const confirm = operation === "confirm";
 
   function review(next: "confirm" | "cancel") {
+    if (next === "confirm" && confirmClosed) return;
     setChecked(false);
     setError("");
     notify?.("");
@@ -112,7 +115,7 @@ export function PointChargeControls({
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          disabled={!hasMember}
+          disabled={!hasMember || confirmClosed}
           className="disabled:cursor-not-allowed disabled:opacity-50"
           onClick={() => review("confirm")}
         >

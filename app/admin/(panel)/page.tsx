@@ -37,21 +37,34 @@ async function Dashboard() {
         <h1 className="text-xl font-bold">대시보드</h1>
         <section className="space-y-3 rounded-card border border-border bg-surface p-4">
           <h2 className="text-subtitle font-bold">입금·상담권 관리</h2>
-          <div className="grid gap-2 @3xl/app:grid-cols-3">
+          <div className="grid grid-cols-2 gap-2">
             <Button
               variant="secondary"
               href="/admin/orders?status=pending_payment"
+              className="h-auto whitespace-normal px-3 text-center"
             >
               천사샵 입금 대기 주문
             </Button>
             <Button
               variant="secondary"
               href="/admin/saju-orders?status=pending"
+              className="h-auto whitespace-normal px-3 text-center"
             >
               AI 사주 결과지 입금 대기
             </Button>
-            <Button variant="secondary" href="/admin/saju-chat">
+            <Button
+              variant="secondary"
+              href="/admin/saju-chat"
+              className="h-auto whitespace-normal px-3 text-center"
+            >
               AI 사주 상담권 관리
+            </Button>
+            <Button
+              variant="secondary"
+              href="/admin/point-charges"
+              className="h-auto whitespace-normal px-3 text-center"
+            >
+              포인트 충전 입금 대기
             </Button>
           </div>
         </section>

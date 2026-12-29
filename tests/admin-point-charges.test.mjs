@@ -20,6 +20,7 @@ const charge = (overrides = {}) => ({
   amount: 10000,
   bonus_points: 0,
   bonus_percent: 0,
+  deposit_due_at: "2999-12-29T06:00:00Z",
   updated_at: version,
   ...overrides,
 });
@@ -268,12 +269,20 @@ test("회원 이름은 관리자 세션으로 묶어 읽고 탈퇴 회원, 보�
     orders.map((order) => order.pastDue),
     [true, false, false],
   );
+  assert.deepEqual(
+    orders.map((order) => order.confirmClosed),
+    [true, false, false],
+  );
   assert.equal(orders[0].bonus_points, 0);
   assert.equal(f.calls[1].url.searchParams.get("select"), "id,name");
   assert.equal(f.calls[1].url.searchParams.get("id"), `in.(${memberId})`);
   assert.equal(f.isPointChargePastDue(orders[0], Date.parse(due) - 1), false);
   assert.equal(f.isPointChargePastDue(orders[0], Date.parse(due)), true);
   assert.equal(f.isPointChargePastDue(orders[2], Date.parse(due)), false);
+  const closeAt = Date.parse(due) + 72 * 60 * 60 * 1000;
+  assert.equal(f.isPointChargeConfirmClosed(orders[0], closeAt - 1), false);
+  assert.equal(f.isPointChargeConfirmClosed(orders[0], closeAt), true);
+  assert.equal(f.isPointChargeConfirmClosed(orders[2], closeAt), false);
 });
 
 test("DB 읽기 실패는 주문이 없는 경우와 구분한다", async () => {
@@ -499,4 +508,115 @@ test("RPC의 상태 충돌, 권한 거절, 빈 응답을 성공으로 표시하�
     /주문 상태를 확인하지 못했습니다/,
   );
   assert.deepEqual(f.refreshed, []);
+});
+
+const closedMessage =
+  "입금 기한이 72시간 넘게 지나 포인트를 줄 수 없습니다. 입금된 돈이 있으면 손님에게 돌려주고 주문을 취소해 주세요.";
+
+test("72시간이 지난 대기 주문은 입금 확인만 막고 취소는 그대로 둔다", async () => {
+  const due = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
+  const f = fixture([charge({ deposit_due_at: due })]);
+  const blocked = await f.confirmPointChargeDeposit(form());
+  assert.deepEqual(blocked, { success: false, message: closedMessage });
+  assert.deepEqual(mutations(f), []);
+  f.state.response = ({ method }) =>
+    method === "POST"
+      ? Response.json([{ order_id: orderId, replayed: false }])
+      : undefined;
+  assert.match(
+    (await f.cancelPointChargeOrder(form())).message,
+    /주문을 취소했습니다/,
+  );
+  assert.equal(mutations(f).length, 1);
+});
+
+test("이미 지급했거나 취소한 주문은 72시간 안내보다 기존 안내를 먼저 보여 준다", async () => {
+  const due = "2000-12-29T06:00:00Z";
+  const f = fixture([
+    charge({
+      payment_status: "paid",
+      deposit_due_at: due,
+      updated_at: nextVersion,
+    }),
+  ]);
+  assert.equal(
+    (await f.confirmPointChargeDeposit(form())).message,
+    "이미 입금을 확인하고 포인트를 준 주문입니다.",
+  );
+  f.state.orders = [
+    charge({
+      payment_status: "cancelled",
+      deposit_due_at: due,
+      updated_at: nextVersion,
+    }),
+  ];
+  assert.equal(
+    (await f.cancelPointChargeOrder(form())).message,
+    "이미 취소한 주문입니다.",
+  );
+  assert.match(
+    (await f.confirmPointChargeDeposit(form())).message,
+    /주문이 바뀌었습니다/,
+  );
+  assert.deepEqual(mutations(f), []);
+});
+
+test("화면을 연 뒤 72시간이 지나면 입금 확인이 같은 안내로 거절한다", async () => {
+  const f = fixture([charge()]);
+  f.state.response = ({ method }) => {
+    if (method !== "POST") return undefined;
+    f.state.orders = [
+      charge({
+        deposit_due_at: new Date(
+          Date.now() - 72 * 60 * 60 * 1000,
+        ).toISOString(),
+      }),
+    ];
+    return Response.json(
+      { message: "POINT_CHARGE_INVALID_STATE" },
+      { status: 400 },
+    );
+  };
+  assert.deepEqual(await f.confirmPointChargeDeposit(form()), {
+    success: false,
+    message: closedMessage,
+  });
+  assert.equal(mutations(f).length, 1);
+  assert.deepEqual(f.refreshed, []);
+});
+
+test("대시보드와 충전 목록은 입금 대기 바로가기와 환불 링크를 보여 준다", () => {
+  const page = readFileSync(
+    new URL("../app/admin/(panel)/page.tsx", import.meta.url),
+    "utf8",
+  );
+  const desk = readFileSync(
+    new URL("../components/admin/dashboard-desk.tsx", import.meta.url),
+    "utf8",
+  );
+  const list = readFileSync(
+    new URL("../components/admin/point-charge-list.tsx", import.meta.url),
+    "utf8",
+  );
+  const controls = readFileSync(
+    new URL("../components/admin/point-charge-controls.tsx", import.meta.url),
+    "utf8",
+  );
+  for (const source of [page, desk]) {
+    const shop = source.indexOf("천사샵 입금 대기 주문");
+    const report = source.indexOf("AI 사주 결과지 입금 대기");
+    const chat = source.indexOf("AI 사주 상담권 관리");
+    const charge = source.indexOf("포인트 충전 입금 대기");
+    assert.ok(shop >= 0 && shop < report && report < chat && chat < charge);
+    assert.match(source, /href="\/admin\/point-charges"/);
+    assert.doesNotMatch(source, /포인트 충전 입금 대기[\s\S]{0,40}건/);
+  }
+  assert.match(page, /grid grid-cols-2 gap-2/);
+  assert.match(desk, /grid-cols-2 gap-3 min-\[1280px\]:grid-cols-4/);
+  assert.match(list, /payment_status === "paid"/);
+  assert.match(list, /상세·환불/);
+  assert.match(list, /pointChargesPath\}\/\$\{order\.id\}/);
+  assert.match(list, /pointChargeConfirmClosedMessage/);
+  assert.match(controls, /disabled=\{!hasMember \|\| confirmClosed\}/);
+  assert.match(controls, /주문 취소/);
 });
