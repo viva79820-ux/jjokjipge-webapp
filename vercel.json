@@ -19,6 +19,10 @@
     {
       "path": "/api/cron/expire-points",
       "schedule": "15 * * * *"
+    },
+    {
+      "path": "/api/cron/grant-signup-points",
+      "schedule": "20 * * * *"
     }
   ],
   "redirects": [

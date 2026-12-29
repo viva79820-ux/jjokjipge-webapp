@@ -265,6 +265,7 @@ function harness(options = {}) {
         if (isRedirect(error)) throw error;
       },
     },
+    "@/lib/points/signup": { async grantSignupPoints() {} },
     "@/lib/supabase/server": {
       createClient: async () => client,
     },

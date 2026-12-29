@@ -164,7 +164,8 @@ test("주문 만료 크론을 기존 세 예약과 다른 분에 추가한다", 
       ({ path }) =>
         path !== endpoint &&
         path !== "/api/cron/expire-kcp-pending" &&
-        path !== "/api/cron/expire-points",
+        path !== "/api/cron/expire-points" &&
+        path !== "/api/cron/grant-signup-points",
     ),
     [
       { path: "/api/cron/expire-reservations", schedule: "0 * * * *" },
