@@ -2,7 +2,10 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { WithdrawForm } from "@/components/member-auth/withdraw-form";
+import type { WithdrawPoints } from "@/lib/member-auth/account";
 import { getMember } from "@/lib/member-auth/session";
+import { isPointsEnabled } from "@/lib/points/feature";
+import { getMemberPointSummary } from "@/lib/points/member";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -25,6 +28,18 @@ async function WithdrawPage() {
   await connection();
   const member = await getMember();
   if (!member) redirect("/login");
+
+  let points: WithdrawPoints | undefined;
+  if (isPointsEnabled()) {
+    const summary = await getMemberPointSummary(member.id);
+    if (summary.ok) {
+      const { paidBalance, freeBalance } = summary.data;
+      points = { paidBalance, freeBalance };
+    } else {
+      points = "unavailable";
+    }
+  }
+
   return (
     <section className="mx-auto w-full max-w-md min-w-0">
       <h1 className="text-display font-extrabold wrap-anywhere">회원 탈퇴</h1>
@@ -48,7 +63,7 @@ async function WithdrawPage() {
           진행해 주세요.
         </p>
       </div>
-      <WithdrawForm />
+      <WithdrawForm points={points} />
     </section>
   );
 }

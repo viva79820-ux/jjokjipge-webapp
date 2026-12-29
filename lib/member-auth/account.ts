@@ -1,8 +1,10 @@
 "use server";
 
-// 회원정보 수정과 탈퇴는 로그인 세션만 사용한다. 비밀 키는 쓰지 않는다.
+// 회원정보 수정과 계정 삭제는 로그인한 회원의 세션으로 처리한다.
 import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
+import { isPointsEnabled } from "@/lib/points/feature";
+import { getMemberPointSummary } from "@/lib/points/member";
 import { createClient } from "@/lib/supabase/server";
 import { logAuthFailure, messages } from "./errors";
 import { getConfirmedUser } from "./session";
@@ -12,6 +14,14 @@ export type AccountState = {
   errors?: Record<string, string | undefined>;
   message?: string;
   status?: "saved";
+};
+
+export type WithdrawPoints =
+  { paidBalance: number; freeBalance: number } | "unavailable";
+
+export type WithdrawState = {
+  message?: string;
+  points?: WithdrawPoints;
 };
 
 const withdrawFailure = "탈퇴를 처리하지 못했어요. 잠시 후 다시 시도해 주세요.";
@@ -58,9 +68,9 @@ export async function updateProfile(
 }
 
 export async function withdrawAccount(
-  _previous: AccountState,
+  _previous: WithdrawState,
   formData: FormData,
-): Promise<AccountState> {
+): Promise<WithdrawState> {
   if (!(formData instanceof FormData))
     return { message: messages.invalidInput };
   const confirm = formData.getAll("confirm");
@@ -70,6 +80,13 @@ export async function withdrawAccount(
     const member = await getConfirmedUser();
     if (member.status !== "ok") return { message: messages.session };
     const supabase = await createClient();
+    if (isPointsEnabled()) {
+      const summary = await getMemberPointSummary(member.id);
+      if (!summary.ok) return { points: "unavailable" };
+
+      const { paidBalance, freeBalance } = summary.data;
+      if (paidBalance > 0) return { points: { paidBalance, freeBalance } };
+    }
     const { error } = await supabase.rpc("delete_own_account");
     if (error) {
       logAuthFailure("member withdrawal failed", error);
