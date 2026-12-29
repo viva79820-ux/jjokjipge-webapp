@@ -142,6 +142,7 @@ declare
   service oid := 'service_role'::regrole;
   member oid := 'authenticated'::regrole;
   charge_orders regclass := 'public.point_charge_orders'::regclass;
+  charge_refunds regclass := 'public.point_charge_refunds'::regclass;
   charge_counters regclass := 'private.point_charge_order_counters'::regclass;
   caller oid;
   rpcs integer := 0;
@@ -193,6 +194,20 @@ begin
     or not has_table_privilege(service, charge_orders, 'SELECT')
     or has_table_privilege(service, charge_orders, 'SELECT WITH GRANT OPTION')
     or has_any_column_privilege(anon_role, charge_orders, 'SELECT')
+    or exists (
+      select from pg_class c cross join lateral aclexplode(c.relacl) acl
+      where c.oid in (charge_orders, charge_counters) and acl.grantee <> c.relowner
+        and (c.oid <> charge_orders or acl.grantee <> service
+          or acl.privilege_type <> 'SELECT' or acl.is_grantable)
+    )
+    or exists (
+      select from pg_class c join pg_attribute a on a.attrelid = c.oid
+        cross join lateral aclexplode(a.attacl) acl
+      where c.oid in (charge_orders, charge_refunds, charge_counters) and not a.attisdropped
+        and acl.grantee <> c.relowner
+        and (c.oid <> charge_orders or acl.grantee <> member
+          or acl.privilege_type <> 'SELECT' or acl.is_grantable)
+    )
     or (
       select array_agg(a.attname::text order by a.attname) from pg_attribute a
       where a.attrelid = charge_orders and a.attnum > 0 and not a.attisdropped
@@ -209,6 +224,14 @@ begin
     )
   then
     raise exception 'charge_table_acl';
+  end if;
+
+  -- CHECK는 NULL을 허용하므로 별도의 NOT NULL이 거래 종류를 필수로 만드는지 확인한다.
+  if not exists (
+    select from pg_attribute where attrelid = 'public.point_transactions'::regclass
+      and attname = 'type' and not attisdropped and attnotnull
+  ) then
+    raise exception 'point_transaction_type_required';
   end if;
 
   if not exists (
@@ -366,7 +389,62 @@ begin
           type not in ('refund','refund_cancel') or (ref_type is not distinct from 'point_charge' and ref_id is not null) as expected
         from unnest(array['grant','spend','restore','revoke','expire','refund','refund_cancel']) type
         cross join unnest(array['point_charge','reservation',null]) ref_type
-        cross join unnest(array['00000000-0000-0000-0000-000000000001'::uuid,null]) ref_id$$)
+        cross join unnest(array['00000000-0000-0000-0000-000000000001'::uuid,null]) ref_id$$),
+    ('public.point_charge_orders', 'point_charge_orders_status_check',
+      $$with fixture as (
+          select timestamptz '2026-01-01 00:00+00' as created_at,
+            timestamptz '2026-01-02 00:00+00' as deposit_due_at,
+            timestamptz '2026-01-06 00:00+00' as updated_at
+        )
+        select payment_status, paid_at, deposit_confirmed_by, cancelled_at, created_at, updated_at, deposit_due_at,
+          case payment_status
+            when 'pending' then num_nonnulls(paid_at, deposit_confirmed_by, cancelled_at) = 0
+            when 'paid' then paid_time_ok and deposit_confirmed_by is not null and cancelled_at is null
+            when 'cancelled' then cancel_time_ok and num_nonnulls(paid_at, deposit_confirmed_by) = 0
+            else false end as expected
+        from fixture
+        cross join unnest(array['pending','paid','cancelled','invalid',null]) payment_status
+        cross join unnest(array['00000000-0000-0000-0000-000000000001'::uuid,null]) deposit_confirmed_by
+        cross join (values
+          (null::timestamptz, false), ('-infinity', false), ('2025-12-31 23:59:59+00', false),
+          ('2026-01-01 00:00+00', true), ('2026-01-04 23:59:59+00', true),
+          ('2026-01-05 00:00+00', false), ('2026-01-06 00:00+00', false), ('infinity', false)
+        ) paid(paid_at, paid_time_ok)
+        cross join (values
+          (null::timestamptz, false), ('-infinity', false), ('2025-12-31 23:59:59+00', false),
+          ('2026-01-01 00:00+00', true), ('2026-01-06 00:00+00', true),
+          ('2026-01-06 00:00:01+00', false), ('infinity', false)
+        ) cancelled(cancelled_at, cancel_time_ok)
+        union all
+        select 'paid', paid_at, '00000000-0000-0000-0000-000000000001'::uuid, null,
+          created_at, timestamptz '2026-01-03 00:00+00', deposit_due_at, expected
+        from fixture cross join (values
+          (timestamptz '2026-01-03 00:00+00', true), ('2026-01-03 00:00:01+00', false)
+        ) paid_after_update(paid_at, expected)$$),
+    ('public.point_charge_refunds', 'point_charge_refunds_status_check',
+      $$with fixture as (
+          select timestamptz '2026-01-01 00:00+00' as created_at, timestamptz '2026-01-02 00:00+00' as updated_at
+        ), event_times(at, valid) as (values
+          (null::timestamptz, false), ('-infinity', false), ('2025-12-31 23:59:59+00', false),
+          ('2026-01-01 00:00+00', true), ('2026-01-02 00:00+00', true),
+          ('2026-01-02 00:00:01+00', false), ('infinity', false)
+        )
+        select status, bank_reference, completed_by, completed.at as completed_at, cancelled.at as cancelled_at,
+          created_at, updated_at,
+          case status
+            when 'pending' then num_nonnulls(bank_reference, completed_by, completed.at, cancelled.at) = 0
+            when 'completed' then reference_ok and completed_by is not null and completed.valid and cancelled.at is null
+            when 'cancelled' then cancelled.valid and num_nonnulls(bank_reference, completed_by, completed.at) = 0
+            else false end as expected
+        from fixture
+        cross join unnest(array['pending','completed','cancelled','invalid',null]) status
+        cross join unnest(array['00000000-0000-0000-0000-000000000001'::uuid,null]) completed_by
+        cross join event_times completed
+        cross join event_times cancelled
+        cross join (values
+          (null::text, false), ('reference', true), (' ref', false), ('ref ', false),
+          ('', false), (' ', false), (E'bad\nref', false), (repeat('x', 121), false)
+        ) refs(bank_reference, reference_ok)$$)
   ) x(relation, constraint_name, inputs)
   loop
     select pg_get_expr(c.conbin, c.conrelid) into expression from pg_constraint c
@@ -517,7 +595,7 @@ end;
 $privileges$;
 
 select * from (values ('rls', 9), ('rpc', 26), ('private', 12), ('signup', 0), ('review', 0),
-  ('payment_checks', 8), ('triggers', 4), ('table_acl', 1), ('charge_purge_index', 1)) checks(check_name, value);
+  ('payment_checks', 10), ('triggers', 4), ('table_acl', 1), ('charge_purge_index', 1)) checks(check_name, value);
 
 rollback to savepoint points_all_apply;
 
