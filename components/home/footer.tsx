@@ -62,7 +62,17 @@ export function HomeFooter() {
           </span>
         </a>
       </p>
-      <p className="wrap-anywhere">주소 {siteConfig.business.address}</p>
+      <p className="wrap-anywhere">
+        주소 {siteConfig.business.address} · 전화{" "}
+        <a
+          href={`tel:${siteConfig.phone.replace(/\D/g, "")}`}
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center font-bold text-foreground"
+        >
+          <span className="whitespace-nowrap underline underline-offset-2">
+            {siteConfig.phone}
+          </span>
+        </a>
+      </p>
     </footer>
   );
 }

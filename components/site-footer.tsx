@@ -36,7 +36,13 @@ export function SiteFooter() {
               사업자정보 확인
             </a>
             <br />
-            주소 {siteConfig.business.address}
+            주소 {siteConfig.business.address} · 전화{" "}
+            <a
+              href={`tel:${siteConfig.phone.replace(/\D/g, "")}`}
+              className={`inline-block whitespace-nowrap text-caption font-bold text-foreground underline underline-offset-2 ${linkFocus}`}
+            >
+              {siteConfig.phone}
+            </a>
           </p>
         </div>
         <nav
