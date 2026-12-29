@@ -4,13 +4,18 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
-import { pointChargesPath } from "./point-charges";
+import {
+  isPointChargeConfirmClosed,
+  pointChargeConfirmClosedMessage,
+  pointChargesPath,
+} from "./point-charges";
 import { isUuid } from "./reservation-rules";
 
 type ActionResult = { success: boolean; message: string };
 type ChargeState = {
   payment_status: "pending" | "paid" | "cancelled";
   user_id: string | null;
+  deposit_due_at: string;
   updated_at: string;
 };
 const adminRequired = "관리자 권한이 필요합니다.";
@@ -80,7 +85,7 @@ async function processCharge(
   const readOrder = () =>
     db
       .from("point_charge_orders")
-      .select("payment_status,user_id,updated_at")
+      .select("payment_status,user_id,deposit_due_at,updated_at")
       .eq("id", orderId)
       .eq("payment_method", "bank_transfer")
       .maybeSingle<ChargeState>();
@@ -103,6 +108,9 @@ async function processCharge(
   ) {
     return { success: false, message: invalidState };
   }
+  if (confirmed && isPointChargeConfirmClosed(current.data, Date.now())) {
+    return { success: false, message: pointChargeConfirmClosedMessage };
+  }
 
   // The RPC rechecks the state under lock and grants the saved amounts at most once.
   const { data, error } = await createAdminClient()
@@ -119,6 +127,13 @@ async function processCharge(
     }
     if (!latest.error && latest.data && latest.data.updated_at !== version) {
       return { success: false, message: staleOrder };
+    }
+    if (
+      confirmed &&
+      latest.data &&
+      isPointChargeConfirmClosed(latest.data, Date.now())
+    ) {
+      return { success: false, message: pointChargeConfirmClosedMessage };
     }
     return { success: false, message: invalidState };
   }

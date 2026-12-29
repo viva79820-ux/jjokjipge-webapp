@@ -44,6 +44,11 @@ export function pointChargesUrl(status: StatusFilter, page = 1, orderNo = "") {
   return search.size ? `${pointChargesPath}?${search}` : pointChargesPath;
 }
 
+export const pointChargeConfirmClosedMessage =
+  "입금 기한이 72시간 넘게 지나 포인트를 줄 수 없습니다. 입금된 돈이 있으면 손님에게 돌려주고 주문을 취소해 주세요.";
+
+const confirmGraceMs = 72 * 60 * 60 * 1000;
+
 export function isPointChargePastDue(
   order: Pick<PointCharge, "payment_status" | "deposit_due_at">,
   now: number,
@@ -51,6 +56,18 @@ export function isPointChargePastDue(
   return (
     order.payment_status === "pending" &&
     Date.parse(order.deposit_due_at) <= now
+  );
+}
+
+export function isPointChargeConfirmClosed(
+  order: Pick<PointCharge, "payment_status" | "deposit_due_at">,
+  now: number,
+) {
+  const due = Date.parse(order.deposit_due_at);
+  return (
+    order.payment_status === "pending" &&
+    Number.isFinite(due) &&
+    due + confirmGraceMs <= now
   );
 }
 
@@ -122,6 +139,7 @@ export async function listPointCharges(search: PointChargeSearch) {
     orders: orders.map((order) => ({
       ...order,
       pastDue: isPointChargePastDue(order, now),
+      confirmClosed: isPointChargeConfirmClosed(order, now),
       memberName:
         order.user_id === null
           ? "탈퇴 회원"

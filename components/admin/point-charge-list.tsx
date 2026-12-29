@@ -3,7 +3,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   type listPointCharges,
+  pointChargeConfirmClosedMessage,
   pointChargeStatuses,
+  pointChargesPath,
   pointChargesUrl,
 } from "@/lib/admin/point-charges";
 import { formatTime } from "@/lib/admin/reservation-rules";
@@ -82,6 +84,11 @@ export function PointChargeList({
                     <OrderTime label="취소 시각" value={order.cancelled_at} />
                   )}
                 </dl>
+                {pending && order.confirmClosed && (
+                  <p className="text-body text-muted">
+                    {pointChargeConfirmClosedMessage}
+                  </p>
+                )}
                 {pending && (
                   <PointChargeControls
                     key={order.updated_at}
@@ -92,7 +99,16 @@ export function PointChargeList({
                     bonusPoints={order.bonus_points}
                     updatedAt={order.updated_at}
                     hasMember={order.user_id !== null}
+                    confirmClosed={order.confirmClosed}
                   />
+                )}
+                {order.payment_status === "paid" && (
+                  <Button
+                    href={`${pointChargesPath}/${order.id}`}
+                    variant="secondary"
+                  >
+                    상세·환불
+                  </Button>
                 )}
               </li>
             );

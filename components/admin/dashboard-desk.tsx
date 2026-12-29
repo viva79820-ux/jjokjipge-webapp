@@ -34,7 +34,7 @@ export function DashboardDesk({ data }: { data: DashboardDeskData }) {
           <h2 className="shrink-0 text-[16px] leading-6 font-bold">
             입금·상담권 관리
           </h2>
-          <div className="grid min-w-0 flex-1 grid-cols-3 gap-3">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 min-[1280px]:grid-cols-4">
             <Button
               variant="secondary"
               href="/admin/orders?status=pending_payment"
@@ -55,6 +55,13 @@ export function DashboardDesk({ data }: { data: DashboardDeskData }) {
               className="h-auto min-h-11 w-full whitespace-normal px-3 text-center"
             >
               AI 사주 상담권 관리
+            </Button>
+            <Button
+              variant="secondary"
+              href="/admin/point-charges"
+              className="h-auto min-h-11 w-full whitespace-normal px-3 text-center"
+            >
+              포인트 충전 입금 대기
             </Button>
           </div>
         </div>
