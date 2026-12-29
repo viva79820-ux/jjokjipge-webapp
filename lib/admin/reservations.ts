@@ -19,11 +19,12 @@ export type ReservationSummary = {
   status: ReservationStatus;
   product_name: string;
   price: number;
+  payment_method: string;
   cancel_reason: string | null;
   counselors: { name: string } | null;
 };
 export const summaryColumns =
-  "id,reservation_no,starts_at,customer_name,status,product_name,price,cancel_reason,counselors(name)";
+  "id,reservation_no,starts_at,customer_name,status,product_name,price,payment_method,cancel_reason,counselors(name)";
 const reservationSorts = {
   created_desc: { column: "created_at", ascending: false },
   starts_desc: { column: "starts_at", ascending: false },
@@ -36,7 +37,6 @@ export type ReservationDetail = ReservationSummary & {
   updated_at: string;
   customer_phone: string;
   customer_email: string;
-  payment_method: string;
   depositor_name: string | null;
   confirmed_at: string | null;
   completed_at: string | null;

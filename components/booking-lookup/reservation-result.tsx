@@ -34,6 +34,7 @@ export function ReservationResult({ result }: { result: LookupResult }) {
               <StatusBadge
                 status={result.status}
                 cancelReason={result.cancelReason}
+                paymentMethod={result.paymentMethod}
               />
             </dd>
           </div>
@@ -69,7 +70,10 @@ export function ReservationResult({ result }: { result: LookupResult }) {
           </div>
           <div>
             <dt className="text-caption text-muted">금액</dt>
-            <dd>{result.price.toLocaleString("ko-KR")}원</dd>
+            <dd>
+              {result.price.toLocaleString("ko-KR")}
+              {result.paymentMethod === "points" ? "포인트" : "원"}
+            </dd>
           </div>
           <div>
             <dt className="text-caption text-muted">결제 방식</dt>
@@ -89,20 +93,24 @@ export function ReservationResult({ result }: { result: LookupResult }) {
           )}
         </dl>
       </section>
-      {result.status === "pending_payment" && (
-        <div className="mt-4 min-w-0 rounded-card bg-brand-soft p-3 @3xl/app:p-4">
-          <h3 className="font-bold">입금 안내</h3>
-          <p className="mt-2">입금이 확인되면 예약이 확정돼요.</p>
-          {result.paymentMethod === "bank_transfer" && (
-            <>
-              <BankTransferAccount account={result.bank} />
-              <p className="mt-2 font-bold">
-                {result.price.toLocaleString("ko-KR")}원
-              </p>
-            </>
-          )}
-        </div>
-      )}
+      {result.status === "pending_payment" &&
+        result.paymentMethod === "bank_transfer" && (
+          <div className="mt-4 min-w-0 rounded-card bg-brand-soft p-3 @3xl/app:p-4">
+            <h3 className="font-bold">입금 안내</h3>
+            <p className="mt-2">입금이 확인되면 예약이 확정돼요.</p>
+            <BankTransferAccount account={result.bank} />
+            <p className="mt-2 font-bold">
+              {result.price.toLocaleString("ko-KR")}원
+            </p>
+          </div>
+        )}
+      {result.status === "pending_payment" &&
+        (result.paymentMethod === "kcp_test" ||
+          result.paymentMethod === "kcp_live") && (
+          <div className="mt-4 min-w-0 rounded-card bg-brand-soft p-3 @3xl/app:p-4">
+            <p>카드 결제가 확인되면 예약이 확정돼요.</p>
+          </div>
+        )}
     </div>
   );
 }

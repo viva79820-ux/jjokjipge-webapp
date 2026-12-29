@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { reservationStatusTone } from "@/components/admin/reservation-cards";
-import { formatTime, statusLabels } from "@/lib/admin/reservation-rules";
+import {
+  reservationStatusTone,
+  statusText,
+} from "@/components/admin/reservation-cards";
+import { formatTime } from "@/lib/admin/reservation-rules";
 import type { ReservationSummary } from "@/lib/admin/reservations";
-import { cancellationStatusLabel } from "@/lib/reservations/deposit-expiry";
 
 const statActionClass =
   "mt-auto h-9! min-h-9! w-fit max-w-full border-border! px-3.5! text-center text-caption! font-semibold! whitespace-normal text-foreground!";
@@ -144,11 +146,7 @@ function ReservationTable({
           </thead>
           <tbody>
             {rows.map((row) => {
-              const status = cancellationStatusLabel(
-                row.status,
-                row.cancel_reason,
-                statusLabels[row.status],
-              );
+              const status = statusText(row);
               return (
                 <tr key={row.id} className="border-b border-background">
                   <td className="py-2 pr-2 align-middle break-all">
