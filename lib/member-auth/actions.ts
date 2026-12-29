@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { isSajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
+import { grantSignupPoints } from "@/lib/points/signup";
 import { createClient } from "@/lib/supabase/server";
 import { readConfirmSubmission } from "./confirm";
 import { recordSignupConsent } from "./consents";
@@ -275,12 +276,13 @@ export async function confirmEmail(
       return { message: messages.linkInvalid };
     }
     const confirmed = await supabase.auth.getUser();
-    const verified = Boolean(
-      !confirmed.error && confirmed.data.user?.email_confirmed_at,
-    );
-    if (!verified) {
+    const user = confirmed.data.user;
+    if (confirmed.error || !user?.email_confirmed_at) {
       await supabase.auth.signOut({ scope: "local" });
       return { message: messages.session };
+    }
+    if (decision.otpType === "email" && user.id && user.id === data.user.id) {
+      await grantSignupPoints(user.id);
     }
   } catch (error) {
     unstable_rethrow(error);
