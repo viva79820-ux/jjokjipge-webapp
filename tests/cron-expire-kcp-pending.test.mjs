@@ -201,5 +201,6 @@ test("KCP 대기 만료 크론은 매시 45분이고 기존 일정은 그대로�
     { path: "/api/cron/saju-retention", schedule: "0 19 * * *" },
     { path: "/api/cron/expire-points", schedule: "15 * * * *" },
     { path: "/api/cron/grant-signup-points", schedule: "20 * * * *" },
+    { path: "/api/cron/expire-point-charge-orders", schedule: "25 * * * *" },
   ]);
 });
