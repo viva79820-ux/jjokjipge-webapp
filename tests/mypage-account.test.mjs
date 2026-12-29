@@ -73,6 +73,11 @@ function accountModule(client) {
         assert.fail("스위치가 꺼져 있으면 포인트를 조회하지 않는다.");
       },
     },
+    "@/lib/points/withdraw-check": {
+      getWithdrawCharges() {
+        assert.fail("스위치가 꺼져 있으면 충전과 환불을 조회하지 않는다.");
+      },
+    },
     "@/lib/supabase/server": { createClient: async () => client },
     react: {
       cache(fn) {

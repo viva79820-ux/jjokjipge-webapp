@@ -6,6 +6,10 @@ import type { WithdrawPoints } from "@/lib/member-auth/account";
 import { getMember } from "@/lib/member-auth/session";
 import { isPointsEnabled } from "@/lib/points/feature";
 import { getMemberPointSummary } from "@/lib/points/member";
+import {
+  getWithdrawCharges,
+  type WithdrawCharges,
+} from "@/lib/points/withdraw-check";
 import { siteConfig } from "@/lib/site-config";
 import type { Metadata } from "next";
 
@@ -30,8 +34,13 @@ async function WithdrawPage() {
   if (!member) redirect("/login");
 
   let points: WithdrawPoints | undefined;
+  let charges: WithdrawCharges | undefined;
   if (isPointsEnabled()) {
-    const summary = await getMemberPointSummary(member.id);
+    const [summary, chargeStatus] = await Promise.all([
+      getMemberPointSummary(member.id),
+      getWithdrawCharges(member.id),
+    ]);
+    charges = chargeStatus;
     if (summary.ok) {
       const { paidBalance, freeBalance } = summary.data;
       points = { paidBalance, freeBalance };
@@ -63,7 +72,7 @@ async function WithdrawPage() {
           진행해 주세요.
         </p>
       </div>
-      <WithdrawForm points={points} />
+      <WithdrawForm points={points} charges={charges} />
     </section>
   );
 }
