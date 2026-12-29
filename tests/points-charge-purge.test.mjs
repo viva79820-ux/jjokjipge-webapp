@@ -95,7 +95,9 @@ test(
         (3, 'cancelled', interval '719:59:59.999999'),
         (4, 'pending', interval '31 days'),
         (5, 'paid', interval '31 days'),
-        (6, 'cancelled', interval '31 days')
+        (6, 'cancelled', interval '31 days'),
+        (7, 'cancelled', interval '29 days'),
+        (8, 'pending', interval '5 days')
       ) as seed(no, status, age)
       `,
       [now],
@@ -149,6 +151,8 @@ test(
       { no: 3, status: "cancelled" },
       { no: 4, status: "pending" },
       { no: 5, status: "paid" },
+      { no: 7, status: "cancelled" },
+      { no: 8, status: "pending" },
     ];
     await db.query("begin");
     try {
@@ -158,8 +162,9 @@ test(
       `);
       assert.equal(await run(now), 1);
       assert.deepEqual(await remaining(), [
-        ...kept,
+        ...kept.slice(0, 4),
         { no: 6, status: "cancelled" },
+        ...kept.slice(4),
       ]);
     } finally {
       await db.query("rollback");
@@ -168,9 +173,28 @@ test(
     assert.equal(await run(now), 0);
     assert.deepEqual(await remaining(), kept);
 
+    const expired = await caller.query(
+      "select public.expire_point_charge_orders($1) as count",
+      [now],
+    );
+    assert.deepEqual(expired.rows, [{ count: 2 }]);
+    const justCancelled = await db.query(
+      `select right(order_no, 1)::integer as no from public.point_charge_orders
+       where payment_status = 'cancelled' and cancelled_at = $1
+         and right(order_no, 1) in ('4', '8') order by order_no`,
+      [now],
+    );
+    assert.deepEqual(justCancelled.rows, [{ no: 4 }, { no: 8 }]);
+    assert.equal(await run(now), 1);
+    const afterExpiry = [
+      ...kept.filter(({ no }) => no !== 4 && no !== 8),
+      { no: 8, status: "cancelled" },
+    ];
+    assert.deepEqual(await remaining(), afterExpiry);
+
     await db.query(rollback);
     await expectPreflight();
-    assert.deepEqual(await remaining(), kept);
+    assert.deepEqual(await remaining(), afterExpiry);
     if (hasRefunds) {
       const { rows } = await db.query(`
         select o.order_no, r.status
