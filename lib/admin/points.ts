@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { requireAdmin } from "./auth";
 
 export const adminPointsPath = "/admin/points";
@@ -63,9 +64,10 @@ export async function getAdminPointDetails(
   const page = pageInput === undefined ? 1 : Number(pageInput);
 
   try {
+    const session = await createClient();
     const db = createAdminClient();
     const [profile, accountUser] = await Promise.all([
-      db.from("profiles").select("name").eq("id", userId).maybeSingle(),
+      session.from("profiles").select("name").eq("id", userId).maybeSingle(),
       db.auth.admin.getUserById(userId),
     ]);
     if (

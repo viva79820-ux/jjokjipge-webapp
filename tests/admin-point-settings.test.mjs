@@ -60,14 +60,19 @@ function fixture({
   const calls = [];
   const requests = [];
   const invalid = fail === "POINT_SETTING_INVALID_INPUT";
-  const db = createClient("http://mock.invalid", "point-settings-fixture", {
+  const options = {
     auth: { persistSession: false },
     global: {
       async fetch(input, init) {
         const url = new URL(input);
         const name = url.pathname.split("/").at(-1);
         calls.push(name);
-        requests.push({ name, query: url.searchParams, body: init.body });
+        requests.push({
+          name,
+          authorization: new Headers(init.headers).get("authorization"),
+          query: url.searchParams,
+          body: init.body,
+        });
 
         if (fail === name || (invalid && name === "update_point_settings")) {
           return Response.json(
@@ -95,7 +100,17 @@ function fixture({
         }
       },
     },
-  });
+  };
+  const sessionDb = createClient(
+    "http://mock.invalid",
+    "fixture-session",
+    options,
+  );
+  const serviceDb = createClient(
+    "http://mock.invalid",
+    "fixture-service",
+    options,
+  );
 
   const auth = {
     async requireAdmin() {
@@ -109,7 +124,13 @@ function fixture({
     "@/lib/supabase/admin": {
       createAdminClient() {
         calls.push("createAdminClient");
-        return db;
+        return serviceDb;
+      },
+    },
+    "@/lib/supabase/server": {
+      async createClient() {
+        calls.push("createClient");
+        return sessionDb;
       },
     },
   };
@@ -215,6 +236,10 @@ test("최신 값을 다시 읽고 확인한 여섯 값과 세션 관리자 ID만
     "update_point_settings",
     "revalidatePath",
   ]);
+  assert.deepEqual(
+    db.requests.map(({ authorization }) => authorization),
+    ["Bearer fixture-service", "Bearer fixture-service"],
+  );
   assert.deepEqual(JSON.parse(db.requests[1].body), {
     p_signup_points: 10_000,
     p_review_points: 0,
@@ -299,6 +324,16 @@ test("최신 기록을 20개로 제한하고 프로필 이름만 조회하며 �
   assert.equal(view.changes[1].adminName, "알 수 없음");
   const historyRequest = db.requests.find(
     ({ name }) => name === "point_setting_changes",
+  );
+  assert.deepEqual(
+    Object.fromEntries(
+      db.requests.map(({ name, authorization }) => [name, authorization]),
+    ),
+    {
+      get_point_settings: "Bearer fixture-service",
+      point_setting_changes: "Bearer fixture-service",
+      profiles: "Bearer fixture-session",
+    },
   );
   assert.equal(historyRequest.query.get("order"), "changed_at.desc,id.desc");
   assert.equal(historyRequest.query.get("limit"), "20");

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
+import * as jsxRuntime from "react/jsx-runtime";
 import ts from "typescript";
 
 const memberId = "11111111-0000-4000-8000-000000000001";
@@ -14,17 +15,16 @@ const admin = { userId: adminId };
 const signIn = new Error("로그인 화면으로 이동");
 const previous = { success: false, message: "" };
 
-function compile(file) {
-  const source = readFileSync(
-    new URL(`../lib/${file}.ts`, import.meta.url),
-    "utf8",
-  );
+function compile(file, ...globals) {
+  const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
   return new Function(
     "require",
     "exports",
     "Date",
+    ...globals,
     ts.transpileModule(source, {
       compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
         module: ts.ModuleKind.CommonJS,
         target: ts.ScriptTarget.ES2022,
       },
@@ -32,11 +32,16 @@ function compile(file) {
   );
 }
 
-const runDetails = compile("admin/points");
-const runActions = compile("admin/point-actions");
-const runValidation = compile("member-auth/validation");
+const runDetails = compile("lib/admin/points.ts");
+const runActions = compile("lib/admin/point-actions.ts");
+const runAdjustmentForm = compile(
+  "app/admin/(panel)/points/adjustment-form.tsx",
+  "FormData",
+  "window",
+);
+const runValidation = compile("lib/member-auth/validation.ts");
 const inquiryValidation = {};
-compile("inquiries/validation")(
+compile("lib/inquiries/validation.ts")(
   () => assert.fail("unexpected inquiry validation import"),
   inquiryValidation,
   Date,
@@ -94,7 +99,7 @@ function mockPoints() {
   };
   const apiError = (message, status = 400) =>
     Response.json({ message }, { status });
-  const db = createClient("http://mock.invalid", "fixture", {
+  const options = {
     auth: { persistSession: false, autoRefreshToken: false },
     global: {
       async fetch(input, init) {
@@ -103,6 +108,7 @@ function mockPoints() {
         const body = init.body ? JSON.parse(init.body) : undefined;
         const call = {
           endpoint,
+          authorization: new Headers(init.headers).get("authorization"),
           method: init.method,
           params: url.searchParams,
           body,
@@ -165,7 +171,17 @@ function mockPoints() {
         }
       },
     },
-  });
+  };
+  const sessionDb = createClient(
+    "http://mock.invalid",
+    "fixture-session",
+    options,
+  );
+  const serviceDb = createClient(
+    "http://mock.invalid",
+    "fixture-service",
+    options,
+  );
   const details = {};
   const actions = {};
   const modules = {
@@ -192,7 +208,13 @@ function mockPoints() {
     "@/lib/supabase/admin": {
       createAdminClient: () => {
         state.calls.push({ endpoint: "service-client" });
-        return db;
+        return serviceDb;
+      },
+    },
+    "@/lib/supabase/server": {
+      createClient: async () => {
+        state.calls.push({ endpoint: "session-client" });
+        return sessionDb;
       },
     },
   };
@@ -251,6 +273,7 @@ test("회원 찾기는 이메일 전체를 POST 본문에 보내고 회원 ID만
     { message: target },
   );
   const rpc = state.calls.find((call) => call.endpoint === "find_point_member");
+  assert.equal(rpc.authorization, "Bearer fixture-service");
   assert.equal(rpc.method, "POST");
   assert.equal(rpc.params.toString(), "");
   assert.deepEqual(rpc.body, { p_email: email });
@@ -271,6 +294,20 @@ test("선택한 회원의 잔액·30일 내 만료분과 최신순 내역을 20�
   const { state, getAdminPointDetails } = mockPoints();
   const first = await getAdminPointDetails(memberId);
   assert.deepEqual(first.member, { id: memberId, name: "검수 회원", email });
+  assert.deepEqual(
+    Object.fromEntries(
+      state.calls
+        .filter(({ authorization }) => authorization)
+        .map(({ endpoint, authorization }) => [endpoint, authorization]),
+    ),
+    {
+      profiles: "Bearer fixture-session",
+      [memberId]: "Bearer fixture-service",
+      get_point_summary: "Bearer fixture-service",
+      point_accounts: "Bearer fixture-service",
+      point_transactions: "Bearer fixture-service",
+    },
+  );
   assert.deepEqual(first.summary, {
     paid_balance: 1000,
     free_balance: 500,
@@ -405,6 +442,11 @@ test("서버는 세션 관리자 ID와 무료 종류만 보내고 같은 키를 
   assert.equal(state.free, 800);
   assert.equal(state.paid, 1000);
   const grants = state.calls.filter((call) => call.endpoint === "grant_points");
+  assert.ok(
+    grants.every(
+      ({ authorization }) => authorization === "Bearer fixture-service",
+    ),
+  );
   assert.deepEqual(grants[0].body, {
     p_user_id: memberId,
     p_amount: 300,
@@ -480,4 +522,103 @@ test("지급 상한인 1,000,000포인트를 처리한다", async () => {
   const result = await adjustMemberPoints(adjustment({ amount: "1000000" }));
   assert.equal(result.success, true);
   assert.equal(state.free, 1_000_500);
+});
+
+test("결과 불명 상태로 닫을 때만 폼을 비우고 최신 내역을 다시 읽는다", async () => {
+  const { state, adjustMemberPoints } = mockPoints();
+  const route = `/admin/points?member=${memberId}`;
+  const routeCalls = [];
+  let draft = {};
+  const fields = { reset: () => (draft = {}) };
+  class FixtureFormData extends FormData {
+    constructor(formElement) {
+      super();
+      if (formElement === fields) {
+        for (const [name, value] of Object.entries(draft))
+          this.set(name, value);
+      }
+    }
+  }
+  let slot;
+  let transition;
+  const hooks = [];
+  const useSlot = (initial) => {
+    const index = slot++;
+    if (!(index in hooks)) hooks[index] = initial;
+    return [hooks[index], (value) => (hooks[index] = value)];
+  };
+  const Modal = () => null;
+  const modules = {
+    "react/jsx-runtime": jsxRuntime,
+    react: {
+      useId: () => "fixture-id",
+      useRef: (initial) => useSlot({ current: initial ?? fields })[0],
+      useState: useSlot,
+      useTransition: () => [false, (run) => (transition = run())],
+    },
+    "next/navigation": {
+      useRouter: () => ({
+        refresh: () => routeCalls.push("refresh"),
+        replace: (url) => routeCalls.push(url),
+      }),
+    },
+    "@/components/ui/button": { Button: () => null },
+    "@/components/ui/modal": { Modal },
+    "@/lib/admin/point-actions": { adjustMemberPoints },
+  };
+  const exports = {};
+  runAdjustmentForm((name) => modules[name], exports, Date, FixtureFormData, {
+    location: { href: `http://mock.invalid${route}&page=2` },
+  });
+  const { PointAdjustmentForm } = exports;
+  const parts = () => {
+    slot = 0;
+    return PointAdjustmentForm({ member: { id: memberId, email } }).props
+      .children;
+  };
+  const review = () =>
+    parts()
+      .find((node) => node?.type === "form")
+      .props.onSubmit({
+        preventDefault() {},
+        currentTarget: fields,
+      });
+  const dialog = () => parts().find((node) => node?.type === Modal)?.props;
+  const confirm = async () => {
+    dialog().footer.props.children[1].props.onClick();
+    await transition;
+  };
+
+  draft = { operation: "revoke", amount: "501", reason: "검수 회수" };
+  review();
+  await confirm();
+  assert.equal(dialog().footer.props.children[0].props.children, "수정하기");
+  dialog().onClose();
+  assert.equal(draft.amount, "501");
+  assert.deepEqual(routeCalls, []);
+
+  state.rpcError = "fixture transport failure";
+  draft = { operation: "grant", amount: "300", reason: "검수 지급" };
+  review();
+  await confirm();
+  assert.equal(dialog().footer.props.children[0].props.children, "닫기");
+  await confirm();
+  const writes = state.calls.filter(
+    ({ endpoint }) => endpoint === "grant_points",
+  );
+  assert.equal(writes.length, 2);
+  assert.equal(writes[0].body.p_request_key, writes[1].body.p_request_key);
+  dialog().onClose();
+  assert.deepEqual(routeCalls, [route, "refresh"]);
+  assert.deepEqual(draft, {});
+  assert.equal(
+    parts().find((node) => node?.props.role === "status")?.props.children,
+    "처리됐는지 최근 내역을 먼저 확인해 주세요.",
+  );
+  review();
+  assert.equal(dialog(), undefined);
+  assert.equal(
+    state.calls.filter(({ endpoint }) => endpoint === "grant_points").length,
+    2,
+  );
 });

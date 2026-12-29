@@ -8,6 +8,7 @@ import {
   type PointSettings,
 } from "@/lib/admin/point-settings";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 
 type ChangeRow = {
   id: string;
@@ -54,7 +55,8 @@ export async function loadPointSettings(): Promise<LoadResult> {
     const names = new Map<string, string>();
     if (rows.length) {
       const ids = [...new Set(rows.map((row) => row.changed_by))];
-      const { data: profiles, error } = await db
+      const session = await createClient();
+      const { data: profiles, error } = await session
         .from("profiles")
         .select("id,name")
         .in("id", ids);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -11,12 +12,16 @@ type Confirmation = {
   amount: number;
   reason: string;
   requestKey: string;
+  resultUnknown?: true;
 };
 
 const fieldClass =
   "block w-full rounded-input border border-border px-3 text-body";
+const unknownResultMessage =
+  "처리 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도해 주세요.";
 
 export function PointAdjustmentForm({ member }: { member: PointMember }) {
+  const router = useRouter();
   const reasonHintId = useId();
   const reviewButtonId = useId();
   const formRef = useRef<HTMLFormElement>(null);
@@ -25,12 +30,12 @@ export function PointAdjustmentForm({ member }: { member: PointMember }) {
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [inputError, setInputError] = useState("");
   const [submitError, setSubmitError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [notice, setNotice] = useState("");
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (confirmation || submitting.current) return;
-    setSuccess("");
+    if (confirmation || submitting.current || busy) return;
+    setNotice("");
     const form = new FormData(event.currentTarget);
     const operation = form.get("operation");
     const amountInput = String(form.get("amount") ?? "");
@@ -57,6 +62,23 @@ export function PointAdjustmentForm({ member }: { member: PointMember }) {
     });
   }
 
+  function closeConfirmation() {
+    if (!confirmation || submitting.current) return;
+    setConfirmation(null);
+    if (!confirmation.resultUnknown) return;
+
+    formRef.current?.reset();
+    setNotice("처리됐는지 최근 내역을 먼저 확인해 주세요.");
+    startTransition(() => {
+      const { pathname, searchParams } = new URL(window.location.href);
+      if (searchParams.has("page")) {
+        searchParams.delete("page");
+        router.replace(`${pathname}?${searchParams}`, { scroll: false });
+      }
+      router.refresh();
+    });
+  }
+
   function confirm() {
     if (!confirmation || submitting.current) return;
     submitting.current = true;
@@ -72,16 +94,18 @@ export function PointAdjustmentForm({ member }: { member: PointMember }) {
       try {
         const result = await adjustMemberPoints(form);
         if (!result.success) {
+          if (result.message === unknownResultMessage) {
+            setConfirmation({ ...confirmation, resultUnknown: true });
+          }
           setSubmitError(result.message);
           return;
         }
         formRef.current?.reset();
         setConfirmation(null);
-        setSuccess(result.message);
+        setNotice(result.message);
       } catch {
-        setSubmitError(
-          "처리 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도해 주세요.",
-        );
+        setConfirmation({ ...confirmation, resultUnknown: true });
+        setSubmitError(unknownResultMessage);
       } finally {
         submitting.current = false;
       }
@@ -133,13 +157,13 @@ export function PointAdjustmentForm({ member }: { member: PointMember }) {
             {inputError}
           </p>
         )}
-        <Button type="submit" id={reviewButtonId}>
+        <Button type="submit" id={reviewButtonId} disabled={busy}>
           내용 확인
         </Button>
       </form>
-      {success && (
+      {notice && (
         <p role="status" className="text-label text-brand-deep">
-          {success}
+          {notice}
         </p>
       )}
       {confirmation && (
@@ -147,20 +171,16 @@ export function PointAdjustmentForm({ member }: { member: PointMember }) {
           title={`무료 포인트 ${operationLabel} 확인`}
           busy={busy}
           restoreFocusId={reviewButtonId}
-          onClose={() => {
-            if (!submitting.current) setConfirmation(null);
-          }}
+          onClose={closeConfirmation}
           footer={
             <>
               <Button
                 type="button"
                 variant="secondary"
                 disabled={busy}
-                onClick={() => {
-                  if (!submitting.current) setConfirmation(null);
-                }}
+                onClick={closeConfirmation}
               >
-                수정하기
+                {confirmation.resultUnknown ? "닫기" : "수정하기"}
               </Button>
               <Button type="button" disabled={busy} onClick={confirm}>
                 {busy ? "처리 중…" : `${operationLabel} 확정`}

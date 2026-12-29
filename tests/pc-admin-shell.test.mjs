@@ -23,8 +23,14 @@ test("desk 왼쪽 메뉴 항목과 상단 메뉴의 순서를 확인한다", () 
   const titles = [...nav.matchAll(/title: "([^"]+)"/g)].map(
     (match) => match[1],
   );
-  assert.deepEqual(titles, ["운영", "클래스·콘텐츠", "상품·매장", "AI 사주"]);
-  assert.deepEqual(tabLabels(tabs), [...labels, "포인트", "포인트 설정"]);
+  assert.deepEqual(titles, [
+    "운영",
+    "클래스·콘텐츠",
+    "상품·매장",
+    "AI 사주",
+    "포인트",
+  ]);
+  assert.deepEqual(tabLabels(tabs), labels);
   assert.match(
     tabs,
     /\["포인트", "\/admin\/points", false\],\n +\["포인트 설정", "\/admin\/point-settings", false\]/,
