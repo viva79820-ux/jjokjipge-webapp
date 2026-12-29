@@ -292,6 +292,7 @@ test("공개 목록은 공개 후기만 최신순으로 DB에서 나눈다", asy
     "server-only": {},
     "@/lib/admin/auth": { requireAdmin: async () => ({}) },
     "@/lib/supabase/admin": {},
+    "@/lib/points/feature": { isPointsEnabled: () => false },
     "@/lib/supabase/public": { createPublicClient: () => publicClient },
     "@/lib/supabase/server": { createClient: async () => publicClient },
     "./rules": rules,
@@ -371,6 +372,7 @@ function filteringReviews(rows, { count = undefined } = {}) {
     "server-only": {},
     "@/lib/admin/auth": { requireAdmin: async () => ({}) },
     "@/lib/supabase/admin": {},
+    "@/lib/points/feature": { isPointsEnabled: () => false },
     "@/lib/supabase/public": {
       createPublicClient: () => {
         created += 1;
@@ -574,10 +576,7 @@ test("상담사 상세는 후기 카드와 없음 안내를 쓰고 준비 중 �
     reviews.indexOf("const writeHref"),
   );
   assert.match(list, /Promise\.all\(\[/);
-  assert.match(
-    list,
-    /reviewList\(filters\.page, filters\.counselor\)/,
-  );
+  assert.match(list, /reviewList\(filters\.page, filters\.counselor\)/);
   assert.match(list, /getMember\(\)/);
   assert.equal(list.includes("await reviewList"), false);
   assert.equal(list.includes("await getMember"), false);

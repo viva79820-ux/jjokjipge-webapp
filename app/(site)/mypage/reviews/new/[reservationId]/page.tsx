@@ -6,6 +6,7 @@ import { ReviewForm } from "@/components/member-auth/review-form";
 import { linkClass } from "@/components/member-auth/styles";
 import { counselorHeading } from "@/lib/counselors/rules";
 import { getMember } from "@/lib/member-auth/session";
+import { getReviewRewardPoints } from "@/lib/points/review-reward";
 import { getReviewReservation, listMyReviews } from "@/lib/reviews/member-data";
 import { reviewEligibilityMessage } from "@/lib/reviews/member-rules";
 import { isUuid } from "@/lib/reviews/rules";
@@ -73,6 +74,7 @@ async function WriteReview({
               : "상담사 정보 없음"
           }
           productName={reservation.reservation.product_name}
+          rewardPoints={await getReviewRewardPoints()}
         />
       )}
       <div className="mt-4">
