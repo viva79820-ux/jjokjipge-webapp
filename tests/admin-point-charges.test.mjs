@@ -512,9 +512,80 @@ test("RPC의 상태 충돌, 권한 거절, 빈 응답을 성공으로 표시하�
 
 const closedMessage =
   "입금 기한이 72시간 넘게 지나 포인트를 줄 수 없습니다. 입금된 돈이 있으면 손님에게 돌려주고 주문을 취소해 주세요.";
+const graceMs = 72 * 60 * 60 * 1000;
+const second = 1000;
+
+async function withNow(now, run) {
+  const originalNow = Date.now;
+  Date.now = () => now;
+  try {
+    await run();
+  } finally {
+    Date.now = originalNow;
+  }
+}
+
+test("서버 시각으로 71시간 59분 59초, 정확히 72시간, 72시간 뒤를 가른다", async () => {
+  const now = Date.parse("2026-12-29T12:00:00.000Z");
+  await withNow(now, async () => {
+    const dueAt = (elapsed) => new Date(now - elapsed).toISOString();
+    const almost = dueAt(graceMs - second);
+    const exact = dueAt(graceMs);
+    const after = dueAt(graceMs + second);
+    const f = fixture([
+      charge({ deposit_due_at: almost }),
+      charge({
+        id: "aaaaaaaa-0000-4000-8000-000000000011",
+        order_no: "P-20261229-0002",
+        deposit_due_at: exact,
+      }),
+      charge({
+        id: "aaaaaaaa-0000-4000-8000-000000000012",
+        order_no: "P-20261229-0003",
+        deposit_due_at: after,
+      }),
+    ]);
+    const { orders } = await f.listPointCharges({});
+    assert.deepEqual(
+      orders.map((order) => order.confirmClosed),
+      [false, true, true],
+    );
+    assert.equal(f.isPointChargeConfirmClosed(orders[0], now), false);
+    assert.equal(f.isPointChargeConfirmClosed(orders[1], now), true);
+    assert.equal(f.isPointChargeConfirmClosed(orders[2], now), true);
+
+    f.state.response = ({ method }) =>
+      method === "POST"
+        ? Response.json([{ order_id: orderId, replayed: false }])
+        : undefined;
+    assert.match(
+      (await f.confirmPointChargeDeposit(form())).message,
+      /포인트를 지급했습니다/,
+    );
+    assert.equal(mutations(f).length, 1);
+
+    for (const due of [exact, after]) {
+      f.state.orders = [charge({ deposit_due_at: due })];
+      const before = mutations(f).length;
+      assert.deepEqual(await f.confirmPointChargeDeposit(form()), {
+        success: false,
+        message: closedMessage,
+      });
+      assert.equal(mutations(f).length, before);
+      f.state.response = ({ method }) =>
+        method === "POST"
+          ? Response.json([{ order_id: orderId, replayed: false }])
+          : undefined;
+      assert.match(
+        (await f.cancelPointChargeOrder(form())).message,
+        /주문을 취소했습니다/,
+      );
+    }
+  });
+});
 
 test("72시간이 지난 대기 주문은 입금 확인만 막고 취소는 그대로 둔다", async () => {
-  const due = new Date(Date.now() - 72 * 60 * 60 * 1000).toISOString();
+  const due = new Date(Date.now() - graceMs).toISOString();
   const f = fixture([charge({ deposit_due_at: due })]);
   const blocked = await f.confirmPointChargeDeposit(form());
   assert.deepEqual(blocked, { success: false, message: closedMessage });
@@ -531,45 +602,58 @@ test("72시간이 지난 대기 주문은 입금 확인만 막고 취소는 그�
 });
 
 test("이미 지급했거나 취소한 주문은 72시간 안내보다 기존 안내를 먼저 보여 준다", async () => {
-  const due = "2000-12-29T06:00:00Z";
-  const f = fixture([
-    charge({
-      payment_status: "paid",
-      deposit_due_at: due,
-      updated_at: nextVersion,
-    }),
-  ]);
-  assert.equal(
-    (await f.confirmPointChargeDeposit(form())).message,
-    "이미 입금을 확인하고 포인트를 준 주문입니다.",
-  );
-  f.state.orders = [
-    charge({
-      payment_status: "cancelled",
-      deposit_due_at: due,
-      updated_at: nextVersion,
-    }),
-  ];
-  assert.equal(
-    (await f.cancelPointChargeOrder(form())).message,
-    "이미 취소한 주문입니다.",
-  );
-  assert.match(
-    (await f.confirmPointChargeDeposit(form())).message,
-    /주문이 바뀌었습니다/,
-  );
-  assert.deepEqual(mutations(f), []);
+  const now = Date.parse("2026-12-29T12:00:00.000Z");
+  await withNow(now, async () => {
+    const due = new Date(now - graceMs - second).toISOString();
+    const f = fixture([
+      charge({
+        payment_status: "paid",
+        deposit_due_at: due,
+      }),
+    ]);
+    assert.equal(
+      (await f.confirmPointChargeDeposit(form())).message,
+      "이미 입금을 확인하고 포인트를 준 주문입니다.",
+    );
+    f.state.orders = [
+      charge({
+        payment_status: "cancelled",
+        deposit_due_at: due,
+      }),
+    ];
+    assert.equal(
+      (await f.cancelPointChargeOrder(form())).message,
+      "이미 취소한 주문입니다.",
+    );
+    const blocked = await f.confirmPointChargeDeposit(form());
+    assert.equal(blocked.success, false);
+    assert.match(blocked.message, /처리할 수 없는 주문/);
+    assert.doesNotMatch(blocked.message, /72시간/);
+    assert.deepEqual(mutations(f), []);
+  });
 });
 
 test("화면을 연 뒤 72시간이 지나면 입금 확인이 같은 안내로 거절한다", async () => {
+  const openedAt = Date.parse("2026-12-29T12:00:00.000Z");
+  const due = new Date(openedAt - (graceMs - second)).toISOString();
+  await withNow(openedAt, async () => {
+    const f = fixture([charge({ deposit_due_at: due })]);
+    const listed = await f.listPointCharges({});
+    assert.equal(listed.orders[0].confirmClosed, false);
+    Date.now = () => openedAt + second;
+    assert.deepEqual(await f.confirmPointChargeDeposit(form()), {
+      success: false,
+      message: closedMessage,
+    });
+    assert.deepEqual(mutations(f), []);
+  });
+
   const f = fixture([charge()]);
   f.state.response = ({ method }) => {
     if (method !== "POST") return undefined;
     f.state.orders = [
       charge({
-        deposit_due_at: new Date(
-          Date.now() - 72 * 60 * 60 * 1000,
-        ).toISOString(),
+        deposit_due_at: new Date(Date.now() - graceMs).toISOString(),
       }),
     ];
     return Response.json(
@@ -602,6 +686,14 @@ test("대시보드와 충전 목록은 입금 대기 바로가기와 환불 링�
     new URL("../components/admin/point-charge-controls.tsx", import.meta.url),
     "utf8",
   );
+  const charges = readFileSync(
+    new URL("../lib/admin/point-charges.ts", import.meta.url),
+    "utf8",
+  );
+  const actions = readFileSync(
+    new URL("../lib/admin/point-charge-actions.ts", import.meta.url),
+    "utf8",
+  );
   for (const source of [page, desk]) {
     const shop = source.indexOf("천사샵 입금 대기 주문");
     const report = source.indexOf("AI 사주 결과지 입금 대기");
@@ -613,10 +705,25 @@ test("대시보드와 충전 목록은 입금 대기 바로가기와 환불 링�
   }
   assert.match(page, /grid grid-cols-2 gap-2/);
   assert.match(desk, /grid-cols-2 gap-3 min-\[1280px\]:grid-cols-4/);
+  assert.match(charges, /const now = Date\.now\(\)/);
+  assert.match(
+    actions,
+    /isPointChargeConfirmClosed\(current\.data, Date\.now\(\)\)/,
+  );
+  assert.match(
+    actions,
+    /isPointChargeConfirmClosed\(latest\.data, Date\.now\(\)\)/,
+  );
+  assert.doesNotMatch(controls, /Date\.now|isPointChargeConfirmClosed/);
   assert.match(list, /payment_status === "paid"/);
   assert.match(list, /상세·환불/);
   assert.match(list, /pointChargesPath\}\/\$\{order\.id\}/);
   assert.match(list, /pointChargeConfirmClosedMessage/);
+  const refundAt = list.indexOf("상세·환불");
+  const paidAt = list.lastIndexOf('payment_status === "paid"', refundAt);
+  assert.ok(paidAt >= 0 && paidAt < refundAt);
+  assert.equal(list.indexOf("상세·환불", refundAt + 1), -1);
+  assert.doesNotMatch(list.slice(0, paidAt), /상세·환불/);
   assert.match(controls, /disabled=\{!hasMember \|\| confirmClosed\}/);
   assert.match(controls, /주문 취소/);
 });
