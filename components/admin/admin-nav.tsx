@@ -42,7 +42,7 @@ const menuGroups = [
       "AI 상담사 이름",
     ],
   },
-  { title: "포인트", labels: ["포인트", "포인트 설정"] },
+  { title: "포인트", labels: ["포인트", "포인트 설정", "포인트 충전"] },
 ] as const;
 
 function menuByLabel(label: string) {
