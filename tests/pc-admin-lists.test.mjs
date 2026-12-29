@@ -76,6 +76,15 @@ test("표 열은 지금 카드 정보이고 입금 확인 셋은 주문 상세�
     "금액",
   ])
     assert.ok(reservationCards.includes(`"${label}"`), label);
+  assert.match(
+    reservationCards,
+    /row\.payment_method === "points" \? `\$\{amount\}포인트` : `\$\{amount\}원`/,
+  );
+  assert.equal(reservationCards.includes("reservationAmount(row)"), true);
+  assert.match(
+    read("lib/admin/reservations.ts"),
+    /price,payment_method,cancel_reason/,
+  );
   for (const label of [
     "주문번호",
     "상태",

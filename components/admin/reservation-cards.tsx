@@ -38,6 +38,11 @@ function statusText(row: ReservationSummary) {
   );
 }
 
+function reservationAmount(row: ReservationSummary) {
+  const amount = row.price.toLocaleString("ko-KR");
+  return row.payment_method === "points" ? `${amount}포인트` : `${amount}원`;
+}
+
 export function reservationStatusTone(label: string) {
   if (label === "입금 대기") return "wait" as const;
   if (label === "확정") return "confirmed" as const;
@@ -84,7 +89,7 @@ export function ReservationCards({
             </p>
             {!compact && (
               <p className="mt-1 break-words text-sm text-muted">
-                {row.product_name} · {row.price.toLocaleString("ko-KR")}원
+                {row.product_name} · {reservationAmount(row)}
               </p>
             )}
             <Button
@@ -158,7 +163,7 @@ function ReservationDeskTable({
                 {row.product_name}
               </td>
               <td className="border-t border-border px-5 py-3.5 align-middle font-bold whitespace-nowrap">
-                {row.price.toLocaleString("ko-KR")}원
+                {reservationAmount(row)}
               </td>
               <td className="border-t border-border px-5 py-3.5 align-middle">
                 <Link

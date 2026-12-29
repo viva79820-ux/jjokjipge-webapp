@@ -621,7 +621,19 @@ test("lookup files stay inside the reservation module and do not cache personal 
   }
   assert.match(badge, /statusLabels\[status\]/);
   assert.match(badge, /data-reservation-status/);
+  assert.match(badge, /카드 결제 대기/);
+  assert.match(badge, /kcp_test/);
+  assert.match(badge, /kcp_live/);
   assert.match(result, /StatusBadge/);
+  assert.match(result, /paymentMethod=\{result\.paymentMethod\}/);
+  assert.match(result, /result\.paymentMethod === "points" \? "포인트" : "원"/);
+  assert.match(
+    result,
+    /result\.status === "pending_payment" &&\s+result\.paymentMethod === "bank_transfer"/,
+  );
+  assert.match(result, /입금 안내/);
+  assert.match(result, /입금이 확인되면 예약이 확정돼요\./);
+  assert.match(result, /카드 결제가 확인되면 예약이 확정돼요\./);
   assert.doesNotMatch(result, /statusLabels\[result\.status\]/);
   assert.match(form, /representativeContact\(siteConfig\.phone\)/);
   assert.match(form, /contact\.href/);

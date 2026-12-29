@@ -400,7 +400,10 @@ test("list queries use snapshots, date bounds, stable order and server paginatio
     steps.findIndex((s) => s[0] === "order") <
       steps.findIndex((s) => s[0] === "range"),
   );
-  assert.match(steps.find((s) => s[0] === "select")[1], /product_name,price/);
+  assert.match(
+    steps.find((s) => s[0] === "select")[1],
+    /product_name,price,payment_method/,
+  );
 });
 test("unknown counselors, empty data, missing detail and query errors are distinct", async () => {
   const unknown = queryHarness([{ data: [], error: null }]);
