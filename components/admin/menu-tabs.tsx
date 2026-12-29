@@ -35,6 +35,7 @@ export const visibleMenus: readonly MenuLink[] = [
   ["AI 상담사 이름", "/admin/saju-characters", false],
   ["포인트", "/admin/points", false],
   ["포인트 설정", "/admin/point-settings", false],
+  ["포인트 충전", "/admin/point-charges", false],
 ];
 
 // Same distance Embla uses before it treats a touch as a drag and cancels the click.
