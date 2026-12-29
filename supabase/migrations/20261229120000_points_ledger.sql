@@ -76,6 +76,12 @@ create index point_transactions_source_idx
 -- 후기 참조는 후기 행이 아니라 예약이다. 요청 키를 바꿔도 같은 예약에 다시 지급할 수 없다.
 create unique index point_transactions_review_grant_uidx
   on public.point_transactions (ref_id) where type = 'grant' and ref_type = 'review';
+create unique index point_transactions_signup_grant_uidx
+  on public.point_transactions (account_id) where type = 'grant' and ref_type = 'signup';
+create unique index point_transactions_charge_grant_uidx
+  on public.point_transactions (ref_id, (paid_amount > 0)) where type = 'grant' and ref_type = 'point_charge';
+create unique index point_transactions_spend_uidx
+  on public.point_transactions (ref_type, ref_id) where type = 'spend';
 create index point_transaction_lots_lot_idx
   on public.point_transaction_lots (lot_id);
 create index point_transaction_lots_source_idx
@@ -136,8 +142,7 @@ create function private.point_existing_request(
   p_ref_type text default null,
   p_ref_id uuid default null,
   p_source_transaction_id uuid default null,
-  p_kind text default null,
-  p_expires_at timestamptz default null
+  p_kind text default null
 )
 returns uuid
 language plpgsql
@@ -168,7 +173,7 @@ begin
       select 1
       from public.point_transaction_lots tl
       join public.point_lots l on l.id = tl.lot_id
-      where tl.transaction_id = v_tx.id and l.kind = p_kind and l.expires_at = p_expires_at
+      where tl.transaction_id = v_tx.id and l.kind = p_kind
     ))
   then
     raise exception 'POINT_REQUEST_CONFLICT';
@@ -223,7 +228,7 @@ begin
   v_account_id := private.lock_point_account(p_user_id, true);
   v_tx_id := private.point_existing_request(
     p_request_key, v_account_id, 'grant', p_amount, p_reason, p_admin_id,
-    p_ref_type, p_ref_id, null, p_kind, p_expires_at
+    p_ref_type, p_ref_id, null, p_kind
   );
   if v_tx_id is not null then
     return v_tx_id;
@@ -329,7 +334,7 @@ begin
     select v_account_id, p_type, t.paid, t.free, p_reason, p_ref_type, p_ref_id,
       p_request_key, p_admin_id, v_now
     from totals t where t.paid + t.free = p_amount
-    on conflict (request_key) do nothing returning id
+    on conflict do nothing returning id
   ), used as (
     update public.point_lots l set remaining = l.remaining - a.amount
     from allocation a cross join new_tx t where l.id = a.id
@@ -576,7 +581,7 @@ as $$
 $$;
 
 revoke all on function private.lock_point_account(uuid, boolean),
-  private.point_existing_request(text, uuid, text, integer, text, uuid, text, uuid, uuid, text, timestamptz),
+  private.point_existing_request(text, uuid, text, integer, text, uuid, text, uuid, uuid, text),
   private.check_point_credit(uuid, integer, timestamptz),
   private.take_points(uuid, integer, text, text, text, uuid, text, uuid)
 from public, anon, authenticated, service_role;
@@ -614,7 +619,7 @@ to service_role;
 --   public.grant_points(uuid, text, integer, timestamptz, text, text, uuid, text, uuid);
 -- drop function private.take_points(uuid, integer, text, text, text, uuid, text, uuid),
 --   private.check_point_credit(uuid, integer, timestamptz),
---   private.point_existing_request(text, uuid, text, integer, text, uuid, text, uuid, uuid, text, timestamptz),
+--   private.point_existing_request(text, uuid, text, integer, text, uuid, text, uuid, uuid, text),
 --   private.lock_point_account(uuid, boolean);
 -- drop table public.point_transaction_lots, public.point_transactions, public.point_lots, public.point_accounts;
 -- commit;

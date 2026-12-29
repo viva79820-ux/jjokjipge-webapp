@@ -334,13 +334,18 @@ test(
 
         const firstId = await grant(valid);
         assert.equal(await grant(valid), firstId);
+        const beforeRetry = await summary(id);
+        const laterExpiry = [...valid];
+        laterExpiry[3] = inDays(11);
+        assert.equal(await grant(laterExpiry), firstId);
+        assert.deepEqual(await summary(id), beforeRetry);
         for (const [index, different] of [
           [1, "paid"],
           [2, 31],
-          [3, inDays(11)],
           [4, "다른 사유"],
           [6, null],
           [7, "signup"],
+          [8, randomUUID()],
         ]) {
           const args = [...valid];
           args[index] = different;
@@ -397,6 +402,53 @@ test(
           ),
           { code: "23514" },
         );
+      },
+    );
+
+    await t.test(
+      "가입 지급과 충전별 충전 포인트·보너스 지급은 요청 키를 바꿔도 중복되지 않는다",
+      async () => {
+        const id = await member();
+        const end = inDays(10);
+        const chargeId = randomUUID();
+        for (const args of [
+          grantArgs(id, "free", 20, end, randomUUID(), "signup"),
+          grantArgs(
+            id,
+            "paid",
+            100,
+            end,
+            randomUUID(),
+            "point_charge",
+            chargeId,
+          ),
+          grantArgs(
+            id,
+            "free",
+            10,
+            end,
+            randomUUID(),
+            "point_charge",
+            chargeId,
+          ),
+        ]) {
+          await grant(args);
+          const beforeDuplicate = await summary(id);
+          const duplicate = [...args];
+          duplicate[5] = randomUUID();
+          await pointError(
+            writer.query(calls.grant, duplicate),
+            "POINT_REQUEST_CONFLICT",
+          );
+          assert.deepEqual(await summary(id), beforeDuplicate);
+        }
+        assert.deepEqual(await summary(id), {
+          ...emptySummary,
+          paid_balance: 100,
+          free_balance: 30,
+          expiring_amount: 130,
+          next_expires_at: end,
+        });
       },
     );
 
@@ -650,6 +702,43 @@ test(
         await writer.query("commit");
         assert.equal((await retry).id, finalSpend);
         assert.deepEqual(await summary(id), emptySummary);
+      },
+    );
+
+    await t.test(
+      "같은 예약은 잔액이 충분해도 다른 요청 키로 동시에 또는 다시 차감할 수 없다",
+      async () => {
+        const id = await member();
+        const end = inDays(1);
+        const lot = await singleLot(
+          await grant(grantArgs(id, "free", 100, end)),
+        );
+        const spend = spendArgs(id, 30);
+        const duplicate = [...spend.slice(0, -1), randomUUID()];
+
+        await writer.query("begin");
+        const winner = (await first(writer, calls.spend, spend)).id;
+        const losing = pointError(
+          contender.query(calls.spend, duplicate),
+          "POINT_REQUEST_CONFLICT",
+        );
+        await assertBlocked(contender, writer);
+        await writer.query("commit");
+        await losing;
+        assert.deepEqual(await allocationAmounts(winner), { [lot]: 30 });
+        const afterFirst = {
+          ...emptySummary,
+          free_balance: 70,
+          expiring_amount: 70,
+          next_expires_at: end,
+        };
+        assert.deepEqual(await summary(id), afterFirst);
+
+        await pointError(
+          writer.query(calls.spend, [...spend.slice(0, -1), randomUUID()]),
+          "POINT_REQUEST_CONFLICT",
+        );
+        assert.deepEqual(await summary(id), afterFirst);
       },
     );
 
