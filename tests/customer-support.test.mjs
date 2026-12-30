@@ -96,6 +96,7 @@ function harness({
   };
   const actions = loadModule("../lib/inquiries/actions.ts", {
     "server-only": {},
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "./validation": validation,
     "@/lib/lookup-limit": {
       readWithLookupLimit: (_kind, _number, read) => read(),

@@ -347,6 +347,7 @@ function reservationModules(state, session = null) {
     "./deposit-expiry": depositExpiry,
   });
   const actions = load("lib/reservations/actions.ts", {
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "@/lib/phone-consult-offer": load("lib/phone-consult-offer.ts"),
     "@/lib/supabase/admin": admin,
     "@/lib/supabase/server": {

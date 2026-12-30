@@ -117,6 +117,7 @@ const { createSajuOrder, confirmSajuPayment, confirmSajuKcpPayment } = load(
   "../lib/ai-saju/order-actions.ts",
   {
     "server-only": {},
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "next/dist/server/app-render/action-async-storage.external": {
       actionAsyncStorage,
     },

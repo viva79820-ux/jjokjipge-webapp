@@ -120,6 +120,7 @@ function harness({
     },
   ];
   const actions = load("lib/orders/actions.ts", {
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "@/lib/supabase/admin": {
       createAdminClient() {
         return {

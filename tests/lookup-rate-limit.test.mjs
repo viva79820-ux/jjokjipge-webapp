@@ -51,6 +51,7 @@ function harness(t, { secret = lookupFixtureSecret } = {}) {
     "next/headers": { headers: async () => requestHeaders },
     "node:net": net,
     "node:crypto": require("node:crypto"),
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "@/lib/supabase/admin": { createAdminClient },
     "@/lib/supabase/server": {},
     "@/lib/payments/bank-account": {},

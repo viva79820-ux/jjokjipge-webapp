@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createPublicClient } from "@/lib/supabase/public";
 import { createClient } from "@/lib/supabase/server";
 import { orderConfig } from "@/lib/order-config";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import {
   mixedShippingMessage,
@@ -216,6 +217,29 @@ export async function createOrder(
       throw Error("ORDER_RESULT");
     const success = { ...row, requiresShipping };
     if (success.status !== "pending_payment") return { success };
+    if (!row.replayed) {
+      const { orderNo } = row;
+      scheduleAdminNotice({
+        kind: "shop",
+        number: orderNo,
+        amount: row.total,
+        async loadDetails() {
+          const { data, error } = await db
+            .from("orders")
+            .select("created_at,order_items(product_name,quantity)")
+            .eq("order_no", orderNo)
+            .order("line_no", { referencedTable: "order_items" })
+            .maybeSingle();
+          if (error || !data?.order_items.length) return null;
+          return {
+            receivedAt: data.created_at,
+            productName: data.order_items
+              .map((item) => `${item.product_name} × ${item.quantity}`)
+              .join(", "),
+          };
+        },
+      });
+    }
     return { success: { ...success, bank: readBankTransferAccount() } };
   } catch {
     return { message: failureMessage };

@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { actionAsyncStorage } from "next/dist/server/app-render/action-async-storage.external";
 
 import type { BankTransferConfig } from "@/lib/bank-transfer-config";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -600,6 +601,15 @@ export async function createSajuOrder(
     if (!saved) {
       console.error("saju-order-insert", "unknown");
       return { ok: false, message: failureMessage };
+    }
+    if (saved.paymentMethod === "bank_transfer") {
+      scheduleAdminNotice({
+        kind: "saju-report",
+        number: saved.orderNo,
+        productName: saved.orderName,
+        amount: saved.amount,
+        receivedAt: now.toISOString(),
+      });
     }
     return checkoutResult(saved, expectedAmount, account);
   } catch {

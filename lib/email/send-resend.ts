@@ -10,6 +10,7 @@ export type OutboundMail = {
   subject: string;
   html: string;
   text: string;
+  idempotencyKey?: string;
 };
 
 export type SendMailResult =
@@ -32,6 +33,9 @@ export async function sendResendMail(
       headers: {
         Authorization: `Bearer ${key.trim()}`,
         "Content-Type": "application/json",
+        ...(mail.idempotencyKey
+          ? { "Idempotency-Key": mail.idempotencyKey }
+          : {}),
       },
       body: JSON.stringify({
         from: reservationMailFrom,

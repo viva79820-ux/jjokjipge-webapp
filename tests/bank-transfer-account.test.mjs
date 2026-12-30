@@ -482,6 +482,7 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
     assert.ok(startsAt);
     const db = reservationDb();
     const { createReservation } = loadTree("../lib/reservations/actions.ts", {
+      "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
       "@/lib/supabase/admin": { createAdminClient: db.createAdminClient },
       "@/lib/supabase/server": {
         async createClient() {
@@ -525,6 +526,7 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
       "@/lib/supabase/admin": { createAdminClient: () => notifyDb(notifyRows) },
     });
     const { createOrder } = loadTree("../lib/orders/actions.ts", {
+      "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
       "@/lib/supabase/public": { createPublicClient: () => orderDb() },
       "@/lib/supabase/admin": {
         createAdminClient: () => orderDb("pending_payment"),
@@ -542,6 +544,7 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
       },
     });
     const paidOrders = loadTree("../lib/orders/actions.ts", {
+      "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
       "@/lib/supabase/public": { createPublicClient: () => orderDb() },
       "@/lib/supabase/admin": {
         createAdminClient: () => orderDb("payment_confirmed"),
