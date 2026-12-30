@@ -73,6 +73,7 @@ function reviewData({ requireAdmin, publicDb, adminDb, sessionDb } = {}) {
     "server-only": {},
     "next/cache": { cacheLife() {}, cacheTag() {} },
     "@/lib/admin/auth": { requireAdmin },
+    "@/lib/points/feature": { isPointsEnabled: () => false },
     "@/lib/supabase/admin": { createAdminClient: adminDb },
     "@/lib/supabase/public": { createPublicClient: publicDb },
     "@/lib/supabase/server": { createClient: sessionDb },

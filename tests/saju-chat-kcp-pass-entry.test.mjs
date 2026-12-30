@@ -128,10 +128,17 @@ async function renderEntry(placement, checkout) {
   globalThis.window = document.defaultView || globalThis.window || {};
   globalThis.window.matchMedia = () => ({ matches: true });
   globalThis.document = document;
-  const calls = { method: 0, order: 0, start: 0, keys: [] };
+  const calls = { method: 0, points: 0, order: 0, start: 0, keys: [] };
   const ui = load("../components/ai-saju/chat/chat-pass-purchase-entry.tsx", {
     "next/navigation": {
       useRouter: () => ({ push() {} }),
+    },
+    "@/lib/ai-saju/chat/point-pass-actions": {
+      async getChatPassPointOption() {
+        calls.points += 1;
+        if (checkout.pointsError) throw new Error("points lookup failed");
+        return checkout.points ?? null;
+      },
     },
     "@/lib/ai-saju/chat/pass-order-actions": {
       async createSajuChatBankPassOrder() {
@@ -199,12 +206,16 @@ for (const placement of ["banner", "button"]) {
     const html = textOf(view.container);
     assert.equal(html.includes("상담권 결제"), false);
     assert.equal(html.includes("카드 결제"), false);
+    assert.equal(html.includes("포인트"), false);
     assert.match(html, /상담권 무통장입금 주문/);
     assert.equal(view.calls.order, 0);
   });
 
-  test(`${placement} 입구는 조회가 실패하면 무통장 창을 바로 연다`, async () => {
-    const view = await renderEntry(placement, { methodError: true });
+  test(`${placement} 입구는 두 조회가 실패해도 무통장 창을 바로 연다`, async () => {
+    const view = await renderEntry(placement, {
+      methodError: true,
+      pointsError: true,
+    });
     await click(button(view.container, "상담권 구매"));
     const html = textOf(view.container);
     assert.equal(html.includes("상담권 결제"), false);
@@ -230,6 +241,70 @@ for (const placement of ["banner", "button"]) {
     assert.match(html, /카드 결제/);
     assert.match(html, /테스트 결제 · 실제 청구 없음/);
     assert.equal(html.includes("상담권 무통장입금 주문"), false);
+    assert.equal(button(view.container, "포인트"), null);
+    await click(button(view.container, "무통장입금"));
+    assert.match(textOf(view.container), /상담권 무통장입금 주문/);
+  });
+
+  test(`${placement} 입구는 카드가 꺼지고 포인트가 켜지면 주문 창에서 포인트를 고른다`, async () => {
+    const view = await renderEntry(placement, {
+      method: null,
+      points: { balance: 12_000, price: 9_900 },
+    });
+    await click(button(view.container, "상담권 구매"));
+    const html = textOf(view.container);
+    assert.doesNotMatch(html, /상담권 결제|카드 결제/);
+    assert.match(html, /무통장입금 주문하기/);
+    assert.ok(
+      find(
+        view.container,
+        (node) => node.tagName === "SELECT" && textOf(node).includes("포인트"),
+      ),
+    );
+  });
+
+  test(`${placement} 입구는 카드와 포인트를 함께 읽고 포인트를 고르면 포인트 주문으로 연다`, async () => {
+    const points = Promise.withResolvers();
+    const view = await renderEntry(placement, {
+      method: "kcp_live",
+      points: points.promise,
+    });
+    const buy = button(view.container, "상담권 구매");
+    await act(async () => {
+      buy.dispatchEvent({ type: "click", bubbles: true });
+      buy.dispatchEvent({ type: "click", bubbles: true });
+    });
+    assert.equal(view.calls.method, 1);
+    assert.equal(view.calls.points, 1);
+    assert.equal(buy.disabled, true);
+    assert.doesNotMatch(textOf(view.container), /상담권 결제/);
+    await act(async () => points.resolve({ balance: 12_000, price: 9_900 }));
+    assert.equal(buy.disabled, false);
+    assert.match(textOf(view.container), /상담권 결제/);
+    assert.ok(button(view.container, "무통장입금"));
+    assert.ok(button(view.container, "카드 결제"));
+    await click(button(view.container, "포인트"));
+    const html = textOf(view.container);
+    assert.doesNotMatch(html, /상담권 결제/);
+    assert.match(html, /포인트로 구매하기/);
+    assert.match(html, /12,000포인트/);
+    assert.equal(
+      find(view.container, (node) => node.name === "depositorName"),
+      null,
+    );
+    assert.equal(view.calls.order, 0);
+  });
+
+  test(`${placement} 입구는 포인트 조회만 실패해도 무통장과 카드 결제를 유지한다`, async () => {
+    const view = await renderEntry(placement, {
+      method: "kcp_live",
+      pointsError: true,
+    });
+    await click(button(view.container, "상담권 구매"));
+    assert.equal(button(view.container, "포인트"), null);
+    assert.ok(button(view.container, "카드 결제"));
+    await click(button(view.container, "무통장입금"));
+    assert.match(textOf(view.container), /상담권 무통장입금 주문/);
   });
 
   test(`${placement} 입구는 카드를 두 번 눌러도 주문과 결제창을 한 번만 만든다`, async () => {
@@ -299,6 +374,10 @@ for (const placement of ["banner", "button"]) {
       textOf(view.container),
       /카드 결제창을 열지 못했어요\. 잠시 뒤 다시 시도해 주세요\./,
     );
+    await click(button(view.container, "상담권 구매"));
+    await click(button(view.container, "카드 결제"));
+    assert.equal(view.calls.order, 2);
+    assert.equal(view.calls.keys[1], view.calls.keys[0]);
     assert.equal(view.submitted.length, 0);
   });
 }

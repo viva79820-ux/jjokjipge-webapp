@@ -273,6 +273,7 @@ test("login checks the user only after the password sign-in in the same request"
         if (isRedirect(error)) throw error;
       },
     },
+    "@/lib/points/signup": { async grantSignupPoints() {} },
     "@/lib/supabase/server": {
       async createClient() {
         return {
@@ -352,6 +353,7 @@ test("login checks the user only after the password sign-in in the same request"
         if (isRedirect(error)) throw error;
       },
     },
+    "@/lib/points/signup": { async grantSignupPoints() {} },
     "@/lib/supabase/server": {
       async createClient() {
         return {

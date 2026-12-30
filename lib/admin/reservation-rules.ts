@@ -29,12 +29,17 @@ export function hidesCancelled(
 export const PAGE_SIZE = 20;
 export const conflictMessage =
   "다른 작업으로 예약이 변경됐습니다. 새로고침 후 다시 확인해 주세요.";
+export const pointRefundLabel = "취소하고 포인트 돌려주기";
 export const kcpPartialClaim = "카드 부분 환불 확인 중";
 export const kcpPartialNeedsReview =
   "부분 환불이 처리 중이거나 결과 확인이 필요합니다. 다시 취소하지 말고 KCP 거래 내역을 확인해 주세요.";
 
 export function isKcpReservation(paymentMethod: string) {
   return paymentMethod === "kcp_test" || paymentMethod === "kcp_live";
+}
+
+export function isPointReservation(paymentMethod: string) {
+  return paymentMethod === "points";
 }
 
 export function readPartialRefundAmount(value: FormDataEntryValue | null) {
@@ -208,6 +213,10 @@ export function transitionPatch(
     return { patch: { status: "completed", completed_at: timestamp } };
   }
   if (action === "cancel") {
+    if (isPointReservation(row.payment_method))
+      return {
+        error: `포인트 결제 예약은 ‘${pointRefundLabel}’ 버튼으로 취소해 주세요.`,
+      };
     if (row.status !== "pending_payment" && row.status !== "confirmed")
       return { error: "입금 대기 또는 확정된 예약만 취소할 수 있습니다." };
     const kcp = isKcpReservation(row.payment_method);

@@ -36,6 +36,7 @@ import { formatWon } from "@/lib/products/rules";
 import { BankRefundForm } from "./bank-refund-form";
 import { DepositForm } from "./deposit-form";
 import { SajuChatPartialRefundForm } from "./partial-refund-form";
+import { PointRefundForm } from "./point-refund-form";
 import { SajuChatRefundForm } from "./refund-form";
 
 const description =
@@ -196,9 +197,11 @@ function OrderLookup({
   const partialRefund =
     result?.status === "found" ? result.partialRefund : null;
   const legacyPortoneTest = order?.payment_method === "portone_test";
-  const cardRefund = Boolean(
-    order && isSajuKcpPaymentMethod(order.payment_method),
-  );
+  const cardPaymentMethod =
+    order && isSajuKcpPaymentMethod(order.payment_method)
+      ? order.payment_method
+      : null;
+  const pointRefund = order?.payment_method === "points" && partialRefund;
   const passStatus = order?.saju_chat_passes
     ? ([
         [
@@ -208,7 +211,7 @@ function OrderLookup({
       ] as [string, string][])
     : [];
   const cardFacts: [string, string][] =
-    order && isSajuKcpPaymentMethod(order.payment_method)
+    order && cardPaymentMethod
       ? [
           ["상점 주문번호", order.payment_id ?? "기록 없음"],
           ["KCP 거래번호", order.kcp_tno ?? "기록 없음"],
@@ -220,9 +223,10 @@ function OrderLookup({
   const hasActions = Boolean(
     (order?.payment_method === "bank_transfer" &&
       (order.payment_status === "pending" || partialRefund)) ||
-    (cardRefund && partialRefund) ||
+    pointRefund ||
+    (cardPaymentMethod && partialRefund) ||
     (order && canReflectSajuChatFullRefund(order)) ||
-    (cardRefund && order?.payment_status === "refunded"),
+    (cardPaymentMethod && order?.payment_status === "refunded"),
   );
   return (
     <section className="min-w-0 space-y-3">
@@ -301,24 +305,32 @@ function OrderLookup({
                   details={partialRefund}
                 />
               )}
-              {cardRefund && partialRefund && (
+              {pointRefund && (
+                <PointRefundForm
+                  key={pointRefund.refund?.id ?? order.id}
+                  orderId={order.id}
+                  paidAmount={order.amount}
+                  details={pointRefund}
+                />
+              )}
+              {cardPaymentMethod && partialRefund && (
                 <SajuChatPartialRefundForm
                   key={`partial-${order.id}`}
                   orderId={order.id}
                   details={partialRefund}
                   facts={cardFacts}
-                  paymentMethod={order.payment_method}
+                  paymentMethod={cardPaymentMethod}
                 />
               )}
-              {order && canReflectSajuChatFullRefund(order) && (
+              {cardPaymentMethod && canReflectSajuChatFullRefund(order) && (
                 <SajuChatRefundForm
                   key={order.id}
                   orderId={order.id}
                   facts={cardFacts}
-                  paymentMethod={order.payment_method}
+                  paymentMethod={cardPaymentMethod}
                 />
               )}
-              {cardRefund && order.payment_status === "refunded" && (
+              {cardPaymentMethod && order.payment_status === "refunded" && (
                 <p role="status" className="text-sm text-brand">
                   전액 환불을 반영했습니다.
                 </p>
@@ -335,13 +347,22 @@ type ChatOrder = Extract<SajuChatOrderLookup, { status: "found" }>["order"];
 
 function paymentMethodLabel(method: ChatOrder["payment_method"]) {
   if (method === "bank_transfer") return "무통장입금";
+  if (method === "points") return "포인트";
   return sajuPaymentMethodLabels[method];
 }
 
 function orderAmount(order: ChatOrder) {
+  if (order.payment_method === "points")
+    return `${order.amount.toLocaleString("ko-KR")}포인트`;
   return order.currency === "KRW"
     ? formatWon(order.amount)
     : `${order.amount.toLocaleString("ko-KR")} ${order.currency}`;
+}
+
+function passAmount(row: SajuChatPassSummary) {
+  if (row.paymentMethod === "points")
+    return `${row.amount.toLocaleString("ko-KR")}포인트`;
+  return formatWon(row.amount);
 }
 
 function OrderDetails({ order }: { order: ChatOrder }) {
@@ -362,9 +383,9 @@ function OrderDetails({ order }: { order: ChatOrder }) {
           <Fact label="상점 주문번호">{order.payment_id}</Fact>
           <Fact label="KCP 거래번호">{order.kcp_tno ?? "기록 없음"}</Fact>
         </>
-      ) : (
+      ) : order.payment_method !== "points" ? (
         <Fact label="포트원 결제 ID">{order.payment_id}</Fact>
-      )}
+      ) : null}
       <Fact label="결제 상태">
         <Badge>{sajuChatPaymentStatusLabel(order.payment_status)}</Badge>
       </Fact>
@@ -560,8 +581,8 @@ function PassCards({
               </Fact>
               <Fact label="회원">{row.memberLabel}</Fact>
               <Fact label="금액">
-                <span className="font-extrabold text-pink">
-                  {formatWon(row.amount)}
+                <span className="font-extrabold whitespace-nowrap text-pink">
+                  {passAmount(row)}
                 </span>
               </Fact>
               <div className="min-w-0">
@@ -632,7 +653,7 @@ function PassCards({
                   {row.memberLabel}
                 </td>
                 <td className="border-t border-border px-4 py-3.5 align-middle font-extrabold whitespace-nowrap text-pink">
-                  {formatWon(row.amount)}
+                  {passAmount(row)}
                 </td>
                 <td className="border-t border-border px-4 py-3.5 align-middle">
                   <Badge>{sajuChatPaymentStatusLabel(row.paymentStatus)}</Badge>

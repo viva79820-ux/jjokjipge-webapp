@@ -76,6 +76,15 @@ test("표 열은 지금 카드 정보이고 입금 확인 셋은 주문 상세�
     "금액",
   ])
     assert.ok(reservationCards.includes(`"${label}"`), label);
+  assert.match(
+    reservationCards,
+    /row\.payment_method === "points" \? `\$\{amount\}포인트` : `\$\{amount\}원`/,
+  );
+  assert.equal(reservationCards.includes("reservationAmount(row)"), true);
+  assert.match(
+    read("lib/admin/reservations.ts"),
+    /price,payment_method,cancel_reason/,
+  );
   for (const label of [
     "주문번호",
     "상태",
@@ -291,6 +300,19 @@ test("desk 목록 제목과 상태 배지는 시안 값만 더한다", () => {
   assert.match(rules, /export function sajuStatusBadgeTone/);
   assert.match(reservationCards, /reservationStatusTone/);
   assert.match(reservationCards, /<Badge>\{statusText\(row\)\}<\/Badge>/);
+  assert.match(reservationCards, /카드 결제 대기/);
+  assert.match(
+    reservationCards,
+    /label === "입금 대기" \|\| label === "카드 결제 대기"/,
+  );
+  assert.match(
+    read("components/admin/dashboard-desk.tsx"),
+    /statusText\(row\)/,
+  );
+  assert.equal(
+    read("components/admin/dashboard-desk.tsx").includes("카드 결제 대기"),
+    false,
+  );
   assert.match(sajuCards, /text-fine font-bold text-muted/);
   assert.match(sajuCards, /sajuStatusBadgeTone/);
   assert.match(orderCards, /tone="quiet"/);

@@ -85,7 +85,9 @@ async function Detail({ params, searchParams }: Props) {
                 ["KCP 거래번호", row.kcp_tno ?? "없음"],
                 ["상점 주문번호", row.payment_id ?? "없음"],
               ]
-            : [["결제 번호", row.payment_id ?? "없음"]]),
+            : row.payment_method === "points"
+              ? []
+              : [["결제 번호", row.payment_id ?? "없음"]]),
           ["결제 시각", formatTime(row.paid_at)],
         ];
   const groups = [
@@ -102,7 +104,12 @@ async function Detail({ params, searchParams }: Props) {
           "대상 연도",
           row.target_year === null ? "없음" : String(row.target_year),
         ],
-        ["금액", formatWon(row.amount)],
+        [
+          "금액",
+          row.payment_method === "points"
+            ? `${row.amount.toLocaleString("ko-KR")}포인트`
+            : formatWon(row.amount),
+        ],
       ],
     },
     {

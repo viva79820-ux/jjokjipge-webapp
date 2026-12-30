@@ -13,6 +13,7 @@ type AdminNotice =
       number: string;
       counselorName: string;
       startsAt: string;
+      paymentMethod?: "points";
     })
   | {
       kind: "shop";
@@ -22,6 +23,7 @@ type AdminNotice =
     }
   | (PaidDetails & { kind: "saju-report"; number: string })
   | (PaidDetails & { kind: "saju-chat" })
+  | { kind: "point-charge"; number: string; amount: number; receivedAt: string }
   | { kind: "inquiry"; number: string; receivedAt: string };
 
 function recipients(value = "") {

@@ -14,7 +14,7 @@ function tabLabels(source) {
   ].map((match) => match[1]);
 }
 
-test("desk 왼쪽 메뉴 항목은 상단 메뉴와 같고 상단 메뉴는 desk에서 숨는다", () => {
+test("desk 왼쪽 메뉴 항목과 상단 메뉴의 순서를 확인한다", () => {
   const tabs = read("components/admin/menu-tabs.tsx");
   const nav = read("components/admin/admin-nav.tsx");
   const labels = [...nav.matchAll(/labels: \[([\s\S]*?)\]/g)].flatMap((match) =>
@@ -23,8 +23,18 @@ test("desk 왼쪽 메뉴 항목은 상단 메뉴와 같고 상단 메뉴는 desk
   const titles = [...nav.matchAll(/title: "([^"]+)"/g)].map(
     (match) => match[1],
   );
-  assert.deepEqual(titles, ["운영", "클래스·콘텐츠", "상품·매장", "AI 사주"]);
-  assert.deepEqual(labels, tabLabels(tabs));
+  assert.deepEqual(titles, [
+    "운영",
+    "클래스·콘텐츠",
+    "상품·매장",
+    "AI 사주",
+    "포인트",
+  ]);
+  assert.deepEqual(tabLabels(tabs), labels);
+  assert.match(
+    tabs,
+    /\["포인트", "\/admin\/points", false\],\n +\["포인트 설정", "\/admin\/point-settings", false\]/,
+  );
   assert.match(nav, /visibleMenus/);
   assert.match(nav, /selectedMenuIndex/);
   assert.equal(nav.includes('"/admin'), false);

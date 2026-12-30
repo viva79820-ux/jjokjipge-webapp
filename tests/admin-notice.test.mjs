@@ -74,10 +74,14 @@ function harness({
   const logs = [];
   const writes = [];
   const rpcNames = [];
+  const generatedReports = [];
+  const reportCallbacks = [];
   let detailReads = 0;
   let reportRow = null;
   let chatRow = null;
   let reservationSaved = false;
+  let pointReservationRow = null;
+  let chargeSaved = false;
   const logger = { error: (...args) => logs.push(args) };
   const { sendResendMail } = load("lib/email/send-resend", {
     "server-only": {},
@@ -120,10 +124,53 @@ function harness({
     error: { code, message: personal.content },
   });
   const db = {
-    async rpc(name, payload) {
+    rpc(name, payload) {
       rpcNames.push(name);
       writes.push(payload);
+      if (
+        name === "create_point_reservation" ||
+        name === "create_point_charge_order"
+      ) {
+        return {
+          async single() {
+            if (failSave) return error();
+            if (name === "create_point_reservation") {
+              const replayed = pointReservationRow !== null;
+              pointReservationRow ??= {
+                counselor_id: userId,
+                counselors: { name: "가상 상담사", slug: "sample" },
+                product_name: "전화 사주 30분",
+                starts_at: startsAt,
+                ends_at: "2026-12-31T06:30:00.000Z",
+                price: 8000,
+                status: "confirmed",
+              };
+              return ok({
+                reservation_id: orderId,
+                reservation_no: "R-20261231-0002",
+                confirmed_at: receivedAt,
+                replayed,
+              });
+            }
+            const replayed = chargeSaved;
+            chargeSaved = true;
+            return ok({
+              order_no: "P-20261231-0001",
+              amount: 30000,
+              bonus_points: 900,
+              deposit_due_at: "2026-12-31T15:05:00.000Z",
+              replayed,
+            });
+          },
+        };
+      }
       if (failSave) return error();
+      if (name === "create_point_saju_order") {
+        return ok([{ order_id: orderId, replayed: false }]);
+      }
+      if (name === "create_point_saju_chat_pass") {
+        return ok([{ expires_at: "2027-01-30T15:05:00.000Z" }]);
+      }
       return ok([
         {
           order_id: orderId,
@@ -143,6 +190,8 @@ function harness({
       const filters = {};
       function result() {
         if (!payload) {
+          if (table === "reservations" && filters.payment_method === "points")
+            return ok(pointReservationRow);
           if (table === "reservations") return ok([]);
           if (table === "saju_products") {
             return ok({
@@ -275,6 +324,14 @@ function harness({
       }),
     },
   };
+  const pointAdapters = {
+    ...common,
+    "@/lib/points/feature": { isPointsEnabled: () => true },
+    "@/lib/points/member": {},
+    "@/lib/member-auth/session": {
+      getConfirmedUser: async () => ({ status: "ok", id: userId }),
+    },
+  };
   const bookingAdapters = {
     ...common,
     "@/lib/booking-config": { bookingConfig: { maxPendingPerContact: 3 } },
@@ -322,6 +379,33 @@ function harness({
     env,
     logger,
   );
+  const pointBooking = load("lib/reservations/point-reservation", {
+    ...bookingAdapters,
+    ...pointAdapters,
+    "./availability": {
+      ...bookingAdapters["./availability"],
+      uuidPattern: /^[0-9a-f-]{36}$/,
+      async getBookingProduct() {
+        const context =
+          await bookingAdapters["./availability"].getBookingProduct();
+        return { ...context, product: { ...context.product, price: 8000 } };
+      },
+    },
+    "@/lib/email/notify-reservation": {
+      async notifyReservationConfirmed() {
+        return "sent";
+      },
+    },
+  });
+  const charge = load("lib/points/charge-actions", {
+    ...pointAdapters,
+    "@/lib/points/charge": load("lib/points/charge", pointAdapters, {
+      POINT_CHARGE_ENABLED: "1",
+    }),
+    "@/lib/ai-saju/order-rules": {
+      parseSajuDepositorName: () => ({ ok: true, value: personal.depositor }),
+    },
+  });
   const shopAdapters = {
     ...common,
     "@/lib/order-config": { orderConfig: { shippingFee: 0 } },
@@ -366,37 +450,41 @@ function harness({
   };
   const shop = load("lib/orders/actions", shopAdapters, env, logger);
   const cardShop = load("lib/orders/kcp-order", shopAdapters, env, logger);
-  const report = load(
-    "lib/ai-saju/order-actions",
-    {
-      ...common,
-      "next/dist/server/app-render/action-async-storage.external": {},
-      "./order-data": {
-        PAYMENT_METHOD_DEFAULT: "bank_transfer",
-        targetYearFor: () => null,
-        depositDueAtFrom: () => receivedAt,
-      },
-      "./order-rules": {
-        parseSajuDepositorName: () => ({ ok: true, value: personal.depositor }),
-        parseSajuOrderForm: () => ({
-          ok: true,
-          value: {
-            productSlug: "love-marriage",
-            customerName: personal.name,
-            customerPhone: personal.phone,
-            birthInput: { date: personal.birthDate },
-            chart: { version: "fixture" },
-          },
-        }),
-      },
-      "./start-products": {
-        isSajuStartProductSlug: () => true,
-        SAJU_START_CHARACTERS: { "love-marriage": "test" },
-      },
+  const reportAdapters = {
+    ...common,
+    "next/dist/server/app-render/action-async-storage.external": {},
+    "./order-data": {
+      PAYMENT_METHOD_DEFAULT: "bank_transfer",
+      targetYearFor: () => null,
+      depositDueAtFrom: () => receivedAt,
     },
-    env,
-    logger,
-  );
+    "./order-rules": {
+      parseSajuDepositorName: () => ({ ok: true, value: personal.depositor }),
+      parseSajuOrderForm: () => ({
+        ok: true,
+        value: {
+          productSlug: "love-marriage",
+          customerName: personal.name,
+          customerPhone: personal.phone,
+          birthInput: { date: personal.birthDate },
+          chart: { version: "fixture" },
+        },
+      }),
+    },
+    "./start-products": {
+      isSajuStartProductSlug: () => true,
+      SAJU_START_CHARACTERS: { "love-marriage": "test" },
+    },
+  };
+  const report = load("lib/ai-saju/order-actions", reportAdapters, env, logger);
+  const pointReport = load("lib/ai-saju/point-order-actions", {
+    ...reportAdapters,
+    ...pointAdapters,
+    "next/server": { after: (callback) => reportCallbacks.push(callback) },
+    "./feature": { isAiSajuEnabled: () => true },
+    "./report": { generateSajuReport: async (id) => generatedReports.push(id) },
+    "./report-view": { getSajuSessionUserId: async () => userId },
+  });
   const chat = load(
     "lib/ai-saju/chat/pass-order-actions",
     {
@@ -407,6 +495,12 @@ function harness({
     env,
     logger,
   );
+  const pointChat = load("lib/ai-saju/chat/point-pass-actions", {
+    ...pointAdapters,
+    "next/cache": { revalidatePath() {} },
+    "@/lib/ai-saju/feature": { isAiSajuChatEnabled: () => true },
+    "./pass-history": {},
+  });
   const inquiry = load("lib/inquiries/actions", {
     ...common,
     "@/lib/lookup-limit": {},
@@ -427,6 +521,9 @@ function harness({
     shippingMode: consult ? "no-shipping" : "shipping",
   }))
     form.set(key, value);
+  const pointForm = new FormData();
+  pointForm.set("reservationId", orderId);
+  pointForm.set("displayedPrice", "8000");
 
   return {
     callbacks,
@@ -434,26 +531,39 @@ function harness({
     logs,
     writes,
     rpcNames,
+    generatedReports,
     get detailReads() {
       return detailReads;
     },
     reserve: () => booking.createReservation({}, form),
+    pointReserve: () => pointBooking.createPointReservation(pointForm),
+    charge: () =>
+      charge.createPointChargeOrder({
+        requestKey,
+        amount: 30000,
+        expectedBonusPoints: 900,
+        depositorName: personal.depositor,
+      }),
     order: () => shop.createOrder({}, form),
     cardReserve: () => cardBooking.createKcpReservation(form),
     cardOrder: () => cardShop.createShopKcpOrder(form),
     report: (method) => report.createSajuOrder(null, form, method),
+    pointReport: () => pointReport.createSajuPointOrder(form),
     chat: () =>
       chat.createSajuChatBankPassOrder(requestKey, personal.depositor, "test"),
     cardChat: () => chat.createSajuChatKcpPassOrder(requestKey),
+    pointChat: () => pointChat.createSajuChatPointPass(requestKey),
     inquiry: () => inquiry.createInquiry(form),
     drain: () => Promise.all(callbacks.splice(0).map((callback) => callback())),
+    drainReports: () =>
+      Promise.all(reportCallbacks.splice(0).map((callback) => callback())),
   };
 }
 
 const cases = [
   [
     "reserve",
-    "새 예약 · 12월 31일 15:00",
+    "새 예약 · 12월 31일 15:00 · R-20261231-0001",
     "/admin/reservations",
     "예약번호: R-20261231-0001",
     "전화 사주 30분",
@@ -464,8 +574,32 @@ const cases = [
     "12월 31일 (목) 15:00 · 30,000원 입금 확인이 필요해요",
   ],
   [
+    "pointReserve",
+    "새 예약 · 12월 31일 15:00 · R-20261231-0002",
+    "/admin/reservations",
+    "예약번호: R-20261231-0002",
+    "전화 사주 30분",
+    "8,000포인트",
+    "12월 31일 (목) 15:00",
+    "포인트로 결제해 입금 확인이 필요 없어요. 상담 시간에 손님께 전화해 주세요.",
+    "예약 확인하기",
+    "12월 31일 (목) 15:00 · 8,000포인트 예약이 확정됐어요",
+  ],
+  [
+    "charge",
+    "새 포인트 충전 · 30,000원 · P-20261231-0001",
+    "/admin/point-charges",
+    "주문번호: P-20261231-0001",
+    null,
+    "30,000원",
+    "입금 확인할 금액",
+    "통장에서 30,000원 입금을 확인한 뒤 ‘입금 확인’을 눌러 주세요. 포인트가 지급돼요.",
+    "충전 확인하기",
+    "30,000원 입금 확인이 필요해요",
+  ],
+  [
     "order",
-    "새 천사샵 주문 · 61,000원",
+    "새 천사샵 주문 · 61,000원 · O-20261231-0001",
     "/admin/orders",
     "주문번호: O-20261231-0001",
     "가상 부적 <세트> × 2",
@@ -477,7 +611,7 @@ const cases = [
   ],
   [
     "report",
-    "새 AI 사주 결과지 주문 · 39,800원",
+    "새 AI 사주 결과지 주문 · 39,800원 · A-20261231-0001",
     "/admin/saju-orders",
     "주문번호: A-20261231-0001",
     "연애·결혼 사주",
@@ -501,7 +635,7 @@ const cases = [
   ],
   [
     "inquiry",
-    "새 문의",
+    "새 문의 · I-20261231-0001",
     "/admin/support/inquiries",
     "문의번호: I-20261231-0001",
     null,
@@ -514,7 +648,7 @@ const cases = [
 ];
 
 function accepted(result) {
-  return Boolean(result.ok ?? result.success);
+  return Boolean(result.ok ?? result.success ?? result.status === "created");
 }
 
 function assertNoPersonalData(mail, logs) {
@@ -574,19 +708,31 @@ for (const [
     else assert.doesNotMatch(sent.text, /상품: /);
     if (amount) {
       assert.ok(sent.text.includes(`금액: ${amount}`));
-      assert.ok(sent.text.includes("입금 확인이 필요해요"));
       assert.ok(sent.html.includes(amount));
+      if (action === "pointReserve") {
+        assert.match(sent.text, /예약이 확정됐어요/);
+        assert.match(
+          sent.html,
+          /bgcolor="#FFF6CF"[\s\S]*>예약이 확정됐어요<\/p>/,
+        );
+        assert.doesNotMatch(sent.text, /입금 확인이 필요해요/);
+      } else {
+        assert.ok(sent.text.includes("입금 확인이 필요해요"));
+      }
     } else assert.doesNotMatch(sent.text, /금액:|입금 확인이 필요해요/);
-    if (action === "reserve") {
+    if (action === "reserve" || action === "pointReserve") {
       assert.ok(sent.text.startsWith("상담 일시: 2026년 12월 31일 15:00"));
       assert.ok(sent.text.includes("상담사: 가상 상담사"));
       assert.ok(sent.html.includes("가상 상담사 · 전화 사주 30분"));
     }
+    if (action === "charge") assert.match(sent.text, /종류: 포인트 충전/);
     if (action === "order") {
       assert.equal(sent.key, "admin-notice/shop/O-20261231-0001/1");
       assert.ok(sent.html.includes("가상 부적 &lt;세트&gt;"));
     } else assert.equal(sent.key, null);
-    if (["reserve", "order", "inquiry"].includes(action)) {
+    if (
+      ["reserve", "pointReserve", "charge", "order", "inquiry"].includes(action)
+    ) {
       assert.ok(sent.text.includes("접수 시각: 2026년 12월 31일 00:05"));
     }
     assert.equal(sent.html.includes("<style"), false);
@@ -604,8 +750,15 @@ for (const [
   });
 }
 
-test("기존 쇼핑·결과지·상담권 재조회와 예약 충돌은 발송을 추가하지 않는다", async () => {
-  for (const action of ["order", "report", "chat", "reserve"]) {
+test("재요청과 예약 충돌은 관리자 알림을 추가하지 않는다", async () => {
+  for (const action of [
+    "order",
+    "report",
+    "chat",
+    "reserve",
+    "pointReserve",
+    "charge",
+  ]) {
     const fixture = harness();
     assert.ok(accepted(await fixture[action]()));
     assert.equal(
@@ -620,6 +773,35 @@ test("기존 쇼핑·결과지·상담권 재조회와 예약 충돌은 발송�
   const race = harness({ reportRace: true });
   assert.ok(accepted(await race.report()));
   assert.equal(race.callbacks.length, 0);
+});
+
+test("포인트 결과지와 상담권은 결제가 성공해도 관리자 알림을 보내지 않는다", async () => {
+  const fixture = harness();
+  assert.ok(accepted(await fixture.pointReport()));
+  assert.ok(accepted(await fixture.pointChat()));
+  await fixture.drainReports();
+  assert.deepEqual(fixture.generatedReports, [orderId]);
+  assert.equal(fixture.callbacks.length, 0);
+  assert.equal(fixture.mail.length, 0);
+});
+
+test("포인트 예약과 충전은 응답 뒤 메일 실패에도 저장 결과를 유지한다", async () => {
+  for (const [action, kind] of [
+    ["pointReserve", "reservation"],
+    ["charge", "point-charge"],
+  ]) {
+    const fixture = harness({ sendStatus: () => 500 });
+    const created = await fixture[action]();
+    assert.ok(accepted(created));
+    assert.equal(fixture.mail.length, 0);
+    await fixture.drain();
+    assert.deepEqual(fixture.logs, [
+      [`admin-notice:${kind}`, "request_failed"],
+    ]);
+    assert.deepEqual(await fixture[action](), created);
+    assert.equal(fixture.callbacks.length, 0);
+    assertNoPersonalData(fixture.mail, fixture.logs);
+  }
 });
 
 test("배송 없는 타로 상담 상품도 저장된 상품명만 보내고 질문과 생년월일은 제외한다", async () => {

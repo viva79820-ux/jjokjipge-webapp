@@ -10,6 +10,9 @@ export const statusLabels = {
 export const paymentLabels = {
   bank_transfer: "무통장입금",
   card: "카드결제",
+  kcp_test: "카드",
+  kcp_live: "카드",
+  points: "포인트",
 } satisfies Record<PaymentMethod, string>;
 const seoulDate = new Intl.DateTimeFormat("ko-KR", {
   timeZone: "Asia/Seoul",

@@ -45,6 +45,7 @@ export function ReservationHistory({
                       <StatusBadge
                         status={reservation.status}
                         cancelReason={reservation.cancel_reason}
+                        paymentMethod={reservation.payment_method}
                       />
                       {reviewsReady &&
                       canWriteReview(reservation, reviewedReservationIds) ? (
@@ -128,6 +129,7 @@ export function ReservationHistory({
                         <StatusBadge
                           status={reservation.status}
                           cancelReason={reservation.cancel_reason}
+                          paymentMethod={reservation.payment_method}
                         />
                       </td>
                       <td className="py-3 pr-3 break-keep">

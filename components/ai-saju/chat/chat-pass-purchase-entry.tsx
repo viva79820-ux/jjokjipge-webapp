@@ -15,6 +15,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import type { SajuChatCharacterKey } from "@/lib/ai-saju/chat/character-key";
+import {
+  getChatPassPointOption,
+  type ChatPassPointOption,
+} from "@/lib/ai-saju/chat/point-pass-actions";
 
 const loginHref = "/login?next=/ai-saju/chat";
 const guestCopy = "로그인하면 상담권으로 이어서 물어볼 수 있어요";
@@ -36,7 +40,13 @@ export function ChatPassPurchaseEntry({
   characterKey: SajuChatCharacterKey;
   characterOptions: { key: SajuChatCharacterKey; name: string }[];
 }) {
-  const [open, setOpen] = useState(false);
+  const [directOrder, setDirectOrder] = useState<"bank" | "points" | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(false);
+  const [pointOption, setPointOption] = useState<ChatPassPointOption | null>(
+    null,
+  );
   const [choiceOpen, setChoiceOpen] = useState(false);
   const [kcpMethod, setKcpMethod] = useState<ChatPassKcpMethod | null>(null);
   const [checkoutPending, setCheckoutPending] = useState(false);
@@ -56,32 +66,37 @@ export function ChatPassPurchaseEntry({
   async function openPurchase() {
     if (openFlight.current || checkoutInFlight.current) return;
     openFlight.current = true;
+    setLoading(true);
     setCheckoutMessage(null);
     try {
-      const method = await readChatPassKcpMethod();
-      if (method) {
-        setKcpMethod(method);
-        setOpen(false);
+      const [card, points] = await Promise.all([
+        readChatPassKcpMethod(),
+        getChatPassPointOption().catch(() => null),
+      ]);
+      setKcpMethod(card);
+      setPointOption(points);
+      if (card) {
+        setDirectOrder(null);
         setChoiceOpen(true);
         return;
       }
-      setChoiceOpen(false);
-      setOpen(true);
+      openDirectPurchase("bank");
     } finally {
       openFlight.current = false;
+      setLoading(false);
     }
   }
 
-  function openBankPurchase() {
+  function openDirectPurchase(method: "bank" | "points") {
     setChoiceOpen(false);
-    setOpen(true);
+    setDirectOrder(method);
   }
 
   async function purchaseWithKcp() {
     if (checkoutInFlight.current) return;
     checkoutInFlight.current = true;
     setChoiceOpen(false);
-    setOpen(false);
+    setDirectOrder(null);
     setCheckoutPending(true);
     setCheckoutMessage(null);
     try {
@@ -99,8 +114,10 @@ export function ChatPassPurchaseEntry({
       <BankPassOrderForm
         characterKey={characterKey}
         characterOptions={characterOptions}
-        open={open}
-        onClose={() => setOpen(false)}
+        pointOption={pointOption}
+        initialMethod={directOrder ?? "bank"}
+        open={directOrder !== null}
+        onClose={() => setDirectOrder(null)}
       />
       {choiceOpen ? (
         <Modal
@@ -112,10 +129,19 @@ export function ChatPassPurchaseEntry({
               <Button
                 type="button"
                 variant="secondary"
-                onClick={openBankPurchase}
+                onClick={() => openDirectPurchase("bank")}
               >
                 무통장입금
               </Button>
+              {pointOption ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => openDirectPurchase("points")}
+                >
+                  포인트
+                </Button>
+              ) : null}
               <Button type="button" onClick={() => void purchaseWithKcp()}>
                 카드 결제
               </Button>
@@ -139,7 +165,7 @@ export function ChatPassPurchaseEntry({
     <Button
       type="button"
       className="self-start"
-      disabled={checkoutPending}
+      disabled={loading || checkoutPending}
       onClick={() => void openPurchase()}
     >
       상담권 구매

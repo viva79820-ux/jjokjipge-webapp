@@ -28,7 +28,11 @@ export function BookingComplete({
   }
   return (
     <section className="space-y-7 @3xl/app:space-y-9" aria-label="예약 완료">
-      <h2 className="text-xl font-bold">예약이 접수되었어요</h2>
+      <h2 className="text-xl font-bold">
+        {reservation.paymentMethod === "points"
+          ? "예약이 확정되었어요"
+          : "예약이 접수되었어요"}
+      </h2>
       <div className="rounded-card border border-border bg-surface p-3 @3xl/app:p-4">
         <p className="text-caption text-muted">예약번호</p>
         <p className="mt-1 break-all text-2xl font-bold text-brand">
@@ -63,22 +67,31 @@ export function BookingComplete({
             </dd>
           </div>
           <div>
-            <dt className="text-caption text-muted">금액 · 무통장입금</dt>
-            <dd>{reservation.price.toLocaleString("ko-KR")}원</dd>
+            <dt className="text-caption text-muted">
+              {reservation.paymentMethod === "points"
+                ? "포인트 결제"
+                : "금액 · 무통장입금"}
+            </dt>
+            <dd>
+              {reservation.price.toLocaleString("ko-KR")}
+              {reservation.paymentMethod === "points" ? "포인트" : "원"}
+            </dd>
           </div>
         </dl>
       </div>
-      <div className="rounded-card bg-brand-soft p-3 @3xl/app:p-4">
-        <h3 className="font-bold">입금 안내</h3>
-        <BankTransferAccount account={reservation.bank} />
-        <p className="mt-2 font-bold">
-          {reservation.price.toLocaleString("ko-KR")}원
-        </p>
-        <p className="mt-2">
-          예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금이
-          확인되면 예약이 확정돼요.
-        </p>
-      </div>
+      {reservation.paymentMethod === "bank_transfer" ? (
+        <div className="rounded-card bg-brand-soft p-3 @3xl/app:p-4">
+          <h3 className="font-bold">입금 안내</h3>
+          <BankTransferAccount account={reservation.bank} />
+          <p className="mt-2 font-bold">
+            {reservation.price.toLocaleString("ko-KR")}원
+          </p>
+          <p className="mt-2">
+            예약 후 {bookingConfig.depositHours}시간 안에 입금해 주세요. 입금이
+            확인되면 예약이 확정돼요.
+          </p>
+        </div>
+      ) : null}
       <Link
         href="/booking/lookup"
         className="flex min-h-11 items-center text-brand underline"

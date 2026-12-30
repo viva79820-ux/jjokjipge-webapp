@@ -1,10 +1,12 @@
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { reservationStatusTone } from "@/components/admin/reservation-cards";
-import { formatTime, statusLabels } from "@/lib/admin/reservation-rules";
+import {
+  reservationStatusTone,
+  statusText,
+} from "@/components/admin/reservation-cards";
+import { formatTime } from "@/lib/admin/reservation-rules";
 import type { ReservationSummary } from "@/lib/admin/reservations";
-import { cancellationStatusLabel } from "@/lib/reservations/deposit-expiry";
 
 const statActionClass =
   "mt-auto h-9! min-h-9! w-fit max-w-full border-border! px-3.5! text-center text-caption! font-semibold! whitespace-normal text-foreground!";
@@ -32,7 +34,7 @@ export function DashboardDesk({ data }: { data: DashboardDeskData }) {
           <h2 className="shrink-0 text-[16px] leading-6 font-bold">
             입금·상담권 관리
           </h2>
-          <div className="grid min-w-0 flex-1 grid-cols-3 gap-3">
+          <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 min-[1280px]:grid-cols-4">
             <Button
               variant="secondary"
               href="/admin/orders?status=pending_payment"
@@ -53,6 +55,13 @@ export function DashboardDesk({ data }: { data: DashboardDeskData }) {
               className="h-auto min-h-11 w-full whitespace-normal px-3 text-center"
             >
               AI 사주 상담권 관리
+            </Button>
+            <Button
+              variant="secondary"
+              href="/admin/point-charges"
+              className="h-auto min-h-11 w-full whitespace-normal px-3 text-center"
+            >
+              포인트 충전 입금 대기
             </Button>
           </div>
         </div>
@@ -144,11 +153,7 @@ function ReservationTable({
           </thead>
           <tbody>
             {rows.map((row) => {
-              const status = cancellationStatusLabel(
-                row.status,
-                row.cancel_reason,
-                statusLabels[row.status],
-              );
+              const status = statusText(row);
               return (
                 <tr key={row.id} className="border-b border-background">
                   <td className="py-2 pr-2 align-middle break-all">

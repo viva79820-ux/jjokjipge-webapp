@@ -54,6 +54,7 @@ export const reportStatusPaymentNote = "테스트 결제 · 실제 청구 없음
 
 export function reportPaymentNote(paymentMethod: SajuPaymentMethod) {
   if (paymentMethod === "bank_transfer") return "입금 확인 완료";
+  if (paymentMethod === "points") return "포인트 결제 완료";
   if (paymentMethod === "kcp_test") return reportStatusPaymentNote;
   return "결제 완료";
 }

@@ -147,6 +147,10 @@ const { ChatRoomClient } = load(
   "../components/ai-saju/chat/chat-room-client.tsx",
   {
     "@/lib/ai-saju/chat/actions": actions,
+    "@/lib/ai-saju/chat/point-pass-actions": {
+      getChatPassPointOption: async () => null,
+      getChatPassRemainingBeforeFreeQuestion: async () => null,
+    },
     "next/navigation": { useRouter: () => ({ push() {} }) },
     "@/lib/ai-saju/chat/pass-order-actions": {
       async createSajuChatPassOrder(key) {

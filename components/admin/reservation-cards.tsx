@@ -30,16 +30,23 @@ function reservationHref(id: string, returnTo?: string) {
   return `/admin/reservations/${id}${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`;
 }
 
-function statusText(row: ReservationSummary) {
-  return cancellationStatusLabel(
-    row.status,
-    row.cancel_reason,
-    statusLabels[row.status],
-  );
+export function statusText(row: ReservationSummary) {
+  const pendingLabel =
+    row.status === "pending_payment" &&
+    (row.payment_method === "kcp_test" || row.payment_method === "kcp_live")
+      ? "카드 결제 대기"
+      : statusLabels[row.status];
+  return cancellationStatusLabel(row.status, row.cancel_reason, pendingLabel);
+}
+
+function reservationAmount(row: ReservationSummary) {
+  const amount = row.price.toLocaleString("ko-KR");
+  return row.payment_method === "points" ? `${amount}포인트` : `${amount}원`;
 }
 
 export function reservationStatusTone(label: string) {
-  if (label === "입금 대기") return "wait" as const;
+  if (label === "입금 대기" || label === "카드 결제 대기")
+    return "wait" as const;
   if (label === "확정") return "confirmed" as const;
   if (label === "완료") return "done" as const;
   if (label === "취소" || label === depositExpiredStatusLabel)
@@ -84,7 +91,7 @@ export function ReservationCards({
             </p>
             {!compact && (
               <p className="mt-1 break-words text-sm text-muted">
-                {row.product_name} · {row.price.toLocaleString("ko-KR")}원
+                {row.product_name} · {reservationAmount(row)}
               </p>
             )}
             <Button
@@ -117,11 +124,11 @@ function ReservationDeskTable({
         <caption className="sr-only">예약 목록</caption>
         <colgroup>
           <col className="w-[16.5%]" />
-          <col className="w-[10.1%]" />
+          <col className="w-[12.5%]" />
           <col className="w-[15.2%]" />
           <col className="w-[8.9%]" />
           <col className="w-[10.1%]" />
-          <col className="w-[19%]" />
+          <col className="w-[16.6%]" />
           <col className="w-[10.1%]" />
           <col className="w-[10.1%]" />
         </colgroup>
@@ -141,7 +148,10 @@ function ReservationDeskTable({
                 {row.reservation_no}
               </td>
               <td className="border-t border-border px-5 py-3.5 align-middle">
-                <Badge tone={reservationStatusTone(statusText(row))}>
+                <Badge
+                  tone={reservationStatusTone(statusText(row))}
+                  className="whitespace-nowrap"
+                >
                   {statusText(row)}
                 </Badge>
               </td>
@@ -158,7 +168,7 @@ function ReservationDeskTable({
                 {row.product_name}
               </td>
               <td className="border-t border-border px-5 py-3.5 align-middle font-bold whitespace-nowrap">
-                {row.price.toLocaleString("ko-KR")}원
+                {reservationAmount(row)}
               </td>
               <td className="border-t border-border px-5 py-3.5 align-middle">
                 <Link

@@ -11,6 +11,7 @@ export const sajuPaymentMethodLabels = {
   portone_test: "포트원 테스트",
   portone_live: "포트원 실결제",
   bank_transfer: "무통장",
+  points: "포인트",
 } as const;
 
 export const sajuReportStatusLabels = {
@@ -42,6 +43,10 @@ export const sajuOrderConflictMessage =
   "다른 작업으로 주문이 변경됐습니다. 새로고침 후 다시 확인해 주세요.";
 export const sajuKcpApprovalStartedMessage =
   "결제 승인 처리 중이거나 확인이 필요한 주문입니다. 카드 결제 확인 메뉴에서 확인해 주세요.";
+export const sajuPointRefundReplayedMessage =
+  "이미 환불하고 포인트를 돌려준 주문입니다.";
+export const sajuPointRefundRetryMessage =
+  "포인트 환불 결과를 확인하지 못했습니다. 같은 버튼을 다시 눌러 확인해 주세요.";
 
 const SAJU_ORDER_NO =
   /^A-[0-9]{8}-([0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3,9})$/;
@@ -349,7 +354,7 @@ export function sajuReportButton(
 ) {
   if (paymentStatus !== "paid") return null;
   if (
-    paymentMethod === "bank_transfer" &&
+    (paymentMethod === "bank_transfer" || paymentMethod === "points") &&
     (reportStatus === "none" || reportStatus === "generating")
   )
     return { label: "결과지 다시 만들기", again: true };

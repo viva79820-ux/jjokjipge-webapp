@@ -28,6 +28,10 @@ import {
   type SajuOrderState,
 } from "@/lib/ai-saju/order-actions";
 import type { SajuOrderErrors } from "@/lib/ai-saju/order-rules";
+import {
+  createSajuPointOrder,
+  getSajuPointBalance,
+} from "@/lib/ai-saju/point-order-actions";
 import type { SajuPreview } from "@/lib/ai-saju/preview-actions";
 import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { finalizeSajuPayment } from "@/lib/ai-saju/report-actions";
@@ -46,6 +50,19 @@ const focus =
 
 const phoneLengthMessage = "휴대폰 번호 11자리를 입력해 주세요.";
 const unexpectedMessage = "잠시 후 다시 시도해 주세요.";
+const pointCheckMessage =
+  "결제 결과를 받지 못했어요. 결제 확인하기를 눌러 주세요.";
+
+const paymentChoices = {
+  bank: "무통장입금",
+  card: "카드 결제",
+  points: "포인트",
+} as const;
+type PaymentChoice = keyof typeof paymentChoices;
+
+function pointLabel(amount: number) {
+  return `${amount.toLocaleString("ko-KR")}포인트`;
+}
 
 type SavedOrder = Extract<SajuOrderState, { ok: true }>;
 type BankOrder = Extract<SavedOrder, { paymentMethod: "bank_transfer" }>;
@@ -261,9 +278,13 @@ export function PayStep({
   const router = useRouter();
   const [requestKey] = useState(() => crypto.randomUUID());
   const [cardRequestKey] = useState(() => crypto.randomUUID());
+  const [pointRequestKey] = useState(() => crypto.randomUUID());
   const [kcpMethod, setKcpMethod] = useState<KcpMethod | null>(null);
-  const [cardSelected, setCardSelected] = useState(false);
+  const [paymentChoice, setPaymentChoice] = useState<PaymentChoice>("bank");
   const [amount, setAmount] = useState(product.price);
+  const [pointAmount, setPointAmount] = useState(product.price);
+  const [pointBalance, setPointBalance] = useState<number | null>(null);
+  const [pointRetry, setPointRetry] = useState<FormData | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [depositorName, setDepositorName] = useState<string | null>(null);
@@ -284,9 +305,20 @@ export function PayStep({
   const actionBarRef = useRef<HTMLDivElement>(null);
   const ready = canStartSajuPayment(withdrawalAgreed, privacyAgreed);
   const allAgreed = withdrawalAgreed && privacyAgreed;
-  const payingByCard = cardSelected && kcpMethod !== null;
+  const payingByCard = paymentChoice === "card" && kcpMethod !== null;
+  const payingByPoints = paymentChoice === "points";
+  const payingByBank = !payingByCard && !payingByPoints;
+  const pointRemainder =
+    pointBalance === null ? null : pointBalance - pointAmount;
+  const enoughPoints = pointRemainder !== null && pointRemainder >= 0;
+  const formLocked = pending || pointRetry !== null;
+  const choices: PaymentChoice[] = ["bank"];
+  if (kcpMethod) choices.push("card");
+  if (pointBalance !== null || payingByPoints) choices.push("points");
   const listPrice = listPriceLabel(product.listPrice);
-  const salePrice = salePriceLabel(amount);
+  const salePrice = payingByPoints
+    ? pointLabel(pointAmount)
+    : salePriceLabel(amount);
   const typedPhoneError =
     phone.length > 0 && !isElevenDigitPhone(phone)
       ? phoneLengthMessage
@@ -300,11 +332,39 @@ export function PayStep({
         if (active) setKcpMethod(method);
       })
       .catch(() => undefined);
+    void getSajuPointBalance()
+      .then((balance) => {
+        if (active) setPointBalance(balance);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
       mounted.current = false;
     };
   }, []);
+
+  const checkingPointPayment = payingByPoints && formLocked;
+  useEffect(() => {
+    if (!checkingPointPayment) return;
+    const navigation =
+      "navigation" in window && window.navigation instanceof EventTarget
+        ? window.navigation
+        : null;
+    function preventLeave(event: BeforeUnloadEvent) {
+      event.preventDefault();
+    }
+    function preventBack(event: Event) {
+      if ("navigationType" in event && event.navigationType === "traverse") {
+        event.preventDefault();
+      }
+    }
+    window.addEventListener("beforeunload", preventLeave);
+    navigation?.addEventListener("navigate", preventBack);
+    return () => {
+      window.removeEventListener("beforeunload", preventLeave);
+      navigation?.removeEventListener("navigate", preventBack);
+    };
+  }, [checkingPointPayment]);
 
   useLayoutEffect(() => {
     if (saved) return;
@@ -348,15 +408,41 @@ export function PayStep({
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!ready || lock.current) return;
+    if (
+      !ready ||
+      lock.current ||
+      (payingByPoints && !pointRetry && !enoughPoints)
+    )
+      return;
     lock.current = true;
     onBackBlockedChange(true);
     setPending(true);
     setFormMessage(null);
     setErrors({});
-    const form = new FormData(event.currentTarget);
+    // 잔액·가격이 달라져도 확인 요청은 처음 보낸 항목과 요청 번호를 그대로 쓴다.
+    const form = pointRetry ?? new FormData(event.currentTarget);
     let keepLocked = false;
+    let keepBackBlocked = false;
     try {
+      if (payingByPoints) {
+        const created = await createSajuPointOrder(form);
+        if (!mounted.current) return;
+        if (created.ok) {
+          keepLocked = true;
+          router.replace(`/ai-saju/report/${created.orderId}`);
+          return;
+        }
+        keepBackBlocked =
+          created.code === "unconfirmed" ||
+          (pointRetry !== null && created.code === "unavailable");
+        setPointRetry(keepBackBlocked ? form : null);
+        if (created.currentAmount !== undefined)
+          setPointAmount(created.currentAmount);
+        if (created.balance !== undefined) setPointBalance(created.balance);
+        setErrors(created.errors ?? {});
+        setFormMessage(created.message);
+        return;
+      }
       const created = payingByCard
         ? await createSajuKcpOrder(form)
         : await createSajuOrder(null, form);
@@ -410,12 +496,19 @@ export function PayStep({
         setSaved(created);
       }
     } catch {
-      if (mounted.current) setFormMessage(unexpectedMessage);
+      if (mounted.current) {
+        if (payingByPoints) {
+          keepLocked = false;
+          keepBackBlocked = true;
+          setPointRetry(form);
+        }
+        setFormMessage(payingByPoints ? pointCheckMessage : unexpectedMessage);
+      }
     } finally {
       if (mounted.current && !keepLocked) {
         lock.current = false;
         setPending(false);
-        onBackBlockedChange(false);
+        onBackBlockedChange(keepBackBlocked);
       }
     }
   }
@@ -472,9 +565,19 @@ export function PayStep({
       <input
         type="hidden"
         name="requestKey"
-        value={payingByCard ? cardRequestKey : requestKey}
+        value={
+          payingByPoints
+            ? pointRequestKey
+            : payingByCard
+              ? cardRequestKey
+              : requestKey
+        }
       />
-      <input type="hidden" name="expectedAmount" value={amount} />
+      <input
+        type="hidden"
+        name="expectedAmount"
+        value={payingByPoints ? pointAmount : amount}
+      />
       <input type="hidden" name="productSlug" value={product.slug} />
       <input type="hidden" name="gender" value={birthForm.gender} />
       <input type="hidden" name="calendar" value={birthForm.calendar} />
@@ -513,40 +616,77 @@ export function PayStep({
         {listPrice ? (
           <div className="flex items-center justify-between text-label text-muted">
             <span>정가</span>
-            <s>{listPrice}</s>
+            <s>
+              {payingByPoints && product.listPrice !== null
+                ? pointLabel(product.listPrice)
+                : listPrice}
+            </s>
           </div>
         ) : null}
         <div className="flex items-baseline justify-between gap-3">
-          <b className="text-body">결제 금액</b>
+          <b className="text-body">
+            {payingByPoints ? "결제 포인트" : "결제 금액"}
+          </b>
           <span className="text-price font-extrabold text-pink">
             {salePrice}
           </span>
         </div>
-        {kcpMethod ? (
-          <fieldset className="grid grid-cols-2 gap-2" disabled={pending}>
+        {choices.length > 1 ? (
+          <fieldset
+            className={`grid gap-2 ${choices.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}
+            disabled={formLocked}
+          >
             <legend className="sr-only">결제 수단</legend>
-            {["무통장입금", "카드 결제"].map((label, index) => (
+            {choices.map((choice) => (
               <label
-                key={label}
+                key={choice}
                 className="flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-border px-2 text-label has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand-deep"
               >
                 <input
                   type="radio"
                   name="saju-payment-choice"
-                  checked={payingByCard === (index === 1)}
+                  checked={paymentChoice === choice}
                   onChange={() => {
-                    setCardSelected(index === 1);
+                    setPaymentChoice(choice);
                     setFormMessage(null);
                     clearError("depositorName");
                   }}
                   className="accent-brand"
                 />
-                {label}
+                {paymentChoices[choice]}
               </label>
             ))}
           </fieldset>
         ) : null}
-        {payingByCard ? (
+        {payingByPoints ? (
+          <div className="rounded-input bg-brand-soft px-3 py-2.5 text-label text-brand-deep">
+            {pointBalance !== null && pointRemainder !== null ? (
+              <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
+                <dt>보유 포인트</dt>
+                <dd className="text-right font-bold">
+                  {pointLabel(pointBalance)}
+                </dd>
+                <dt>결제 후 남는 포인트</dt>
+                <dd className="text-right font-bold">
+                  {pointLabel(Math.max(0, pointRemainder))}
+                </dd>
+                {pointRemainder < 0 ? (
+                  <>
+                    <dt className="text-error">부족한 포인트</dt>
+                    <dd className="text-right font-bold text-error">
+                      {pointLabel(-pointRemainder)}
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+            ) : (
+              <p>보유 포인트를 확인하지 못했어요.</p>
+            )}
+            <p className="mt-1 break-keep">
+              포인트 결제를 마치면 결과지 만들기를 시작해요.
+            </p>
+          </div>
+        ) : payingByCard ? (
           <div className="rounded-input bg-brand-soft px-3 py-2.5 text-label text-brand-deep">
             <p className="font-bold">
               {kcpMethod === "kcp_test" ? reportStatusPaymentNote : "카드 결제"}
@@ -567,7 +707,7 @@ export function PayStep({
         <FieldError message={errors.productSlug} />
         <FieldError message={errors.gender} />
         <FieldError message={errors.birth} />
-        {errors.birth ? (
+        {errors.birth && !(payingByPoints && formLocked) ? (
           <Button
             type="button"
             variant="secondary"
@@ -582,8 +722,9 @@ export function PayStep({
         <div>
           <h2 className="text-subtitle">결과지 다시 보기 정보</h2>
           <p className="mt-1 text-caption text-muted">
-            결과지를 다시 볼 때 사용할 이름과 휴대폰 번호를 입력해 주세요.
-            결과지에서도 이 이름으로 불러 드려요.
+            {payingByPoints
+              ? "주문에 쓸 이름과 휴대폰 번호를 입력해 주세요. 결제한 계정으로 로그인하면 내 정보에서 결과지를 다시 볼 수 있어요."
+              : "결과지를 다시 볼 때 사용할 이름과 휴대폰 번호를 입력해 주세요. 결과지에서도 이 이름으로 불러 드려요."}
           </p>
         </div>
         <div className="flex flex-col gap-2">
@@ -594,7 +735,7 @@ export function PayStep({
             id="saju-pay-name"
             name="name"
             value={name}
-            disabled={pending}
+            disabled={formLocked}
             onChange={(event) => {
               setName(event.target.value);
               clearError("name");
@@ -615,7 +756,7 @@ export function PayStep({
             autoComplete="tel"
             maxLength={13}
             value={formatMobileInput(phone)}
-            disabled={pending}
+            disabled={formLocked}
             aria-invalid={Boolean(errors.phone ?? typedPhoneError)}
             aria-describedby="saju-pay-phone-hint"
             onChange={(event) => {
@@ -657,7 +798,7 @@ export function PayStep({
           </div>
           <FieldError message={errors.phone ?? typedPhoneError} />
         </div>
-        {!payingByCard ? (
+        {payingByBank ? (
           <div className="flex flex-col gap-2">
             <label
               htmlFor="saju-pay-depositor"
@@ -695,6 +836,9 @@ export function PayStep({
         <p className="text-label">
           결과지를 만들지 못하면 다시 만들어 드리거나 환불해 드려요.
         </p>
+        {payingByPoints ? (
+          <p className="text-label">쓴 포인트로 돌려드려요.</p>
+        ) : null}
         <a
           href="/refund-policy"
           target="_blank"
@@ -709,7 +853,7 @@ export function PayStep({
           <input
             type="checkbox"
             checked={allAgreed}
-            disabled={pending}
+            disabled={formLocked}
             onChange={(event) => {
               setWithdrawalAgreed(event.target.checked);
               setPrivacyAgreed(event.target.checked);
@@ -723,7 +867,7 @@ export function PayStep({
           <input
             type="checkbox"
             checked={withdrawalAgreed}
-            disabled={pending}
+            disabled={formLocked}
             onChange={(event) => {
               setWithdrawalAgreed(event.target.checked);
               clearError("consent");
@@ -736,7 +880,7 @@ export function PayStep({
           <input
             type="checkbox"
             checked={privacyAgreed}
-            disabled={pending}
+            disabled={formLocked}
             onChange={(event) => {
               setPrivacyAgreed(event.target.checked);
               clearError("consent");
@@ -748,17 +892,24 @@ export function PayStep({
         <dl className="mt-1 ml-8 grid grid-cols-[minmax(44px,max-content)_1fr] gap-x-2 gap-y-1.5 rounded-input bg-background p-3 text-caption">
           <dt className="font-bold">항목</dt>
           <dd>
-            {payingByCard
-              ? "이름, 휴대폰 번호, 생년월일·시간·성별"
-              : "이름, 휴대폰 번호, 입금자명, 생년월일·시간·성별"}
+            {payingByPoints
+              ? "회원 식별 정보, 이름, 휴대폰 번호, 생년월일·시간·성별"
+              : payingByBank
+                ? "이름, 휴대폰 번호, 입금자명, 생년월일·시간·성별"
+                : "이름, 휴대폰 번호, 생년월일·시간·성별"}
           </dd>
           <dt className="font-bold">목적</dt>
-          <dd>결과지 작성, 다시 보기, 주문 확인</dd>
+          <dd>
+            {payingByPoints ? "포인트 결제, " : null}
+            결과지 작성, 다시 보기, 주문 확인
+          </dd>
           <dt className="font-bold">보관</dt>
           <dd>
-            {payingByCard
-              ? "결제일로부터 1년 동안 다시 볼 수 있어요. 결제 기록은 법에 따라 5년"
-              : "입금 확인일부터 1년 동안 다시 볼 수 있어요. 입금자명은 입금 확인일부터 1년 뒤 파기해요. 결제 기록은 법에 따라 5년"}
+            {payingByPoints
+              ? "포인트 결제일부터 1년 동안 다시 볼 수 있어요. 결제 기록은 법에 따라 5년 보관해요."
+              : payingByCard
+                ? "결제일로부터 1년 동안 다시 볼 수 있어요. 결제 기록은 법에 따라 5년"
+                : "입금 확인일부터 1년 동안 다시 볼 수 있어요. 입금자명은 입금 확인일부터 1년 뒤 파기해요. 결제 기록은 법에 따라 5년"}
           </dd>
         </dl>
         <p className="mt-2 ml-8 text-caption text-muted">
@@ -777,14 +928,24 @@ export function PayStep({
           </p>
         ) : null}
         <p className="text-center text-caption font-bold text-muted">
-          {payingByCard ? "카드 결제" : "무통장입금"} · {salePrice}
+          {paymentChoices[paymentChoice]} · {salePrice}
         </p>
         <Button
           type="submit"
-          disabled={!ready || pending}
+          disabled={
+            !ready ||
+            pending ||
+            (payingByPoints && !pointRetry && !enoughPoints)
+          }
           className="min-h-13 w-full py-2 text-center break-keep disabled:opacity-60"
         >
-          {payingByCard ? "카드 결제하기" : "결과지 주문하기"}
+          {pointRetry
+            ? "결제 확인하기"
+            : payingByPoints
+              ? "포인트로 결제하기"
+              : payingByCard
+                ? "카드 결제하기"
+                : "결과지 주문하기"}
         </Button>
       </div>
     </form>

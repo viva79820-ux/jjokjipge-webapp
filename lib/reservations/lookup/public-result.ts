@@ -1,4 +1,9 @@
-import type { LookupResult, PaymentMethod, ReservationStatus } from "./types";
+import {
+  paymentMethods,
+  type LookupResult,
+  type PaymentMethod,
+  type ReservationStatus,
+} from "./types";
 
 export const reservationLookupColumns =
   "reservation_no,status,product_name,minutes,price,starts_at,ends_at,payment_method,cancel_reason,counselors(name)";
@@ -23,7 +28,7 @@ function isStatus(value: unknown): value is ReservationStatus {
   );
 }
 function isPayment(value: unknown): value is PaymentMethod {
-  return value === "bank_transfer" || value === "card";
+  return paymentMethods.some((method) => value === method);
 }
 function isInteger(value: unknown, min: number, max: number): value is number {
   return (

@@ -9,7 +9,10 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 // Exercise the actual server modules with isolated session/DB adapters; no live data.
 function loadModule(file, adapters) {
-  const source = readFileSync(new URL(file, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const source = readFileSync(new URL(file, import.meta.url), "utf8").replace(
+    /\r\n/g,
+    "\n",
+  );
   const compiled = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -400,7 +403,10 @@ test("list queries use snapshots, date bounds, stable order and server paginatio
     steps.findIndex((s) => s[0] === "order") <
       steps.findIndex((s) => s[0] === "range"),
   );
-  assert.match(steps.find((s) => s[0] === "select")[1], /product_name,price/);
+  assert.match(
+    steps.find((s) => s[0] === "select")[1],
+    /product_name,price,payment_method/,
+  );
 });
 test("unknown counselors, empty data, missing detail and query errors are distinct", async () => {
   const unknown = queryHarness([{ data: [], error: null }]);
@@ -777,5 +783,161 @@ test("native input fallback also restores numeric caret positions", () => {
       "insertReplacementText",
     ).value,
     "010-1234-5678",
+  );
+});
+
+test("admin reservation badges show card pending without changing other labels", () => {
+  const { existsSync } = require("node:fs");
+  const { fileURLToPath } = require("node:url");
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+
+  function loadView(specifier, adapters) {
+    const cache = new Map();
+    function resolveFile(name, parent) {
+      const raw = name.startsWith("@/")
+        ? new URL(`../${name.slice(2)}`, import.meta.url)
+        : new URL(name, parent);
+      const path = fileURLToPath(raw);
+      const found = [path, `${path}.ts`, `${path}.tsx`].find((item) =>
+        existsSync(item),
+      );
+      if (!found) throw new Error(`Missing module: ${name}`);
+      return found;
+    }
+    function instantiate(filename) {
+      if (cache.has(filename)) return cache.get(filename).exports;
+      const compiled = ts.transpileModule(readFileSync(filename, "utf8"), {
+        compilerOptions: {
+          jsx: ts.JsxEmit.ReactJSX,
+          module: ts.ModuleKind.CommonJS,
+          target: ts.ScriptTarget.ES2022,
+        },
+      }).outputText;
+      const commonjs = { exports: {} };
+      cache.set(filename, commonjs);
+      const parent = new URL(`file:///${filename.replaceAll("\\", "/")}`);
+      new Function("require", "exports", "module", compiled)(
+        (name) => {
+          if (name in adapters) return adapters[name];
+          if (
+            name === "react" ||
+            name === "react/jsx-runtime" ||
+            name === "react-dom/server"
+          )
+            return require(name);
+          if (name.startsWith(".") || name.startsWith("@/"))
+            return instantiate(resolveFile(name, parent));
+          throw new Error(`Unexpected dependency: ${name}`);
+        },
+        commonjs.exports,
+        commonjs,
+      );
+      return commonjs.exports;
+    }
+    return instantiate(resolveFile(specifier, import.meta.url));
+  }
+
+  const adapters = {
+    "next/link": {
+      __esModule: true,
+      default: (props) => React.createElement("a", props),
+    },
+  };
+  const { ReservationCards, reservationStatusTone, statusText } = loadView(
+    "../components/admin/reservation-cards.tsx",
+    adapters,
+  );
+  const { DashboardDesk } = loadView(
+    "../components/admin/dashboard-desk.tsx",
+    adapters,
+  );
+
+  const shared = {
+    starts_at: "2026-11-25T03:00:00.000Z",
+    customer_name: "예약자 A",
+    product_name: "테스트 상담",
+    price: 30000,
+    counselors: { name: "상담사 A" },
+    cancel_reason: null,
+  };
+  const cases = [
+    ["bank_transfer", "pending_payment", "입금 대기"],
+    ["bank_transfer", "confirmed", "확정"],
+    ["bank_transfer", "completed", "완료"],
+    ["bank_transfer", "cancelled", "취소"],
+    ["kcp_test", "pending_payment", "카드 결제 대기"],
+    ["kcp_test", "confirmed", "확정"],
+    ["kcp_test", "completed", "완료"],
+    ["kcp_test", "cancelled", "취소"],
+    ["kcp_live", "pending_payment", "카드 결제 대기"],
+    ["kcp_live", "confirmed", "확정"],
+    ["kcp_live", "completed", "완료"],
+    ["kcp_live", "cancelled", "취소"],
+    ["points", "confirmed", "확정"],
+    ["points", "completed", "완료"],
+    ["points", "cancelled", "취소"],
+  ];
+  const rows = cases.map(([payment_method, status], index) => ({
+    ...shared,
+    id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    reservation_no: `R-20261125-${String(index + 1).padStart(4, "0")}`,
+    payment_method,
+    status,
+  }));
+  rows.push({
+    ...shared,
+    id: "10000000-0000-4000-8000-000000000099",
+    reservation_no: "R-20261125-0099",
+    payment_method: "bank_transfer",
+    status: "cancelled",
+    cancel_reason: "입금 기한 경과",
+  });
+
+  for (const row of rows) {
+    const label = statusText(row);
+    if (row.cancel_reason === "입금 기한 경과")
+      assert.equal(label, "입금 기한 경과로 취소");
+    else if (
+      row.status === "pending_payment" &&
+      (row.payment_method === "kcp_test" || row.payment_method === "kcp_live")
+    )
+      assert.equal(label, "카드 결제 대기");
+    else assert.equal(label, rules.statusLabels[row.status]);
+  }
+  assert.equal(reservationStatusTone("입금 대기"), "wait");
+  assert.equal(reservationStatusTone("카드 결제 대기"), "wait");
+  assert.equal(reservationStatusTone("확정"), "confirmed");
+  assert.equal(reservationStatusTone("완료"), "done");
+  assert.equal(reservationStatusTone("취소"), "quiet");
+  assert.equal(reservationStatusTone("입금 기한 경과로 취소"), "quiet");
+
+  const listHtml = renderToStaticMarkup(
+    React.createElement(ReservationCards, { rows, deskTable: true }),
+  );
+  const dashHtml = renderToStaticMarkup(
+    React.createElement(DashboardDesk, {
+      data: {
+        today: "2026-11-25",
+        daily: 1,
+        pending: 3,
+        upcoming: [],
+        recent: rows,
+        unanswered: 0,
+      },
+    }),
+  );
+  for (const html of [listHtml, dashHtml]) {
+    assert.equal([...html.matchAll(/카드 결제 대기/g)].length >= 2, true);
+    assert.equal(html.includes("입금 대기"), true);
+    assert.equal(html.includes("입금 기한 경과로 취소"), true);
+  }
+  assert.equal([...listHtml.matchAll(/카드 결제 대기/g)].length, 4);
+  assert.equal([...dashHtml.matchAll(/카드 결제 대기/g)].length, 2);
+  assert.match(dashHtml, /입금 대기 예약/);
+  assert.match(dashHtml, />3건</);
+  assert.match(
+    dashHtml,
+    /href="\/admin\/reservations\?status=pending_payment"/,
   );
 });

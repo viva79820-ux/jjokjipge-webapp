@@ -19,6 +19,8 @@ import {
   isSajuKcpPaymentMethod,
   sajuKcpApprovalStartedMessage,
   sajuPaymentStatusLabel,
+  sajuPointRefundReplayedMessage,
+  sajuPointRefundRetryMessage,
   sajuReportButton,
   type SajuPaymentMethod,
   type SajuPaymentStatus,
@@ -31,6 +33,7 @@ const labels = {
   cancel: "취소",
   refund: "환불 완료 표시",
   refund_full: "카드 결제 전액 취소",
+  refund_points: "환불하고 포인트 돌려주기",
 };
 type Choice = keyof typeof labels;
 
@@ -127,14 +130,23 @@ export function SajuOrderControls({
   const canConfirm =
     paymentStatus === "pending" && paymentMethod === "bank_transfer";
   const canCancel = paymentStatus === "pending" && !approvalStarted;
+  const canRefundPoints =
+    paymentMethod === "points" && paymentStatus === "paid";
+  const pointsRefunded =
+    paymentMethod === "points" && paymentStatus === "refunded";
   const canMarkRefunded =
-    paymentStatus === "paid" && !isKcp && !legacyPortoneTest;
+    paymentStatus === "paid" &&
+    !isKcp &&
+    !legacyPortoneTest &&
+    !canRefundPoints;
   const canRefundCard = isKcp && paymentStatus === "paid" && hasKcpTno;
-  const refundChoice = canRefundCard
-    ? "refund_full"
-    : canMarkRefunded
-      ? "refund"
-      : null;
+  const refundChoice = canRefundPoints
+    ? "refund_points"
+    : canRefundCard
+      ? "refund_full"
+      : canMarkRefunded
+        ? "refund"
+        : null;
   const reportButton = sajuReportButton(
     paymentStatus,
     reportStatus,
@@ -204,7 +216,9 @@ export function SajuOrderControls({
         } else setError(result.message);
       } catch {
         setError(
-          "처리 결과를 확인하지 못했습니다. 주문 상태를 다시 확인해 주세요.",
+          selection.choice === "refund_points"
+            ? sajuPointRefundRetryMessage
+            : "처리 결과를 확인하지 못했습니다. 주문 상태를 다시 확인해 주세요.",
         );
       } finally {
         submitting.current = false;
@@ -295,11 +309,13 @@ export function SajuOrderControls({
               </Button>
             )}
           </div>
-        ) : legacyPortoneTest ? null : (
+        ) : legacyPortoneTest || (pointsRefunded && notice) ? null : (
           <p className="text-muted">
-            {approvalStarted
-              ? sajuKcpApprovalStartedMessage
-              : "이 주문은 결제 상태를 바꿀 수 없습니다."}
+            {pointsRefunded
+              ? sajuPointRefundReplayedMessage
+              : approvalStarted
+                ? sajuKcpApprovalStartedMessage
+                : "이 주문은 결제 상태를 바꿀 수 없습니다."}
           </p>
         )}
         {canMarkRefunded && (
@@ -368,6 +384,31 @@ export function SajuOrderControls({
                   <p className="text-sm text-muted">
                     실제 입금 내역과 대조해 주세요. 확인하면 결제가 확정되고
                     결과지 만들기가 시작됩니다.
+                  </p>
+                </>
+              ) : selection.choice === "refund_points" ? (
+                <>
+                  <dl className="grid grid-cols-2 gap-3 wrap-anywhere">
+                    <div className="min-w-0">
+                      <dt className="text-caption text-muted">주문번호</dt>
+                      <dd className="font-semibold">{orderNo}</dd>
+                    </div>
+                    <div className="min-w-0">
+                      <dt className="text-caption text-muted">돌려줄 포인트</dt>
+                      <dd className="font-semibold">
+                        {amount.toLocaleString("ko-KR")}포인트
+                      </dd>
+                    </div>
+                  </dl>
+                  <p>쓴 포인트를 원래 종류로 돌려줍니다.</p>
+                  {reportStatus === "ready" && (
+                    <p className="rounded-input border border-error p-3 font-bold text-error">
+                      결과지가 이미 완료됐습니다.
+                    </p>
+                  )}
+                  <p className="text-sm text-muted">
+                    결과지를 열람할 수 있게 되기 전에 들어온 취소 요청만
+                    환불합니다. 취소 요청 시점을 확인해 주세요.
                   </p>
                 </>
               ) : (

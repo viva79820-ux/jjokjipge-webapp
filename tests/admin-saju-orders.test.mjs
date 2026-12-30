@@ -493,7 +493,7 @@ test("이 화면의 오류는 관리자 메뉴 밖에 있고 메뉴에 /admin/sa
   );
   assert.match(
     controls,
-    /paymentStatus === "paid" && !isKcp && !legacyPortoneTest/,
+    /paymentStatus === "paid"\s*&&\s*!isKcp\s*&&\s*!legacyPortoneTest\s*&&\s*!canRefundPoints/,
   );
   const menu = read("components/admin/menu-tabs.tsx");
   assert.equal(menu.includes("/admin/saju-orders"), true);
@@ -685,4 +685,32 @@ test("결과지 칸은 연락처를 다시 보여 주지 않는다", () => {
   });
   assert.equal(noCost.cost, "없음");
   assert.equal(rules.readSajuReport({ provider: "other" }), null);
+});
+
+test("포인트 결과지 주문 금액은 목록과 상세에서 포인트로 보인다", () => {
+  const cards = read("components/admin/saju-order-cards.tsx");
+  const detail = read("app/admin/(panel)/saju-orders/[id]/page.tsx");
+  const list = read("app/admin/(panel)/saju-orders/page.tsx");
+  assert.match(
+    cards,
+    /function orderAmountLabel\([\s\S]*paymentMethod === "points"[\s\S]*toLocaleString\("ko-KR"\)\}포인트[\s\S]*return formatWon\(amount\)/,
+  );
+  assert.equal(
+    cards.match(/orderAmountLabel\(row\.amount, row\.payment_method\)/g)
+      ?.length,
+    2,
+  );
+  assert.equal(cards.includes("formatWon(row.amount)"), false);
+  assert.match(
+    detail,
+    /row\.payment_method === "points"\s*\?\s*`\$\{row\.amount\.toLocaleString\("ko-KR"\)\}포인트`\s*:\s*formatWon\(row\.amount\)/,
+  );
+  assert.match(
+    list,
+    /총 \{result\.count\}건 · 페이지당 \{SAJU_ORDER_PAGE_SIZE\}건/,
+  );
+  assert.match(list, /name="status"/);
+  assert.match(list, /aria-label="AI 사주 주문 목록 페이지"/);
+  assert.equal(list.includes("export const dynamic"), false);
+  assert.equal(detail.includes("export const dynamic"), false);
 });

@@ -14,6 +14,10 @@ import {
 } from "@/components/member-auth/mypage-skeleton";
 import { ReloadRestoredPage } from "@/components/member-auth/navigation-reset";
 import { OrderHistory } from "@/components/member-auth/order-history";
+import {
+  PointLoadError,
+  PointSummaryCard,
+} from "@/components/member-auth/point-history";
 import { ProfileForm } from "@/components/member-auth/profile-form";
 import { ReservationHistory } from "@/components/member-auth/reservation-history";
 import { MyReviews } from "@/components/member-auth/my-reviews";
@@ -23,6 +27,8 @@ import { isTeacher } from "@/lib/lectures/data";
 import { getMemberInquiries } from "@/lib/member-auth/inquiries";
 import { getMemberOrders } from "@/lib/member-auth/orders";
 import { getMemberReservations } from "@/lib/member-auth/reservations";
+import { isPointsEnabled } from "@/lib/points/feature";
+import { getMemberPointOverview } from "@/lib/points/member";
 import { listMyReviewsWithAuthors } from "@/lib/reviews/member-data";
 import { canWriteReview } from "@/lib/reviews/member-rules";
 import { siteConfig } from "@/lib/site-config";
@@ -54,7 +60,8 @@ async function MemberPage({
 }) {
   const member = await gateMemberPage();
   if (!member) redirect("/login");
-  const [admin, orders, reservations, reviews, inquiries, teacher] =
+  const pointsEnabled = isPointsEnabled();
+  const [admin, orders, reservations, reviews, inquiries, teacher, points] =
     await Promise.all([
       getAdmin(),
       getMemberOrders(member.id),
@@ -65,6 +72,7 @@ async function MemberPage({
       ),
       getMemberInquiries(member.id),
       isTeacher(member.id),
+      pointsEnabled ? getMemberPointOverview(member.id) : Promise.resolve(null),
     ]);
   const notice = (await searchParams).notice;
   const reviewedReservationIds = new Set(
@@ -129,6 +137,15 @@ async function MemberPage({
           <Button href="/mypage/lectures" className="w-full">
             강의 관리
           </Button>
+        </div>
+      ) : null}
+      {pointsEnabled ? (
+        <div className="mt-5">
+          {points?.ok ? (
+            <PointSummaryCard summary={points.summary} href="/mypage/points" />
+          ) : (
+            <PointLoadError />
+          )}
         </div>
       ) : null}
       <div className="desk:grid desk:grid-cols-2 desk:gap-6">

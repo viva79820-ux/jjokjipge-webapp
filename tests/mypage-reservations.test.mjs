@@ -96,6 +96,7 @@ test("member reservations select only display fields and filter by session membe
     starts_at: "2026-11-25T03:00:00.000Z",
     ends_at: "2026-11-25T03:30:00.000Z",
     product_name: "테스트 상담",
+    payment_method: "bank_transfer",
     counselors: { name: "상담사 A" },
   };
   const h = harness({ data: [row], error: null });
@@ -105,7 +106,7 @@ test("member reservations select only display fields and filter by session membe
     ["from", "reservations"],
     [
       "select",
-      "id,reservation_no,status,cancel_reason,starts_at,ends_at,product_name,counselors(name)",
+      "id,reservation_no,status,cancel_reason,starts_at,ends_at,product_name,payment_method,counselors(name)",
     ],
     ["eq", "user_id", memberId],
     ["order", "starts_at", { ascending: false }],
@@ -163,6 +164,8 @@ test("mypage renders status, schedule, counselor, product and an empty state", (
   assert.match(component, /회원 계정으로 예약한 내역이 없어요/);
   assert.doesNotMatch(data, /createAdminClient|SUPABASE_SECRET_KEY/);
   assert.match(data, /cancel_reason/);
+  assert.match(data, /payment_method/);
+  assert.match(component, /paymentMethod=\{reservation\.payment_method\}/);
   assert.doesNotMatch(data, /customer_(?:name|phone|email)|depositor_name/);
   assert.match(
     migration,
@@ -187,6 +190,7 @@ test("member history labels a deposit expiry apart from a normal cancellation", 
     starts_at: "2026-11-25T03:00:00.000Z",
     ends_at: "2026-11-25T03:30:00.000Z",
     product_name: "테스트 상담",
+    payment_method: "bank_transfer",
     counselors: { name: "상담사 A" },
   };
   const html = renderToStaticMarkup(
@@ -252,4 +256,99 @@ test("member history labels a deposit expiry apart from a normal cancellation", 
   assert.match(badges[2].className, /text-on-brand/);
   assert.match(badges[3].className, /bg-halo/);
   assert.match(badges[3].className, /text-foreground/);
+});
+
+test("mypage card pending badges stay distinct from bank and points labels", () => {
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { ReservationHistory } = load(
+    "../components/member-auth/reservation-history.tsx",
+    {
+      "next/link": {
+        __esModule: true,
+        default: (props) => React.createElement("a", props),
+      },
+    },
+  );
+  const shared = {
+    starts_at: "2026-11-25T03:00:00.000Z",
+    ends_at: "2026-11-25T03:30:00.000Z",
+    product_name: "테스트 상담",
+    counselors: { name: "상담사 A" },
+    cancel_reason: null,
+  };
+  const cases = [
+    ["bank_transfer", "pending_payment", "입금 대기"],
+    ["bank_transfer", "confirmed", "예약 확정"],
+    ["bank_transfer", "completed", "상담 완료"],
+    ["bank_transfer", "cancelled", "예약 취소"],
+    ["kcp_test", "pending_payment", "카드 결제 대기"],
+    ["kcp_test", "confirmed", "예약 확정"],
+    ["kcp_test", "completed", "상담 완료"],
+    ["kcp_test", "cancelled", "예약 취소"],
+    ["kcp_live", "pending_payment", "카드 결제 대기"],
+    ["kcp_live", "confirmed", "예약 확정"],
+    ["kcp_live", "completed", "상담 완료"],
+    ["kcp_live", "cancelled", "예약 취소"],
+    ["points", "confirmed", "예약 확정"],
+    ["points", "completed", "상담 완료"],
+    ["points", "cancelled", "예약 취소"],
+  ];
+  const reservations = cases.map(([payment_method, status], index) => ({
+    ...shared,
+    id: `10000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
+    reservation_no: `R-20261125-${String(index + 1).padStart(4, "0")}`,
+    payment_method,
+    status,
+  }));
+  reservations.push({
+    ...shared,
+    id: "10000000-0000-4000-8000-000000000099",
+    reservation_no: "R-20261125-0099",
+    payment_method: "bank_transfer",
+    status: "cancelled",
+    cancel_reason: "입금 기한 경과",
+  });
+  const html = renderToStaticMarkup(
+    React.createElement(ReservationHistory, {
+      reservations,
+      reviewedReservationIds: new Set(),
+      reviewsReady: false,
+    }),
+  );
+  const badges = [
+    ...html.matchAll(
+      /data-reservation-status="([^"]+)" class="([^"]*)">([^<]*)</g,
+    ),
+  ].map((match) => ({
+    status: match[1],
+    className: match[2],
+    label: match[3],
+  }));
+  const expected = [
+    ...cases.map(([, status, label]) => [status, label]),
+    ["cancelled", "입금 기한 경과로 취소"],
+  ];
+  assert.equal(badges.length, expected.length * 2);
+  assert.deepEqual(
+    badges
+      .slice(0, expected.length)
+      .map((badge) => [badge.status, badge.label]),
+    expected,
+  );
+  assert.deepEqual(
+    badges.slice(expected.length).map((badge) => [badge.status, badge.label]),
+    expected,
+  );
+  const pendingBank = badges.find(
+    (badge, index) => index < expected.length && badge.label === "입금 대기",
+  );
+  const pendingCard = badges.find(
+    (badge, index) =>
+      index < expected.length && badge.label === "카드 결제 대기",
+  );
+  assert.equal(pendingBank.className, pendingCard.className);
+  assert.match(pendingCard.className, /bg-halo/);
+  assert.equal([...html.matchAll(/카드 결제 대기/g)].length, 4);
+  assert.equal([...html.matchAll(/>입금 대기</g)].length, 2);
 });

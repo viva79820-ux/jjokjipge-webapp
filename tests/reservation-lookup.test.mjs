@@ -33,7 +33,9 @@ const bookingTime = loadModule("../lib/booking-time.ts", {
 const display = loadModule("../lib/reservations/lookup/display.ts", {
   "@/lib/booking-time": bookingTime,
 });
-const publicResult = loadModule("../lib/reservations/lookup/public-result.ts");
+const publicResult = loadModule("../lib/reservations/lookup/public-result.ts", {
+  "./types": loadModule("../lib/reservations/lookup/types.ts"),
+});
 const columns =
   "reservation_no,status,product_name,minutes,price,starts_at,ends_at,payment_method,cancel_reason,counselors(name)";
 const email = "test@example.invalid";
@@ -496,7 +498,23 @@ test("Seoul schedule labels and customer-facing status text", () => {
   assert.deepEqual(display.paymentLabels, {
     bank_transfer: "무통장입금",
     card: "카드결제",
+    kcp_test: "카드",
+    kcp_live: "카드",
+    points: "포인트",
   });
+});
+
+test("points and both card modes are returned without bank instructions", async () => {
+  for (const paymentMethod of ["points", "kcp_test", "kcp_live"]) {
+    const tool = harness({
+      row: storedRow({ status: "confirmed", payment_method: paymentMethod }),
+    });
+    const { result } = await tool.lookupReservation(
+      formOf({ reservationNo, email }),
+    );
+    assert.equal(result.paymentMethod, paymentMethod);
+    assert.equal(result.bank, undefined);
+  }
 });
 
 test("temporary store number opens store info and an approved number calls", () => {
@@ -603,7 +621,19 @@ test("lookup files stay inside the reservation module and do not cache personal 
   }
   assert.match(badge, /statusLabels\[status\]/);
   assert.match(badge, /data-reservation-status/);
+  assert.match(badge, /카드 결제 대기/);
+  assert.match(badge, /kcp_test/);
+  assert.match(badge, /kcp_live/);
   assert.match(result, /StatusBadge/);
+  assert.match(result, /paymentMethod=\{result\.paymentMethod\}/);
+  assert.match(result, /result\.paymentMethod === "points" \? "포인트" : "원"/);
+  assert.match(
+    result,
+    /result\.status === "pending_payment" &&\s+result\.paymentMethod === "bank_transfer"/,
+  );
+  assert.match(result, /입금 안내/);
+  assert.match(result, /입금이 확인되면 예약이 확정돼요\./);
+  assert.match(result, /카드 결제가 확인되면 예약이 확정돼요\./);
   assert.doesNotMatch(result, /statusLabels\[result\.status\]/);
   assert.match(form, /representativeContact\(siteConfig\.phone\)/);
   assert.match(form, /contact\.href/);
