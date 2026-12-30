@@ -2,6 +2,7 @@
 
 import { parseSajuDepositorName } from "@/lib/ai-saju/order-rules";
 import type { BankTransferConfig } from "@/lib/bank-transfer-config";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import { getConfirmedUser } from "@/lib/member-auth/session";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import {
@@ -126,13 +127,26 @@ export async function createPointChargeOrder(
     ) {
       return unknownResult;
     }
+    const dueAtLabel = formatPointChargeTime(row.deposit_due_at);
+    if (row.replayed === false) {
+      // DB는 접수 시각에 정확히 24시간을 더해 입금 기한을 반환한다.
+      const receivedAt = new Date(
+        Date.parse(row.deposit_due_at) - 24 * 60 * 60 * 1000,
+      ).toISOString();
+      scheduleAdminNotice({
+        kind: "point-charge",
+        number: row.order_no,
+        amount,
+        receivedAt,
+      });
+    }
     return {
       status: "created",
       receipt: {
         orderNo: row.order_no,
         amount,
         depositorName: name.value,
-        dueAtLabel: formatPointChargeTime(row.deposit_due_at),
+        dueAtLabel,
       },
       account,
     };

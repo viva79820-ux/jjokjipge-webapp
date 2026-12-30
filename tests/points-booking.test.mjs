@@ -238,6 +238,7 @@ function harness() {
         model.releases.push(hold);
       },
     },
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "@/lib/email/notify-reservation": {
       async notifyReservationConfirmed(notice) {
         model.mails.push(notice);

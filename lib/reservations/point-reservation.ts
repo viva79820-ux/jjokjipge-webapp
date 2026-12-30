@@ -1,6 +1,7 @@
 "use server";
 
 import { calculateSlots, koreanDate } from "@/lib/booking-time";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import { notifyReservationConfirmed } from "@/lib/email/notify-reservation";
 import { getConfirmedUser } from "@/lib/member-auth/session";
 import { won } from "@/lib/phone-consult-offer";
@@ -246,7 +247,17 @@ export async function createPointReservation(
       };
     const { reservation_id, reservation_no, confirmed_at, replayed } =
       saved.data;
-    if (!replayed) {
+    if (replayed === false) {
+      scheduleAdminNotice({
+        kind: "reservation",
+        number: reservation_no,
+        counselorName: booked.counselors.name,
+        productName: booked.product_name,
+        startsAt: booked.starts_at,
+        amount: booked.price,
+        paymentMethod: "points",
+        receivedAt: confirmed_at,
+      });
       try {
         await notifyReservationConfirmed({
           id: reservation_id,

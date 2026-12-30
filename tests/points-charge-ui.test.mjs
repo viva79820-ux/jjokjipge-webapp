@@ -177,6 +177,7 @@ function fixture(pointsFlag = "1", chargeFlag = "1") {
   };
   const action = load("lib/points/charge-actions.ts", {
     "@/lib/ai-saju/order-rules": { parseSajuDepositorName },
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "@/lib/member-auth/session": {
       async getConfirmedUser() {
         calls.push(["auth"]);
