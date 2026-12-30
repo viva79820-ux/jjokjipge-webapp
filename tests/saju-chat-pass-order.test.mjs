@@ -115,6 +115,7 @@ function createAction(
   const adapters = {
     "server-only": {},
     "node:crypto": { randomUUID },
+    "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
     "@/lib/ai-saju/feature": feature,
     "./character-key": characters,
     "@/lib/payments/bank-account": account,

@@ -130,7 +130,7 @@ test("5호점 이름일 때만 5호점 가격판과 내부 사진을 고른다",
     assert.match(shared.prices.source, /1호점 가격판/, name);
     assert.equal(
       shared.visit.note,
-      "공통 소개 사진입니다. 선택한 매장의 내부로 확정된 사진이 아닙니다.",
+      "공통 소개 사진입니다. 선택한 매장의 실제 모습과 다를 수 있습니다.",
       name,
     );
     assert.deepEqual(
@@ -151,8 +151,11 @@ test("5호점 이름일 때만 5호점 가격판과 내부 사진을 고른다",
   assert.match(board, /\{visit\.note\}/);
   assert.match(board, /storePriceConfigById\(visit\.priceId\)/);
   assert.match(price, /config\.basisLabel/);
-  assert.match(price, /config\.source/);
+  assert.equal(price.includes("{config.source}"), false);
   assert.match(price, /config\.items/);
-  assert.match(price, /확인 중인 참고 가격입니다/);
+  assert.match(
+    price,
+    /매장과 상담 내용에 따라 달라질 수 있으니 방문 전 매장에 확인해 주세요/,
+  );
   assert.match(price, /선택한 매장의 확정 요금이 아닙니다/);
 });

@@ -276,6 +276,7 @@ SQL Editor에 "Potential issue detected"가 뜨면 주황 **Run without RLS**를
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | 브라우저에 노출되는 Supabase 키 |
 | `SUPABASE_SECRET_KEY` | 서버 전용. 클라이언트 코드에서 불러오지 않음 |
 | `RESEND_API_KEY` | 예약 확정·문의 답변 메일. `lib/email/send-resend.ts` |
+| `ADMIN_NOTICE_EMAILS` | 새 무통장 예약·주문과 1:1 문의의 관리자 알림 수신 주소. 쉼표로 구분하며 비어 있거나 유효한 주소가 없으면 발송하지 않음 |
 | `BANK_TRANSFER_BANK_NAME` | 무통장 입금 은행 이름. 서버만 읽음. `lib/payments/bank-account.ts` |
 | `BANK_TRANSFER_ACCOUNT_NUMBER` | 무통장 입금 계좌번호. 서버만 읽음. 숫자와 하이픈만, 숫자는 8~20자. 세 값 중 하나라도 없거나 형식이 아니면 화면은 "[입금 계좌 준비 중]" |
 | `BANK_TRANSFER_ACCOUNT_HOLDER` | 무통장 입금 예금주. 서버만 읽음 |

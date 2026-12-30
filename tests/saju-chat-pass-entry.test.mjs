@@ -88,6 +88,17 @@ const ui = load("../components/ai-saju/chat/chat-pass-purchase-entry.tsx", {
     async createSajuChatBankPassOrder() {
       throw new Error("static render should not order");
     },
+    async createSajuChatKcpPassOrder() {
+      throw new Error("static render should not order");
+    },
+  },
+  "@/lib/ai-saju/chat/kcp-checkout-actions": {
+    async getSajuChatKcpCheckoutMethod() {
+      return null;
+    },
+    async startSajuChatKcpCheckout() {
+      throw new Error("static render should not checkout");
+    },
   },
 });
 const { ChatPassPurchaseEntry } = ui;

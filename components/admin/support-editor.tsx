@@ -342,7 +342,7 @@ export function SupportEditor(props: Props) {
                 {field("question", "질문", 300)}
                 {field("sort_order", "표시 순서", 10)}
                 <p className="text-sm text-muted">
-                  0~2147483647 사이 정수입니다. 작은 값이 먼저 나옵니다.
+                  0 이상의 숫자를 입력하세요. 작은 숫자가 먼저 나와요.
                 </p>
                 <label className="flex min-h-11 items-center gap-2 desk:text-label desk:font-bold">
                   <input

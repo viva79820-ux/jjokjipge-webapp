@@ -1,6 +1,7 @@
 "use server";
 
 import "server-only";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import { lookupLimitedMessage, readWithLookupLimit } from "@/lib/lookup-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -64,6 +65,11 @@ export async function createInquiry(
       .select("inquiry_no,created_at")
       .single();
     if (error || !data) return { message: createFailure };
+    scheduleAdminNotice({
+      kind: "inquiry",
+      number: data.inquiry_no,
+      receivedAt: data.created_at,
+    });
     return {
       success: { inquiryNo: data.inquiry_no, createdAt: data.created_at },
     };

@@ -47,7 +47,8 @@ export type SajuPaymentMethod =
   | "kcp_live"
   | "points";
 type PillarPosition = (typeof pillarFields)[number][0];
-type ViewError = "invalid" | "no_access" | "not_found" | "not_paid" | "expired";
+type ViewError =
+  "invalid" | "no_access" | "not_found" | "not_paid" | "refunded" | "expired";
 
 export type SajuReportPillar = {
   position: PillarPosition;
@@ -439,6 +440,7 @@ export function readSajuReportPayment(
   ) {
     return { ok: false, error: "invalid" } as const;
   }
+  if (status === "refunded") return { ok: false, error: "refunded" } as const;
   if (status !== "paid") return { ok: false, error: "not_paid" } as const;
 
   const paidAt = readTime(row.paid_at);

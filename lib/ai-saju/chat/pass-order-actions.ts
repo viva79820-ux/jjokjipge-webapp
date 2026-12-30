@@ -5,6 +5,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 
 import { isAiSajuChatEnabled } from "@/lib/ai-saju/feature";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -12,6 +13,7 @@ import { isSajuChatCharacterKey } from "./character-key";
 
 const amount = 9_900;
 const currency = "KRW";
+const productName = "AI 사주 대화 상담권";
 const orderColumns = "id,payment_id,amount,currency";
 const bankOrderColumns = "id,deposit_due_at";
 const depositWindowMs = 24 * 60 * 60 * 1_000;
@@ -176,7 +178,7 @@ export async function createSajuChatKcpPassOrder(
     orderId: order.orderId,
     orderNo: order.paymentId,
     amount: order.amount,
-    productName: "AI 사주 대화 상담권",
+    productName,
   };
 }
 
@@ -211,6 +213,7 @@ export async function createSajuChatBankPassOrder(
     const accountReady = readBankTransferAccount().status === "confirmed";
     if (accountReady) {
       const now = Date.now();
+      const receivedAt = new Date(now).toISOString();
       const { data, error } = await orders
         .upsert(
           {
@@ -223,7 +226,7 @@ export async function createSajuChatBankPassOrder(
             currency,
             depositor_name: name,
             character_key: characterKey,
-            created_at: new Date(now).toISOString(),
+            created_at: receivedAt,
             deposit_due_at: new Date(now + depositWindowMs).toISOString(),
           },
           { onConflict: "request_key", ignoreDuplicates: true },
@@ -232,6 +235,7 @@ export async function createSajuChatBankPassOrder(
         .maybeSingle<BankPassOrderRow>();
       if (error) return { ok: false, error: "order_failed" };
       if (data) {
+        scheduleAdminNotice({ kind: "saju-chat", productName, amount, receivedAt });
         return {
           ok: true,
           orderId: data.id,

@@ -3,6 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { bookingConfig } from "@/lib/booking-config";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { won } from "@/lib/phone-consult-offer";
 import { calculateSlots, koreanDate } from "@/lib/booking-time";
@@ -125,7 +126,7 @@ export async function createReservation(
       db
         .from("reservations")
         .insert(payload)
-        .select("reservation_no,product_name,starts_at,ends_at,price")
+        .select("reservation_no,product_name,starts_at,ends_at,price,created_at")
         .single();
     let saved = await save();
     // The exclusion constraint still counts unpaid rows until they are cancelled.
@@ -148,6 +149,15 @@ export async function createReservation(
     }
     const data = saved.data;
     if (!data) throw new Error("Reservation insert returned no row");
+    scheduleAdminNotice({
+      kind: "reservation",
+      number: data.reservation_no,
+      productName: data.product_name,
+      counselorName: context.counselor.name,
+      startsAt: data.starts_at,
+      amount: data.price,
+      receivedAt: data.created_at,
+    });
     return {
       success: {
         reservationNo: data.reservation_no,

@@ -40,7 +40,7 @@ import { listPriceLabel, salePriceLabel } from "./preview-step";
 import type { AiSajuBirthForm } from "./start-flow";
 
 const actionBarClass =
-  "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6";
+  "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6 desk:sticky! desk:bottom-0! desk:left-auto desk:right-auto desk:z-10 desk:mt-2 desk:-mx-4 desk:w-auto desk:max-w-none desk:translate-none!";
 
 const fieldClass =
   "h-13 w-full min-w-0 rounded-input border border-border bg-surface px-3.5 text-body text-foreground disabled:bg-background";
@@ -560,7 +560,7 @@ export function PayStep({
       ref={formRef}
       onSubmit={onSubmit}
       autoComplete="off"
-      className="flex flex-col gap-4 pb-[max(0px,calc(var(--saju-pay-bar-height,0px)-8rem))] [&_section_:is(input,a,button)]:scroll-mb-[var(--saju-pay-bar-height,0px)]"
+      className="flex flex-col gap-4 pb-[max(0px,calc(var(--saju-pay-bar-height,0px)-8rem))] desk:pb-0 [&_section_:is(input,a,button)]:scroll-mb-[var(--saju-pay-bar-height,0px)]"
     >
       <input
         type="hidden"

@@ -503,11 +503,10 @@ test("액션은 서버 전용이고 구간 설정을 두지 않는다", () => {
   assert.equal(source.includes('@/lib/ai"'), false);
 });
 
-test("대기·취소·환불·만료 주문은 쿠키가 있어도 상태를 주거나 다시 만들지 않는다", async () => {
+test("대기·취소·만료 주문은 쿠키가 있어도 상태를 주거나 다시 만들지 않는다", async () => {
   for (const changes of [
     { payment_status: "pending" },
     { payment_status: "cancelled" },
-    { payment_status: "refunded" },
     { expires_at: new Date().toISOString() },
     { expires_at: null },
   ]) {
@@ -527,6 +526,54 @@ test("대기·취소·환불·만료 주문은 쿠키가 있어도 상태를 주
     });
     assert.equal(names().includes("generate"), false);
   }
+});
+
+test("환불 주문은 권한이 있을 때만 환불로 알리고 다시 만들지 않는다", async () => {
+  const refundedMessage = "환불이 끝난 주문이에요. 결과지는 열리지 않아요.";
+  reset({
+    dbResult: {
+      data: paidRow({ payment_status: "refunded" }),
+      error: null,
+    },
+  });
+  assert.deepEqual(await getSajuReportStatus(orderId), {
+    ok: false,
+    message: refundedMessage,
+    refunded: true,
+  });
+  assert.deepEqual(await retrySajuReport(orderId), {
+    ok: false,
+    message: refundedMessage,
+    refunded: true,
+  });
+  assert.equal(names().includes("generate"), false);
+
+  reset({
+    access: false,
+    dbResult: {
+      data: paidRow({ payment_status: "refunded" }),
+      error: null,
+    },
+  });
+  assert.deepEqual(await getSajuReportStatus(orderId), {
+    ok: false,
+    message: noAccessMessage,
+  });
+  assert.deepEqual(await retrySajuReport(orderId), {
+    ok: false,
+    message: noAccessMessage,
+  });
+
+  reset({
+    dbResult: {
+      data: paidRow({ payment_status: "refunded" }),
+      error: null,
+    },
+  });
+  assert.deepEqual(await finalizeSajuPayment(orderId), {
+    ok: false,
+    message: noAccessMessage,
+  });
 });
 
 test("유효한 무통장 회원 주문은 본인 세션으로만 상태 확인과 재생성이 된다", async () => {

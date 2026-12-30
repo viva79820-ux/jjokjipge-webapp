@@ -241,6 +241,11 @@ export function ReportStatus({
       const result = await retrySajuReport(orderId);
       if (!mounted.current) return;
       if (!result.ok) {
+        if (result.refunded) {
+          stopWatching();
+          router.refresh();
+          return;
+        }
         setMessage(result.message);
         return;
       }
@@ -277,6 +282,11 @@ export function ReportStatus({
         const result = await getSajuReportStatus(orderId);
         if (!mounted.current) return;
         if (!result.ok) {
+          if (result.refunded) {
+            stopWatching();
+            router.refresh();
+            return;
+          }
           setMessage(result.message);
           return;
         }

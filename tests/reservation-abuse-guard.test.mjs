@@ -215,6 +215,7 @@ function createAdminClient() {
 }
 
 const { createReservation } = loadTree("../lib/reservations/actions.ts", {
+  "@/lib/email/notify-admin": { scheduleAdminNotice() {} },
   "@/lib/supabase/admin": { createAdminClient },
   "@/lib/supabase/server": {
     async createClient() {

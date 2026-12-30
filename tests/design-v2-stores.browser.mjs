@@ -762,13 +762,13 @@ try {
   assert.equal(prices.text.includes("1호점 가격판 기준"), true);
   assert.equal(
     prices.text.includes(
-      "확인 중인 참고 가격입니다. 방문 전 매장에 최종 요금을 문의해 주세요.",
+      "매장과 상담 내용에 따라 달라질 수 있으니 방문 전 매장에 확인해 주세요.",
     ),
     true,
   );
   assert.equal(
     prices.text.includes("제공된 동성로 1호점 가격판 판독 값"),
-    true,
+    false,
   );
   assert.equal(prices.text.includes("홈과 매장 화면에 보여줄 때는"), false);
   assert.equal(prices.text.includes("참고 가격임을 함께 표시한다"), false);

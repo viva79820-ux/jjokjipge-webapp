@@ -289,6 +289,13 @@ html[data-ai-saju-field-focus="1"]
   [data-ai-saju-chat="room"]:not([data-chat-pinned]) > header {
     top: calc(72px + 52px);
   }
+
+  html[data-ai-saju-order-hidden="1"]
+    [data-ai-saju-bottom-bar="order"]:not(:focus-within),
+  html[data-ai-saju-field-focus="1"]
+    [data-ai-saju-bottom-bar]:not(:focus-within) {
+    transform: none;
+  }
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 1280px) {
