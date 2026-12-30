@@ -93,6 +93,7 @@ function harness({
         },
       },
       "@/lib/site-origin": load("lib/site-origin"),
+      "./admin-notice-message": load("lib/email/admin-notice-message"),
       "./send-resend": {
         sendResendMail: (outbound) =>
           sendResendMail(outbound, {
@@ -457,6 +458,10 @@ const cases = [
     "예약번호: R-20261231-0001",
     "전화 사주 30분",
     "30,000원",
+    "12월 31일 (목) 15:00",
+    "통장에서 30,000원 입금을 확인한 뒤 ‘입금 확인 후 예약 확정’을 눌러 주세요.",
+    "예약 확인하기",
+    "12월 31일 (목) 15:00 · 30,000원 입금 확인이 필요해요",
   ],
   [
     "order",
@@ -465,6 +470,10 @@ const cases = [
     "주문번호: O-20261231-0001",
     "가상 부적 <세트> × 2",
     "61,000원",
+    "61,000원",
+    "통장에서 61,000원 입금을 확인한 뒤 ‘입금 확인’을 눌러 주세요.",
+    "주문 확인하기",
+    "61,000원 입금 확인이 필요해요",
   ],
   [
     "report",
@@ -473,6 +482,10 @@ const cases = [
     "주문번호: A-20261231-0001",
     "연애·결혼 사주",
     "39,800원",
+    "39,800원",
+    "통장에서 39,800원 입금을 확인한 뒤 ‘입금 확인’을 눌러 주세요. 결과지는 자동으로 만들어져요.",
+    "주문 확인하기",
+    "39,800원 입금 확인이 필요해요",
   ],
   [
     "chat",
@@ -481,6 +494,10 @@ const cases = [
     null,
     "AI 사주 대화 상담권",
     "9,900원",
+    "9,900원",
+    "통장에서 9,900원 입금을 확인한 뒤 ‘입금 확인하고 발급’을 눌러 주세요.",
+    "주문 확인하기",
+    "9,900원 입금 확인이 필요해요",
   ],
   [
     "inquiry",
@@ -489,6 +506,10 @@ const cases = [
     "문의번호: I-20261231-0001",
     null,
     null,
+    "새 문의가 들어왔어요",
+    "관리자 화면에서 문의 내용을 보고 답변해 주세요. 답변을 저장하면 손님에게 알림 메일이 가요.",
+    "문의 답변하기",
+    "손님이 답변을 기다리고 있어요",
   ],
 ];
 
@@ -515,7 +536,18 @@ function assertNoPersonalData(mail, logs) {
   }
 }
 
-for (const [action, title, path, number, product, amount] of cases) {
+for (const [
+  action,
+  title,
+  path,
+  number,
+  product,
+  amount,
+  hero,
+  todo,
+  button,
+  preview,
+] of cases) {
   test(`${title}: 저장 성공 응답 후 허용된 필드만 한 번 발송`, async () => {
     const fixture = harness();
     assert.ok(accepted(await fixture[action]()));
@@ -529,6 +561,11 @@ for (const [action, title, path, number, product, amount] of cases) {
     assert.equal(sent.subject, `[쪽집게천사] ${title}`);
     assert.ok(sent.text.includes(`관리자 목록: https://angelsaju.com${path}`));
     assert.ok(sent.html.includes(`href="https://angelsaju.com${path}"`));
+    assert.ok(sent.html.includes(`>${button}</a>`));
+    assert.ok(sent.html.includes(hero));
+    assert.ok(sent.html.includes(todo));
+    assert.ok(sent.html.includes(preview));
+    assert.ok(sent.text.includes(`지금 할 일: ${todo}`));
     assert.ok(sent.text.includes("종류: "));
     assert.match(sent.text, /접수 시각: .* \(한국 시간\)/);
     if (number) assert.ok(sent.text.includes(number));
@@ -538,10 +575,12 @@ for (const [action, title, path, number, product, amount] of cases) {
     if (amount) {
       assert.ok(sent.text.includes(`금액: ${amount}`));
       assert.ok(sent.text.includes("입금 확인이 필요해요"));
+      assert.ok(sent.html.includes(amount));
     } else assert.doesNotMatch(sent.text, /금액:|입금 확인이 필요해요/);
     if (action === "reserve") {
       assert.ok(sent.text.startsWith("상담 일시: 2026년 12월 31일 15:00"));
       assert.ok(sent.text.includes("상담사: 가상 상담사"));
+      assert.ok(sent.html.includes("가상 상담사 · 전화 사주 30분"));
     }
     if (action === "order") {
       assert.equal(sent.key, "admin-notice/shop/O-20261231-0001/1");
@@ -550,6 +589,9 @@ for (const [action, title, path, number, product, amount] of cases) {
     if (["reserve", "order", "inquiry"].includes(action)) {
       assert.ok(sent.text.includes("접수 시각: 2026년 12월 31일 00:05"));
     }
+    assert.equal(sent.html.includes("<style"), false);
+    assert.equal(sent.html.includes("display:flex"), false);
+    assert.equal(sent.html.includes("position:"), false);
     assert.deepEqual(fixture.logs, []);
     assertNoPersonalData(fixture.mail, fixture.logs);
   });
@@ -651,6 +693,32 @@ test("수신자별 헤더는 안정적으로 다르고 한 명의 응답 실패�
     ]);
     assertNoPersonalData(fixture.mail, fixture.logs);
   }
+});
+
+test("바깥에서 온 값은 HTML에서 큰따옴표까지 이스케이프한다", () => {
+  const { formatAdminNotice } = load("lib/email/admin-notice-message");
+  const mail = formatAdminNotice(
+    {
+      kind: "reservation",
+      number: 'R-20261231-"0001"',
+      counselorName: '가상 "상담사"',
+      startsAt,
+      productName: '전화 사주 "30분" <세트>',
+      amount: 30000,
+      receivedAt,
+    },
+    "https://angelsaju.com",
+  );
+  assert.ok(mail.html.includes("가상 &quot;상담사&quot;"));
+  assert.ok(mail.html.includes("전화 사주 &quot;30분&quot; &lt;세트&gt;"));
+  assert.ok(mail.html.includes("R-20261231-&quot;0001&quot;"));
+  assert.equal(mail.html.includes('가상 "상담사"'), false);
+  assert.equal(mail.html.includes("<세트>"), false);
+  assert.ok(mail.text.includes('상담사: 가상 "상담사"'));
+  assertNoPersonalData(
+    [{ subject: mail.subject, text: mail.text, html: mail.html, key: null }],
+    [],
+  );
 });
 
 test("응답 후 작업 등록에서 예외가 발생해도 저장 성공을 반환한다", async () => {
