@@ -24,7 +24,7 @@ import {
 import type { AiSajuBirthForm } from "./start-flow";
 
 const actionBarClass =
-  "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6 desk:sticky! desk:bottom-0! desk:left-auto desk:right-auto desk:z-10 desk:mt-2 desk:-mx-4 desk:max-w-none desk:translate-none!";
+  "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6 desk:sticky! desk:bottom-0! desk:left-auto desk:right-auto desk:z-10 desk:mt-2 desk:-mx-4 desk:w-auto desk:max-w-none desk:translate-none!";
 
 const focus =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";

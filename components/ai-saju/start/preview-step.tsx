@@ -16,7 +16,7 @@ import type { AiSajuProduct } from "@/lib/ai-saju/product-detail";
 import { ElementBars, elementColors } from "./element-bars";
 
 const actionBarClass =
-  "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6 desk:sticky! desk:bottom-0! desk:left-auto desk:right-auto desk:z-10 desk:mt-2 desk:-mx-4 desk:max-w-none desk:translate-none!";
+  "fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-1/2 z-20 w-full max-w-app -translate-x-1/2 border-t border-border bg-surface px-4 pt-3 pb-3 pc:max-w-pc @3xl/app:px-6 desk:sticky! desk:bottom-0! desk:left-auto desk:right-auto desk:z-10 desk:mt-2 desk:-mx-4 desk:w-auto desk:max-w-none desk:translate-none!";
 
 const readingSectionClass =
   "flex flex-col gap-1 border-t border-saju-preview-border pt-3";
