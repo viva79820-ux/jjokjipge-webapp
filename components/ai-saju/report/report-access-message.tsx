@@ -16,6 +16,11 @@ const copy = {
     href: "/ai-saju/me",
     link: "내 정보에서 결과지 열기",
   },
+  refunded: {
+    message: "환불이 끝난 주문이에요. 결과지는 열리지 않아요.",
+    href: "/ai-saju",
+    link: "AI 사주로 돌아가기",
+  },
   expired: {
     message: "다시 보기 기간(1년)이 끝난 결과지예요",
     href: "/consult",

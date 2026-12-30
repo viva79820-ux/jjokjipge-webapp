@@ -57,6 +57,8 @@ test("만들기가 시작되지 않았을 때 다시 만들기는 한 번만 잠
   assert.match(view, /retryFlight\.current/);
   assert.equal(view.includes("retryClaimed.current = false"), false);
   assert.equal(view.split("retrySajuReport(").length, 2);
+  assert.match(view, /result\.refunded/);
+  assert.match(view, /router\.refresh\(\)/);
 });
 
 test("화면을 떠나면 타이머를 정리한다", () => {

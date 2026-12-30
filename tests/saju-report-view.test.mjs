@@ -712,6 +712,22 @@ test("결제 전이면 not_paid, 기간이 지났으면 expired다", async () =>
 
     resetMemory();
     allowCookie();
+    memory.order = orderRow({
+      payment_status: "refunded",
+    });
+    const refunded = await viewApi.getSajuReportView(orderId);
+    assert.deepEqual(refunded, { ok: false, error: "refunded" });
+
+    resetMemory();
+    memory.order = orderRow({
+      payment_status: "refunded",
+      user_id: userId,
+    });
+    const hidden = await viewApi.getSajuReportView(orderId);
+    assert.deepEqual(hidden, { ok: false, error: "no_access" });
+
+    resetMemory();
+    allowCookie();
     memory.order = orderRow({ expires_at: "2020-01-01T00:00:00.000Z" });
     const expired = await viewApi.getSajuReportView(orderId);
     assert.deepEqual(expired, { ok: false, error: "expired" });
@@ -778,6 +794,7 @@ test("KCP 두 수단과 기존 수단 모두 결제·열람 조건을 충족하�
 
     for (const [changes, error] of [
       [{ payment_status: "pending" }, "not_paid"],
+      [{ payment_status: "refunded" }, "refunded"],
       [{ expires_at: "2000-01-01T00:00:00Z" }, "expired"],
     ]) {
       resetMemory();

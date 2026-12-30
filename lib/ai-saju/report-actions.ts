@@ -16,6 +16,7 @@ import {
 const invalidOrderMessage = "주문을 확인해 주세요.";
 const noAccessMessage =
   "결과지를 볼 수 있는 권한이 없어요. 내 정보에서 다시 찾아 주세요.";
+const refundedMessage = "환불이 끝난 주문이에요. 결과지는 열리지 않아요.";
 const limitMessage =
   "지금은 결과지를 만들 수 없어요. 0507-1498-0232로 문의해 주세요.";
 const purgedMessage = "개인정보 보관 기간이 끝나 결과지를 다시 만들 수 없어요.";
@@ -32,14 +33,14 @@ const uuidPattern =
 
 export type SajuReportFlowState =
   | { ok: true; reportStatus: "ready" | "generating" | "failed" }
-  | { ok: false; message: string };
+  | { ok: false; message: string; refunded?: true };
 
 export type SajuReportStatusState =
   | {
       ok: true;
       reportStatus: "none" | "generating" | "ready" | "failed";
     }
-  | { ok: false; message: string };
+  | { ok: false; message: string; refunded?: true };
 
 type GenerateResult =
   { ok: true; status: string } | { ok: false; error: string };
@@ -180,6 +181,13 @@ async function loadAccessibleOrder(orderId: string, columns: string) {
       logIssue(orderId, "purged");
       return { ok: false, message: purgedMessage } as const;
     }
+    if (payment.error === "refunded") {
+      return {
+        ok: false,
+        message: refundedMessage,
+        refunded: true,
+      } as const;
+    }
     return { ok: false, message: noAccessMessage } as const;
   }
   return { ok: true, row } as const;
@@ -203,7 +211,9 @@ export async function finalizeSajuPayment(
   // KCP 주문번호로 UUID를 알 수 있으므로 복귀에서 승인한 열람 쿠키나 본인 세션이 필요하다.
   try {
     const loaded = await loadAccessibleOrder(id, accessColumns);
-    if (!loaded.ok) return loaded;
+    if (!loaded.ok) {
+      return loaded.refunded ? { ok: false, message: noAccessMessage } : loaded;
+    }
     if (
       loaded.row.payment_method !== "kcp_test" &&
       loaded.row.payment_method !== "kcp_live"
