@@ -42,7 +42,8 @@ type SajuReportStatus = "none" | "generating" | "ready" | "failed";
 export type SajuPaymentMethod =
   "bank_transfer" | "portone_test" | "portone_live" | "kcp_test" | "kcp_live";
 type PillarPosition = (typeof pillarFields)[number][0];
-type ViewError = "invalid" | "no_access" | "not_found" | "not_paid" | "expired";
+type ViewError =
+  "invalid" | "no_access" | "not_found" | "not_paid" | "refunded" | "expired";
 
 export type SajuReportPillar = {
   position: PillarPosition;
@@ -433,6 +434,7 @@ export function readSajuReportPayment(
   ) {
     return { ok: false, error: "invalid" } as const;
   }
+  if (status === "refunded") return { ok: false, error: "refunded" } as const;
   if (status !== "paid") return { ok: false, error: "not_paid" } as const;
 
   const paidAt = readTime(row.paid_at);

@@ -610,7 +610,9 @@ try {
       ),
     "banner career text",
   );
-  await waitText("1호점 가격판을 바탕으로 한 확인 중인 매장 참고 가격입니다.");
+  await waitText(
+    "1호점 가격판 기준 참고 가격입니다. 매장과 상담 내용에 따라 달라질 수 있습니다.",
+  );
   const home = await evaluate(`(() => {
     const text = document.body.innerText;
     const banner = document.querySelector("[data-home-banner]");

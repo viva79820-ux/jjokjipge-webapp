@@ -54,6 +54,9 @@ test("열 수 없는 결과지는 안내와 링크만 보여 준다", () => {
     /회원은 로그인 후 내 정보에서 확인해 주세요\. 비회원은 주문할 때 입력한 이름과 휴대폰 번호로 조회해 주세요\./,
   );
   assert.match(access, /결제가 확인되면 결과지가 열려요/);
+  assert.match(access, /환불이 끝난 주문이에요\. 결과지는 열리지 않아요\./);
+  assert.match(access, /AI 사주로 돌아가기/);
+  assert.match(access, /href: "\/ai-saju"/);
   assert.match(access, /다시 보기 기간\(1년\)이 끝난 결과지예요/);
   assert.match(access, /href: "\/ai-saju\/me"/);
   assert.match(access, /내 정보에서 결과지 열기/);

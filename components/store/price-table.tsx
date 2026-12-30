@@ -11,7 +11,7 @@ const groups = [
 ] as const;
 
 const customerPriceNotice =
-  "확인 중인 참고 가격입니다. 방문 전 매장에 최종 요금을 문의해 주세요.";
+  "매장과 상담 내용에 따라 달라질 수 있으니 방문 전 매장에 확인해 주세요.";
 const scopeNotice =
   "매장 방문 상담 참고 가격입니다. 선택한 매장의 확정 요금이 아닙니다.";
 
@@ -44,7 +44,6 @@ export function StorePriceTable({
       <p className="mt-1 text-caption font-medium text-muted">매장 가격 기준</p>
       <p className="mt-2 text-caption text-muted">{scopeNotice}</p>
       <p className="mt-2 text-caption text-muted">{customerPriceNotice}</p>
-      <p className="mt-1 text-caption text-muted">{config.source}</p>
       <div className="desk:hidden">
         {groups.map((group) => {
           const items = config.items.filter((item) => item.group === group.id);
