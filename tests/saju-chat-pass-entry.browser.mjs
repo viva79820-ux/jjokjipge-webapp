@@ -317,7 +317,13 @@ try {
       .locator("section")
       .filter({ hasText: "대화 상담권" })
       .first();
-    await ticket.getByText("준비 중").waitFor();
+    await ticket
+      .getByText("로그인하면 상담권으로 이어서 물어볼 수 있어요")
+      .waitFor();
+    assert.equal(
+      await ticket.getByRole("link", { name: "로그인" }).getAttribute("href"),
+      "/login?next=/ai-saju/me",
+    );
     assert.equal(
       await ticket.getByRole("button", { name: "상담권 구매" }).count(),
       0,

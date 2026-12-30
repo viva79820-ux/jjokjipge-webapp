@@ -226,7 +226,7 @@ export function StartFlow({
         }
       />
       <div
-        className={`flex flex-col gap-4 px-4 pt-4 pb-32 @3xl/app:px-6 ${step === "preview" ? "bg-saju-preview-background" : ""}`}
+        className={`flex flex-col gap-4 px-4 pt-4 pb-32 @3xl/app:px-6 desk:pb-4 ${step === "preview" ? "bg-saju-preview-background" : ""}`}
       >
         <div className="flex items-start gap-2">
           <StepList step={step} canPay={canPay} />

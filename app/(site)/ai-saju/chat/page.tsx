@@ -88,6 +88,19 @@ function pickedCharacter(recent: string | null): SajuChatCharacterKey {
   return CHAT_CHARACTER_KEYS[0];
 }
 
+function ChatCardName({ name }: { name: string }) {
+  const open = name.indexOf("(");
+  const parts = open > 0 ? [name.slice(0, open), name.slice(open)] : [name];
+  return parts.map((part) => (
+    <span
+      key={part}
+      className="max-w-full wrap-anywhere [min-width:min(100%,max-content)]"
+    >
+      {part}
+    </span>
+  ));
+}
+
 async function ChatPassBanner({
   characterNames,
 }: {
@@ -195,8 +208,8 @@ export default async function AiSajuChatPage() {
               />
             </div>
             <div className="flex flex-col items-center gap-1 px-2 pt-2.5 pb-3 text-center">
-              <p className="min-h-10 w-full content-center text-label font-extrabold text-balance wrap-anywhere">
-                {characterNames[character.key]}
+              <p className="flex min-h-10 w-full flex-wrap items-center justify-center text-center text-label font-extrabold">
+                <ChatCardName name={characterNames[character.key]} />
               </p>
               <AiBadge />
               <p className="text-fine text-muted">
