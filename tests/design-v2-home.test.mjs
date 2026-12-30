@@ -108,7 +108,10 @@ test("홈 매장 메뉴는 설정 금액과 단위를 그대로 읽는다", () =
   assert.match(price["tarot-one-shuffle"], /중고등/);
   assert.match(price["saju-tarot-one-shuffle"], /1셔플/);
   assert.equal(price.naming.includes("40,000"), false);
-  assert.equal(homeStorePriceNotice.includes("확인 중인"), true);
+  assert.equal(
+    homeStorePriceNotice,
+    "1호점 가격판 기준 참고 가격입니다. 매장과 상담 내용에 따라 달라질 수 있습니다.",
+  );
   assert.equal(homeStorePriceNotice === storePriceConfig.notice, false);
   assert.equal(
     homeStorePriceNotice.includes(storePriceConfig.excludedUse),
