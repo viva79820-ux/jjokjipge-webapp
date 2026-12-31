@@ -103,8 +103,8 @@ test("개인정보 처리방침에 AI 사주 입금자명과 보관 기간을 �
 
 test("개인정보 처리방침에 결과지·무료 풀이 메일과 24시간 파기를 안내한다", () => {
   const privacy = read("content/legal/privacy-policy.md");
-  assert.match(privacy, /^버전 1\.3 · 시행일 2026년 12월 31일$/m);
-  assert.match(privacy, /이 처리방침은 2026년 12월 31일부터 시행합니다\./);
+  assert.match(privacy, /^버전 1\.4 · 시행일 2027년 1월 4일$/m);
+  assert.match(privacy, /이 처리방침은 2027년 1월 4일부터 시행합니다\./);
   assert.match(
     privacy,
     /주문 문의 대응, 원하는 사람에게 결과지 안내·무료 풀이 메일 발송/,
@@ -134,7 +134,7 @@ test("개인정보 처리방침에 결과지·무료 풀이 메일과 24시간 �
 
 test("개인정보 처리방침에 회원 사주 입력 정보 저장을 안내한다", () => {
   const privacy = read("content/legal/privacy-policy.md");
-  assert.match(privacy, /^버전 1\.3 · 시행일 2026년 12월 31일$/m);
+  assert.match(privacy, /^버전 1\.4 · 시행일 2027년 1월 4일$/m);
   assert.match(
     privacy,
     /주문 문의 대응, 원하는 사람에게 결과지 안내·무료 풀이 메일 발송, 회원이 저장한 사주 입력 정보로 입력 칸 채우기/,

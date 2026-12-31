@@ -18,24 +18,51 @@ const { readLegalDocument } = await import("../lib/legal/documents.ts");
 hooks.deregister();
 
 const documents = [
-  ["privacy-policy", "처리방침"],
-  ["refund-policy", "방침"],
-  ["terms-of-service", "약관"],
+  ["privacy-policy", "처리방침", "1.4", "2027년 1월 4일"],
+  ["refund-policy", "방침", "1.3", "2026년 12월 31일"],
+  ["terms-of-service", "약관", "1.3", "2026년 12월 31일"],
 ];
 
-for (const [name, label] of documents) {
-  test(`${name}은 v1.3 시행일과 부칙을 표시하고 사업자 정보를 채운다`, () => {
+for (const [name, label, version, date] of documents) {
+  test(`${name}은 v${version} 시행일과 부칙을 표시하고 사업자 정보를 채운다`, () => {
     const body = readLegalDocument(name).replaceAll("\r\n", "\n");
-    assert.equal(body.split("\n")[2], "버전 1.3 · 시행일 2026년 12월 31일");
+    assert.equal(body.split("\n")[2], `버전 ${version} · 시행일 ${date}`);
     const supplementary = body.split(/^## 부칙$/m)[1]?.split(/^---$/m)[0];
     assert.equal(
       supplementary?.trim(),
-      `이 ${label}은 2026년 12월 31일부터 시행합니다.`,
+      `이 ${label}은 ${date}부터 시행합니다.`,
     );
     assert.match(body, /^사업자 정보: 상호 .+ · 대표자 .+/m);
     assert.doesNotMatch(body, /\{\{|1월 24일/);
   });
 }
+
+test("처리방침에 Railway 백업 파기, 위탁, 국외 이전 내용을 공개한다", () => {
+  const privacy = readLegalDocument("privacy-policy").replaceAll("\r\n", "\n");
+  const sections = privacy.split(/\n(?=## )/);
+  const disposal = sections.find((section) => section.startsWith("## 4. "));
+  const outsourcing = sections.find((section) => section.startsWith("## 6. "));
+  const transfers = sections.find((section) => section.startsWith("## 7. "));
+  const railway = transfers.split(/^- Railway Corp$/m)[1]?.split(/^\S/m)[0];
+
+  assert.ok(
+    disposal.includes(
+      "장애 복구를 위해 매일 만드는 백업 사본은 14일이 지나면 자동으로 삭제합니다. 삭제한 정보가 백업 사본에는 최대 14일 동안 남을 수 있습니다.",
+    ),
+  );
+  assert.match(
+    outsourcing,
+    /^- Railway Corp: 강의 영상 파일 저장과 재생 주소 제공, 장애 복구를 위한 데이터베이스 백업 보관$/m,
+  );
+  assert.match(railway, /데이터 저장 위치: 싱가포르/);
+  assert.match(railway, /^  - 이전 목적: 강의 영상 저장과 재생$/m);
+  assert.match(
+    railway,
+    /^  - 백업 이전 항목: 회원 계정, 예약·주문·문의·후기, AI 사주 정보와 대화 등 데이터베이스에 저장된 정보의 백업 사본$/m,
+  );
+  assert.match(railway, /^  - 백업 이전 목적: 장애 복구를 위한 백업 보관$/m);
+  assert.match(railway, /^  - 백업 보유 기간: 백업한 날부터 14일$/m);
+});
 
 test("대화 상담의 개인정보 처리, 이용 조건과 환불 조건을 공개한다", () => {
   const privacy = readLegalDocument("privacy-policy");
