@@ -4,6 +4,7 @@ import { useEffect } from "react";
 
 export const ORDER_BAR_SCROLL_GAP = 8;
 export const ORDER_BAR_TOP_OFFSET = 40;
+const FIELD_FOCUS_RELEASE_MS = 400;
 
 const keyboardInputTypes = new Set([
   "text",
@@ -101,14 +102,25 @@ function readScroll() {
 
 export function useAiSajuBottomChrome() {
   useEffect(() => {
-    const syncFieldFocus = () => {
+    let fieldFocusTimer: number | undefined;
+    const cancelFieldFocusRelease = () => {
+      window.clearTimeout(fieldFocusTimer);
+      fieldFocusTimer = undefined;
+    };
+    const onFocusIn = (event: FocusEvent) => {
+      cancelFieldFocusRelease();
       setRootFlag(
         "aiSajuFieldFocus",
-        isTouchDevice() && isAiSajuField(document.activeElement),
+        isTouchDevice() && isAiSajuField(event.target),
       );
     };
-    const onFocusOut = () => {
-      queueMicrotask(syncFieldFocus);
+    const onFocusOut = (event: FocusEvent) => {
+      if (!isTouchDevice() || !isAiSajuField(event.target)) return;
+      cancelFieldFocusRelease();
+      fieldFocusTimer = window.setTimeout(() => {
+        fieldFocusTimer = undefined;
+        setRootFlag("aiSajuFieldFocus", false);
+      }, FIELD_FOCUS_RELEASE_MS);
     };
     let motion = initialOrderBarMotion(readScroll().top);
     const onScroll = () => {
@@ -118,17 +130,18 @@ export function useAiSajuBottomChrome() {
       motion = stepped;
       setRootFlag("aiSajuOrderHidden", motion.hidden);
     };
-    document.addEventListener("focusin", syncFieldFocus);
+    document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.visualViewport?.addEventListener("scroll", onScroll, {
       passive: true,
     });
     return () => {
-      document.removeEventListener("focusin", syncFieldFocus);
+      document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
       window.removeEventListener("scroll", onScroll);
       window.visualViewport?.removeEventListener("scroll", onScroll);
+      cancelFieldFocusRelease();
       setRootFlag("aiSajuFieldFocus", false);
       setRootFlag("aiSajuOrderHidden", false);
     };

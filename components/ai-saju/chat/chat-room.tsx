@@ -931,6 +931,7 @@ function Composer({
   onSend: (text: string) => void;
   onFocusChange: (focused: boolean) => void;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const placeholder = inputDisabled ? "대화 준비 중" : "질문을 입력해 주세요";
   const showCount = draft.length >= 250;
 
@@ -962,10 +963,12 @@ function Composer({
             onSubmit={(event) => {
               event.preventDefault();
               onSend(draft);
+              if (!isFinePointer()) inputRef.current?.blur();
             }}
           >
             <div className="flex gap-2">
               <input
+                ref={inputRef}
                 aria-label="질문 입력"
                 value={draft}
                 disabled={!asking}
@@ -981,6 +984,9 @@ function Composer({
                 type="submit"
                 aria-label="보내기"
                 disabled={!asking || draft.trim().length === 0}
+                onMouseDown={(event) => {
+                  if (!isFinePointer()) event.preventDefault();
+                }}
                 className={`flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand text-on-brand disabled:cursor-not-allowed disabled:bg-border disabled:text-muted ${focus}`}
               >
                 <Send size={20} aria-hidden="true" />

@@ -17,7 +17,7 @@ class HTMLInputElement {
 class HTMLTextAreaElement {}
 class HTMLSelectElement {}
 
-function load(file) {
+function load(file, { react, document, window } = {}) {
   const exports = {};
   new Function(
     "require",
@@ -25,6 +25,8 @@ function load(file) {
     "HTMLInputElement",
     "HTMLTextAreaElement",
     "HTMLSelectElement",
+    "document",
+    "window",
     ts.transpileModule(read(file), {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
@@ -34,6 +36,7 @@ function load(file) {
     }).outputText,
   )(
     (name) => {
+      if (name === "react" && react) return react;
       if (name === "react" || name === "react/jsx-runtime")
         return require(name);
       throw new Error(`unexpected import: ${name}`);
@@ -42,6 +45,8 @@ function load(file) {
     HTMLInputElement,
     HTMLTextAreaElement,
     HTMLSelectElement,
+    document,
+    window,
   );
   return exports;
 }
@@ -78,6 +83,67 @@ test("키보드가 올라오는 입력 칸만 하단 막대를 숨긴다", () =>
   assert.equal(isAiSajuField(new HTMLTextAreaElement()), true);
   assert.equal(isAiSajuField(new HTMLSelectElement()), false);
   assert.equal(isAiSajuField(null), false);
+});
+
+test("터치 입력 초점이 풀린 뒤 하단 탭을 400ms 후에 복원한다", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const listeners = new Map();
+  const root = { dataset: {} };
+  const document = {
+    documentElement: root,
+    addEventListener: (name, handler) => listeners.set(name, handler),
+    removeEventListener: (name) => listeners.delete(name),
+  };
+  const window = new EventTarget();
+  window.setTimeout = (...args) => setTimeout(...args);
+  window.clearTimeout = (timer) => clearTimeout(timer);
+  let cleanup;
+  const { useAiSajuBottomChrome } = load(
+    "components/ai-saju/shell/use-ai-saju-bottom-chrome.ts",
+    {
+      react: { useEffect: (start) => (cleanup = start()) },
+      document,
+      window,
+    },
+  );
+  useAiSajuBottomChrome();
+  const focus = (name, target) => listeners.get(name)({ target });
+  const text = new HTMLInputElement("text");
+  const textarea = new HTMLTextAreaElement();
+  const flag = () => root.dataset.aiSajuFieldFocus;
+
+  focus("focusin", text);
+  focus("focusout", text);
+  t.mock.timers.tick(399);
+  assert.equal(flag(), "1");
+  t.mock.timers.tick(1);
+  assert.equal(flag(), undefined);
+
+  focus("focusin", text);
+  focus("focusout", text);
+  focus("focusin", textarea);
+  t.mock.timers.tick(400);
+  assert.equal(flag(), "1");
+
+  for (const control of [
+    new HTMLInputElement("checkbox"),
+    new HTMLInputElement("radio"),
+    new HTMLSelectElement(),
+  ]) {
+    focus("focusout", textarea);
+    focus("focusin", control);
+    assert.equal(flag(), undefined);
+    focus("focusin", textarea);
+    t.mock.timers.tick(400);
+    assert.equal(flag(), "1");
+  }
+
+  focus("focusout", textarea);
+  cleanup();
+  assert.equal(flag(), undefined);
+  root.dataset.aiSajuFieldFocus = "1";
+  t.mock.timers.tick(400);
+  assert.equal(flag(), "1");
 });
 
 test("주문 막대는 8px를 넘긴 한 방향에만 숨고 맨 위와 맨 아래에서는 보인다", () => {
