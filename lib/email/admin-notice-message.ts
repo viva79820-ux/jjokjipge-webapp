@@ -256,9 +256,7 @@ function renderHtml(notice: AdminNoticeMessage, url: string) {
   const rows = [];
   if ("number" in notice) rows.push(detailRow(copy.numberLabel, notice.number));
   if (notice.kind === "reservation") {
-    rows.push(
-      detailRow(isCard(notice) ? "카드 결제 금액" : "금액", amountText(notice)),
-    );
+    rows.push(detailRow("금액", amountText(notice)));
   }
   rows.push(detailRow("접수 시각", koreanTime(notice.receivedAt)));
   const inquiryBreak = notice.kind === "inquiry" ? "\n" : "";

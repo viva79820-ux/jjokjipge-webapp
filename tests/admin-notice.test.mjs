@@ -937,7 +937,13 @@ test("카드 알림 5종에 결제 금액과 상품별 할 일을 표시한다",
       "https://example.test",
     );
     assert.ok(mail.subject.endsWith(` · ${notice.number} · 카드 결제 완료`));
-    assert.ok(mail.html.includes("카드 결제 금액"));
+    if (notice.kind === "reservation") {
+      assert.match(mail.html, />금액<\/td>\s*<td[^>]*>24,000원<\/td>/);
+      assert.doesNotMatch(mail.html, /카드 결제 금액/);
+    } else {
+      assert.ok(mail.html.includes("카드 결제 금액"));
+    }
+    assert.ok(mail.text.includes("카드 결제 금액: 24,000원"));
     assert.ok(!mail.html.includes("입금 확인할 금액"));
     for (const body of [mail.html, mail.text]) {
       assert.ok(body.includes(title));
