@@ -669,7 +669,7 @@ test("member reservations derive user_id from the session and guests stay unlink
       paymentMethod: "bank_transfer",
       refundConsent: "on",
       privacyConsent: "on",
-      openedAt: String(Date.now() - 10_000),
+      elapsedMs: "10000",
       user_id: "99999999-9999-4999-8999-999999999999",
     })) {
       bookingForm.set(key, value);
@@ -776,7 +776,7 @@ test("lists by sort order and keeps reservation snapshots", async () => {
     paymentMethod: "bank_transfer",
     refundConsent: "on",
     privacyConsent: "on",
-    openedAt: String(Date.now() - 10_000),
+    elapsedMs: "10000",
   }))
     bookingForm.set(key, value);
   const created = await booking.createReservation(undefined, bookingForm);

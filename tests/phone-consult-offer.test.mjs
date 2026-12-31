@@ -366,7 +366,7 @@ function form(product, displayedPrice) {
     depositor: "테스트",
     refundConsent: "on",
     privacyConsent: "on",
-    [guard.openedAtField]: String(Date.now() - 10_000),
+    [guard.elapsedMsField]: "10000",
     [guard.honeypotField]: "",
   };
   const data = new FormData();

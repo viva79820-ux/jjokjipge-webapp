@@ -3,8 +3,8 @@ import { siteConfig } from "@/lib/site-config";
 
 export { pendingWindowStart } from "./deposit-expiry";
 
-export const honeypotField = "companyWebsite";
-export const openedAtField = "openedAt";
+export const honeypotField = "bookingCheck";
+export const elapsedMsField = "elapsedMs";
 
 export function phoneKey(phone: string) {
   return phone.replace(/-/g, "");
@@ -38,10 +38,23 @@ export function isHoneypotTripped(form: FormData) {
   return value.trim() !== "";
 }
 
-export function isSubmitTooFast(form: FormData, now: number) {
-  const raw = form.get(openedAtField);
+export function isSubmitTooFast(form: FormData) {
+  const raw = form.get(elapsedMsField);
   if (typeof raw !== "string" || !/^\d{1,16}$/.test(raw)) return true;
-  const opened = Number(raw);
-  if (!Number.isSafeInteger(opened)) return true;
-  return now - opened < bookingConfig.minSubmitSeconds * 1000;
+  const elapsedMs = Number(raw);
+  return (
+    !Number.isSafeInteger(elapsedMs) ||
+    elapsedMs < bookingConfig.minSubmitSeconds * 1000
+  );
+}
+
+export function getReservationBlockMessage(form: FormData) {
+  const reason = isHoneypotTripped(form)
+    ? "hidden_field"
+    : isSubmitTooFast(form)
+      ? "too_fast"
+      : null;
+  if (!reason) return null;
+  console.warn("Reservation blocked", { reason });
+  return "예약을 확인하지 못했어요. 잠시 후 예약하기를 한 번 더 눌러 주세요.";
 }

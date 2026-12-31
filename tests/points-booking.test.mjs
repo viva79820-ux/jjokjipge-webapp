@@ -68,7 +68,7 @@ function formOf(patch = {}) {
     paymentChoice: "points",
     paymentMethod: "points",
     depositor: "<입금자명은 확인하지 않음>",
-    openedAt: Date.now() - 10_000,
+    elapsedMs: 10_000,
     refundConsent: "on",
     privacyConsent: "on",
     ...patch,
@@ -340,8 +340,8 @@ test("the RPC uses only the signed-in member and validated booking fields", asyn
 test("spam, bad input, disabled products and closed slots never reach the RPC", async () => {
   const api = harness();
   for (const patch of [
-    { openedAt: Date.now() },
-    { companyWebsite: "spam" },
+    { elapsedMs: 2999 },
+    { bookingCheck: "spam" },
     { reservationId: "not-an-id" },
     { email: "invalid" },
     { refundConsent: null },

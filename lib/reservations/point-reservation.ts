@@ -8,7 +8,7 @@ import { won } from "@/lib/phone-consult-offer";
 import { isPointsEnabled } from "@/lib/points/feature";
 import { getMemberPointSummary } from "@/lib/points/member";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isHoneypotTripped, isSubmitTooFast } from "./abuse-guard";
+import { getReservationBlockMessage } from "./abuse-guard";
 import {
   getAvailableSlots,
   getBookingProduct,
@@ -141,8 +141,8 @@ export async function createPointReservation(
   if (!(formData instanceof FormData))
     return { message: "입력한 내용을 확인해 주세요." };
   const now = Date.now();
-  if (isHoneypotTripped(formData) || isSubmitTooFast(formData, now))
-    return { message: failureMessage };
+  const blocked = getReservationBlockMessage(formData);
+  if (blocked) return { message: blocked };
 
   const id = formData.get("reservationId");
   if (typeof id !== "string" || !uuidPattern.test(id))

@@ -200,7 +200,7 @@ function form(patch = {}) {
     paymentMethod: "card",
     refundConsent: "on",
     privacyConsent: "on",
-    openedAt: String(now - 10_000),
+    elapsedMs: "10000",
     ...patch,
   }))
     data.set(key, value);
@@ -282,8 +282,8 @@ test("가격 변경·동의 누락·시간 선행 제한·빠른 제출에는 �
     { privacyConsent: "" },
     { email: "invalid" },
     { startsAt: iso(now + 30 * 60_000) },
-    { openedAt: String(now) },
-    { companyWebsite: "test" },
+    { elapsedMs: "2999" },
+    { bookingCheck: "test" },
   ])
     assert.equal((await f.createKcpReservation(form(patch))).ok, false);
   assert.equal(f.inserts.length, 0);

@@ -601,7 +601,7 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
       depositor: "테스트",
       refundConsent: "on",
       privacyConsent: "on",
-      openedAt: String(Date.now() - 10_000),
+      elapsedMs: "10000",
     }))
       form.set(key, value);
     const created = await createReservation({}, form);

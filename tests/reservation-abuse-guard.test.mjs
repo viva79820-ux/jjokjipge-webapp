@@ -8,8 +8,8 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const counselorId = "10000000-0000-4000-8000-0000000000aa";
 const productId = "20000000-0000-4000-8000-0000000000bb";
-const generalError =
-  "예약 중 문제가 생겼어요. 잠시 후 다시 시도하거나 매장으로 연락해 주세요.";
+const blockedMessage =
+  "예약을 확인하지 못했어요. 잠시 후 예약하기를 한 번 더 눌러 주세요.";
 const limitMessage =
   "입금 대기 중인 예약이 2건 있어요. 입금하거나 기존 예약을 정리한 뒤 다시 예약해 주세요. 문의 0507-1498-0232";
 
@@ -263,7 +263,7 @@ function form(patch = {}) {
     depositor: "테스트",
     refundConsent: "on",
     privacyConsent: "on",
-    [guard.openedAtField]: String(Date.now() - 10_000),
+    [guard.elapsedMsField]: "10000",
     [guard.honeypotField]: "",
     ...patch,
   };
@@ -345,16 +345,32 @@ test("휴대폰은 하이픈을 빼고, 이메일은 소문자로 같은 연락�
   );
 });
 
-test("화면을 연 지 설정한 초보다 짧으면 너무 빠른 제출이다", () => {
-  const now = 10_000_000;
+test("제출 경과 시간은 설정값 이상인 안전한 정수여야 한다", () => {
   const minMs = bookingConfig.minSubmitSeconds * 1000;
-  const fast = new FormData();
-  fast.set(guard.openedAtField, String(now - minMs + 1));
-  assert.equal(guard.isSubmitTooFast(fast, now), true);
-  const ready = new FormData();
-  ready.set(guard.openedAtField, String(now - minMs));
-  assert.equal(guard.isSubmitTooFast(ready, now), false);
-  assert.equal(guard.isSubmitTooFast(new FormData(), now), true);
+  for (const value of [
+    "",
+    "-1",
+    "NaN",
+    "Infinity",
+    "3e3",
+    "3000.5",
+    "9007199254740992",
+    String(minMs - 1),
+  ]) {
+    assert.equal(
+      guard.isSubmitTooFast(form({ [guard.elapsedMsField]: value })),
+      true,
+      value,
+    );
+  }
+  assert.equal(
+    guard.isSubmitTooFast(form({ [guard.elapsedMsField]: minMs })),
+    false,
+  );
+  assert.equal(guard.isSubmitTooFast(new FormData()), true);
+});
+
+test("숨은 칸에 입력된 값이 있는지 확인한다", () => {
   const honeypot = new FormData();
   honeypot.set(guard.honeypotField, " https://spam.example ");
   assert.equal(guard.isHoneypotTripped(honeypot), true);
@@ -376,7 +392,7 @@ test("같은 연락처의 입금 대기가 1건이면 예약한다", async () =>
   assert.equal(state.inserts[0].customer_phone, "010-1234-5678");
   assert.equal(state.inserts[0].customer_email, "guest@example.invalid");
   assert.equal(Object.hasOwn(state.inserts[0], guard.honeypotField), false);
-  assert.equal(Object.hasOwn(state.inserts[0], guard.openedAtField), false);
+  assert.equal(Object.hasOwn(state.inserts[0], guard.elapsedMsField), false);
 });
 
 test("같은 연락처의 입금 대기가 2건이면 세 번째 예약은 거절한다", async () => {
@@ -498,36 +514,49 @@ test("기한 안의 입금 대기는 취소하지 않고 그 시간을 막는다
   assert.equal(state.updates[0].count, 0);
 });
 
-test("허니팟에 값이 있으면 저장하지 않고 일반 오류를 반환한다", async () => {
+test("숨은 칸에 값이 있으면 재시도를 안내하고 차단 이유만 기록한다", async (t) => {
   reset();
+  const warn = t.mock.method(console, "warn", () => {});
   const result = await reserve({
     [guard.honeypotField]: "https://spam.example",
   });
   assert.equal(result.success, undefined);
   assert.equal(result.errors, undefined);
-  assert.equal(result.message, generalError);
+  assert.equal(result.message, blockedMessage);
   assert.equal(state.inserts.length, 0);
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments),
+    [["Reservation blocked", { reason: "hidden_field" }]],
+  );
 });
 
-test("화면을 연 지 3초 안에 제출하면 저장하지 않고 일반 오류를 반환한다", async () => {
+test("경과 시간이 3초 미만이거나 없으면 재시도를 안내하고 차단 이유만 기록한다", async (t) => {
   reset();
+  const warn = t.mock.method(console, "warn", () => {});
   const result = await reserve({
-    [guard.openedAtField]: String(Date.now()),
+    [guard.elapsedMsField]: "2999",
   });
   assert.equal(result.success, undefined);
   assert.equal(result.errors, undefined);
-  assert.equal(result.message, generalError);
+  assert.equal(result.message, blockedMessage);
   assert.equal(state.inserts.length, 0);
 
   const missing = form();
-  missing.delete(guard.openedAtField);
+  missing.delete(guard.elapsedMsField);
   const omitted = await createReservation({}, missing);
-  assert.equal(omitted.message, generalError);
+  assert.equal(omitted.message, blockedMessage);
   assert.equal(omitted.success, undefined);
   assert.equal(state.inserts.length, 0);
+  assert.deepEqual(
+    warn.mock.calls.map((call) => call.arguments),
+    [
+      ["Reservation blocked", { reason: "too_fast" }],
+      ["Reservation blocked", { reason: "too_fast" }],
+    ],
+  );
 });
 
-test("예약 화면은 입력값을 지우는 대신 보이지 않는 칸만 추가한다", () => {
+test("예약 화면은 연락처와 동의를 유지하고 숨은 칸과 경과 시간을 제출한다", () => {
   const source = readFileSync(
     new URL("../components/booking/booking-form.tsx", import.meta.url),
     "utf8",
@@ -541,10 +570,21 @@ test("예약 화면은 입력값을 지우는 대신 보이지 않는 칸만 추
   assert.match(source, /value=\{contact\.phone\}/);
   assert.match(source, /value=\{contact\[field\.name\]\}/);
   assert.match(source, /value=\{contact\.depositor\}/);
-  const honeypot = source.slice(source.indexOf('aria-hidden="true"'));
+  const [honeypot] = source.match(/<div hidden>\s*<input[\s\S]*?<\/div>/) ?? [];
+  assert.ok(honeypot);
+  assert.match(honeypot, /id=\{honeypotField\}/);
   assert.match(honeypot, /tabIndex=\{-1\}/);
   assert.match(honeypot, /name=\{honeypotField\}/);
-  assert.match(source, /name=\{openedAtField\}/);
-  assert.match(source, /openedAt\.current = String\(Date\.now\(\)\)/);
-  assert.match(source, /defaultValue=""/);
+  assert.match(honeypot, /autoComplete="off"/);
+  assert.match(honeypot, /data-1p-ignore/);
+  assert.match(honeypot, /data-bwignore/);
+  assert.match(honeypot, /data-lpignore="true"/);
+  assert.match(honeypot, /data-form-type="other"/);
+  assert.doesNotMatch(honeypot, /<label|웹사이트/);
+  assert.match(source, /name=\{elapsedMsField\}/);
+  assert.match(source, /formStartedAt\.current = performance\.now\(\)/);
+  assert.match(
+    source,
+    /Math\.floor\(performance\.now\(\) - formStartedAt\.current\)/,
+  );
 });

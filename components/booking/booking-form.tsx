@@ -24,7 +24,7 @@ import {
   createPointReservation,
   getBookingPointOption,
 } from "@/lib/reservations/point-reservation";
-import { honeypotField, openedAtField } from "@/lib/reservations/abuse-guard";
+import { elapsedMsField, honeypotField } from "@/lib/reservations/abuse-guard";
 import type { BookingState } from "@/lib/reservations/types";
 import type { Counselor } from "@/lib/data/counselors";
 import { bookingConfig } from "@/lib/booking-config";
@@ -59,6 +59,14 @@ const contactInputClass = `${inputClass} desk:h-13 desk:min-h-13`;
 const deskCard =
   "desk:rounded-card desk:border desk:border-border desk:bg-surface desk:p-6";
 const payWindowNote = "결제창에서 20분 안에 결제를 끝내 주세요.";
+
+function collectPaymentForm(form: HTMLFormElement) {
+  const body = new FormData(form);
+  // 직접 보낸 폼도 숨은 칸의 값은 이번 제출에만 사용한다.
+  const honeypot = form.elements.namedItem(honeypotField);
+  if (honeypot instanceof HTMLInputElement) honeypot.value = "";
+  return body;
+}
 
 function postKcpPay(payUrl: string, fields: Record<string, string>) {
   const form = document.createElement("form");
@@ -173,11 +181,10 @@ export function BookingForm({
     refundConsent: false,
     privacyConsent: false,
   });
-  const openedAt = useRef("");
-  const openedAtInput = useRef<HTMLInputElement>(null);
+  const formStartedAt = useRef<number | null>(null);
+  const elapsedMsInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    openedAt.current = String(Date.now());
-    if (openedAtInput.current) openedAtInput.current.value = openedAt.current;
+    formStartedAt.current = performance.now();
   }, []);
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -261,13 +268,6 @@ export function BookingForm({
       checkField("depositor", next);
   }
   function validateBeforeSubmit(event: FormEvent<HTMLFormElement>) {
-    const opened = event.currentTarget.elements.namedItem(openedAtField);
-    if (
-      opened instanceof HTMLInputElement &&
-      opened.value === "" &&
-      openedAt.current
-    )
-      opened.value = openedAt.current;
     const nextErrors: NonNullable<BookingState["errors"]> = validateContact({
       ...contact,
       depositor: sameDepositor ? "" : contact.depositor,
@@ -296,10 +296,15 @@ export function BookingForm({
         ?.focus();
       return;
     }
+    if (elapsedMsInput.current && formStartedAt.current !== null) {
+      elapsedMsInput.current.value = String(
+        Math.floor(performance.now() - formStartedAt.current),
+      );
+    }
     if (payWithPoints) {
       event.preventDefault();
       if (!pointCanPay || pointLock.current) return;
-      const body = new FormData(event.currentTarget);
+      const body = collectPaymentForm(event.currentTarget);
       // 같은 화면에서 응답을 못 받아 다시 눌러도 이 예약 ID로 결제를 확인한다.
       pointRequestId.current ??= crypto.randomUUID();
       body.set("reservationId", pointRequestId.current);
@@ -313,7 +318,7 @@ export function BookingForm({
     cardLock.current = true;
     setCardBusy(true);
     setCardMessage("");
-    const body = new FormData(event.currentTarget);
+    const body = collectPaymentForm(event.currentTarget);
     void createKcpReservation(body)
       .then(async (created) => {
         if (!created.ok) {
@@ -468,26 +473,24 @@ export function BookingForm({
           <input type="hidden" name="startsAt" value={startsAt} />
           <input type="hidden" name="paymentMethod" value="bank_transfer" />
           <input
-            ref={openedAtInput}
+            ref={elapsedMsInput}
             type="hidden"
-            name={openedAtField}
+            name={elapsedMsField}
             defaultValue=""
           />
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed top-0 left-0 -z-10 h-0 w-0 overflow-hidden opacity-0"
-          >
-            <label htmlFor="reservation-company-website">
-              웹사이트
-              <input
-                id="reservation-company-website"
-                name={honeypotField}
-                type="text"
-                tabIndex={-1}
-                autoComplete="off"
-                defaultValue=""
-              />
-            </label>
+          <div hidden>
+            <input
+              id={honeypotField}
+              name={honeypotField}
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              data-1p-ignore
+              data-bwignore
+              data-lpignore="true"
+              data-form-type="other"
+              defaultValue=""
+            />
           </div>
           <fieldset disabled={busy} className={deskCard}>
             <legend className="mb-3 text-lg font-bold">시간 선택</legend>

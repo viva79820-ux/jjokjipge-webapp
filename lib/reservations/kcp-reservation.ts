@@ -11,11 +11,7 @@ import { setKcpCheckoutCookie } from "@/lib/payments/kcp-checkout-access";
 import { won } from "@/lib/phone-consult-offer";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import {
-  isHoneypotTripped,
-  isSubmitTooFast,
-  samePendingContact,
-} from "./abuse-guard";
+import { getReservationBlockMessage, samePendingContact } from "./abuse-guard";
 import { getAvailableSlots, getBookingProduct } from "./availability";
 import {
   isExpiredReservationHold,
@@ -57,8 +53,8 @@ export async function createKcpReservation(
   if (!(formData instanceof FormData))
     return { ok: false, error: "입력한 내용을 확인해 주세요." };
   const now = Date.now();
-  if (isHoneypotTripped(formData) || isSubmitTooFast(formData, now))
-    return { ok: false, error: failureMessage };
+  const blocked = getReservationBlockMessage(formData);
+  if (blocked) return { ok: false, error: blocked };
 
   // 기존 검증기의 무통장 전용 필드만 대체한다. 원본 폼은 바꾸지 않는다.
   const sharedFields = new FormData();

@@ -346,8 +346,7 @@ function harness({
       calculateSlots: () => [{ startsAt, available: true }],
     },
     "./abuse-guard": {
-      isHoneypotTripped: () => false,
-      isSubmitTooFast: () => false,
+      getReservationBlockMessage: () => null,
       pendingWindowStart: () => receivedAt,
     },
     "./availability": {

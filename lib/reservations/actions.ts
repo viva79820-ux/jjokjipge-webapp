@@ -8,8 +8,7 @@ import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { won } from "@/lib/phone-consult-offer";
 import { calculateSlots, koreanDate } from "@/lib/booking-time";
 import {
-  isHoneypotTripped,
-  isSubmitTooFast,
+  getReservationBlockMessage,
   pendingLimitMessage,
   pendingWindowStart,
   samePendingContact,
@@ -44,8 +43,8 @@ export async function createReservation(
   if (!(formData instanceof FormData))
     return { message: "입력한 내용을 확인해 주세요." };
   const now = Date.now();
-  if (isHoneypotTripped(formData) || isSubmitTooFast(formData, now))
-    return { message: failureMessage };
+  const blocked = getReservationBlockMessage(formData);
+  if (blocked) return { message: blocked };
   const { errors, values } = validateReservation(formData);
   if (Object.keys(errors).length)
     return { errors, message: "입력한 내용을 확인해 주세요." };
