@@ -26,11 +26,11 @@ const documents = [
 for (const [name, label] of documents) {
   test(`${name}은 v1.3 시행일과 부칙을 표시하고 사업자 정보를 채운다`, () => {
     const body = readLegalDocument(name).replaceAll("\r\n", "\n");
-    assert.equal(body.split("\n")[2], "버전 1.3 · 시행일 2027년 1월 6일");
-    assert.ok(
-      body.includes(
-        `이 ${label}은 2027년 1월 6일부터 시행합니다. 종전 ${label}(버전 1.2)은 2027년 1월 1일부터 1월 5일까지 적용하며, 이 기간에는 무통장입금으로만 결제를 받습니다.`,
-      ),
+    assert.equal(body.split("\n")[2], "버전 1.3 · 시행일 2026년 12월 31일");
+    const supplementary = body.split(/^## 부칙$/m)[1]?.split(/^---$/m)[0];
+    assert.equal(
+      supplementary?.trim(),
+      `이 ${label}은 2026년 12월 31일부터 시행합니다.`,
     );
     assert.match(body, /^사업자 정보: 상호 .+ · 대표자 .+/m);
     assert.doesNotMatch(body, /\{\{|1월 24일/);
