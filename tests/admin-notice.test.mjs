@@ -97,6 +97,11 @@ function harness({
         },
       },
       "@/lib/site-origin": load("lib/site-origin"),
+      "@/lib/supabase/admin": {
+        createAdminClient() {
+          assert.fail("기존 알림은 카드 결제 정보를 조회하지 않아야 해요.");
+        },
+      },
       "./admin-notice-message": load("lib/email/admin-notice-message"),
       "./send-resend": {
         sendResendMail: (outbound) =>
@@ -874,6 +879,75 @@ test("수신자별 헤더는 안정적으로 다르고 한 명의 응답 실패�
       ["admin-notice:shop", "request_failed"],
     ]);
     assertNoPersonalData(fixture.mail, fixture.logs);
+  }
+});
+
+test("카드 알림 5종에 결제 금액과 상품별 할 일을 표시한다", () => {
+  const { formatAdminNotice } = load("lib/email/admin-notice-message");
+  const messages = [
+    {
+      kind: "reservation",
+      number: "R-20261231-0001",
+      counselorName: "가상 상담사",
+      startsAt,
+      title: "예약이 확정됐어요",
+      sentence:
+        "카드로 결제해 입금 확인이 필요 없어요. 상담 시간에 손님께 전화해 주세요.",
+    },
+    {
+      kind: "shop",
+      number: "O-20261231-0001",
+      title: "카드 결제가 끝났어요",
+      sentence:
+        "카드로 결제해 입금 확인이 필요 없어요. 관리자 화면에서 주문을 보고 발송을 준비해 주세요.",
+    },
+    {
+      kind: "saju-report",
+      number: "A-20261231-0001",
+      title: "카드 결제가 끝났어요",
+      sentence:
+        "카드로 결제해 입금 확인이 필요 없어요. 결과지는 자동으로 만들어져요.",
+    },
+    {
+      kind: "saju-chat",
+      number: orderId,
+      issueFailed: false,
+      title: "카드 결제가 끝났어요",
+      sentence:
+        "카드로 결제해 입금 확인이 필요 없어요. 상담권은 자동으로 발급돼요.",
+    },
+    {
+      kind: "saju-chat",
+      number: orderId,
+      issueFailed: true,
+      title: "상담권 확인이 필요해요",
+      sentence:
+        "카드 결제는 끝났지만 상담권이 발급되지 않았어요. 관리자 화면에서 확인해 주세요.",
+    },
+  ];
+  for (const { title, sentence, ...notice } of messages) {
+    const mail = formatAdminNotice(
+      {
+        ...notice,
+        paymentMethod: "card",
+        productName: "가상 상품",
+        amount: 24000,
+        receivedAt,
+      },
+      "https://example.test",
+    );
+    assert.ok(mail.subject.endsWith(` · ${notice.number} · 카드 결제 완료`));
+    assert.ok(mail.html.includes("카드 결제 금액"));
+    assert.ok(!mail.html.includes("입금 확인할 금액"));
+    for (const body of [mail.html, mail.text]) {
+      assert.ok(body.includes(title));
+      assert.ok(body.includes(sentence));
+      assert.ok(body.includes(notice.number));
+      assert.ok(body.includes("24,000원"));
+    }
+    if (notice.kind === "saju-chat") {
+      assert.ok(mail.text.includes(`주문번호: ${notice.number}`));
+    }
   }
 });
 

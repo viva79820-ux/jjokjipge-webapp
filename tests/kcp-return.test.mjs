@@ -4,18 +4,33 @@ import test from "node:test";
 import { createClient } from "@supabase/supabase-js";
 import ts from "typescript";
 
-const route = ts.transpileModule(
-  readFileSync(
-    new URL("../app/api/kcp/return/route.ts", import.meta.url),
-    "utf8",
-  ),
-  {
+function compile(path, ...parameters) {
+  const source = readFileSync(new URL(path, import.meta.url), "utf8");
+  const { outputText } = ts.transpileModule(source, {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
       target: ts.ScriptTarget.ES2022,
     },
-  },
-).outputText;
+  });
+  return new Function(...parameters, outputText);
+}
+
+const loadReturn = compile(
+  "../app/api/kcp/return/route.ts",
+  "require",
+  "exports",
+  "process",
+  "console",
+);
+const loadNotice = compile(
+  "../lib/email/notify-admin.ts",
+  "require",
+  "exports",
+  "process",
+  "console",
+);
+const noticeMessage = {};
+compile("../lib/email/admin-notice-message.ts", "exports")(noticeMessage);
 
 const origin = "https://shop.example.test";
 const dbOrigin = "https://db.example.test";
@@ -70,19 +85,137 @@ function assertRedirect(
   assert.equal(response.headers.get("location"), `${path}?${query}`);
 }
 
-function loadRoute(modules, env) {
+const receivedAt = "2026-12-31T03:05:00Z";
+const fixtureOrderDetails = {
+  reservations: {
+    columns:
+      "reservation_no,product_name,price,starts_at,created_at,counselors(name)",
+    row: {
+      reservation_no: "R-20261231-0001",
+      product_name: "전화 사주 30분",
+      price: 27000,
+      starts_at: "2026-12-31T06:00:00Z",
+      counselors: { name: "가상 상담사" },
+    },
+  },
+  orders: {
+    columns: "order_no,total,created_at,order_items(product_name,quantity)",
+    row: {
+      order_no: "O-20261231-0001",
+      total: "18500.00",
+      order_items: [{ product_name: "가상 부적", quantity: 2 }],
+    },
+  },
+  saju_orders: {
+    columns: "order_no,product_name,amount,created_at",
+    row: {
+      order_no: "A-20261231-0001",
+      product_name: "가상 사주 결과지",
+      amount: 24000,
+    },
+  },
+  saju_chat_orders: {
+    columns: "id,amount,created_at",
+    row: { id: chatId, amount: 9900 },
+  },
+};
+
+function loadRoute(modules, env, options = {}) {
   const exports = {};
   const logs = [];
-  new Function("require", "exports", "process", "console", route)(
+  const notices = { scheduled: [], reads: [], mail: [] };
+  const console = { error: (...args) => logs.push(args) };
+  const notify = {};
+  const noticeModules = {
+    "server-only": {},
+    "next/server": {
+      after(task) {
+        if (options.failSchedule) throw new Error("fixture schedule failure");
+        notices.scheduled.push(task);
+      },
+    },
+    "@/lib/site-origin": { productionOrigin: origin },
+    "@/lib/supabase/admin": {
+      createAdminClient() {
+        return createClient(dbOrigin, "fixture", {
+          auth: { persistSession: false, autoRefreshToken: false },
+          db: { retry: false },
+          global: {
+            async fetch(input, init) {
+              const url = new URL(input);
+              const table = url.pathname.split("/").at(-1);
+              notices.reads.push([table, Object.fromEntries(url.searchParams)]);
+              assert.equal(url.origin, dbOrigin);
+              assert.equal(init.method, "GET");
+              if (options.failRead) {
+                return Response.json(
+                  { message: "fixture private data" },
+                  { status: 403 },
+                );
+              }
+              return Response.json([
+                { ...fixtureOrderDetails[table].row, created_at: receivedAt },
+              ]);
+            },
+          },
+        });
+      },
+    },
+    "./admin-notice-message": noticeMessage,
+    "./send-resend": {
+      async sendResendMail(mail) {
+        notices.mail.push(mail);
+        if (options.failSend) throw new Error("fixture private data");
+        return { ok: true };
+      },
+    },
+  };
+  loadNotice(
+    (name) => noticeModules[name],
+    notify,
+    {
+      env: options.noRecipient
+        ? {}
+        : { ADMIN_NOTICE_EMAILS: "admin@example.test" },
+    },
+    console,
+  );
+  loadReturn(
     (name) => {
+      if (name === "@/lib/email/notify-admin") return notify;
       assert.ok(Object.hasOwn(modules, name), `unexpected import: ${name}`);
       return modules[name];
     },
     exports,
     { env: { KCP_ENV: env } },
-    { error: (...args) => logs.push(args) },
+    console,
   );
-  return { POST: exports.POST, logs };
+  return { POST: exports.POST, logs, notices };
+}
+
+async function assertOneNotice(notices, { table, kind, id, subject, amount }) {
+  assert.equal(notices.scheduled.length, 1);
+  assert.deepEqual(notices.reads, []);
+  assert.deepEqual(notices.mail, []);
+  await notices.scheduled[0]();
+  assert.deepEqual(notices.reads, [
+    [
+      table,
+      {
+        select: fixtureOrderDetails[table].columns,
+        id: `eq.${id}`,
+        ...(table === "orders" ? { "order_items.order": "line_no.asc" } : {}),
+      },
+    ],
+  ]);
+  assert.equal(notices.mail.length, 1);
+  const [mail] = notices.mail;
+  assert.equal(mail.to, "admin@example.test");
+  assert.equal(mail.idempotencyKey, `admin-notice/card/${kind}/${id}/1`);
+  assert.equal(mail.subject, `${subject} · 카드 결제 완료`);
+  assert.ok(mail.text.includes(`카드 결제 금액: ${amount}`));
+  assert.ok(!JSON.stringify(mail).includes(tno));
+  return mail;
 }
 
 function setup(options = {}) {
@@ -220,7 +353,7 @@ function setup(options = {}) {
     },
     "@/lib/supabase/admin": { createAdminClient: () => db },
   };
-  const { POST, logs } = loadRoute(modules, env);
+  const { POST, logs, notices } = loadRoute(modules, env, options.notice);
   return {
     submit: (fields) => POST(paymentForm(chat, fields)),
     POST,
@@ -228,11 +361,12 @@ function setup(options = {}) {
     calls,
     scheduled,
     logs,
+    notices,
   };
 }
 
 test("결과지: DB 금액으로 승인하고 저장한 뒤 열람 권한을 주고 결과지를 생성한다", async () => {
-  const { submit, calls, scheduled, order } = setup();
+  const { submit, calls, scheduled, order, notices } = setup();
   assertRedirect(await submit());
   assert.deepEqual(calls, ["read", "claim", "approve", "save report", "grant"]);
   assert.equal(order.kcp_tno, tno);
@@ -243,10 +377,18 @@ test("결과지: DB 금액으로 승인하고 저장한 뒤 열람 권한을 주
   assertRedirect(await submit());
   assert.equal(scheduled.length, 1);
   assert.deepEqual(calls.slice(5), ["generate", "read"]);
+  const mail = await assertOneNotice(notices, {
+    table: "saju_orders",
+    kind: "saju-report",
+    id: reportId,
+    subject: "[쪽집게천사] 새 AI 사주 결과지 주문 · 24,000원 · A-20261231-0001",
+    amount: "24,000원",
+  });
+  assert.match(mail.text, /상품: 가상 사주 결과지/);
 });
 
 test("상담권: 운영 모드 카드 주문을 승인·발급하고 상담권 주문 주소로 보낸다", async () => {
-  const { submit, calls, scheduled, order } = setup({
+  const { submit, calls, scheduled, order, notices } = setup({
     chat: true,
     env: "live",
   });
@@ -255,20 +397,29 @@ test("상담권: 운영 모드 카드 주문을 승인·발급하고 상담권 �
   assert.equal(order.kcp_tno, tno);
   assert.deepEqual(calls, ["read", "claim", "approve", "save chat", "read"]);
   assert.deepEqual(scheduled, []);
+  const mail = await assertOneNotice(notices, {
+    table: "saju_chat_orders",
+    kind: "saju-chat",
+    id: chatId,
+    subject: `[쪽집게천사] 새 AI 대화 상담권 주문 · 9,900원 · ${chatId}`,
+    amount: "9,900원",
+  });
+  assert.match(mail.text, /상담권은 자동으로 발급돼요/);
 });
 
 test("이미 결제된 결과지 번호만으로는 열람 쿠키를 발급하지 않는다", async () => {
-  const { submit, calls, scheduled } = setup({
+  const { submit, calls, scheduled, notices } = setup({
     order: { payment_status: "paid", kcp_tno: tno },
   });
   assertRedirect(await submit());
   assert.deepEqual(calls, ["read"]);
   assert.deepEqual(scheduled, []);
+  assert.deepEqual(notices.scheduled, []);
 });
 
 test("결제창 인증 실패·손님 취소는 암호문 없이 받고 승인이나 취소를 요청하지 않는다", async () => {
   for (const chat of [false, true]) {
-    const { submit, calls } = setup({ chat });
+    const { submit, calls, notices } = setup({ chat });
     assertRedirect(
       await submit({
         res_cd: "3001",
@@ -279,6 +430,7 @@ test("결제창 인증 실패·손님 취소는 암호문 없이 받고 승인�
       { chat, code: "cancelled" },
     );
     assert.deepEqual(calls, []);
+    assert.deepEqual(notices.scheduled, []);
   }
 });
 
@@ -299,7 +451,7 @@ for (const chat of [false, true]) {
 
   test(`${name}: 명확한 승인 거절 뒤 선점을 풀고 다음 승인을 허용한다`, async () => {
     let first = true;
-    const { submit, calls, order } = setup({
+    const { submit, calls, order, notices } = setup({
       chat,
       approve: () => {
         if (!first) return { ok: true, tno, amount: order.amount };
@@ -311,13 +463,14 @@ for (const chat of [false, true]) {
     assert.equal(order.payment_status, "pending");
     assert.equal(order.kcp_approval_started_at, null);
     assert.deepEqual(calls, ["read", "claim", "approve", "release"]);
+    assert.deepEqual(notices.scheduled, []);
     assertRedirect(await submit(), { chat });
     assert.equal(order.payment_status, "paid");
   });
 
   test(`${name}: 거절을 확정할 수 없는 응답은 선점을 유지한다`, async () => {
     for (const code of unresolvedApprovalCodes) {
-      const { submit, calls, order } = setup({
+      const { submit, calls, order, notices } = setup({
         chat,
         approve: () => {
           if (code === null) throw new DOMException("timeout", "TimeoutError");
@@ -331,28 +484,32 @@ for (const chat of [false, true]) {
       assert.equal(order.payment_status, "pending");
       assert.equal(order.kcp_approval_started_at, claim);
       assert.deepEqual(calls, ["read", "claim", "approve", "read"]);
+      assert.deepEqual(notices.scheduled, []);
     }
   });
 }
 
 test("승인 금액이 다르면 DB에 저장하지 않고 전체 취소한다", async () => {
-  for (const approve of [
-    () => ({ ok: false, needsCancel: true, tno }),
-    () => ({ ok: true, tno, amount: 1 }),
-  ]) {
-    const { submit, calls } = setup({ approve });
-    assertRedirect(await submit(), { code: "amount_mismatch" });
-    assert.deepEqual(calls, [
-      "read",
-      "claim",
-      "approve",
-      "cancel amount_mismatch",
-    ]);
+  for (const chat of [false, true]) {
+    for (const approve of [
+      () => ({ ok: false, needsCancel: true, tno }),
+      () => ({ ok: true, tno, amount: 1 }),
+    ]) {
+      const { submit, calls, notices } = setup({ chat, approve });
+      assertRedirect(await submit(), { chat, code: "amount_mismatch" });
+      assert.deepEqual(calls, [
+        "read",
+        "claim",
+        "approve",
+        "cancel amount_mismatch",
+      ]);
+      assert.deepEqual(notices.scheduled, []);
+    }
   }
 });
 
 test("승인 거래번호가 있지만 승인 응답이 불완전하면 전체 취소한다", async () => {
-  const { submit, calls } = setup({
+  const { submit, calls, notices } = setup({
     approve: () => ({ ok: false, code: "invalid_response", tno }),
   });
   assertRedirect(await submit(), { code: "approve_failed" });
@@ -362,6 +519,7 @@ test("승인 거래번호가 있지만 승인 응답이 불완전하면 전체 �
     "approve",
     "cancel approve_failed",
   ]);
+  assert.deepEqual(notices.scheduled, []);
 });
 
 test("저장 실패 응답은 결과지·상담권 모두 전체 취소하고 동일 실패 주소를 사용한다", async () => {
@@ -372,7 +530,7 @@ test("저장 실패 응답은 결과지·상담권 모두 전체 취소하고 �
       "already_paid_other",
       "failed",
     ]) {
-      const { submit, calls, order } = setup({
+      const { submit, calls, order, notices } = setup({
         chat,
         save: () => ({ ok: false, reason }),
       });
@@ -380,26 +538,34 @@ test("저장 실패 응답은 결과지·상담권 모두 전체 취소하고 �
       assert.equal(calls.at(-1), "cancel save_failed");
       assert.equal(order.kcp_tno, null);
       assert.ok(!calls.includes("grant"));
+      assert.deepEqual(notices.scheduled, []);
     }
   }
 });
 
 test("저장 응답이 끊겼어도 DB에 같은 거래번호가 기록됐으면 취소하지 않는다", async () => {
-  const { submit, calls } = setup({
-    save(approval, paid) {
-      paid(approval);
-      throw new Error("fixture save response lost");
-    },
-  });
-  assertRedirect(await submit());
-  assert.deepEqual(calls, [
-    "read",
-    "claim",
-    "approve",
-    "save report",
-    "read",
-    "grant",
-  ]);
+  for (const chat of [false, true]) {
+    const { submit, calls, notices } = setup({
+      chat,
+      save(approval, paid) {
+        paid(approval);
+        throw new Error("fixture save response lost");
+      },
+    });
+    assertRedirect(await submit(), { chat });
+    assert.deepEqual(calls, [
+      "read",
+      "claim",
+      "approve",
+      chat ? "save chat" : "save report",
+      "read",
+      ...(chat ? [] : ["grant"]),
+    ]);
+    assertRedirect(await submit(), { chat });
+    assert.equal(notices.scheduled.length, 1);
+    await notices.scheduled[0]();
+    assert.equal(notices.mail.length, 1);
+  }
 });
 
 test("전체 취소 실패 로그에는 주문 아이디와 승인 거래번호만 남긴다", async () => {
@@ -419,7 +585,7 @@ test("전체 취소 실패 로그에는 주문 아이디와 승인 거래번호�
 });
 
 test("상담권 발급이 실패해도 결제를 유지하고 발급만 다시 시도할 수 있게 한다", async () => {
-  const { submit, calls, order } = setup({
+  const { submit, calls, order, notices } = setup({
     chat: true,
     save(approval, paid) {
       paid(approval);
@@ -429,6 +595,16 @@ test("상담권 발급이 실패해도 결제를 유지하고 발급만 다시 �
   assertRedirect(await submit(), { chat: true });
   assert.equal(order.payment_status, "paid");
   assert.deepEqual(calls, ["read", "claim", "approve", "save chat"]);
+  assertRedirect(await submit(), { chat: true });
+  const mail = await assertOneNotice(notices, {
+    table: "saju_chat_orders",
+    kind: "saju-chat",
+    id: chatId,
+    subject: `[쪽집게천사] 새 AI 대화 상담권 주문 · 9,900원 · ${chatId}`,
+    amount: "9,900원",
+  });
+  assert.match(mail.html, /상담권 확인이 필요해요/);
+  assert.match(mail.text, /카드 결제는 끝났지만 상담권이 발급되지 않았어요/);
 });
 
 test("결과지 생성 실패는 저장된 결제를 취소하지 않는다", async () => {
@@ -448,6 +624,38 @@ test("결과지 생성 실패는 저장된 결제를 취소하지 않는다", as
   ]);
 });
 
+for (const [scenario, notice, reads, sends, log] of [
+  ["조회 실패", { failRead: true }, 1, 0, "details_failed"],
+  ["발송 실패", { failSend: true }, 1, 1, "send_failed"],
+  ["받는 사람 없음", { noRecipient: true }, 0, 0],
+  ["응답 후 작업 등록 실패", { failSchedule: true }, 0, 0, "schedule_failed"],
+]) {
+  test(`결과지: 관리자 메일 ${scenario}에도 결제와 결과지 생성을 유지한다`, async () => {
+    const { submit, calls, scheduled, order, notices, logs } = setup({
+      notice,
+    });
+    assertRedirect(await submit());
+    assert.deepEqual(notices.reads, []);
+    assert.deepEqual(notices.mail, []);
+    assert.equal(notices.scheduled.length, reads);
+    await Promise.all(
+      [...notices.scheduled, ...scheduled].map((task) => task()),
+    );
+    assert.equal(notices.reads.length, reads);
+    assert.equal(notices.mail.length, sends);
+    assert.deepEqual(logs, log ? [["admin-notice:saju-report", log]] : []);
+    assert.equal(order.payment_status, "paid");
+    assert.deepEqual(calls, [
+      "read",
+      "claim",
+      "approve",
+      "save report",
+      "grant",
+      "generate",
+    ]);
+  });
+}
+
 test(
   "동시 POST가 둘 다 대기 상태를 읽어도 DB 선점에 성공한 하나만 승인·저장한다",
   { timeout: 5000 },
@@ -461,7 +669,7 @@ test(
       releaseApproval = resolve;
     });
     let reads = 0;
-    const { submit, calls } = setup({
+    const { submit, calls, notices } = setup({
       async afterRead() {
         if (++reads === 2) releaseReads();
         await readsReady;
@@ -488,6 +696,7 @@ test(
     assert.equal(calls.filter((call) => call === "approve").length, 1);
     assert.equal(calls.filter((call) => call === "save report").length, 1);
     assert.equal(calls.filter((call) => call === "grant").length, 1);
+    assert.equal(notices.scheduled.length, 1);
   },
 );
 
@@ -649,7 +858,7 @@ function setupCheckout(booking, options = {}) {
       ? { ok: true, reservationId: id }
       : { ok: true, orderId: id };
   };
-  const { POST, logs } = loadRoute(
+  const { POST, logs, notices } = loadRoute(
     {
       "next/server": {},
       "@/lib/ai-saju/access": {},
@@ -699,6 +908,7 @@ function setupCheckout(booking, options = {}) {
       "@/lib/supabase/admin": { createAdminClient: () => db },
     },
     env,
+    options.notice,
   );
   return {
     kind,
@@ -707,6 +917,7 @@ function setupCheckout(booking, options = {}) {
     row,
     calls,
     logs,
+    notices,
     async submit(code, fields) {
       const response = await POST(
         paymentForm(false, { ordr_idxx: orderNo, ...fields }),
@@ -731,8 +942,7 @@ for (const booking of [false, true]) {
   const name = booking ? "예약" : "천사샵";
 
   test(`${name}: 선점 후 DB 금액으로 카드 승인·저장하고 이미 결제된 재호출은 승인하지 않는다`, async () => {
-    const checkout = setupCheckout(booking);
-    const { submit, calls, kind, row } = checkout;
+    const { submit, calls, kind, id, row, notices } = setupCheckout(booking);
     await submit();
     row.status = booking ? "completed" : "shipping";
     await submit();
@@ -744,10 +954,26 @@ for (const booking of [false, true]) {
       "read",
     ]);
     assert.equal(row.kcp_tno, tno);
+    const mail = await assertOneNotice(notices, {
+      table: booking ? "reservations" : "orders",
+      kind: booking ? "reservation" : "shop",
+      id,
+      subject: booking
+        ? "[쪽집게천사] 새 예약 · 12월 31일 15:00 · R-20261231-0001"
+        : "[쪽집게천사] 새 천사샵 주문 · 18,500원 · O-20261231-0001",
+      amount: booking ? "27,000원" : "18,500원",
+    });
+    if (booking) {
+      assert.match(mail.text, /상담사: 가상 상담사/);
+      assert.match(mail.text, /상담 일시: 2026년 12월 31일 15:00/);
+      assert.match(mail.text, /상품: 전화 사주 30분/);
+    } else {
+      assert.match(mail.text, /상품: 가상 부적 × 2/);
+    }
   });
 
   test(`${name}: 결제창 손님 취소는 쿠키를 확인하는 실패 화면으로만 보낸다`, async () => {
-    const { submit, calls } = setupCheckout(booking);
+    const { submit, calls, notices } = setupCheckout(booking);
     await submit("cancelled", {
       res_cd: "3001",
       enc_data: null,
@@ -755,11 +981,12 @@ for (const booking of [false, true]) {
       tran_cd: null,
     });
     assert.deepEqual(calls, []);
+    assert.deepEqual(notices.scheduled, []);
   });
 
   test(`${name}: 명확한 승인 거절 뒤 선점을 풀고 다음 승인을 허용한다`, async () => {
     let first = true;
-    const { submit, calls, kind, row } = setupCheckout(booking, {
+    const { submit, calls, kind, row, notices } = setupCheckout(booking, {
       approve: (amount) => {
         if (!first) return { ok: true, tno, amount };
         first = false;
@@ -770,13 +997,14 @@ for (const booking of [false, true]) {
     assert.equal(row.kcp_approval_started_at, null);
     assert.equal(row.status, "pending_payment");
     assert.deepEqual(calls, ["read", `claim ${kind}`, "approve", "release"]);
+    assert.deepEqual(notices.scheduled, []);
     await submit();
     assert.equal(row.kcp_tno, tno);
   });
 
   test(`${name}: 거절을 확정할 수 없는 응답은 선점을 유지한다`, async () => {
     for (const code of unresolvedApprovalCodes) {
-      const { submit, calls, kind, row } = setupCheckout(booking, {
+      const { submit, calls, kind, row, notices } = setupCheckout(booking, {
         approve: () => {
           if (code === null) throw new DOMException("timeout", "TimeoutError");
           return { ok: false, code };
@@ -796,6 +1024,7 @@ for (const booking of [false, true]) {
         `claim ${kind}`,
         "read",
       ]);
+      assert.deepEqual(notices.scheduled, []);
     }
   });
 
@@ -805,9 +1034,12 @@ for (const booking of [false, true]) {
       [() => ({ ok: true, tno, amount: 1 }), "amount_mismatch"],
       [() => ({ ok: false, code: "invalid_response", tno }), "approve_failed"],
     ]) {
-      const { submit, calls, kind, row, logs } = setupCheckout(booking, {
-        approve,
-      });
+      const { submit, calls, kind, row, logs, notices } = setupCheckout(
+        booking,
+        {
+          approve,
+        },
+      );
       await submit(code);
       assert.deepEqual(calls, [
         "read",
@@ -818,6 +1050,7 @@ for (const booking of [false, true]) {
         ...(booking ? ["abandon"] : []),
       ]);
       assert.deepEqual(logs, []);
+      assert.deepEqual(notices.scheduled, []);
       assert.equal(row.status, booking ? "cancelled" : "pending_payment");
       assert.equal(row.kcp_hold_until, null);
     }
@@ -832,17 +1065,20 @@ for (const booking of [false, true]) {
       ...(booking ? ["expired"] : []),
       "failed",
     ]) {
-      const { submit, calls, kind, row, logs } = setupCheckout(booking, {
-        save(row, settled) {
-          if (reason === "already_paid_other") {
-            settled();
-            row.kcp_tno = "98765432109876";
-          } else if (reason === "cancelled") {
-            Object.assign(row, { status: "cancelled", kcp_hold_until: null });
-          }
-          return { ok: false, reason };
+      const { submit, calls, kind, row, logs, notices } = setupCheckout(
+        booking,
+        {
+          save(row, settled) {
+            if (reason === "already_paid_other") {
+              settled();
+              row.kcp_tno = "98765432109876";
+            } else if (reason === "cancelled") {
+              Object.assign(row, { status: "cancelled", kcp_hold_until: null });
+            }
+            return { ok: false, reason };
+          },
         },
-      });
+      );
       await submit("save_failed");
       assert.deepEqual(calls, [
         "read",
@@ -854,6 +1090,7 @@ for (const booking of [false, true]) {
         ...(booking ? ["abandon"] : []),
       ]);
       assert.deepEqual(logs, []);
+      assert.deepEqual(notices.scheduled, []);
       if (reason === "already_paid_other") {
         assert.equal(row.status, booking ? "confirmed" : "payment_confirmed");
         assert.equal(row.kcp_tno, "98765432109876");
@@ -869,7 +1106,7 @@ for (const booking of [false, true]) {
 
   test(`${name}: 저장 응답이 유실되거나 환불되어도 동일한 저장 TNO를 다시 취소하지 않는다`, async () => {
     for (const cancelled of [false, true]) {
-      const { submit, calls, kind } = setupCheckout(booking, {
+      const { submit, calls, kind, notices } = setupCheckout(booking, {
         save(row, settled) {
           settled();
           if (cancelled) {
@@ -887,6 +1124,13 @@ for (const booking of [false, true]) {
         `save ${kind}`,
         "read",
       ]);
+      assert.equal(notices.scheduled.length, cancelled ? 0 : 1);
+      if (!cancelled) {
+        await submit();
+        assert.equal(notices.scheduled.length, 1);
+        await notices.scheduled[0]();
+        assert.equal(notices.mail.length, 1);
+      }
     }
   });
 
@@ -896,7 +1140,7 @@ for (const booking of [false, true]) {
       ["paid", undefined],
       ["cancelled", "cancelled"],
     ]) {
-      const { submit, calls, kind } = setupCheckout(booking, {
+      const { submit, calls, kind, notices } = setupCheckout(booking, {
         claim(row, settled) {
           if (status === "paid") settled();
           else row.status = status;
@@ -905,6 +1149,7 @@ for (const booking of [false, true]) {
       });
       await submit(code);
       assert.deepEqual(calls, ["read", `claim ${kind}`, "read"]);
+      assert.deepEqual(notices.scheduled, []);
     }
   });
 
@@ -920,7 +1165,7 @@ for (const booking of [false, true]) {
       const approvalCanFinish = new Promise((resolve) => {
         releaseApproval = resolve;
       });
-      const { submit, calls, kind } = setupCheckout(booking, {
+      const { submit, calls, kind, notices } = setupCheckout(booking, {
         async approve(amount) {
           markApproval();
           await approvalCanFinish;
@@ -938,6 +1183,7 @@ for (const booking of [false, true]) {
       assert.equal(calls.filter((call) => call === "approve").length, 1);
       assert.equal(calls.filter((call) => call === `save ${kind}`).length, 1);
       assert.ok(!calls.some((call) => call.startsWith("cancel")));
+      assert.equal(notices.scheduled.length, 1);
     },
   );
 

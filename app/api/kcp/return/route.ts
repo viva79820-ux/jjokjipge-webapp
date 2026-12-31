@@ -3,6 +3,7 @@ import { grantSajuAccess } from "@/lib/ai-saju/access";
 import { confirmSajuChatKcpPassPayment } from "@/lib/ai-saju/chat/pass-payment";
 import { confirmSajuKcpPayment } from "@/lib/ai-saju/order-actions";
 import { generateSajuReport } from "@/lib/ai-saju/report";
+import { scheduleAdminNotice } from "@/lib/email/notify-admin";
 import {
   claimShopKcpApproval,
   confirmShopKcpPayment,
@@ -270,7 +271,17 @@ async function completeCheckout(
   const saved = await confirm({ orderNo, tno: approval.tno, amount }).catch(
     () => null,
   );
-  if (!saved?.ok) return cancel(approval.tno, "save_failed");
+  if (!saved?.ok) {
+    const status = await cancel(approval.tno, "save_failed");
+    // 저장 응답이 불확실했어도 같은 거래가 결제 완료 상태면 알림을 보낸다.
+    if (status !== undefined || (saved && saved.reason !== "failed"))
+      return status;
+  }
+  scheduleAdminNotice({
+    kind: booking ? "reservation" : "shop",
+    paymentMethod: "card",
+    orderId,
+  });
 }
 
 export async function POST(request: Request) {
@@ -408,6 +419,16 @@ export async function POST(request: Request) {
       if (!isPaid(latest)) return result("save_failed");
     }
 
+    scheduleAdminNotice(
+      chat
+        ? {
+            kind: "saju-chat",
+            paymentMethod: "card",
+            orderId,
+            issueFailed: !saved.ok && saved.reason === "issue_failed",
+          }
+        : { kind: "saju-report", paymentMethod: "card", orderId },
+    );
     if (!chat) {
       await grantSajuAccess([orderId]);
       after(async () => {

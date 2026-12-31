@@ -34,7 +34,7 @@ const notices = {
     chip: "AI 대화 상담권",
     heading: "새 상담권 주문이 들어왔어요",
     path: "/admin/saju-chat",
-    numberLabel: "",
+    numberLabel: "주문번호",
     button: "주문 확인하기",
     todoTitle: "입금 확인이 필요해요",
   },
@@ -89,7 +89,20 @@ const time = new Intl.DateTimeFormat("ko-KR", {
 });
 const amountFormat = new Intl.NumberFormat("ko-KR");
 
+export type CardAdminNoticeMessage = {
+  paymentMethod: "card";
+  number: string;
+  productName: string;
+  amount: number;
+  receivedAt: string;
+} & (
+  | { kind: "reservation"; counselorName: string; startsAt: string }
+  | { kind: "shop" | "saju-report" }
+  | { kind: "saju-chat"; issueFailed: boolean }
+);
+
 export type AdminNoticeMessage =
+  | CardAdminNoticeMessage
   | {
       kind: "reservation";
       number: string;
@@ -133,20 +146,45 @@ function isPointReservation(notice: AdminNoticeMessage) {
   return notice.kind === "reservation" && notice.paymentMethod === "points";
 }
 
+function isCard(notice: AdminNoticeMessage): notice is CardAdminNoticeMessage {
+  return "paymentMethod" in notice && notice.paymentMethod === "card";
+}
+
+function passIssueFailed(notice: CardAdminNoticeMessage) {
+  return notice.kind === "saju-chat" && notice.issueFailed;
+}
+
 function amountText(notice: Exclude<AdminNoticeMessage, { kind: "inquiry" }>) {
   const unit = isPointReservation(notice) ? "포인트" : "원";
   return `${amountFormat.format(notice.amount)}${unit}`;
 }
 
 function todoTitle(notice: AdminNoticeMessage) {
-  return isPointReservation(notice)
-    ? "예약이 확정됐어요"
-    : notices[notice.kind].todoTitle;
+  if (isCard(notice)) {
+    if (passIssueFailed(notice)) return "상담권 확인이 필요해요";
+    if (notice.kind !== "reservation") return "카드 결제가 끝났어요";
+    return "예약이 확정됐어요";
+  }
+  if (isPointReservation(notice)) return "예약이 확정됐어요";
+  return notices[notice.kind].todoTitle;
 }
+
+const cardNextStep = {
+  reservation: "상담 시간에 손님께 전화해 주세요.",
+  shop: "관리자 화면에서 주문을 보고 발송을 준비해 주세요.",
+  "saju-report": "결과지는 자동으로 만들어져요.",
+  "saju-chat": "상담권은 자동으로 발급돼요.",
+};
 
 function todoSentence(notice: AdminNoticeMessage) {
   if (notice.kind === "inquiry") {
     return "관리자 화면에서 문의 내용을 보고 답변해 주세요. 답변을 저장하면 손님에게 알림 메일이 가요.";
+  }
+  if (isCard(notice)) {
+    if (passIssueFailed(notice)) {
+      return "카드 결제는 끝났지만 상담권이 발급되지 않았어요. 관리자 화면에서 확인해 주세요.";
+    }
+    return `카드로 결제해 입금 확인이 필요 없어요. ${cardNextStep[notice.kind]}`;
   }
   const amount = amountText(notice);
   if (notice.kind === "reservation") {
@@ -201,7 +239,7 @@ function heroBlock(notice: AdminNoticeMessage) {
   const product = "productName" in notice ? escapeHtml(notice.productName) : "";
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="width:100%;margin-top:20px;">
 <tr><td bgcolor="#F3EAF8" style="padding:18px 20px;border-radius:12px;background:#F3EAF8;font-family:${fontFamily};">
-<p style="margin:0;font-size:13px;line-height:20px;font-weight:700;color:#6B6175;">입금 확인할 금액</p>
+<p style="margin:0;font-size:13px;line-height:20px;font-weight:700;color:#6B6175;">${isCard(notice) ? "카드 결제 금액" : "입금 확인할 금액"}</p>
 <p style="margin:2px 0 0;font-size:26px;line-height:36px;font-weight:800;color:#C2255C;">${amount}</p>${
     "productName" in notice
       ? `\n<p style="margin:4px 0 0;font-size:15px;line-height:22px;font-weight:600;color:#2A1F33;overflow-wrap:anywhere;">${product}</p>`
@@ -218,7 +256,9 @@ function renderHtml(notice: AdminNoticeMessage, url: string) {
   const rows = [];
   if ("number" in notice) rows.push(detailRow(copy.numberLabel, notice.number));
   if (notice.kind === "reservation") {
-    rows.push(detailRow("금액", amountText(notice)));
+    rows.push(
+      detailRow(isCard(notice) ? "카드 결제 금액" : "금액", amountText(notice)),
+    );
   }
   rows.push(detailRow("접수 시각", koreanTime(notice.receivedAt)));
   const inquiryBreak = notice.kind === "inquiry" ? "\n" : "";
@@ -273,6 +313,7 @@ export function formatAdminNotice(notice: AdminNoticeMessage, origin: string) {
     `[쪽집게천사] ${copy.subjectHeading}`,
     subjectDetail,
     "number" in notice ? notice.number : null,
+    isCard(notice) ? "카드 결제 완료" : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -283,7 +324,12 @@ export function formatAdminNotice(notice: AdminNoticeMessage, origin: string) {
   lines.push(`종류: ${textLabels[notice.kind]}`);
   if ("number" in notice) lines.push(`${copy.numberLabel}: ${notice.number}`);
   if ("productName" in notice) lines.push(`상품: ${notice.productName}`);
-  if (amount) lines.push(`금액: ${amount}`, todoTitle(notice));
+  if (amount) {
+    lines.push(
+      `${isCard(notice) ? "카드 결제 금액" : "금액"}: ${amount}`,
+      todoTitle(notice),
+    );
+  }
   if (notice.kind === "reservation") {
     lines.push(`상담사: ${notice.counselorName}`);
   }
