@@ -379,7 +379,7 @@ export function PreviewStep({
               </span>
             </Button>
             <p className="text-center text-caption font-bold text-muted">
-              무통장입금 · {salePrice}
+              결제 금액 · {salePrice}
             </p>
           </div>
         </>

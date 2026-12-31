@@ -5,6 +5,16 @@ import { useEffect } from "react";
 export const ORDER_BAR_SCROLL_GAP = 8;
 export const ORDER_BAR_TOP_OFFSET = 40;
 
+const keyboardInputTypes = new Set([
+  "text",
+  "tel",
+  "email",
+  "number",
+  "search",
+  "url",
+  "password",
+]);
+
 export type OrderBarMotion = {
   hidden: boolean;
   lastTop: number;
@@ -51,9 +61,8 @@ export function stepOrderBarMotion(
 
 export function isAiSajuField(target: EventTarget | null) {
   return (
-    target instanceof HTMLInputElement ||
     target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement
+    (target instanceof HTMLInputElement && keyboardInputTypes.has(target.type))
   );
 }
 

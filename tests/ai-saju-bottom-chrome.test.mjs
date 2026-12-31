@@ -9,11 +9,22 @@ const read = (path) =>
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
 
+class HTMLInputElement {
+  constructor(type) {
+    this.type = type;
+  }
+}
+class HTMLTextAreaElement {}
+class HTMLSelectElement {}
+
 function load(file) {
   const exports = {};
   new Function(
     "require",
     "exports",
+    "HTMLInputElement",
+    "HTMLTextAreaElement",
+    "HTMLSelectElement",
     ts.transpileModule(read(file), {
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
@@ -21,16 +32,53 @@ function load(file) {
         jsx: ts.JsxEmit.ReactJSX,
       },
     }).outputText,
-  )((name) => {
-    if (name === "react" || name === "react/jsx-runtime") return require(name);
-    throw new Error(`unexpected import: ${name}`);
-  }, exports);
+  )(
+    (name) => {
+      if (name === "react" || name === "react/jsx-runtime")
+        return require(name);
+      throw new Error(`unexpected import: ${name}`);
+    },
+    exports,
+    HTMLInputElement,
+    HTMLTextAreaElement,
+    HTMLSelectElement,
+  );
   return exports;
 }
 
-const { initialOrderBarMotion, scrollIsAtBottom, stepOrderBarMotion } = load(
-  "components/ai-saju/shell/use-ai-saju-bottom-chrome.ts",
-);
+const {
+  initialOrderBarMotion,
+  isAiSajuField,
+  scrollIsAtBottom,
+  stepOrderBarMotion,
+} = load("components/ai-saju/shell/use-ai-saju-bottom-chrome.ts");
+
+test("키보드가 올라오는 입력 칸만 하단 막대를 숨긴다", () => {
+  for (const type of [
+    "text",
+    "tel",
+    "email",
+    "number",
+    "search",
+    "url",
+    "password",
+  ]) {
+    assert.equal(isAiSajuField(new HTMLInputElement(type)), true, type);
+  }
+  for (const type of [
+    "checkbox",
+    "radio",
+    "button",
+    "submit",
+    "hidden",
+    "date",
+  ]) {
+    assert.equal(isAiSajuField(new HTMLInputElement(type)), false, type);
+  }
+  assert.equal(isAiSajuField(new HTMLTextAreaElement()), true);
+  assert.equal(isAiSajuField(new HTMLSelectElement()), false);
+  assert.equal(isAiSajuField(null), false);
+});
 
 test("주문 막대는 8px를 넘긴 한 방향에만 숨고 맨 위와 맨 아래에서는 보인다", () => {
   let state = initialOrderBarMotion(0);
@@ -80,9 +128,6 @@ test("하단 탭과 주문 막대는 공통 훅과 CSS로 키보드·스크롤�
   const room = read("components/ai-saju/chat/chat-room.tsx");
   const flow = read("components/ai-saju/start/start-flow.tsx");
 
-  assert.match(hook, /input, textarea, select|HTMLInputElement/);
-  assert.match(hook, /HTMLTextAreaElement/);
-  assert.match(hook, /HTMLSelectElement/);
   assert.match(hook, /\(hover: hover\) and \(pointer: fine\)/);
   assert.match(hook, /aiSajuFieldFocus/);
   assert.match(hook, /aiSajuOrderHidden/);
@@ -108,6 +153,7 @@ test("하단 탭과 주문 막대는 공통 훅과 CSS로 키보드·스크롤�
   assert.match(orderRule, /data-ai-saju-bottom-bar="order"/);
 
   assert.match(preview, /data-ai-saju-bottom-bar="order"/);
+  assert.match(preview, /결제 금액 · \{salePrice\}/);
   assert.match(input, /data-ai-saju-bottom-bar="input"/);
   assert.match(flow, /pb-32/);
   assert.equal(room.includes("chatInputFocus"), false);
