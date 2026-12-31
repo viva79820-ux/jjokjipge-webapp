@@ -367,6 +367,7 @@ function reservationModules(state, session = null) {
     "@/lib/booking-time": bookingTime,
     "./abuse-guard": abuseGuard,
     "./availability": availability,
+    "./deposit-expiry": depositExpiry,
     "./expire-reservations": expireReservations,
     "./validation": validation,
     "./types": {},
