@@ -39,7 +39,8 @@ const statusGuide: {
 }[] = [
   {
     status: "pending_payment",
-    description: "안내 계좌로 입금하면 매장에서 확인해요.",
+    description:
+      "무통장입금은 안내 계좌로 입금하면, 카드는 결제가 끝나면 확인돼요.",
   },
   {
     status: "confirmed",

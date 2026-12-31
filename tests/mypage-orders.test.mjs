@@ -6,6 +6,8 @@ import test from "node:test";
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript");
+const { createElement } = require("react");
+const { renderToStaticMarkup } = require("react-dom/server");
 const memberId = "22222222-2222-4222-8222-222222222222";
 const otherId = "33333333-3333-4333-8333-333333333333";
 const orderId = "11111111-1111-4111-8111-111111111111";
@@ -96,6 +98,7 @@ function summaryRow(patch = {}) {
     order_no: orderNo,
     created_at: "2026-11-26T00:01:00.000Z",
     status: "pending_payment",
+    payment_method: "bank_transfer",
     subtotal: "12000",
     shipping_fee: "0",
     total: "12000",
@@ -111,6 +114,7 @@ function detailRow(patch = {}) {
     order_no: orderNo,
     created_at: "2026-11-26T00:01:00.000Z",
     status: "shipping",
+    payment_method: "bank_transfer",
     postal_code: "41911",
     address_line1: "대구광역시 중구 테스트로 1",
     address_line2: "테스트 101호",
@@ -138,13 +142,14 @@ test("회원 주문 목록은 세션 회원 ID로만 조회하고 표시값으�
   assert.equal(orders[0].orderNo, orderNo);
   assert.equal(orders[0].orderedAtLabel, "2026년 11월 26일 09:01");
   assert.equal(orders[0].status, "pending_payment");
+  assert.equal(orders[0].paymentMethod, "bank_transfer");
   assert.equal(orders[0].total, 12000);
   assert.deepEqual(orders[0].items, [{ name: "테스트 카드", quantity: 2 }]);
   assert.deepEqual(tool.calls, [
     ["from", "orders"],
     [
       "select",
-      "id,user_id,order_no,created_at,status,requires_shipping,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)",
+      "id,user_id,order_no,created_at,status,payment_method,requires_shipping,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)",
     ],
     ["eq", "user_id", memberId],
     ["order", "created_at", { ascending: false }],
@@ -201,7 +206,7 @@ test("상세는 본인 주문번호만 읽고 다른 회원 행은 없는 주문
     ["from", "orders"],
     [
       "select",
-      "id,user_id,order_no,created_at,status,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)",
+      "id,user_id,order_no,created_at,status,payment_method,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)",
     ],
     ["eq", "user_id", memberId],
     ["eq", "order_no", orderNo],
@@ -257,6 +262,63 @@ test("배송·완료 주문에 송장번호가 없으면 상세를 거절한다"
   );
 });
 
+test("회원 목록·상세는 카드 구분만 반환하고 알 수 없는 결제 방식을 거절한다", async () => {
+  for (const method of ["kcp_test", "kcp_live"]) {
+    const fields = {
+      payment_method: method,
+      kcp_order_no: "fixture-order-reference",
+      kcp_tno: "fixture-transaction-reference",
+    };
+    const list = harness({ data: [summaryRow(fields)], error: null });
+    const detail = harness({ data: detailRow(fields), error: null });
+    const [summary] = await list.getMemberOrders(memberId);
+    const order = await detail.getMemberOrder(memberId, orderNo);
+    for (const result of [summary, order]) {
+      assert.equal(result.paymentMethod, "card");
+      assert.doesNotMatch(JSON.stringify(result), /fixture-.*-reference/);
+    }
+  }
+
+  for (const method of ["card", "unknown", null, undefined]) {
+    const fields = { payment_method: method };
+    const list = harness({ data: [summaryRow(fields)], error: null });
+    const detail = harness({ data: detailRow(fields), error: null });
+    await assert.rejects(
+      () => list.getMemberOrders(memberId),
+      /주문 내역을 불러오지 못했어요/,
+    );
+    await assert.rejects(
+      () => detail.getMemberOrder(memberId, orderNo),
+      /주문 내역을 불러오지 못했어요/,
+    );
+  }
+});
+
+test("카드 결제가 확인된 주문 상세에 입금 안내가 없다", async () => {
+  const tool = harness({
+    data: detailRow({
+      status: "payment_confirmed",
+      payment_method: "kcp_live",
+    }),
+    error: null,
+  });
+  const order = await tool.getMemberOrder(memberId, orderNo);
+  const { MemberOrderDetailView } = load(
+    "../components/member-auth/order-detail.tsx",
+    {
+      "react/jsx-runtime": require("react/jsx-runtime"),
+      "next/link": { default: "a" },
+    },
+  );
+  const html = renderToStaticMarkup(
+    createElement(MemberOrderDetailView, { order }),
+  );
+  assert.match(html, /결제 완료/);
+  assert.match(html, /총 결제 금액/);
+  assert.match(html, /카드로 결제한 주문이에요\./);
+  assert.doesNotMatch(html, /입금/);
+});
+
 test("마이페이지는 본인 주문 목록·상세와 비회원 조회를 유지한다", () => {
   const page = readFileSync(
     new URL("../app/(site)/mypage/page.tsx", import.meta.url),
@@ -304,7 +366,8 @@ test("마이페이지는 본인 주문 목록·상세와 비회원 조회를 유
   assert.match(history, /상품/);
   assert.match(history, /상품 금액/);
   assert.match(history, /배송비/);
-  assert.match(history, /총 입금액/);
+  assert.match(history, /주문 금액/);
+  assert.match(history, /orderTotalLabels\[order\.paymentMethod\]/);
   assert.match(history, /회원 계정으로 주문한 내역이 없어요/);
   assert.match(history, /OrderStatusBadge/);
   assert.match(detailPage, /getMemberOrder\(member\.id/);

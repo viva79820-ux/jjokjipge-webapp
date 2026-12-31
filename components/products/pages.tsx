@@ -497,7 +497,7 @@ export async function ProductDetailPage({
         <p className="text-body text-muted desk:order-8">
           {row.requires_shipping
             ? cartMessages.checkout
-            : "장바구니에서 무통장입금으로 주문할 수 있습니다."}
+            : "장바구니에서 상담 정보를 입력하고 주문할 수 있습니다."}
         </p>
       </div>
     </article>

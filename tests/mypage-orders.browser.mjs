@@ -38,6 +38,7 @@ function orderRow(patch) {
     order_no: orderNo,
     created_at: "2026-11-26T00:01:00.000Z",
     status: "pending_payment",
+    payment_method: "bank_transfer",
     postal_code: "41911",
     address_line1: "대구광역시 중구 테스트로 1",
     address_line2: "테스트 101호",

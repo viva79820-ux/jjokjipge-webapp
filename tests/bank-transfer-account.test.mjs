@@ -349,6 +349,7 @@ function summaryRow() {
     order_no: orderNo,
     created_at: "2026-12-07T00:01:00.000Z",
     status: "pending_payment",
+    payment_method: "bank_transfer",
     subtotal: "12000",
     shipping_fee: "0",
     total: "12000",
@@ -363,6 +364,7 @@ function detailRow(patch) {
     order_no: orderNo,
     created_at: "2026-12-07T00:01:00.000Z",
     status: "pending_payment",
+    payment_method: "bank_transfer",
     postal_code: "41911",
     address_line1: "대구광역시 중구 테스트로 1",
     address_line2: null,
@@ -646,6 +648,13 @@ test("가상 계좌는 입금 안내 응답에만 있고 없으면 준비 중으
     assertHidden(orders);
     const pendingOrder = await member.getMemberOrder(memberId, orderNo);
     assertVirtual(pendingOrder.bank);
+    for (const payment_method of ["kcp_test", "kcp_live"]) {
+      memberState.detail = detailRow({ payment_method });
+      const pendingCard = await member.getMemberOrder(memberId, orderNo);
+      assert.equal(pendingCard.paymentMethod, "card");
+      assert.equal(Object.hasOwn(pendingCard, "bank"), false);
+      assertHidden(pendingCard);
+    }
     memberState.detail = detailRow({
       status: "shipping",
       tracking_number: "TRACK-1234",

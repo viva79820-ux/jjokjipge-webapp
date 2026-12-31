@@ -4,10 +4,11 @@ import "server-only";
 import { lookupLimitedMessage, readWithLookupLimit } from "@/lib/lookup-limit";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { OrderStatus } from "../types";
-import type {
-  OrderLookupItem,
-  OrderLookupResult,
-  OrderLookupState,
+import {
+  parseOrderPaymentMethod,
+  type OrderLookupItem,
+  type OrderLookupResult,
+  type OrderLookupState,
 } from "./types";
 import {
   orderLookupFailure,
@@ -16,7 +17,7 @@ import {
 } from "./validation";
 
 const lookupColumns =
-  "order_no,status,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
+  "order_no,status,payment_method,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
 const statuses = new Set<OrderStatus>([
   "pending_payment",
   "payment_confirmed",
@@ -93,8 +94,10 @@ function toPublicResult(
 ): OrderLookupResult | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
+  const paymentMethod = parseOrderPaymentMethod(row.payment_method);
   if (
     row.order_no !== orderNo ||
+    !paymentMethod ||
     typeof row.status !== "string" ||
     !statuses.has(row.status as OrderStatus)
   )
@@ -143,6 +146,7 @@ function toPublicResult(
   const result: OrderLookupResult = {
     orderNo,
     status: row.status as OrderStatus,
+    paymentMethod,
     items,
     subtotal,
     shippingFee,

@@ -3,6 +3,10 @@ import "server-only";
 import { readBankTransferAccount } from "@/lib/payments/bank-account";
 import { createClient } from "@/lib/supabase/server";
 import { isOrderNumber } from "@/lib/orders/rules";
+import {
+  parseOrderPaymentMethod,
+  type OrderPaymentMethod,
+} from "@/lib/orders/lookup/types";
 import type { BankTransferConfig } from "@/lib/bank-transfer-config";
 import type { OrderStatus } from "@/lib/orders/types";
 
@@ -22,6 +26,7 @@ export type MemberOrderSummary = {
   orderedAt: string;
   orderedAtLabel: string;
   status: OrderStatus;
+  paymentMethod: OrderPaymentMethod;
   subtotal: number;
   shippingFee: number;
   requiresShipping: boolean;
@@ -35,6 +40,7 @@ export type MemberOrderDetail = {
   orderedAt: string;
   orderedAtLabel: string;
   status: OrderStatus;
+  paymentMethod: OrderPaymentMethod;
   items: MemberOrderLine[];
   subtotal: number;
   shippingFee: number;
@@ -49,9 +55,9 @@ export type MemberOrderDetail = {
 
 const loadError = "주문 내역을 불러오지 못했어요.";
 const summaryColumns =
-  "id,user_id,order_no,created_at,status,requires_shipping,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)";
+  "id,user_id,order_no,created_at,status,payment_method,requires_shipping,subtotal,shipping_fee,total,order_items(line_no,product_name,quantity)";
 const detailColumns =
-  "id,user_id,order_no,created_at,status,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
+  "id,user_id,order_no,created_at,status,payment_method,requires_shipping,postal_code,address_line1,address_line2,subtotal,shipping_fee,total,tracking_number,order_items(line_no,product_name,unit_price,quantity,line_total)";
 const userIdPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const statuses = new Set<OrderStatus>([
@@ -115,12 +121,14 @@ export function formatOrderDate(value: unknown) {
 function orderIdentity(row: Record<string, unknown>, memberId: string) {
   const id = publicText(row.id, 36)?.toLowerCase();
   const orderedAt = formatOrderDate(row.created_at);
+  const paymentMethod = parseOrderPaymentMethod(row.payment_method);
   if (
     !sameUser(row.user_id, memberId) ||
     !id ||
     !userIdPattern.test(id) ||
     !isOrderNumber(row.order_no) ||
     !orderedAt ||
+    !paymentMethod ||
     typeof row.status !== "string" ||
     !statuses.has(row.status as OrderStatus)
   )
@@ -131,6 +139,7 @@ function orderIdentity(row: Record<string, unknown>, memberId: string) {
     orderedAt: orderedAt.iso,
     orderedAtLabel: orderedAt.label,
     status: row.status as OrderStatus,
+    paymentMethod,
     requiresShipping: row.requires_shipping !== false,
   };
 }
@@ -273,10 +282,14 @@ export function parseMemberOrderDetail(
   return detail;
 }
 
-function withPendingDepositAccount<T extends { status: OrderStatus }>(
-  value: T,
-) {
-  if (value.status !== "pending_payment") return value;
+function withPendingDepositAccount(
+  value: MemberOrderDetail,
+): MemberOrderDetail {
+  if (
+    value.paymentMethod !== "bank_transfer" ||
+    value.status !== "pending_payment"
+  )
+    return value;
   return { ...value, bank: readBankTransferAccount() };
 }
 

@@ -150,9 +150,7 @@ export function CharacterIntro({
           <p className="text-price font-extrabold text-pink">
             {formatWon(tarotProduct.price)}
           </p>
-          <p className="mt-1 text-caption text-muted">
-            배송 없는 상담 상품 · 무통장입금
-          </p>
+          <p className="mt-1 text-caption text-muted">배송 없는 상담 상품</p>
           <Link
             href={tarotProduct.href}
             className={`mt-3 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand px-4 py-2 text-center text-label font-bold text-brand ${focus}`}

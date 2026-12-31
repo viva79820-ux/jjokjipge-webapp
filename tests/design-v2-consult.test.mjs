@@ -67,22 +67,22 @@ test("전화상담 분야 주소는 전체·타로·사주만 선택으로 읽�
   );
 });
 
-test("손님에게 보이는 결제 안내는 무통장입금만 말한다", () => {
+test("전화상담 진행 순서는 결제 수단을 특정하지 않는다", () => {
   const steps = readFileSync(
     new URL("../components/counselor/consult-steps.tsx", import.meta.url),
     "utf8",
   ).replace(/\r\n/g, "\n");
+  assert.match(steps, /결제하기/);
+  assert.doesNotMatch(steps, /무통장입금|카드\s?결제/);
+});
+
+test("예약 폼의 무통장입금 선택 문구를 유지한다", () => {
   const booking = readFileSync(
     new URL("../components/booking/booking-form.tsx", import.meta.url),
     "utf8",
-  ).replace(/\r\n/g, "\n");
-  assert.match(steps, /무통장입금/);
-  assert.equal(steps.includes("카드결제"), false);
-  assert.equal(steps.includes("카드 결제"), false);
-  assert.equal(steps.includes("입금 또는 카드결제"), false);
+  );
   assert.match(booking, /무통장입금/);
-  assert.equal(booking.includes("카드결제"), false);
-  assert.equal(booking.includes("카드 결제"), false);
+  assert.doesNotMatch(booking, /카드\s?결제/);
 });
 
 test("목록 가격은 조회된 상품 중 최저가의 이름과 금액만 쓴다", () => {

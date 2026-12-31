@@ -1,5 +1,15 @@
 import type { OrderStatus } from "../types";
 
+export type OrderPaymentMethod = "bank_transfer" | "card";
+
+export function parseOrderPaymentMethod(
+  value: unknown,
+): OrderPaymentMethod | null {
+  if (value === "bank_transfer") return value;
+  if (value === "kcp_test" || value === "kcp_live") return "card";
+  return null;
+}
+
 export type OrderLookupValues = {
   orderNo: string;
   email: string;
@@ -19,6 +29,7 @@ export type OrderLookupItem = {
 export type OrderLookupResult = {
   orderNo: string;
   status: OrderStatus;
+  paymentMethod: OrderPaymentMethod;
   items: OrderLookupItem[];
   subtotal: number;
   shippingFee: number;

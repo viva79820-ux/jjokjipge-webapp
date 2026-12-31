@@ -31,11 +31,12 @@ const initialValues: OrderLookupValues = { orderNo: "", email: "" };
 const statusGuide: { status: OrderStatus; description: string }[] = [
   {
     status: "pending_payment",
-    description: "안내 계좌로 입금하면 관리자가 확인해요.",
+    description:
+      "무통장입금은 안내 계좌로 입금하면, 카드는 결제가 끝나면 확인돼요.",
   },
   {
     status: "payment_confirmed",
-    description: "입금을 확인하고 상품을 준비하고 있어요.",
+    description: "결제를 확인하고 상품을 준비하고 있어요.",
   },
   {
     status: "shipping",

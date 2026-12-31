@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
+import {
+  OrderStatusBadge,
+  orderTotalLabels,
+} from "@/components/order-lookup/status-badge";
 import { Button } from "@/components/ui/button";
 import type { MemberOrderSummary } from "@/lib/member-auth/orders";
 import { formatWon } from "@/lib/products/rules";
@@ -28,7 +31,10 @@ export function OrderHistory({ orders }: { orders: MemberOrderSummary[] }) {
                 className="min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
               >
                 <article>
-                  <OrderStatusBadge status={order.status} />
+                  <OrderStatusBadge
+                    status={order.status}
+                    paymentMethod={order.paymentMethod}
+                  />
                   <dl className="mt-4 space-y-3 text-body">
                     <div className="min-w-0">
                       <dt className="text-caption text-muted">주문번호</dt>
@@ -74,7 +80,9 @@ export function OrderHistory({ orders }: { orders: MemberOrderSummary[] }) {
                       </dd>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <dt className="font-bold">총 입금액</dt>
+                      <dt className="font-bold">
+                        {orderTotalLabels[order.paymentMethod]}
+                      </dt>
                       <dd className="text-price font-extrabold text-pink">
                         {formatWon(order.total)}
                       </dd>
@@ -108,7 +116,7 @@ export function OrderHistory({ orders }: { orders: MemberOrderSummary[] }) {
                     상품
                   </th>
                   <th scope="col" className="pb-2 pr-3 font-medium">
-                    총 입금액
+                    주문 금액
                   </th>
                   <th scope="col" className="pb-2 font-medium">
                     <span className="sr-only">주문 상세</span>
@@ -122,7 +130,10 @@ export function OrderHistory({ orders }: { orders: MemberOrderSummary[] }) {
                       {order.orderNo}
                     </td>
                     <td className="py-3 pr-3 whitespace-nowrap">
-                      <OrderStatusBadge status={order.status} />
+                      <OrderStatusBadge
+                        status={order.status}
+                        paymentMethod={order.paymentMethod}
+                      />
                     </td>
                     <td className="py-3 pr-3 whitespace-nowrap">
                       <time dateTime={order.orderedAt}>

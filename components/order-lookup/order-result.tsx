@@ -1,7 +1,7 @@
 import { formatWon } from "@/lib/products/rules";
 import { noShippingOrderLabel } from "@/lib/orders/rules";
 import type { OrderLookupResult } from "@/lib/orders/lookup/types";
-import { OrderStatusBadge } from "./status-badge";
+import { OrderStatusBadge, orderTotalLabels } from "./status-badge";
 
 export function OrderResult({ result }: { result: OrderLookupResult }) {
   return (
@@ -25,7 +25,10 @@ export function OrderResult({ result }: { result: OrderLookupResult }) {
           <div>
             <dt className="mb-1 text-caption text-muted">주문 상태</dt>
             <dd>
-              <OrderStatusBadge status={result.status} />
+              <OrderStatusBadge
+                status={result.status}
+                paymentMethod={result.paymentMethod}
+              />
             </dd>
           </div>
         </dl>
@@ -60,7 +63,9 @@ export function OrderResult({ result }: { result: OrderLookupResult }) {
             </div>
           )}
           <div className="flex items-center justify-between gap-3">
-            <dt className="font-bold">총 입금액</dt>
+            <dt className="font-bold">
+              {orderTotalLabels[result.paymentMethod]}
+            </dt>
             <dd className="text-price font-extrabold text-pink">
               {formatWon(result.total)}
             </dd>

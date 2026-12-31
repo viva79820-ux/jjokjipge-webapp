@@ -1,5 +1,8 @@
 import Link from "next/link";
-import { OrderStatusBadge } from "@/components/order-lookup/status-badge";
+import {
+  OrderStatusBadge,
+  orderTotalLabels,
+} from "@/components/order-lookup/status-badge";
 import { BankTransferAccount } from "@/components/payments/bank-transfer-account";
 import { linkClass } from "@/components/member-auth/styles";
 import type { MemberOrderDetail } from "@/lib/member-auth/orders";
@@ -7,6 +10,13 @@ import { formatWon } from "@/lib/products/rules";
 import { noShippingOrderLabel } from "@/lib/orders/rules";
 
 export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
+  const isCard = order.paymentMethod === "card";
+  const pending = order.status === "pending_payment";
+  const guidanceTitle = isCard ? "결제 안내" : "입금 안내";
+  const cardGuidance = pending
+    ? "카드 결제가 아직 확인되지 않았어요. 이 주문은 계좌로 입금하지 말아 주세요. 결제를 마쳤는데도 이 안내가 계속 보이면 고객센터에 문의해 주세요."
+    : "카드로 결제한 주문이에요.";
+
   return (
     <div className="min-w-0">
       <Link href="/mypage" className={linkClass}>
@@ -19,7 +29,10 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
         aria-label="주문 정보"
         className="mt-5 min-w-0 rounded-card border border-border bg-surface p-3 @3xl/app:p-4"
       >
-        <OrderStatusBadge status={order.status} />
+        <OrderStatusBadge
+          status={order.status}
+          paymentMethod={order.paymentMethod}
+        />
         <dl className="mt-4 space-y-3 text-body">
           <div className="min-w-0">
             <dt className="text-caption text-muted">주문번호</dt>
@@ -61,7 +74,9 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <dt className="font-bold">총 입금액</dt>
+            <dt className="font-bold">
+              {orderTotalLabels[order.paymentMethod]}
+            </dt>
             <dd className="text-price font-extrabold text-pink">
               {formatWon(order.total)}
             </dd>
@@ -98,11 +113,11 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
         )}
       </section>
       <section
-        aria-label="입금 안내"
+        aria-label={guidanceTitle}
         className="mt-4 min-w-0 rounded-card bg-brand-soft p-3 @3xl/app:p-4"
       >
-        <h2 className="text-subtitle font-bold">입금 안내</h2>
-        {order.status === "pending_payment" ? (
+        <h2 className="text-subtitle font-bold">{guidanceTitle}</h2>
+        {!isCard && pending ? (
           <>
             <BankTransferAccount account={order.bank} />
             <p className="mt-3 text-caption text-muted">총 입금액</p>
@@ -118,7 +133,9 @@ export function MemberOrderDetailView({ order }: { order: MemberOrderDetail }) {
           <p className="mt-2 text-body">
             {order.status === "cancelled"
               ? "취소된 주문이에요."
-              : "입금이 확인된 주문이에요."}
+              : isCard
+                ? cardGuidance
+                : "입금이 확인된 주문이에요."}
           </p>
         )}
       </section>

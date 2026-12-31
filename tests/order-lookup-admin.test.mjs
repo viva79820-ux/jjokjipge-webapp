@@ -30,7 +30,7 @@ function load(file, adapters = {}) {
 }
 
 const reservationRules = load("lib/reservations/rules.ts");
-const lookupTypes = {};
+const lookupTypes = load("lib/orders/lookup/types.ts");
 const lookupValidation = load("lib/orders/lookup/validation.ts", {
   "@/lib/reservations/rules": reservationRules,
   "./types": lookupTypes,
@@ -62,6 +62,7 @@ function storedOrder(patch = {}) {
     shipping_fee: "3000",
     total: "27000.0",
     status: "shipping",
+    payment_method: "bank_transfer",
     tracking_number: "TRACK-1234",
     order_items: [
       {
@@ -147,6 +148,7 @@ test("주문 조회는 주문번호와 이메일을 모두 일치시켜 필요�
   assert.deepEqual(state.result, {
     orderNo,
     status: "shipping",
+    paymentMethod: "bank_transfer",
     items: [
       {
         name: "테스트 카드",
@@ -180,8 +182,29 @@ test("주문 조회는 주문번호와 이메일을 모두 일치시켜 필요�
     assert.equal(serialized.includes(secret), false, secret);
   assert.doesNotMatch(
     tool.calls.find(([name]) => name === "select")[1],
-    /customer_(?:name|phone|email)|request_key|user_id|product_id|birth_date|question|order_consult_requests/,
+    /customer_(?:name|phone|email)|request_key|user_id|product_id|birth_date|question|order_consult_requests|kcp_/,
   );
+});
+
+test("비회원 조회는 카드 구분만 반환하고 알 수 없는 결제 방식을 거절한다", async () => {
+  for (const payment_method of ["kcp_test", "kcp_live"]) {
+    const tool = lookupHarness({
+      row: storedOrder({
+        payment_method,
+        kcp_order_no: "fixture-order-reference",
+        kcp_tno: "fixture-transaction-reference",
+      }),
+    });
+    const state = await tool.lookupOrder(formOf({ orderNo, email }));
+    assert.equal(state.result.paymentMethod, "card");
+    assert.doesNotMatch(JSON.stringify(state), /fixture-.*-reference/);
+  }
+  for (const payment_method of ["card", "unknown", null, undefined]) {
+    const tool = lookupHarness({ row: storedOrder({ payment_method }) });
+    assert.deepEqual(await tool.lookupOrder(formOf({ orderNo, email })), {
+      message: lookupValidation.orderLookupFailure,
+    });
+  }
 });
 
 test("배송 없이 완료된 주문은 주소와 송장번호가 없어도 조회된다", async () => {
@@ -643,8 +666,9 @@ test("조회와 관리자 화면은 전용 경로와 모바일 안전 클래스�
     "min-w-0",
   ])
     assert.ok(lookup.includes(text), text);
-  for (const text of ["주문 상품", "배송 정보", "송장번호", "총 입금액"])
+  for (const text of ["주문 상품", "배송 정보", "송장번호"])
     assert.ok(result.includes(text), text);
+  assert.match(result, /orderTotalLabels\[result\.paymentMethod\]/);
   assert.match(admin, /name="status"/);
   assert.match(admin, /ORDER_PAGE_SIZE/);
   assert.match(controls, /name="trackingNumber"/);
