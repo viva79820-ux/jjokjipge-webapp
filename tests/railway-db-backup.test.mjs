@@ -91,14 +91,14 @@ scenario=$1
 
 const cases = [
   ["success", 0, ["dump", "list", "s3", "s3api"], true],
-  ["missing-env", 1, [], false],
-  ["dump-failure", 1, ["dump"], false],
-  ["missing-table", 1, ["dump", "list"], false],
-  ["upload-failure", 1, ["dump", "list", "s3"], true],
-  ["size-mismatch", 1, ["dump", "list", "s3", "s3api"], true],
+  ["missing-env", 1, [], false, "config"],
+  ["dump-failure", 1, ["dump"], false, "dump"],
+  ["missing-table", 1, ["dump", "list"], false, "check"],
+  ["upload-failure", 1, ["dump", "list", "s3"], true, "upload"],
+  ["size-mismatch", 1, ["dump", "list", "s3", "s3api"], true, "verify"],
 ];
 
-for (const [scenario, code, calls, expectSize] of cases) {
+for (const [scenario, code, calls, expectSize, step] of cases) {
   test(`백업 ${scenario} 실행은 종료 코드와 임시 파일을 확인한다`, () => {
     const tmp = fileURLToPath(new URL("../tmp/", import.meta.url));
     mkdirSync(tmp, { recursive: true });
@@ -123,7 +123,7 @@ for (const [scenario, code, calls, expectSize] of cases) {
       assert.equal(run.status, code);
       assert.equal(run.stderr, "");
       const lines = run.stdout.trim().split(/\r?\n/);
-      const status = code === 0 ? "success" : "failure";
+      const status = code === 0 ? "success" : `failure step=${step}`;
       const size = expectSize ? " bytes=4" : "";
       assert.match(
         lines.pop(),

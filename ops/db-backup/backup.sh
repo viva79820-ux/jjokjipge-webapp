@@ -8,6 +8,7 @@ export LC_ALL=C
 
 work_dir=
 file_size=
+step=config
 
 finish() {
   local status=$?
@@ -17,7 +18,7 @@ finish() {
 
   local result=success
   if (( status != 0 )); then
-    result=failure
+    result="failure step=$step"
   fi
   printf '%s %s%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$result" "${file_size:+ bytes=$file_size}" >&3
   exit "$status"
@@ -51,11 +52,13 @@ toc_file="$work_dir/archive.list"
 timestamp=$(date -u +%Y%m%dT%H%M%SZ)
 object_key="db/supabase-${timestamp}-${work_dir##*.}.dump"
 
+step=dump
 printf '%s\n' "$PGSSLROOTCERT_PEM" >"$work_dir/supabase-ca.pem"
 PGSSLMODE=verify-full PGSSLROOTCERT="$work_dir/supabase-ca.pem" PGCONNECT_TIMEOUT=15 \
   pg_dump --no-password --format=custom --file="$dump_file" \
     --schema=public --schema=private --schema=auth >/dev/null
 
+step=check
 pg_restore --list "$dump_file" >"$toc_file"
 awk '
   /^[0-9]+;[[:space:]]/ && $4 == "TABLE" && $5 == "DATA" {
@@ -72,6 +75,7 @@ size=$(stat -c %s "$dump_file")
 file_size=$size
 unset PGPASSWORD
 
+step=upload
 export AWS_CONFIG_FILE="$work_dir/aws-config"
 export AWS_PAGER='' AWS_EC2_METADATA_DISABLED=true
 export AWS_REQUEST_CHECKSUM_CALCULATION=when_required
@@ -79,6 +83,8 @@ printf '[default]\ns3 =\n    addressing_style = virtual\n    preferred_transfer_
 
 aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3 cp "$dump_file" \
   "s3://$BACKUP_BUCKET/$object_key" --only-show-errors >/dev/null
+
+step=verify
 remote_size=$(aws --endpoint-url "$BACKUP_S3_ENDPOINT" s3api head-object \
   --bucket "$BACKUP_BUCKET" --key "$object_key" --query ContentLength --output text)
 [[ "$remote_size" == "$file_size" ]]

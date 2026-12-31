@@ -137,7 +137,7 @@ cron 정의는 되돌린 배포의 `vercel.json`을 따른다. 프로젝트의 D
 Supabase는 무료 플랜을 유지한다. 운영 DB의 `public`, `private`, `auth` 스키마는 회사 Railway 예약 실행 서비스에서 매일 20:00 UTC(한국 시간 다음 날 05:00)에 읽어 PostgreSQL custom 형식으로 백업한다. 자세한 설정과 첫 수동 실행은 [Railway 데이터베이스 백업](../../ops/db-backup/README.md)을 따른다.
 
 - 보관 위치는 회사 Railway의 새 싱가포르 비공개 백업 버킷 `db/`다. 운영 강의 영상 버킷에 두지 않는다. 접근은 회사에서 권한을 받은 담당자로 제한한다.
-- 보관 규칙은 14일이며 버킷 수명 규칙으로 삭제한다. Railway는 UTC 자정에 파일을 지우므로 설정 기간을 최대 하루 넘길 수 있다고 안내한다. 처리방침의 최대 보관 기간과 실제 삭제 시점을 맞춘 뒤 공개와 첫 백업을 진행한다. [Railway 파일 수명 규칙](https://docs.railway.com/storage-buckets#deleting-old-files-automatically)
+- Railway는 UTC 자정에 파일을 지워 최대 하루 늦을 수 있으므로, 버킷 수명 규칙을 13일로 설정해 늦어도 14일 안에 지운다. [Railway 파일 수명 규칙](https://docs.railway.com/storage-buckets#deleting-old-files-automatically)
 - DB 덤프에는 Supabase `public-images` 이미지 파일이나 Railway 강의 영상 파일이 들어가지 않는다. 이 파일들의 보관은 DB 백업과 별도로 관리한다. [Supabase Database Backups](https://supabase.com/docs/guides/platform/backups)
 
 ### 실행 결과와 복원 확인

@@ -2,12 +2,12 @@
 
 2027년 1월 4일에 `main` 반영과 처리방침 확인이 끝난 뒤 회사 운영 담당자가 설정한다. 이 서비스는 한 번 실행할 때 Supabase의 `public`, `private`, `auth` 스키마만 읽어서 전용 버킷에 올린다. Supabase는 무료 플랜을 유지한다.
 
-**활성화 전 확인**. Railway 공식 문서에 따르면 파일 수명 규칙은 UTC 자정에 적용되어 설정 기간보다 최대 하루 더 남을 수 있다. 14일 규칙과 처리방침의 ‘최대 14일’ 문구가 실제로 일치하도록 보관 기준을 확정한 뒤 첫 백업과 처리방침 공개를 진행한다. [Railway 파일 수명 규칙](https://docs.railway.com/storage-buckets#deleting-old-files-automatically)
-
 ## 1. 백업 전용 버킷 만들기
 
 1. 회사 Railway 프로젝트의 캔버스에서 **Create → Bucket**을 누른다. 강의 영상 버킷과 구별되는 이름을 정하고, 지역은 **Singapore**로 고른 뒤 **Deploy**를 누른다. Railway 버킷은 비공개다. [Railway Storage Buckets](https://docs.railway.com/storage-buckets)
-2. 새 버킷을 열고 **Settings → Delete old files (lifecycle rules)**로 간다. 대상 폴더에는 `db/`, 기간에는 **14일**을 설정한다. **Deploy**를 누른 뒤 같은 곳에서 규칙 적용을 확인한다. 이 규칙이 만료된 파일을 삭제한다. [Railway 파일 수명 규칙](https://docs.railway.com/storage-buckets#deleting-old-files-automatically)
+2. 새 버킷을 열고 **Settings → Delete old files (lifecycle rules)**로 간다. 대상 폴더에는 `db/`, 기간에는 **13일**을 설정한다. **Deploy**를 누른 뒤 같은 곳에서 규칙 적용을 확인한다.
+
+   Railway는 UTC 자정에 파일을 지워 최대 하루 늦을 수 있으므로, 13일로 설정해 늦어도 14일 안에 지운다. [Railway 파일 수명 규칙](https://docs.railway.com/storage-buckets#deleting-old-files-automatically)
 
 ## 2. 예약 실행 서비스 만들기
 
@@ -41,8 +41,14 @@
 ## 3. 첫 수동 실행과 로그 확인
 
 1. 새 백업 서비스의 **Cron Runs** 탭에서 예약 외 실행 기능으로 첫 실행을 시작한다. 탭 이름은 공식 문서에서 확인했다. 화면의 실행 버튼 이름은 확인하지 못했다. 버튼이 보이지 않으면 Railway CLI에서 회사 프로젝트와 백업 서비스를 지정해 `railway cron run --service <백업 서비스 이름>`을 실행한다. [Railway 수동 실행](https://docs.railway.com/cli/cron)
-2. **Cron Runs**에서 해당 실행이 끝났는지 확인한다. 서비스의 배포를 열고 **Deploy Logs**에서 같은 실행 시각의 `success`와 바이트 수를 확인한다. 실패하면 `failure`가 남고, 필수 변수가 비었으면 그 변수 이름이 함께 나온다. [Railway 로그](https://docs.railway.com/observability/logs)
+2. **Cron Runs**에서 해당 실행이 끝났는지 확인한다. 서비스의 배포를 열고 **Deploy Logs**에서 같은 실행 시각의 `success`와 바이트 수를 확인한다. 실패하면 마지막 줄의 `failure step=...`에서 단계를 확인한다. 필수 변수가 비었으면 그 변수 이름도 나온다. [Railway 로그](https://docs.railway.com/observability/logs)
 3. 새 버킷의 **Files**에서 `db/` 아래 같은 시각의 `.dump` 파일과 크기를 대조한다. 목록 검사나 크기 비교가 실패한 실행은 복원에 쓰지 않는다. 다음 날에도 새 파일과 성공 로그를 확인한다.
+
+- `config`는 필수 변수 누락, 버킷 주소의 HTTPS 사용 여부, 임시 폴더 쓰기 권한을 먼저 확인한다.
+- `dump`는 DB 접속 값, 인증서, PostgreSQL 버전을 먼저 확인한다.
+- `check`는 덤프 크기와 목록의 필수 표 다섯 개에 대한 `TABLE DATA` 항목을 먼저 확인한다.
+- `upload`는 버킷 이름·주소·리전과 쓰기 권한을 먼저 확인한다.
+- `verify`는 업로드된 파일의 존재, 읽기 권한, 로그의 바이트 수와 버킷 파일 크기가 같은지 먼저 확인한다.
 
 ## 4. 새 데이터베이스에서 복원 시험
 
