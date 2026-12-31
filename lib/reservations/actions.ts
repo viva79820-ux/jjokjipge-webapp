@@ -10,10 +10,10 @@ import { calculateSlots, koreanDate } from "@/lib/booking-time";
 import {
   getReservationBlockMessage,
   pendingLimitMessage,
-  pendingWindowStart,
   samePendingContact,
 } from "./abuse-guard";
 import { getAvailableSlots, getBookingProduct } from "./availability";
+import { isExpiredReservationHold, pendingWindowStart } from "./deposit-expiry";
 import { releaseExpiredDepositHolds } from "./expire-reservations";
 import { validateReservation } from "./validation";
 import type { BookingState } from "./types";
@@ -94,12 +94,16 @@ export async function createReservation(
     const db = createAdminClient();
     const pending = await db
       .from("reservations")
-      .select("customer_phone,customer_email")
+      .select(
+        "customer_phone,customer_email,payment_method,created_at,kcp_hold_until",
+      )
       .eq("status", "pending_payment")
       .gte("created_at", pendingWindowStart(now));
     if (pending.error) throw pending.error;
-    const pendingCount = (pending.data ?? []).filter((row) =>
-      samePendingContact(row, values.phone, values.email),
+    const pendingCount = (pending.data ?? []).filter(
+      (row) =>
+        samePendingContact(row, values.phone, values.email) &&
+        !isExpiredReservationHold(row, now),
     ).length;
     if (pendingCount >= bookingConfig.maxPendingPerContact)
       return { message: pendingLimitMessage() };

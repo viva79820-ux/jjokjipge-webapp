@@ -11,7 +11,7 @@ const productId = "20000000-0000-4000-8000-0000000000bb";
 const blockedMessage =
   "예약을 확인하지 못했어요. 잠시 후 예약하기를 한 번 더 눌러 주세요.";
 const limitMessage =
-  "입금 대기 중인 예약이 2건 있어요. 입금하거나 기존 예약을 정리한 뒤 다시 예약해 주세요. 문의 0507-1498-0232";
+  "결제 대기 중인 예약이 2건 있어요. 결제하거나 기존 예약을 정리한 뒤 다시 예약해 주세요. 문의 0507-1498-0232";
 
 function loadTree(specifier, adapters = {}) {
   const cache = new Map();
@@ -143,11 +143,17 @@ function answer(query) {
   );
   if (created) state.cutoff = created.value;
   return {
-    data: state.rows.filter((row) => {
-      if (status && row.status !== status.value) return false;
-      if (created && row.created_at < created.value) return false;
-      return true;
-    }),
+    data: state.rows
+      .filter((row) => {
+        if (status && row.status !== status.value) return false;
+        if (created && row.created_at < created.value) return false;
+        return true;
+      })
+      .map((row) =>
+        Object.fromEntries(
+          query.columns.split(",").map((column) => [column, row[column]]),
+        ),
+      ),
     error: null,
   };
 }
@@ -243,6 +249,7 @@ function reservation(patch = {}) {
   return {
     status: "pending_payment",
     payment_method: "bank_transfer",
+    kcp_hold_until: null,
     created_at: new Date().toISOString(),
     customer_phone: "010-1234-5678",
     customer_email: "guest@example.invalid",
@@ -441,6 +448,29 @@ test("다른 번호와 이메일의 입금 대기는 한도에 넣지 않는다"
   const result = await reserve();
   assert.equal(result.success.reservationNo, "R-20261127-0001");
   assert.equal(state.inserts.length, 1);
+});
+
+test("같은 연락처의 만료된 카드 대기 2건은 무통장 예약을 막지 않는다", async () => {
+  const expired = new Date(Date.now() - 60_000).toISOString();
+  reset([
+    reservation({ payment_method: "kcp_test", kcp_hold_until: expired }),
+    reservation({ payment_method: "kcp_live", kcp_hold_until: expired }),
+  ]);
+  const result = await reserve();
+  assert.equal(result.success.paymentMethod, "bank_transfer");
+  assert.equal(state.inserts.length, 1);
+});
+
+test("같은 연락처의 유효한 카드 대기 2건은 무통장 예약을 막는다", async () => {
+  const active = new Date(Date.now() + 60_000).toISOString();
+  reset([
+    reservation({ payment_method: "kcp_test", kcp_hold_until: active }),
+    reservation({ payment_method: "kcp_live", kcp_hold_until: active }),
+  ]);
+  const result = await reserve();
+  assert.equal(result.success, undefined);
+  assert.equal(result.message, limitMessage);
+  assert.equal(state.inserts.length, 0);
 });
 
 test("입금 기한이 지난 입금 대기는 세지 않는다", async () => {

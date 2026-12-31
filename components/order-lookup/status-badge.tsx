@@ -9,7 +9,7 @@ export const orderStatusLabels: Record<OrderStatus, string> = {
   cancelled: "취소",
 };
 
-const paymentStatusLabels: Partial<Record<OrderStatus, string>> = {
+const cardStatusLabels: Partial<Record<OrderStatus, string>> = {
   pending_payment: "결제 대기",
   payment_confirmed: "결제 완료",
 };
@@ -35,9 +35,9 @@ export function OrderStatusBadge({
   paymentMethod?: OrderPaymentMethod;
 }) {
   const label =
-    paymentMethod === "bank_transfer"
-      ? orderStatusLabels[status]
-      : (paymentStatusLabels[status] ?? orderStatusLabels[status]);
+    paymentMethod === "card"
+      ? (cardStatusLabels[status] ?? orderStatusLabels[status])
+      : orderStatusLabels[status];
   return (
     <span
       data-order-status={status}

@@ -669,6 +669,7 @@ test("조회와 관리자 화면은 전용 경로와 모바일 안전 클래스�
   for (const text of ["주문 상품", "배송 정보", "송장번호"])
     assert.ok(result.includes(text), text);
   assert.match(result, /orderTotalLabels\[result\.paymentMethod\]/);
+  assert.match(lookup, /<OrderStatusBadge status=\{status\} paymentMethod="card"/);
   assert.match(admin, /name="status"/);
   assert.match(admin, /ORDER_PAGE_SIZE/);
   assert.match(controls, /name="trackingNumber"/);
@@ -680,4 +681,54 @@ test("조회와 관리자 화면은 전용 경로와 모바일 안전 클래스�
     `${lookup}\n${result}`,
     /localStorage|sessionStorage|document\.cookie|dangerouslySetInnerHTML/,
   );
+});
+
+test("관리자 무통장 주문 목록은 입금 대기와 입금 확인을 표시한다", () => {
+  const statusBadge = load("components/order-lookup/status-badge.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+  });
+  const { OrderCards } = load("components/admin/order-cards.tsx", {
+    "react/jsx-runtime": jsxRuntime,
+    "next/link": { default: "a" },
+    "@/components/order-lookup/status-badge": statusBadge,
+    "@/components/ui/badge": { Badge: "span" },
+    "@/components/ui/button": { Button: "a" },
+    "@/lib/admin/order-rules": adminRules,
+    "@/lib/admin/reservation-rules": { formatTime: () => "주문 시각" },
+    "@/lib/products/rules": { formatWon: String },
+  });
+  const rows = [
+    storedOrder({ status: "pending_payment", tracking_number: null }),
+    storedOrder({
+      id: "confirmed",
+      order_no: "O-20261125-0002",
+      status: "payment_confirmed",
+      tracking_number: null,
+    }),
+  ];
+  const html = renderToStaticMarkup(jsxRuntime.jsx(OrderCards, { rows }));
+  assert.equal(
+    html.match(/data-order-status="pending_payment"[^>]*>입금 대기</g)?.length,
+    2,
+  );
+  assert.equal(
+    html.match(/data-order-status="payment_confirmed"[^>]*>입금 확인</g)?.length,
+    2,
+  );
+  assert.doesNotMatch(html, /결제 대기|결제 완료/);
+
+  for (const [status, bankLabel, cardLabel] of [
+    ["pending_payment", "입금 대기", "결제 대기"],
+    ["payment_confirmed", "입금 확인", "결제 완료"],
+  ]) {
+    for (const [paymentMethod, label] of [
+      ["bank_transfer", bankLabel],
+      ["card", cardLabel],
+    ]) {
+      const badge = renderToStaticMarkup(
+        jsxRuntime.jsx(statusBadge.OrderStatusBadge, { status, paymentMethod }),
+      );
+      assert.ok(badge.endsWith(`>${label}</span>`));
+    }
+  }
 });

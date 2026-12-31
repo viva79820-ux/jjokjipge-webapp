@@ -29,7 +29,7 @@ export function samePendingContact(
 }
 
 export function pendingLimitMessage() {
-  return `입금 대기 중인 예약이 ${bookingConfig.maxPendingPerContact}건 있어요. 입금하거나 기존 예약을 정리한 뒤 다시 예약해 주세요. 문의 ${siteConfig.phone}`;
+  return `결제 대기 중인 예약이 ${bookingConfig.maxPendingPerContact}건 있어요. 결제하거나 기존 예약을 정리한 뒤 다시 예약해 주세요. 문의 ${siteConfig.phone}`;
 }
 
 export function isHoneypotTripped(form: FormData) {

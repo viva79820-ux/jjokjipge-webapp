@@ -306,7 +306,7 @@ export function OrderLookup() {
         <ul className="mt-3 space-y-3">
           {statusGuide.map(({ status, description }) => (
             <li key={status} className="flex min-w-0 items-center gap-2.5">
-              <OrderStatusBadge status={status} />
+              <OrderStatusBadge status={status} paymentMethod="card" />
               <p className="min-w-0 text-caption text-foreground">
                 {description}
               </p>
