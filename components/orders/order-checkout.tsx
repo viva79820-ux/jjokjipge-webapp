@@ -480,7 +480,7 @@ function BankPaymentNote({ requiresShipping }: { requiresShipping: boolean }) {
     <div className="rounded-card border border-brand bg-brand-soft p-3 @3xl/app:p-4 desk:border-2! desk:px-4! desk:py-3.5!">
       <p className="text-label font-bold text-brand-deep">무통장입금</p>
       <p className="mt-1 text-caption text-muted">
-        주문 접수 후 안내되는 계좌로 입금해 주세요.
+        주문 접수 후 안내되는 계좌로 24시간 안에 입금해 주세요.
       </p>
       {!requiresShipping && <ConsultResultNote payingByCard={false} />}
     </div>

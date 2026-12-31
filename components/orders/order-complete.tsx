@@ -120,7 +120,7 @@ export function OrderComplete({ order }: { order: OrderSuccess }) {
               {formatWon(order.total)}
             </p>
             <p className="mt-2 text-body">
-              주문자 이름으로 입금해 주세요.
+              주문 후 24시간 안에 주문자 이름으로 입금해 주세요.
               {order.requiresShipping && " 입금 확인 후 배송을 준비해요."}
             </p>
           </div>
