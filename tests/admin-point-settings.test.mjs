@@ -51,6 +51,7 @@ function submission(next = {}, baseline = {}) {
 
 function fixture({
   role = "admin",
+  pointsEnabled = true,
   current = original,
   history = [],
   profiles = [],
@@ -144,6 +145,7 @@ function fixture({
     }),
     ...load(actions, {
       ...shared,
+      "@/lib/points/feature": { isPointsEnabled: () => pointsEnabled },
       "./auth": auth,
       "./point-settings": fields,
       "next/cache": {
@@ -165,13 +167,26 @@ test("비로그인과 일반 회원은 설정·기록을 읽거나 저장할 수
   );
   assert.deepEqual(guest.calls, ["requireAdmin", "requireAdmin"]);
 
-  const member = fixture({ role: "user" });
+  const member = fixture({ role: "user", pointsEnabled: false });
   assert.equal((await member.loadPointSettings()).status, "denied");
-  assert.equal(
-    (await member.updatePointSettings(submission({ signup_points: 1 }))).status,
-    "denied",
+  assert.deepEqual(
+    await member.updatePointSettings(submission({ signup_points: 1 })),
+    { status: "denied", message: "관리자 권한이 필요합니다." },
   );
   assert.deepEqual(member.calls, ["requireAdmin", "requireAdmin"]);
+});
+
+test("포인트 기능이 꺼져 있으면 관리자 확인 뒤 조회와 저장을 건너뛴다", async () => {
+  const db = fixture({ pointsEnabled: false });
+  assert.deepEqual(
+    await db.updatePointSettings(submission({ review_points: 1000 })),
+    {
+      status: "denied",
+      message: "포인트 기능이 꺼져 있어 저장할 수 없습니다.",
+    },
+  );
+  assert.deepEqual(db.calls, ["requireAdmin"]);
+  assert.deepEqual(db.requests, []);
 });
 
 test("정수 범위를 검사하고 빈 값·소수·지수·누락·중복을 쓰기 전에 거부한다", async () => {

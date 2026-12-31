@@ -22,7 +22,13 @@ import {
 const idle: PointSettingsActionState = { status: "idle", message: "" };
 const disabledStyle = "disabled:cursor-not-allowed disabled:opacity-60";
 
-export function PointSettingsForm({ initial }: { initial: PointSettings }) {
+export function PointSettingsForm({
+  initial,
+  enabled,
+}: {
+  initial: PointSettings;
+  enabled: boolean;
+}) {
   const [baseline, setBaseline] = useState(initial);
   const [edits, setEdits] = useState<Partial<Record<PointSettingKey, string>>>(
     {},
@@ -54,6 +60,7 @@ export function PointSettingsForm({ initial }: { initial: PointSettings }) {
   const dirty =
     draft !== null && changedPointSettings(baseline, draft).length > 0;
   const blocked = result.status === "reload" || result.status === "denied";
+  const editingDisabled = !enabled || pending || blocked;
 
   function renderField(field: PointSettingField) {
     const { key } = field;
@@ -75,11 +82,11 @@ export function PointSettingsForm({ initial }: { initial: PointSettings }) {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (draft && dirty && !pending && !blocked) setReview(draft);
+          if (draft && dirty && !editingDisabled) setReview(draft);
         }}
       >
         <fieldset
-          disabled={pending || blocked}
+          disabled={editingDisabled}
           className="grid min-w-0 items-start gap-3 desk:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
         >
           <section
@@ -115,7 +122,7 @@ export function PointSettingsForm({ initial }: { initial: PointSettings }) {
           <Button
             id={reviewButtonId}
             type="submit"
-            disabled={!dirty || pending || blocked}
+            disabled={!dirty || editingDisabled}
             className={disabledStyle}
           >
             변경 내용 확인
@@ -148,7 +155,7 @@ export function PointSettingsForm({ initial }: { initial: PointSettings }) {
         </Button>
       )}
 
-      {review && (
+      {enabled && review && (
         <Modal
           title="포인트 설정 변경 확인"
           busy={pending}

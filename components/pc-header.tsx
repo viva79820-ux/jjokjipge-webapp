@@ -69,7 +69,7 @@ export function PcHeader({ signedIn }: { signedIn: boolean }) {
         <div className="flex shrink-0 items-center gap-6 min-[1280px]:gap-4">
           <Link
             href="/booking/lookup"
-            className={`hidden cursor-pointer items-center text-label font-medium whitespace-nowrap text-muted min-[1280px]:inline-flex ${focus}`}
+            className={`inline-flex cursor-pointer items-center text-label font-medium whitespace-nowrap text-muted ${focus}`}
           >
             예약조회
           </Link>

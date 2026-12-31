@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { isPointsEnabled } from "@/lib/points/feature";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireAdmin } from "./auth";
 import {
@@ -55,6 +56,12 @@ export async function updatePointSettings(
 ): Promise<PointSettingsActionState> {
   const admin = await requireAdmin();
   if (!admin) return { status: "denied", message: "관리자 권한이 필요합니다." };
+  if (!isPointsEnabled()) {
+    return {
+      status: "denied",
+      message: "포인트 기능이 꺼져 있어 저장할 수 없습니다.",
+    };
+  }
   if (!(form instanceof FormData)) return invalidInput;
 
   const baseline = readFormValues(form, "original_");

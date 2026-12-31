@@ -5,6 +5,7 @@ import {
   gateAdminPage,
 } from "@/components/admin/admin-skeleton";
 import { formatPointSetting } from "@/lib/admin/point-settings";
+import { isPointsEnabled } from "@/lib/points/feature";
 import { loadPointSettings } from "./data";
 import { PointSettingsForm } from "./form";
 
@@ -27,14 +28,16 @@ async function PointSettingsBody() {
   if (!(await gateAdminPage())) return <AdminAccessDenied />;
   const view = await loadPointSettings();
   if (view.status === "denied") return <AdminAccessDenied />;
+  const enabled = isPointsEnabled();
 
   return (
     <div className="min-w-0 space-y-7">
       <header className="space-y-3">
         <h1 className="text-display font-extrabold">{title}</h1>
         <p className="rounded-card border border-border bg-brand-soft p-3 text-body font-semibold text-brand-deep">
-          포인트 충전을 열기 전입니다. 가입·후기 포인트는 충전을 여는 날까지
-          0으로 두세요.
+          {enabled
+            ? "포인트 충전을 열기 전입니다. 가입·후기 포인트는 충전을 여는 날까지 0으로 두세요."
+            : "포인트 기능이 꺼져 있어 값을 바꿀 수 없습니다. 기능을 켠 뒤 설정해 주세요."}
         </p>
         <p className="text-body text-muted">
           바꾼 값은 저장한 뒤에 주는 포인트부터 적용됩니다.
@@ -51,7 +54,7 @@ async function PointSettingsBody() {
         </p>
       ) : (
         <>
-          <PointSettingsForm initial={view.settings} />
+          <PointSettingsForm initial={view.settings} enabled={enabled} />
           <section
             aria-labelledby="point-setting-history"
             className="space-y-3 rounded-card border border-border bg-surface p-4"
